@@ -84,10 +84,12 @@
   "psid": "038f7893619b4b9c828aab877590af115d0a0baa4e4ab5fe60ec388fa016d8e7"
  },
  "data/sound/examples/ultisid_orchestra.yaml": {
-  "prg": "a13ef8a48611d6f01a3706e2d8fb760ba6d655379812e62141efdf181b845dac"
+  "prg": "a13ef8a48611d6f01a3706e2d8fb760ba6d655379812e62141efdf181b845dac",
+  "psid": "07c3bf6e0d3f5f7cb97585c5f2682d6c4f88ae8def1f67d1283e027bf20ee1b6"
  },
  "data/sound/examples/wall_of_sid.yaml": {
-  "prg": "ab5d495f32e0e69d5106e45284a10eea5edf0be6348e8e4d3201e9853b666dc4"
+  "prg": "ab5d495f32e0e69d5106e45284a10eea5edf0be6348e8e4d3201e9853b666dc4",
+  "psid": "c74c2464f2468414f5096ef68a4e61fed3825c6b74ca64c18c669094a521537e"
  },
  "examples/game/raster_bars.yaml": {
   "prg": "daec26d66f310b29405b39b64d8137458c3553d8fe944419996bee5397573cd9",

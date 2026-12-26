@@ -290,13 +290,13 @@ function compile(io: CliIo, options: Options): number {
     throw new UsageError(`--target must be prg or game, not ${options.target}`);
   }
   if (options.target === "game") {
-    rejectOptions(options, "compile --target game", [["strict", "--strict"], ["sid", "--sid-version, --sid-model, --sid-pan and --sid-layout"]]);
+    rejectOptions(options, "compile --target game", [["strict", "--strict"], ["sid", "a --sid-* option"]]);
     if (options.song !== undefined) throw new UsageError("--song is not available with --target game; the game passes the song to init in A");
     return compileGame(io, options, file);
   }
   rejectOptions(options, "compile without --target game", GAME_FLAGS.filter(([key]) => key !== "target"));
   const format = pickFormat(options);
-  if (format !== "sid") rejectOptions(options, "PRG output", [["strict", "--strict"], ["sid", "--sid-version, --sid-model, --sid-pan and --sid-layout"]]);
+  if (format !== "sid") rejectOptions(options, "PRG output", [["strict", "--strict"], ["sid", "a --sid-* option"]]);
   if (options.sid?.version === 4 && Object.keys(options.sid).length > 1) throw new UsageError("--sid-model, --sid-pan and --sid-layout belong to version 5");
   const { text, path } = readScore(io, file);
   const toStdout = options.output === "-";
