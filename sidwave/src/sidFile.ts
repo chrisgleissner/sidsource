@@ -2,7 +2,7 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
-// PSID / RSID (v1-v4) reader and writer.
+// PSID / RSID (v1-v5) reader and writer.
 // Source of truth: HVSC DOCUMENTS/SID_file_format.txt. Depends only on Node builtins.
 //
 // Speed bits: PSID v2 and v2NG share version 2 (spec lines 211-224), so a v2 file without the
@@ -22,6 +22,7 @@
 // runs past page $FF, is an error (spec: "must be set to 0").
 
 import { createHash } from "node:crypto";
+import { SID_PAN_LAYOUTS, SID_PAN_MODES, SID_V5_MAX_SIDS, sidV5Addresses, type SidPanLayout, type SidPanMode } from "./sidV5.js";
 
 export type SidErrorCode =
   | "truncated"
@@ -51,9 +52,25 @@ export type Clock = "unknown" | "PAL" | "NTSC" | "PAL+NTSC";
 export type SidFileModel = "unknown" | "6581" | "8580" | "6581+8580";
 export type SongSpeed = "VBI" | "CIA";
 
+/** The fields that only version 5 has. */
+export interface SidV5Header {
+  /** Number of SIDs, 1 to 15. */
+  count: number;
+  /** Address layout 0 to 6. */
+  addressLayout: number;
+  /** Address of the second SID when it is not the layout's own start. */
+  start?: number;
+  panLayout: SidPanLayout;
+  panMode: SidPanMode;
+  /** The tune needs the FM chip of an SFX Sound Expander or FM-YAM at $DF00. */
+  fmOpl: boolean;
+  /** Length of every song in milliseconds, when the file holds them. */
+  songLengthsMs?: number[];
+}
+
 export interface SidFileInput {
   magic: "PSID" | "RSID";
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
   /** Effective load address. */
   loadAddress: number;
   /** Header load address; 0 (default) means the payload is stored with a 2-byte load address prefix. */
@@ -72,20 +89,26 @@ export interface SidFileInput {
   /** RSID: C64 BASIC flag (same flag bit as psidSpecific). */
   basic?: boolean;
   clock?: Clock;
+  /** Models of the first three SIDs. Version 5 has one model for all, which is the first of these. */
   sidModels?: readonly [SidFileModel, SidFileModel, SidFileModel];
   startPage?: number;
   pageLength?: number;
   secondSidAddress?: number;
   thirdSidAddress?: number;
+  /** Version 5 only; the SID addresses follow from it. */
+  v5?: SidV5Header;
   /** C64 data without the 2-byte load address prefix. */
   payload: Uint8Array;
 }
 
-export interface SidFile extends Required<Omit<SidFileInput, "payload" | "secondSidAddress" | "thirdSidAddress">> {
+export interface SidFile extends Required<Omit<SidFileInput, "payload" | "secondSidAddress" | "thirdSidAddress" | "v5">> {
   dataOffset: number;
   payload: Uint8Array;
   secondSidAddress: number | undefined;
   thirdSidAddress: number | undefined;
+  /** The address of every SID, the first at $D400. */
+  sidAddresses: number[];
+  v5?: SidV5Header;
   warnings: string[];
 }
 
@@ -124,7 +147,7 @@ function decodeString(bytes: Uint8Array): { text: string; garbageAfterNul: boole
   return { text: s, garbageAfterNul: garbage };
 }
 
-function encodeString(text: string, field: string): Uint8Array {
+function encodeString(text: string, field: string, limit = 32): Uint8Array {
   const out: number[] = [];
   for (const ch of text) {
     const cp = ch.codePointAt(0) as number;
@@ -137,8 +160,45 @@ function encodeString(text: string, field: string): Uint8Array {
     }
     out.push(b);
   }
-  if (out.length > 32) throw new SidFileError("bad_string", `${field}: ${out.length} bytes exceed the 32 byte limit`);
+  if (out.length > limit) throw new SidFileError("bad_string", `${field}: ${out.length} bytes exceed the ${limit} byte limit`);
   return Uint8Array.from(out);
+}
+
+const TEXT_OFFSET = 0x16;
+const TEXT_BYTES = 96;
+
+/**
+ * The 96 text bytes of a version 5 header: the fixed 32 byte fields when every text fits, else three packed texts.
+ * Players of version 5 read both.
+ */
+export function encodeSidV5Texts(name: string, author: string, released: string): Uint8Array {
+  const texts = [encodeString(name, "name", TEXT_BYTES), encodeString(author, "author", TEXT_BYTES), encodeString(released, "released", TEXT_BYTES)];
+  const out = new Uint8Array(TEXT_BYTES);
+  if (texts.every((text) => text.length <= 32)) {
+    texts.forEach((text, i) => out.set(text, 32 * i));
+    return out;
+  }
+  if (texts.some((text) => text.length === 0)) throw new SidFileError("bad_string", "a text of more than 32 bytes needs a name, an author and a release text");
+  const length = texts[0]!.length + texts[1]!.length + texts[2]!.length + 2;
+  if (length > TEXT_BYTES) throw new SidFileError("bad_string", `name, author and released need ${length} bytes together, more than the ${TEXT_BYTES} of the header`);
+  out.set(texts[0]!, 0);
+  out.set(texts[1]!, texts[0]!.length + 1);
+  out.set(texts[2]!, texts[0]!.length + texts[1]!.length + 2);
+  return out;
+}
+
+/** The three packed texts of a version 5 header, or undefined when the area holds the fixed fields. */
+function packedTexts(area: Uint8Array): Uint8Array[] | undefined {
+  const texts: Uint8Array[] = [];
+  let at = 0;
+  while (at < area.length && texts.length < 3) {
+    const nul = area.indexOf(0, at);
+    if (nul === at || (nul < 0 && texts.length < 2)) return undefined;
+    const end = nul < 0 ? area.length : nul;
+    texts.push(area.subarray(at, end));
+    for (at = end; at < area.length && area[at] === 0;) at++;
+  }
+  return texts.length === 3 && at === area.length ? texts : undefined;
 }
 
 /** The 32 byte header string field as text (Windows-1252, up to the first zero byte). */
@@ -161,7 +221,7 @@ interface Issue {
 const hex = (n: number, w = 4): string => "$" + n.toString(16).toUpperCase().padStart(w, "0");
 const isInt = (n: unknown, max: number): boolean => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= max;
 
-type Fields = Omit<SidFile, "warnings" | "dataOffset">;
+type Fields = Omit<SidFile, "warnings" | "dataOffset" | "sidAddresses">;
 
 /** Rules shared by parse and write. Returns every issue; callers decide what to throw. */
 function validate(f: Fields): Issue[] {
@@ -171,8 +231,9 @@ function validate(f: Fields): Issue[] {
   const rsid = f.magic === "RSID";
 
   if (f.magic !== "PSID" && f.magic !== "RSID") err("bad_magic", "magic must be PSID or RSID");
-  if (![1, 2, 3, 4].includes(f.version)) err("bad_version", `version ${f.version} is not 1-4`);
-  else if (rsid && f.version < 2) err("bad_version", "RSID requires version 2, 3 or 4");
+  if (![1, 2, 3, 4, 5].includes(f.version)) err("bad_version", `version ${f.version} is not 1-5`);
+  else if (rsid && f.version < 2) err("bad_version", "RSID requires version 2 or later");
+  if ((f.version === 5) !== (f.v5 !== undefined)) err("bad_field", "the version 5 fields go with version 5");
 
   for (const [name, v, max] of [
     ["loadAddress", f.loadAddress, 0xffff],
@@ -229,8 +290,10 @@ function validate(f: Fields): Issue[] {
     }
   }
 
+  if (f.v5) out.push(...validateV5(f.v5, f.songs));
+
   // SID addresses.
-  for (const [name, addr, minVersion] of [
+  for (const [name, addr, minVersion] of f.v5 ? [] : [
     ["secondSidAddress", f.secondSidAddress, 3],
     ["thirdSidAddress", f.thirdSidAddress, 4],
   ] as const) {
@@ -255,11 +318,47 @@ function validate(f: Fields): Issue[] {
   return out;
 }
 
+function validateV5(v5: SidV5Header, songs: number): Issue[] {
+  const out: Issue[] = [];
+  const err = (code: SidErrorCode, message: string): void => void out.push({ level: "error", code, message });
+  if (!isInt(v5.count, SID_V5_MAX_SIDS) || v5.count < 1) err("bad_sid_address", `a version 5 file holds 1 to ${SID_V5_MAX_SIDS} SIDs, not ${v5.count}`);
+  else {
+    if (v5.start !== undefined && !isValidSidAddressByte((v5.start - 0xd000) / 16)) err("bad_sid_address", `${hex(v5.start)} is not a valid address for the second SID`);
+    const addresses = sidV5Addresses(v5.count, v5.addressLayout, v5.start);
+    if (!addresses) err("bad_sid_address", `address layout ${v5.addressLayout} does not hold ${v5.count} SIDs`);
+    else if (new Set(addresses).size !== addresses.length) err("bad_sid_address", "two SIDs share an address");
+    else if (v5.fmOpl && addresses.some((address) => address >= 0xdf00)) err("bad_sid_address", "a SID lies in $DF00-$DFFF, which belongs to the FM chip");
+  }
+  if (!SID_PAN_LAYOUTS.includes(v5.panLayout) || !SID_PAN_MODES.includes(v5.panMode)) err("bad_field", "unknown stereo placement");
+  if (v5.songLengthsMs && (v5.songLengthsMs.length !== songs || v5.songLengthsMs.some((ms) => !isInt(ms, MAX_SONG_MS)))) {
+    err("bad_field", `song lengths need one whole number of milliseconds up to 99:59.999 for each of the ${songs} songs`);
+  }
+  return out;
+}
+
+const MAX_SONG_MS = 5_999_999;
+const toBcd = (n: number): number => Number.parseInt(String(n), 16);
+/** The digits of a BCD number, or undefined when one of them is not 0 to 9. */
+const fromBcd = (n: number): number | undefined => (/^[0-9]+$/.test(n.toString(16)) ? Number(n.toString(16)) : undefined);
+
+function songLengthEntry(dv: DataView, offset: number): number | undefined {
+  const minutes = fromBcd(dv.getUint8(offset));
+  const seconds = fromBcd(dv.getUint8(offset + 1));
+  const ms = fromBcd(dv.getUint16(offset + 2));
+  if (minutes === undefined || seconds === undefined || ms === undefined || seconds > 59 || ms > 999) return undefined;
+  return (minutes * 60 + seconds) * 1000 + ms;
+}
+
 function flagsWord(f: Fields): number {
   let w = f.musPlayer ? 1 : 0;
   if (f.psidSpecific || f.basic) w |= 2;
   w |= CLOCKS.indexOf(f.clock) << 2;
   w |= MODELS.indexOf(f.sidModels[0]) << 4;
+  if (f.v5) {
+    w |= SID_PAN_LAYOUTS.indexOf(f.v5.panLayout) << 6;
+    w |= SID_PAN_MODES.indexOf(f.v5.panMode) << 8;
+    return w | (f.v5.songLengthsMs ? 0x400 : 0) | (f.v5.fmOpl ? 0x800 : 0);
+  }
   w |= MODELS.indexOf(f.sidModels[1]) << 6;
   w |= MODELS.indexOf(f.sidModels[2]) << 8;
   return w;
@@ -275,8 +374,8 @@ export function parseSidFile(bytes: Uint8Array, options: ParseOptions = {}): Sid
   if (magicText !== "PSID" && magicText !== "RSID") throw new SidFileError("bad_magic", `bad magic ${JSON.stringify(magicText)}`);
   const magic = magicText;
   const version = dv.getUint16(4);
-  if (version < 1 || version > 4) throw new SidFileError("bad_version", `unsupported version ${version}`);
-  if (magic === "RSID" && version < 2) throw new SidFileError("bad_version", "RSID requires version 2, 3 or 4");
+  if (version < 1 || version > 5) throw new SidFileError("bad_version", `unsupported version ${version}`);
+  if (magic === "RSID" && version < 2) throw new SidFileError("bad_version", "RSID requires version 2 or later");
   const headerSize = version === 1 ? HEADER_V1 : HEADER_V2;
   if (bytes.length < headerSize) throw new SidFileError("truncated", `header needs ${headerSize} bytes, file has ${bytes.length}`);
   const dataOffset = dv.getUint16(6);
@@ -295,7 +394,8 @@ export function parseSidFile(bytes: Uint8Array, options: ParseOptions = {}): Sid
   }
   if (data.length === 0) warnings.push("truncated: payload is empty");
 
-  const strings = [0x16, 0x36, 0x56].map((o) => decodeString(bytes.subarray(o, o + 32)));
+  const area = bytes.subarray(TEXT_OFFSET, TEXT_OFFSET + TEXT_BYTES);
+  const strings = ((version === 5 ? packedTexts(area) : undefined) ?? [0, 32, 64].map((o) => area.subarray(o, o + 32))).map(decodeString);
   strings.forEach((s, i) => {
     if (s.garbageAfterNul) warnings.push(`bad_string: ${["name", "author", "released"][i]} has non-zero bytes after its terminator`);
   });
@@ -336,7 +436,26 @@ export function parseSidFile(bytes: Uint8Array, options: ParseOptions = {}): Sid
     warnings.push(`bad_reloc: relocation range ${hex(startPage, 2)}+${pageLength} pages runs past page $FF and is ignored`);
     pageLength = 0;
   }
-  if (flags & 0xfc00) warnings.push(`bad_field: reserved flag bits ${hex(flags & 0xfc00)} are set`);
+  const reserved = flags & (version === 5 ? 0xf000 : 0xfc00);
+  if (reserved) warnings.push(`bad_field: reserved flag bits ${hex(reserved)} are set`);
+  let v5: SidV5Header | undefined;
+  if (version === 5) {
+    const start = thirdByte !== 0 && isValidSidAddressByte(thirdByte) ? sidByteToAddress(thirdByte) : undefined;
+    if (thirdByte !== 0 && start === undefined) warnings.push(`bad_sid_address: start byte ${hex(thirdByte, 2)} is invalid and is ignored`);
+    v5 = {
+      count: Math.max(1, secondByte & 0x0f), addressLayout: secondByte >> 4, ...(start === undefined ? {} : { start }),
+      panLayout: SID_PAN_LAYOUTS[(flags >> 6) & 3]!, panMode: SID_PAN_MODES[(flags >> 8) & 3]!, fmOpl: (flags & 0x800) !== 0,
+    };
+    if (flags & 0x400) {
+      const songs = dv.getUint16(0x0e);
+      const table = bytes.length - 4 * songs;
+      if (table < bytes.length - data.length) throw new SidFileError("truncated", "the file is too short for its table of song lengths");
+      data = data.subarray(0, data.length - 4 * songs);
+      const lengths = Array.from({ length: songs }, (_, i) => songLengthEntry(dv, table + 4 * i));
+      if (lengths.includes(undefined)) warnings.push("bad_field: the table of song lengths is invalid and is ignored");
+      else v5.songLengthsMs = lengths as number[];
+    }
+  }
   const sidAddr = (b: number, name: string): number | undefined => {
     if (b === 0) return undefined;
     if (!isValidSidAddressByte(b)) {
@@ -348,7 +467,7 @@ export function parseSidFile(bytes: Uint8Array, options: ParseOptions = {}): Sid
 
   const file: SidFile = {
     magic,
-    version: version as 1 | 2 | 3 | 4,
+    version: version as 1 | 2 | 3 | 4 | 5,
     dataOffset,
     loadAddress,
     headerLoadAddress,
@@ -364,11 +483,15 @@ export function parseSidFile(bytes: Uint8Array, options: ParseOptions = {}): Sid
     psidSpecific: magic === "PSID" && (flags & 2) !== 0,
     basic: magic === "RSID" && (flags & 2) !== 0,
     clock: CLOCKS[(flags >> 2) & 3],
-    sidModels: [MODELS[(flags >> 4) & 3], MODELS[(flags >> 6) & 3], MODELS[(flags >> 8) & 3]],
+    sidModels: v5
+      ? [0, 1, 2].map((i) => (i < v5.count ? MODELS[(flags >> 4) & 3] : "unknown")) as [SidFileModel, SidFileModel, SidFileModel]
+      : [MODELS[(flags >> 4) & 3], MODELS[(flags >> 6) & 3], MODELS[(flags >> 8) & 3]],
     startPage,
     pageLength,
-    secondSidAddress: sidAddr(secondByte, "secondSidAddress"),
-    thirdSidAddress: sidAddr(thirdByte, "thirdSidAddress"),
+    secondSidAddress: v5 ? undefined : sidAddr(secondByte, "secondSidAddress"),
+    thirdSidAddress: v5 ? undefined : sidAddr(thirdByte, "thirdSidAddress"),
+    sidAddresses: [],
+    ...(v5 ? { v5 } : {}),
     payload: data.slice(),
     warnings,
   };
@@ -381,6 +504,9 @@ export function parseSidFile(bytes: Uint8Array, options: ParseOptions = {}): Sid
     if (issue.level === "error") throw new SidFileError(issue.code, issue.message);
     warnings.push(`${issue.code}: ${issue.message}`);
   }
+  file.sidAddresses = v5 ? sidV5Addresses(v5.count, v5.addressLayout, v5.start)!
+    : [0xd400, file.secondSidAddress, file.thirdSidAddress].filter((address): address is number => address !== undefined);
+  if (v5) [, file.secondSidAddress, file.thirdSidAddress] = file.sidAddresses;
   return file;
 }
 
@@ -410,6 +536,7 @@ export function writeSidFile(input: SidFileInput, options: WriteOptions = {}): U
     pageLength: input.pageLength ?? 0,
     secondSidAddress: input.secondSidAddress,
     thirdSidAddress: input.thirdSidAddress,
+    ...(input.v5 ? { v5: input.v5 } : {}),
     payload: input.payload,
   };
   if (f.magic === "RSID" && f.psidSpecific) throw new SidFileError("bad_field", "psidSpecific applies to PSID; use basic for RSID");
@@ -422,7 +549,8 @@ export function writeSidFile(input: SidFileInput, options: WriteOptions = {}): U
 
   const headerSize = f.version === 1 ? HEADER_V1 : HEADER_V2;
   const prefix = headerLoadAddress === 0 ? 2 : 0;
-  const out = new Uint8Array(headerSize + prefix + f.payload.length);
+  const lengths = f.v5?.songLengthsMs ?? [];
+  const out = new Uint8Array(headerSize + prefix + f.payload.length + 4 * lengths.length);
   const dv = new DataView(out.buffer);
   out.set([...f.magic].map((c) => c.charCodeAt(0)), 0);
   dv.setUint16(4, f.version);
@@ -433,21 +561,33 @@ export function writeSidFile(input: SidFileInput, options: WriteOptions = {}): U
   dv.setUint16(0x0e, f.songs);
   dv.setUint16(0x10, f.startSong);
   dv.setUint32(0x12, f.speed);
-  out.set(encodeString(f.name, "name"), 0x16);
-  out.set(encodeString(f.author, "author"), 0x36);
-  out.set(encodeString(f.released, "released"), 0x56);
+  if (f.v5) out.set(encodeSidV5Texts(f.name, f.author, f.released), TEXT_OFFSET);
+  else {
+    out.set(encodeString(f.name, "name"), 0x16);
+    out.set(encodeString(f.author, "author"), 0x36);
+    out.set(encodeString(f.released, "released"), 0x56);
+  }
   if (f.version >= 2) {
     dv.setUint16(0x76, flagsWord(f));
     out[0x78] = f.startPage;
     out[0x79] = f.pageLength;
-    out[0x7a] = f.secondSidAddress === undefined ? 0 : (f.secondSidAddress - 0xd000) / 16;
-    out[0x7b] = f.thirdSidAddress === undefined ? 0 : (f.thirdSidAddress - 0xd000) / 16;
+    const second = f.v5 ? f.v5.start : f.secondSidAddress;
+    const third = f.v5 ? undefined : f.thirdSidAddress;
+    const byte = (address: number | undefined): number => (address === undefined ? 0 : (address - 0xd000) / 16);
+    out[0x7a] = f.v5 ? (f.v5.count === 1 ? 0 : (f.v5.addressLayout << 4) | f.v5.count) : byte(second);
+    out[0x7b] = f.v5 ? (f.v5.count === 1 ? 0 : byte(second)) : byte(third);
   }
   if (prefix) {
     out[headerSize] = f.loadAddress & 0xff;
     out[headerSize + 1] = f.loadAddress >> 8;
   }
   out.set(f.payload, headerSize + prefix);
+  lengths.forEach((ms, i) => {
+    const at = headerSize + prefix + f.payload.length + 4 * i;
+    dv.setUint8(at, toBcd(Math.floor(ms / 60_000)));
+    dv.setUint8(at + 1, toBcd(Math.floor(ms / 1000) % 60));
+    dv.setUint16(at + 2, toBcd(ms % 1000));
+  });
   return out;
 }
 

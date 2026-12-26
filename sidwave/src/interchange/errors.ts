@@ -12,7 +12,7 @@ export class InterchangeLimitError extends Error {
   constructor(message: string) { super(message); this.name = "InterchangeLimitError"; }
 }
 
-/** The stem renderer refuses a score (digi samples, more than three SIDs, no songs). Classified as `limit_exceeded`. */
+/** The stem renderer refuses a score (digi samples, no songs). Classified as `limit_exceeded`. */
 export class StemsRefusedError extends Error {
   constructor(message: string) { super(message); this.name = "StemsRefusedError"; }
 }

@@ -26,6 +26,7 @@ import { runStilCli } from "./cliStil.js";
 import { isTraceInput, reconstructFromTraceCommand } from "./interchange/traceCli.js";
 import { AUTHORING_COMMANDS, AUTHORING_USAGE } from "./cliAuthoringCommands.js";
 import { unknownCommandMessage } from "./cliAuthoring.js";
+import { SID_PAN_LAYOUTS, SID_PAN_MODES, type SidExportOptions } from "./sidV5.js";
 import { PLAY_USAGE, runPlayCli, runWatchCli } from "./cliPlay.js";
 import { RUN_COMMANDS, RUN_HELP, flagName, takeRunFlag, type RunFlags } from "./cliVerify.js";
 import {
@@ -90,6 +91,13 @@ Options:
                       path). Without it samples must lie below the current
                       directory. May be repeated. The sidwave command never uses the network.
   --song <n>          Score with songs: the song the PRG plays and the PSID starts with, 0-based (default 0).
+  --sid-version <v>   SID output: 4 (versions 2 to 4, up to 3 SIDs), 5 (up to 10 SIDs, with their sides) or auto, which
+                      takes version 5 only when the score needs it. A warning names what the file cannot hold.
+  --sid-model <m>     SID output, version 5: 6581 or 8580 for all SIDs, for a score that mixes them.
+  --sid-pan <layout>[/<mode>]  SID output, version 5: the stereo placement to write (standard, lcr, center-first or
+                      centered; direct, reverse, group or spread). Default: the closest one to the score.
+  --sid-layout <0-6>  SID output, version 5: the address layout to move the SIDs to.
+  --strict            SID output: fail instead of leaving out something that the score asks for.
   --symbols-all       With --target game: also export every internal label as sidwave_int_<label>.
   --json              Machine-readable output on standard output.
 ${RUN_HELP.options}  -h, --help          Show this text.
@@ -119,6 +127,8 @@ interface Options {
   /** `compile --song n`: the song the PRG plays and the PSID starts with (0-based). */
   song?: number;
   zeroPage?: number;
+  /** `compile --sid-*`: how the SIDs of the score map to a SID file. */
+  sid?: SidExportOptions;
   symbols: string[];
   symbolsAll: boolean;
   noMeasure: boolean;
@@ -133,7 +143,7 @@ interface Options {
   analyze: AnalyzeFlags;
 }
 
-const VALUE_FLAGS = new Set(["-o", "--output", "--format", "--allow-dir", "--target", "--origin", "--data-origin", "--zp", "--symbols", "--song", "--asm", "--max-cycles"]);
+const VALUE_FLAGS = new Set(["-o", "--output", "--format", "--allow-dir", "--target", "--origin", "--data-origin", "--zp", "--symbols", "--song", "--asm", "--max-cycles", "--sid-version", "--sid-model", "--sid-pan", "--sid-layout"]);
 
 /** Options that only apply to `compile --target game`. */
 const GAME_FLAGS: Array<[keyof Options, string]> = [
@@ -147,6 +157,21 @@ function parseAddress(flag: string, text: string): number {
   const value = match[3] !== undefined ? Number.parseInt(match[3], 10) : Number.parseInt((match[1] ?? match[2])!, 16);
   if (value > 0xffff) throw new UsageError(`${flag} ${text} is outside $0000-$FFFF`);
   return value;
+}
+
+function parseSidFlag(flag: string, value: string): SidExportOptions {
+  const pick = <T extends string>(allowed: readonly T[], text: string): T => {
+    if (!allowed.includes(text as T)) throw new UsageError(`${flag} needs one of ${allowed.join(", ")}, not "${text}"`);
+    return text as T;
+  };
+  if (flag === "--sid-version") {
+    const version = pick(["auto", "4", "5"], value);
+    return { version: version === "auto" ? version : version === "4" ? 4 : 5 };
+  }
+  if (flag === "--sid-model") return { model: pick(["6581", "8580"] as const, value) };
+  if (flag === "--sid-layout") return { addressLayout: Number(pick(["0", "1", "2", "3", "4", "5", "6"], value)) };
+  const [layout, mode] = value.split("/", 2);
+  return { panLayout: pick(SID_PAN_LAYOUTS, layout!), ...(mode === undefined ? {} : { panMode: pick(SID_PAN_MODES, mode) }) };
 }
 
 function parseArgs(args: string[], command: string): Options {
@@ -174,6 +199,7 @@ function parseArgs(args: string[], command: string): Options {
         if (!/^\d+$/.test(value.trim())) throw new UsageError(`--song needs a song index such as 0 or 2, not "${value}"`);
         options.song = Number(value);
       }
+      else if (arg.startsWith("--sid-")) options.sid = { ...options.sid, ...parseSidFlag(arg, value) };
       else if (arg === "--asm") options.asm = value;
       else if (arg === "--max-cycles") { if (!/^\d+$/.test(value)) throw new UsageError("--max-cycles needs a nonnegative integer"); options.maxCycles = Number(value); }
       else if (arg === "--symbols") options.symbols.push(...value.split(",").map((name) => name.trim()).filter(Boolean));
@@ -258,23 +284,26 @@ function sameFile(a: string, b: string): boolean {
 }
 
 function compile(io: CliIo, options: Options): number {
-  rejectOptions(options, "compile", [["strict", "--strict"], ["force", "--force"]]);
+  rejectOptions(options, "compile", [["force", "--force"]]);
   const file = pickFile(options, "compile");
   if (options.target !== undefined && options.target !== "prg" && options.target !== "game") {
     throw new UsageError(`--target must be prg or game, not ${options.target}`);
   }
   if (options.target === "game") {
+    rejectOptions(options, "compile --target game", [["strict", "--strict"], ["sid", "--sid-version, --sid-model, --sid-pan and --sid-layout"]]);
     if (options.song !== undefined) throw new UsageError("--song is not available with --target game; the game passes the song to init in A");
     return compileGame(io, options, file);
   }
   rejectOptions(options, "compile without --target game", GAME_FLAGS.filter(([key]) => key !== "target"));
   const format = pickFormat(options);
+  if (format !== "sid") rejectOptions(options, "PRG output", [["strict", "--strict"], ["sid", "--sid-version, --sid-model, --sid-pan and --sid-layout"]]);
+  if (options.sid?.version === 4 && Object.keys(options.sid).length > 1) throw new UsageError("--sid-model, --sid-pan and --sid-layout belong to version 5");
   const { text, path } = readScore(io, file);
   const toStdout = options.output === "-";
   const stem = basename(file, extname(file)).replace(/\.sidwave$/i, "");
   const outPath = toStdout ? undefined : resolve(io.cwd, options.output ?? `${stem}.${format}`);
   if (outPath !== undefined && sameFile(outPath, path)) throw new UsageError("the output file is the input file; refusing to overwrite it");
-  const compiled = withFile(file, () => compileSidwaveBytes(parseSidwave(text, confinedReadOptions(io.cwd, options.allowDirs, path)), { format, ...(options.loop === undefined ? {} : { loop: options.loop }), ...(options.song === undefined ? {} : { song: options.song }), ...(options.noSampler ? { sampler: "off" as const } : {}) }));
+  const compiled = withFile(file, () => compileSidwaveBytes(parseSidwave(text, confinedReadOptions(io.cwd, options.allowDirs, path)), { format, ...(options.loop === undefined ? {} : { loop: options.loop }), ...(options.song === undefined ? {} : { song: options.song }), ...(options.noSampler ? { sampler: "off" as const } : {}), ...(format === "sid" ? { sid: { ...options.sid, strict: options.strict } } : {}) }));
   const { summary, bytes } = compiled;
   // SIDWave 1.7, bank.load: external: the sampler bank and its manifest go next to the program, for the host that loads the REU.
   const ua = compiled.result.sampler;

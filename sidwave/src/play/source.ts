@@ -8,8 +8,8 @@ import { extname } from "node:path";
 import { SidwaveOperationError, UsageError, withFile } from "../cliCore.js";
 import type { SidClock, SidEmulation, SidEngine } from "../engine/types.js";
 import { parseSidFile } from "../sidFile.js";
-import { parseSidwave, type ParsedSidwave } from "../sidwave.js";
-import { compileSidwaveToPrg, compileSidwaveToSid, type CompileResult } from "../sidwaveCompiler.js";
+import { parseSidwave, SidwaveValidationError, type ParsedSidwave } from "../sidwave.js";
+import { compileSidwaveToPrg, compileSidwaveToSid, planSidwaveSidExport, type CompileResult } from "../sidwaveCompiler.js";
 import type { SidwaveReadOptions } from "../sidwavePcm.js";
 import { selectScore, type ScoreSelection } from "./select.js";
 import type { PlayTarget } from "./types.js";
@@ -136,7 +136,13 @@ export function buildPlayTune(source: PlaySource, options: TuneOptions): PlayTun
     title: doc.song.title, prg: compiled.prg, seconds: compiled.durationSeconds, skipSeconds: selected.skipSeconds, startBar: selected.startBar,
     loop, clock: doc.song.mode, sids: doc.sids.map(({ address, model }) => ({ address, ...(model ? { model } : {}) })), notes, compiled,
   };
-  const toSid = (score: ParsedSidwave, prg: Uint8Array) => new Uint8Array(compileSidwaveToSid(score, prg).sid);
+  const toSid = (score: ParsedSidwave, prg: Uint8Array) => {
+    const plan = planSidwaveSidExport(score);
+    if (!plan.v5) return new Uint8Array(compileSidwaveToSid(score, prg, { plan }).sid);
+    // VICE and the Ultimate play the PRG of such a score, which needs no support for version 5.
+    if (options.target !== "local") throw new SidwaveValidationError("$.sids", "a score with more than three SIDs, or without a SID at $D400, plays as a PRG here");
+    return new Uint8Array(compileSidwaveToSid(plan.doc, run(() => compileSidwaveToPrg(plan.doc, { loop: selected.loop })).prg, { plan }).sid);
+  };
   try {
     tune.sid = toSid(doc, compiled.prg);
   } catch (error) {

@@ -11,12 +11,14 @@ import {
   OP,
   compileSidwaveToPrg,
   compileSidwaveToSid,
+  planSidwaveSidExport,
   arrangeSidwave,
   hzToSidFrequency,
   SIDWAVE_MEMORY_END,
   sidwaveFrameRate,
   SIDWAVE_HARD_RESTART_FRAMES,
 } from "../src/sidwaveCompiler.js";
+import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { isInfoCode } from "../src/sidwaveLint.js";
 import { unpackNibbles } from "../src/sidwavePcm.js";
 import { midiToHz, noteNameToMidi, parseSidwave, SidwaveValidationError } from "../src/sidwave.js";
@@ -1356,9 +1358,11 @@ test("SIDWAVE refuses illegal SID maps, unsupported PSID maps and songs crossing
     assert.throws(() => parseSidwave(multiScore([{ id: "main", address }], voices)), /SID address.*\$D400\.\.\$D7E0/);
   }
   const four = parseSidwave(multiScore(sidMap(4), voices));
-  assert.throws(() => compileSidwaveToSid(four, compileSidwaveToPrg(four).prg), /PSID supports at most 3 SID chips.*use PRG/);
+  assert.throws(() => compileSidwaveToSid(four, compileSidwaveToPrg(four).prg), /no address layout for \$D400, \$D420, \$D500, \$D460/);
+  assert.equal(compileSidwaveBytes(four, { format: "sid" }).bytes.readUInt16BE(4), 5);
+  assert.throws(() => planSidwaveSidExport(four, { version: 4 }), /at most 3 SIDs.*version 5 or PRG/);
   const moved = parseSidwave(multiScore([{ id: "main", address: "$D420" }], voices));
-  assert.throws(() => compileSidwaveToSid(moved, compileSidwaveToPrg(moved).prg), /primary SID at \$D400.*use PRG/);
+  assert.throws(() => compileSidwaveToSid(moved, compileSidwaveToPrg(moved).prg), /no address layout/);
   const large = multiScore(sidMap(8), Array.from({ length: 24 }, (_, i) => ({
     id: i + 1, patterns: { A: { groove: ["C4", "E4"], length: 0.25 } },
   })));
@@ -1722,7 +1726,7 @@ for (const { name } of SIDWAVE_EXAMPLES) {
       const { sid } = compileSidwaveToSid(doc, compiled.prg);
       assert.equal(sid.readUInt16BE(4), doc.sids.length + 1);
     } else {
-      assert.throws(() => compileSidwaveToSid(doc, compiled.prg), /at most 3 SID chips/);
+      assert.equal(compileSidwaveBytes(doc, { format: "sid" }).bytes.readUInt16BE(4), 5);
     }
 
     const seen = new Set();

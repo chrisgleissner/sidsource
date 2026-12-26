@@ -97,8 +97,8 @@ test("error: bad_magic", () => {
 test("error: bad_version", () => {
   const dvPatch = (v) => patched(psid(), (_b, dv) => dv.setUint16(4, v));
   bad("bad_version", () => parseSidFile(dvPatch(0)));
-  bad("bad_version", () => parseSidFile(dvPatch(5)));
-  bad("bad_version", () => writeSidFile(psid({ version: 5 })));
+  bad("bad_version", () => parseSidFile(dvPatch(6)));
+  bad("bad_version", () => writeSidFile(psid({ version: 6 })));
   bad("bad_version", () => writeSidFile(rsid({ version: 1 })));
   const r1 = patched(rsid(), (b, dv) => dv.setUint16(4, 1));
   bad("bad_version", () => parseSidFile(r1));

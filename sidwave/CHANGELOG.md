@@ -4,6 +4,21 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Added
+
+- SID files with up to 10 SIDs: `compile -o song.sid` writes SID file version 5 for a score with more than three SIDs or without a SID at `$D400`. The compiler moves SIDs to addresses that the format can hold, keeps the side of each SID where possible, and names in a warning what the file cannot hold: how far a SID is panned, and different models. `--sid-version`, `--sid-model`, `--sid-pan` and `--sid-layout` override its choices, and `--strict` fails instead of leaving something out. Scores with up to three SIDs compile to the same bytes as before.
+- `sid info`, `sid edit`, `reconstruct`, `trace`, `render`, `play` and `sidwave/sid-file` read version 5, with its SID addresses, stereo placement, FM chip flag, song lengths and long texts.
+- `convert` to stems works for scores with more than three SIDs.
+
+### Changed
+
+- The engine is libsidplayfp-wasm 1.3.0 (libsidplayfp 3.3.0, libresidfp 1.3.1), which plays version 5 files and FM tunes. Its sound differs slightly from the engine before.
+- A SID file of a score with `pan` or with a title or author of more than 32 characters comes with a warning, because the file cannot hold them.
+
+### Fixed
+
+- `preserve` recorded wrong addresses for the second and third SID of a tune.
+
 ## 0.14.1 - 2026-12-23
 
 ### Fixed

@@ -217,7 +217,7 @@ export async function createPreservation(sidBytes: Uint8Array, options: Preserve
     source: { md5: md5(sidBytes), sha256: sha256(sidBytes), bytes: sidBytes.length, subtune: song, songs: file.songs, magic: file.magic, version: file.version, originalIncluded: !!options.includeOriginal },
     referenceConfiguration: {
       clock, headerClock: file.clock, sidModels: [...file.sidModels], sidCount: original.sidCount,
-      sidAddresses: [0xd400, ...(file.secondSidAddress === undefined ? [] : [0xd000 + file.secondSidAddress * 16]), ...(file.thirdSidAddress === undefined ? [] : [0xd000 + file.thirdSidAddress * 16])],
+      sidAddresses: [...file.sidAddresses],
       loadAddress: file.loadAddress, initAddress: file.initAddress === 0 ? file.loadAddress : file.initAddress, playAddress: file.playAddress,
       speed: songSpeed(file, song), emulation: traceEngine.emulation,
       roms: options.roms && (options.roms.kernal || options.roms.basic || options.roms.chargen)

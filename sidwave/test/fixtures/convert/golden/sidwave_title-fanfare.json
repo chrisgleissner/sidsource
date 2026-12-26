@@ -26,7 +26,15 @@
  },
  "sidwave:title-fanfare -> sid": {
   "ok": true,
-  "losses": []
+  "losses": [
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "SID-PAN: SID file versions 2 to 4 hold no stereo placement: sid1 Left 2, sid2 Right 2; version 5 (--sid-version 5) holds left, centre and right"
+   }
+  ]
  },
  "sidwave:title-fanfare -> midi": {
   "ok": true,

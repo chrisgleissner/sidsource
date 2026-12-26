@@ -187,7 +187,7 @@ function firstSample({ chips, steps }: Timeline): number {
 
 function modelsOf(bytes: Uint8Array, chips: number): Array<"6581" | "8580"> {
   const file = parseSidFile(bytes);
-  return Array.from({ length: chips }, (_, i) => (file.sidModels[i] === "6581" ? "6581" : "8580"));
+  return Array.from({ length: chips }, (_, i) => (file.sidModels[file.v5 ? 0 : i] === "6581" ? "6581" : "8580"));
 }
 
 export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput, options: ReplicaOptions): Promise<ReplicaResult> {

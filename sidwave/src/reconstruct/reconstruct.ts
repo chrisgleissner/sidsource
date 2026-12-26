@@ -695,10 +695,10 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const sampleStart = stream ? withSampleStart(original, stream, trace.originCycle) : undefined;
   if (sampleStart) original = sampleStart.ir;
   const t2 = performance.now();
-  const addresses = [0xd400, file.secondSidAddress, file.thirdSidAddress];
+  const addresses = file.sidAddresses;
   const sids: NonNullable<RecoverOptions["sids"]> = [];
-  for (let i = 0; i < addresses.length && addresses[i] !== undefined; i++) {
-    const model = String(file.sidModels[i]);
+  for (let i = 0; i < addresses.length; i++) {
+    const model = String(file.sidModels[file.v5 ? 0 : i]);
     sids.push({ address: addresses[i]!, ...(model === "6581" || model === "8580" ? { model } : {}) });
   }
   // A player whose samples keep the CPU busy is called once per frame; its few register writes do not show the period.

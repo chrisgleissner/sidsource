@@ -96,9 +96,10 @@ test("a voice that copies another voice is rendered together with its source", a
   assert.ok(result.coupling.some((c) => c.kind === "copy"));
 });
 
-test("scores with digi samples or several SIDs beyond PSID are refused", async () => {
+test("stems of a score with more SIDs than a version 4 file holds render through a version 5 file", async () => {
   const many = parse({ ...PLAIN, sids: { layout: "ultisid8" }, voices: [...PLAIN.voices, ...[4, 5, 6, 7].map((id) => ({ id, instrument: "p", patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 C5" } } }))] });
-  await assert.rejects(() => renderStems(many, { seconds: 1, emulation: "sidlite" }), /at most 3 SIDs|PSID/);
+  const result = await renderStems(many, { seconds: 1, emulation: "sidlite" });
+  assert.equal(result.stems.length, many.voices.length);
 });
 
 test("sidwave render --stems writes mix, stems and a manifest; refuses to overwrite", async () => {

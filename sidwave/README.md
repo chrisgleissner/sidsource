@@ -35,7 +35,7 @@ writeFileSync("song.sid", sid);
 
 ## SID files
 
-`sidwave/sid-file` reads and writes PSID and RSID files (versions 1 to 4): `parseSidFile`, `writeSidFile`, `subtunes`, `songSpeed`, `effectiveInitAddress` and `md5ForSonglengths`. Invalid input throws `SidFileError` with a `code`. `sidwave/songlengths` parses the HVSC Songlengths database: `parseSonglengths`, `parseSonglengthsWithPaths`, `parseDuration` and `lookupSonglength`. Both are also exported from the package root. `sidwave/hvsc` has the header editor (`editSidHeader`), the Songlengths writer and verifier, the STIL parser and the SIDId matcher; see [doc/hvsc.md](doc/hvsc.md).
+`sidwave/sid-file` reads and writes PSID and RSID files (versions 1 to 5): `parseSidFile`, `writeSidFile`, `subtunes`, `songSpeed`, `effectiveInitAddress` and `md5ForSonglengths`. Invalid input throws `SidFileError` with a `code`. `sidwave/songlengths` parses the HVSC Songlengths database: `parseSonglengths`, `parseSonglengthsWithPaths`, `parseDuration` and `lookupSonglength`. Both are also exported from the package root. `sidwave/hvsc` has the header editor (`editSidHeader`), the Songlengths writer and verifier, the STIL parser and the SIDId matcher; see [doc/hvsc.md](doc/hvsc.md).
 
 ```ts
 import { readFileSync } from "node:fs";
