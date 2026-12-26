@@ -7,7 +7,7 @@
 // write would normalise (text after the zero terminator of a string, reserved flag bits, ignored header bytes).
 // The result is validated with the parser; a field combination that the specification forbids is an error.
 
-import { SidFileError, encodeSidHeaderString, isValidSidAddressByte, md5ForSonglengths, parseSidFile, songSpeed, type Clock, type ParseOptions, type SidFile, type SidFileModel, type SongSpeed } from "./sidFile.js";
+import { SidFileError, encodeSidHeaderString, encodeSidV5Texts, isValidSidAddressByte, md5ForSonglengths, parseSidFile, songSpeed, type Clock, type ParseOptions, type SidFile, type SidFileModel, type SongSpeed } from "./sidFile.js";
 import { HvscError } from "./hvsc.js";
 import { legacyMd5ForSonglengths } from "./songlengths.js";
 
@@ -15,7 +15,7 @@ export interface SidEditFields {
   /** Switch between PSID and RSID. */
   magic?: "PSID" | "RSID";
   /** Header version 1 to 4. Without it the version is raised when another edited field needs a newer one. */
-  version?: 1 | 2 | 3 | 4;
+  version?: 1 | 2 | 3 | 4 | 5;
   name?: string;
   author?: string;
   released?: string;
@@ -137,13 +137,22 @@ export function editSidHeader(bytes: Uint8Array, fields: SidEditFields, options:
   for (const key of Object.keys(fields)) if (!FIELD_NAMES.has(key)) throw bad(`unknown field "${key}"`);
   const before: SidFile = parseSidFile(bytes, options);
   const oldVersion = before.version;
+  if (fields.version !== undefined && fields.version !== oldVersion && (oldVersion === 5 || (fields.version as number) === 5)) {
+    throw new HvscError("bad_combination", "an edit cannot turn a file into version 5 or back, because version 5 stores its SIDs in another way");
+  }
+  if (before.v5) {
+    for (const key of ["sid2Model", "sid3Model", "secondSidAddress", "thirdSidAddress"] as const) {
+      if (fields[key] !== undefined) throw new HvscError("bad_combination", `${key} does not exist in version 5, which has one model and one address layout for all SIDs`);
+    }
+    if (fields.songs !== undefined && fields.songs !== before.songs && before.v5.songLengthsMs) throw new HvscError("bad_combination", "the file holds a table of song lengths, so the number of songs cannot change");
+  }
   const oldHeaderSize = oldVersion === 1 ? 0x76 : 0x7c;
   const rawU16 = (b: Uint8Array, o: number): number => (b[o]! << 8) | b[o + 1]!;
 
   // Values from the edit, checked.
   const f: SidEditFields = {
     magic: fields.magic === undefined ? undefined : oneOf("magic", fields.magic, ["PSID", "RSID"] as const),
-    version: fields.version === undefined ? undefined : (integer("version", fields.version, 1, 4) as 1 | 2 | 3 | 4),
+    version: fields.version === undefined ? undefined : (integer("version", fields.version, 1, 5) as 1 | 2 | 3 | 4 | 5),
     name: fields.name, author: fields.author, released: fields.released,
     songs: fields.songs === undefined ? undefined : integer("songs", fields.songs, 1, 256),
     startSong: fields.startSong === undefined ? undefined : integer("startSong", fields.startSong, 1, 256),
@@ -310,9 +319,19 @@ export function editSidHeader(bytes: Uint8Array, fields: SidEditFields, options:
     }
   }
 
-  text("name", 0x16, f.name, before.name);
-  text("author", 0x36, f.author, before.author);
-  text("released", 0x56, f.released, before.released);
+  if (before.v5) {
+    const texts = { name: f.name ?? before.name, author: f.author ?? before.author, released: f.released ?? before.released };
+    if (texts.name !== before.name || texts.author !== before.author || texts.released !== before.released) {
+      out.set(encodeSidV5Texts(texts.name, texts.author, texts.released), 0x16);
+      for (const field of ["name", "author", "released"] as const) {
+        if (texts[field] !== before[field]) note(field, JSON.stringify(before[field]), JSON.stringify(texts[field]), 0x16, 96);
+      }
+    }
+  } else {
+    text("name", 0x16, f.name, before.name);
+    text("author", 0x36, f.author, before.author);
+    text("released", 0x56, f.released, before.released);
+  }
 
   // Flags and the v2+ bytes.
   if (newVersion >= 2) {
@@ -389,7 +408,7 @@ export function editSidHeader(bytes: Uint8Array, fields: SidEditFields, options:
     warnings.push(`flag bit 1 is kept; it now means ${f.magic === "RSID" ? "BASIC" : "PlaySID specific"} instead of ${before.magic === "RSID" ? "BASIC" : "PlaySID specific"}`);
   }
   if (finalMus) warnings.push("the MUS player flag is set: the data is Compute!'s Sidplayer MUS and needs an external player");
-  if ((finalModels[1] !== "unknown" && after.secondSidAddress === undefined) || (finalModels[2] !== "unknown" && after.thirdSidAddress === undefined)) {
+  if (!before.v5 && ((finalModels[1] !== "unknown" && after.secondSidAddress === undefined) || (finalModels[2] !== "unknown" && after.thirdSidAddress === undefined))) {
     warnings.push("a model is set for a second or third SID that has no address, so it has no effect");
   }
   if (newMagic === "RSID" && before.magic === "PSID") warnings.push("RSID files need a real C64 environment; check the result in a player that supports RSID");

@@ -151,11 +151,16 @@ function infoText(file: string, info: SidInfoRecord, stilText: string): string {
     `${file}: ${info.magic} v${info.version}, ${info.songs} song${info.songs === 1 ? "" : "s"}, start song ${info.startSong}`,
     `name: ${info.name}`, `author: ${info.author}`, `released: ${info.released}`,
     `load ${hex(info.loadAddress)}, init ${hex(info.initAddress)}, play ${hex(info.playAddress)}`,
-    `clock ${info.clock}, SID models ${info.sidModels.join("/")}, speed ${info.speeds.every((v) => v === info.speeds[0]) ? `${info.speeds[0]}${info.songs > 1 ? " (all songs)" : ""}` : info.speeds.join(",")}`,
+    `clock ${info.clock}, SID models ${info.v5 ? info.sidModels[0] : info.sidModels.join("/")}, speed ${info.speeds.every((v) => v === info.speeds[0]) ? `${info.speeds[0]}${info.songs > 1 ? " (all songs)" : ""}` : info.speeds.join(",")}`,
     `md5 ${info.md5}`,
     `size ${info.sizeBytes} bytes, data ${info.payloadBytes} bytes`,
   ];
-  if (info.secondSidAddress !== undefined) lines.push(`second SID ${hex(info.secondSidAddress)}${info.thirdSidAddress === undefined ? "" : `, third SID ${hex(info.thirdSidAddress)}`}`);
+  if (info.v5) {
+    const { v5 } = info;
+    if (v5.count > 1) lines.push(`${v5.count} SIDs at ${info.sidAddresses.map((address) => hex(address)).join(", ")}, placement ${v5.panLayout}/${v5.panMode}`);
+    if (v5.fmOpl) lines.push("needs the FM chip of an SFX Sound Expander or FM-YAM");
+    if (v5.songLengthsMs) lines.push(`song lengths in the file: ${v5.songLengthsMs.map((ms) => `${ms / 1000}s`).join(", ")}`);
+  } else if (info.secondSidAddress !== undefined) lines.push(`second SID ${hex(info.secondSidAddress)}${info.thirdSidAddress === undefined ? "" : `, third SID ${hex(info.thirdSidAddress)}`}`);
   else if (info.thirdSidAddress !== undefined) lines.push(`third SID ${hex(info.thirdSidAddress)}`);
   const flags = [info.musPlayer ? "MUS player" : "", info.psidSpecific ? "PlaySID specific" : "", info.basic ? "BASIC" : ""].filter(Boolean);
   if (flags.length > 0) lines.push(`flags: ${flags.join(", ")}`);

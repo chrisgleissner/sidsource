@@ -5,10 +5,11 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { parseSidwave, SidwaveValidationError, type ParsedSidwave } from "./sidwave.js";
-import { compileSidwaveToPrg, compileSidwaveToSid, validateSidwavePsidMap, type CompileResult, type EffectSummary } from "./sidwaveCompiler.js";
+import { compileSidwaveToPrg, compileSidwaveToSid, planSidwaveSidExport, type CompileResult, type EffectSummary } from "./sidwaveCompiler.js";
 import { SIDWAVE_SCORE_RESOURCES, readSidwaveExample } from "./sidwaveExamples.js";
 import { createImportResolver } from "./sidwaveLibs.js";
 import { formatFinding, isInfoCode, type SidwaveFinding } from "./sidwaveLint.js";
+import type { SidExportNote, SidExportOptions } from "./sidV5.js";
 import type { SidwaveFileReader, SidwaveReadOptions, SidwaveUsedLibrary } from "./sidwavePcm.js";
 
 /**
@@ -89,6 +90,8 @@ export interface CompileSummary {
   worstCaseCyclesPerCall: number;
   lintFindings: number;
   warnings: string[];
+  /** A SID file: its header version, the address of each SID, and what the file changes or cannot hold. */
+  sidExport?: { version: number; sids: Array<{ id: string; address: number }>; notes: SidExportNote[] };
   /** SIDWave 1.4, a score with `imports`: the libraries it uses, so licence obligations are visible. */
   libraries?: SidwaveUsedLibrary[];
   /** SIDWave 1.4, a score with `effects`: the address of the `sfx` entry and the effects with their indexes. */
@@ -121,6 +124,8 @@ export interface CompileBytesOptions {
   sampler?: "on" | "off";
   /** SIDWave 1.7: see {@link SidwaveCompileOptions.samplerOriginBeats}. */
   samplerOriginBeats?: number;
+  /** `format: "sid"`: the header version and how the SIDs of the score map to it. */
+  sid?: SidExportOptions;
 }
 
 export function compileSidwaveBytes(doc: ParsedSidwave, options: CompileBytesOptions = {}): CompiledScore {
@@ -129,11 +134,12 @@ export function compileSidwaveBytes(doc: ParsedSidwave, options: CompileBytesOpt
     const { sampler: _sampler, ...rest } = doc;
     doc = rest;
   }
-  // Refuse a PSID of a sampler score before compiling it.
-  if (format === "sid" && doc.sampler) validateSidwavePsidMap(doc);
+  // The plan refuses a score that no SID file can hold, and gives each SID its address in the file, before the compile.
+  const plan = format === "sid" ? planSidwaveSidExport(doc, options.sid) : undefined;
+  if (plan) doc = plan.doc;
   const result = compileSidwaveToPrg(doc, { ...(options.loop === undefined ? {} : { loop: options.loop }), ...(options.song === undefined ? {} : { song: options.song }),
     ...(options.samplerOriginBeats === undefined ? {} : { samplerOriginBeats: options.samplerOriginBeats }) });
-  const bytes = format === "sid" ? compileSidwaveToSid(doc, result.prg, { startSong: result.startSong ?? 0 }).sid : result.prg;
+  const bytes = format === "sid" ? compileSidwaveToSid(doc, result.prg, { startSong: result.startSong ?? 0, plan }).sid : result.prg;
   const ua = result.sampler;
   const summary: CompileSummary = {
     format,
@@ -152,7 +158,8 @@ export function compileSidwaveBytes(doc: ParsedSidwave, options: CompileBytesOpt
     loop: options.loop ?? true,
     worstCaseCyclesPerCall: result.worstCaseCyclesPerCall,
     lintFindings: (result.lint ?? []).length,
-    warnings: result.warnings,
+    warnings: plan ? [...result.warnings, ...plan.notes.map(({ code, message }) => `${code}: ${message}`)] : result.warnings,
+    ...(plan ? { sidExport: { version: plan.v5 ? 5 : bytes.readUInt16BE(4), sids: doc.sids.map(({ id, address }) => ({ id, address })), notes: plan.notes } } : {}),
     ...(doc.libraries ? { libraries: doc.libraries } : {}),
     ...(result.effects ? { sfxAddress: result.sfxAddress, effects: result.effects } : {}),
     ...(ua ? { sampler: { load: ua.load, base: ua.base, bankBytes: ua.bank.bytes.length, embeddedBytes: ua.embeddedBytes,

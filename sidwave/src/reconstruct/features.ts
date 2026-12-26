@@ -16,7 +16,7 @@ export interface HeaderFeatures {
   /** Model of the first SID: "6581", "8580", "both" (the header allows either) or "unknown". */
   model: "6581" | "8580" | "both" | "unknown";
   clock: "PAL" | "NTSC" | "both" | "unknown";
-  sidCount: 1 | 2 | 3;
+  sidCount: number;
   /** Speed flag of the subtune. */
   speed: "VBI" | "CIA";
 }
@@ -68,7 +68,7 @@ export function headerFeatures(file: SidFile, subtune: number): HeaderFeatures {
     magic: file.magic,
     model: model === "6581+8580" ? "both" : model,
     clock: file.clock === "PAL+NTSC" ? "both" : file.clock,
-    sidCount: file.thirdSidAddress !== undefined ? 3 : file.secondSidAddress !== undefined ? 2 : 1,
+    sidCount: file.sidAddresses.length,
     speed: songSpeed(file, subtune),
   };
 }

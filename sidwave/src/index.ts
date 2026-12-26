@@ -16,6 +16,7 @@ export * from "./sidwaveExamples.js";
 export * from "./sidwaveOps.js";
 export * from "./sidwaveLibs.js";
 export * from "./sidFile.js";
+export * from "./sidV5.js";
 export * from "./songlengths.js";
 export * from "./hvscIndex.js";
 export * from "./audio/generateSidwave.js";

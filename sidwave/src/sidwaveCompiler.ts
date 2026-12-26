@@ -17,6 +17,7 @@ import { fastVolumeMask } from "./sidwave18/fastVolumeDigi.js";
 import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiDataBytes, digiPeakCycles, digiPeriod, validateDigiRate } from "./sidwaveDigi.js";
 import { buildSamplerBank, SAMPLER_OPCODE, samplerCommandCycles, samplerEmbeddedBytes, samplerFrameCommands, samplerFrames, samplerFrameWrites, samplerHits, samplerPlayerAsm, type SamplerBank, type SamplerBankEntry, type SamplerConfig, type SamplerEvents, type SamplerSpan } from "./sidwaveSampler.js";
 import { AssemblyError } from "6502-toolkit/assembler";
+import { planSidV5, SID_PAN_LAYOUTS, SID_PAN_MODES, SID_V5_PRIMARY, type SidExportNote, type SidExportOptions, type SidV5Plan } from "./sidV5.js";
 import { sectionBarBeats, tickShare, type GlobalTable } from "./sidwave.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidwave16/index.js";
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
@@ -1235,6 +1236,7 @@ export function compileSidwaveStem(doc: ParsedSidwave, arrangement: Arrangement,
   return compileSidwaveToSid(metadata, compilePlayer(metadata, {}, projected).prg).sid;
 }
 
+/** Refuses the scores that no SID file can hold. */
 export function validateSidwavePsidMap(doc: ParsedSidwave): void {
   if (doc.sampler) {
     throw new SidwaveValidationError("$.sampler", "the Ultimate Audio sampler needs PRG or game output: a SID player cannot load the REU bank or map $DF20. Compile with --no-sampler (compile option sampler: \"off\") for the SID-only PSID");
@@ -1242,29 +1244,84 @@ export function validateSidwavePsidMap(doc: ParsedSidwave): void {
   if (doc.samples && doc.songs?.length) {
     throw new SidwaveValidationError("$.samples", "a SID file with samples holds one song; use PRG output, or remove songs");
   }
-  if (doc.sids.length > 3) {
-    throw new SidwaveValidationError("$.sids", "PSID supports at most 3 SID chips; use PRG output for more than 3 SIDs");
-  }
-  if (!doc.sids.some(({ address }) => address === 0xd400)) {
-    throw new SidwaveValidationError("$.sids", "PSID requires a primary SID at $D400; use PRG output for this map");
-  }
+}
+
+/** A score as a SID file: compile `doc`, whose SIDs lie at the addresses of the file, and pass this to {@link compileSidwaveToSid}. */
+export interface SidwaveSidExport {
+  doc: ParsedSidwave;
+  /** The version 5 header; absent for versions 2 to 4. */
+  v5?: SidV5Plan;
+  /** What the file changes or cannot hold. */
+  notes: SidExportNote[];
 }
 
 /**
- * Wraps the compiled PRG in a PSID v2-v4 file. Init and play are the player's fixed entry points;
+ * Plans the SID file of a score. Up to three SIDs with one at $D400 become a version 2 to 4 file; other maps, or
+ * `version: 5`, become a version 5 file, in which SIDs can move to another address. `keepAddresses` is for code that
+ * is compiled already and refuses a map that the format cannot address.
+ */
+export function planSidwaveSidExport(doc: ParsedSidwave, options: SidExportOptions = {}, keepAddresses = false): SidwaveSidExport {
+  validateSidwavePsidMap(doc);
+  const wanted = options.version ?? "auto";
+  const fits = doc.sids.length <= 3 && doc.sids.some(({ address }) => address === SID_V5_PRIMARY);
+  const five = wanted === 5 || (wanted === "auto" && (!fits || [options.model, options.panLayout, options.panMode, options.addressLayout].some((value) => value !== undefined)));
+  const notes: SidExportNote[] = [];
+  let result: SidwaveSidExport;
+  if (five) {
+    let v5: SidV5Plan;
+    try {
+      v5 = planSidV5(doc.sids, options, keepAddresses);
+    } catch (error) {
+      if (error instanceof RangeError) throw new SidwaveValidationError("$.sids", error.message);
+      throw error;
+    }
+    notes.push(...v5.notes);
+    result = { doc: { ...doc, sids: doc.sids.map((sid, i) => ({ ...sid, address: v5.addresses[i]! })) }, v5, notes };
+  } else {
+    if (!fits) {
+      throw new SidwaveValidationError("$.sids", doc.sids.length > 3 ? "SID file versions 2 to 4 hold at most 3 SIDs; use version 5 or PRG output"
+        : "SID file versions 2 to 4 need a primary SID at $D400; use version 5 or PRG output");
+    }
+    const panned = doc.sids.filter(({ pan }) => pan !== undefined);
+    if (panned.length) {
+      notes.push({ code: "SID-PAN", loss: true, message: `SID file versions 2 to 4 hold no stereo placement: ${panned.map(({ id, pan }) => `${id} ${pan}`).join(", ")}; version 5 (--sid-version 5) holds left, centre and right` });
+    }
+    result = { doc, notes };
+  }
+  const { cut } = sidTexts(doc, five);
+  if (cut.length) notes.push({ code: "SID-TEXT", loss: true, message: `the SID file header has room for 32 characters of the ${cut.join(" and the ")}` });
+  if (doc.cpu === "turbo") notes.push({ code: "SID-CPU", loss: true, message: "a SID file cannot ask for a turbo CPU, which this score needs; at 1 MHz it may not play at the right speed" });
+  const lost = notes.filter(({ loss }) => loss);
+  if (options.strict && lost.length) throw new SidwaveValidationError("$.sids", `the SID file would not hold the whole score: ${lost.map(({ message }) => message).join("; ")}`);
+  return result;
+}
+
+const SID_RELEASED = "c64bridge SIDWAVE";
+
+/** Title and author for the header, and which of them it has to cut. Version 5 shares 96 bytes between its texts. */
+function sidTexts(doc: ParsedSidwave, five: boolean): { title: string; author: string; cut: string[] } {
+  const title = doc.song.title ?? "Untitled";
+  const author = doc.song.author ?? "SIDWAVE";
+  const packed = five && [...title].length + [...author].length + SID_RELEASED.length + 2 <= 96 && title !== "" && author !== "";
+  return { title, author, cut: packed ? [] : [...([...title].length > 32 ? ["title"] : []), ...([...author].length > 32 ? ["author"] : [])] };
+}
+
+/**
+ * Wraps the compiled PRG in a SID file of version 2 to 5. Init and play are the player's fixed entry points;
  * the clock flag follows the document's mode. Multispeed init sets the CIA play rate.
  * `entryAddress` is accepted for compatibility and ignored.
  */
 export function compileSidwaveToSid(
   doc: ParsedSidwave,
   prg: Uint8Array,
-  options?: { entryAddress?: number; initAddress?: number; playAddress?: number; startSong?: number; relocation?: { startPage: number; pageLength: number } },
+  options?: { entryAddress?: number; initAddress?: number; playAddress?: number; startSong?: number; relocation?: { startPage: number; pageLength: number }; plan?: SidwaveSidExport },
 ): { sid: Buffer } {
-  validateSidwavePsidMap(doc);
-  const primary = doc.sids.find(({ address }) => address === 0xd400)!;
-  const headerSids = [primary, ...doc.sids.filter((sid) => sid !== primary)];
-  const version = headerSids.length >= 3 ? 4 : headerSids.length === 2 ? 3 : 2;
-  // HVSC SID_file_format.txt: v2-v4 all start their data at $7C.
+  // Without a plan the PRG is compiled already, so its SIDs stay where they are.
+  const { v5 } = options?.plan ?? planSidwaveSidExport(doc, {}, true);
+  const primary = doc.sids.find(({ address }) => address === 0xd400);
+  const headerSids = v5 || !primary ? [] : [primary, ...doc.sids.filter((sid) => sid !== primary)];
+  const version = v5 ? 5 : headerSids.length >= 3 ? 4 : headerSids.length === 2 ? 3 : 2;
+  // HVSC SID_file_format.txt: v2-v5 all start their data at $7C.
   const headerSize = 0x7c;
   const header = Buffer.alloc(headerSize, 0);
   // Samples need the interrupts of a real C64, which only an RSID describes. Its init is the installer of the PRG: it
@@ -1279,31 +1336,43 @@ export function compileSidwaveToSid(
   header.writeUInt16BE(doc.songs?.length ?? 1, 14); // songs
   header.writeUInt16BE((options?.startSong ?? 0) + 1, 16); // start song (1-based); the first song by default
   header.writeUInt32BE(real ? 0 : psidSpeedBits(doc, !doc.songs && needsTimer(doc.song.mode, doc.speed, playerCallRate(doc))), 18); // bit n selects CIA timer timing for song n+1
-  writeLatin1(header, doc.song.title ?? "Untitled", 0x16);
-  writeLatin1(header, doc.song.author ?? "SIDWAVE", 0x36);
-  writeLatin1(header, "c64bridge SIDWAVE", 0x56);
+  const { title, author, cut } = sidTexts(doc, v5 !== undefined);
+  const long = [...title].length > 32 || [...author].length > 32;
+  if (long && !cut.length) {
+    let at = 0x16;
+    for (const text of [title, author, SID_RELEASED]) at += writeLatin1(header, text, at, 96) + 1;
+  } else {
+    writeLatin1(header, title, 0x16);
+    writeLatin1(header, author, 0x36);
+    writeLatin1(header, SID_RELEASED, 0x56);
+  }
   const clockBits = doc.song.mode === "NTSC" ? 0b10 : 0b01;
   const flags = headerSids.reduce((bits, { model }, i) =>
     bits | ((model === "6581" ? 1 : model === "8580" ? 2 : 0) << (4 + 2 * i)), clockBits << 2);
-  header.writeUInt16BE(flags, 0x76);
+  const modelBits = v5?.model === "6581" ? 1 : v5?.model === "8580" ? 2 : 0;
+  header.writeUInt16BE(v5 ? flags | (modelBits << 4) | (SID_PAN_LAYOUTS.indexOf(v5.panLayout) << 6) | (SID_PAN_MODES.indexOf(v5.panMode) << 8) : flags, 0x76);
   if (options?.relocation) {
     header[0x78] = options.relocation.startPage;
     header[0x79] = options.relocation.pageLength;
   }
-  if (version >= 3) header[0x7a] = (headerSids[1]!.address - 0xd000) >> 4;
-  if (version >= 4) header[0x7b] = (headerSids[2]!.address - 0xd000) >> 4;
+  if (v5 && v5.count > 1) {
+    header[0x7a] = (v5.addressLayout << 4) | v5.count;
+    header[0x7b] = v5.start === undefined ? 0 : (v5.start - 0xd000) >> 4;
+  }
+  if (!v5 && version >= 3) header[0x7a] = (headerSids[1]!.address - 0xd000) >> 4;
+  if (!v5 && version >= 4) header[0x7b] = (headerSids[2]!.address - 0xd000) >> 4;
   const body = Buffer.isBuffer(prg) ? prg : Buffer.from(prg);
   return { sid: Buffer.concat([header, body]) };
 }
 
-function writeLatin1(buf: Buffer, text: string, offset: number): void {
+function writeLatin1(buf: Buffer, text: string, offset: number, limit = 32): number {
   let safe = "";
   for (const ch of text) {
     const code = ch.codePointAt(0)!;
     safe += code < 0x20 || (code >= 0x7f && code <= 0x9f) ? " " : code <= 0xff ? ch : "?";
-    if (safe.length === 32) break;
+    if (safe.length === limit) break;
   }
-  buf.write(safe, offset, 32, "latin1");
+  return buf.write(safe, offset, limit, "latin1");
 }
 
 export function hzToSidFrequency(hz: number, system: SystemMode): number {

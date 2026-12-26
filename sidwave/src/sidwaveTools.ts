@@ -8,7 +8,7 @@ import { extname, resolve } from "node:path";
 import { SidwaveOperationError } from "./cliCore.js";
 import { createLibsidplayfpEngine } from "./engine/libsidplayfp.js";
 import type { SidClock, SidEmulation, SidEngine, SystemRoms } from "./engine/types.js";
-import { md5ForSonglengths, parseSidFile, songSpeed, subtunes } from "./sidFile.js";
+import { md5ForSonglengths, parseSidFile, songSpeed, subtunes, type SidV5Header } from "./sidFile.js";
 import { lookupSonglength, parseSonglengths, type SonglengthsDb } from "./songlengths.js";
 import { parseSidwave } from "./sidwave.js";
 import { compileSidwaveBytes, confinedReadOptions, type CompileSummary } from "./sidwaveOps.js";
@@ -137,6 +137,10 @@ export interface SidInfo {
   sidModels: string[];
   secondSidAddress?: number;
   thirdSidAddress?: number;
+  /** The address of every SID, the first at $D400. */
+  sidAddresses: number[];
+  /** Version 5: stereo placement, the FM chip, and the song lengths in the file. */
+  v5?: SidV5Header;
   speeds: Array<"VBI" | "CIA">;
   sizeBytes: number;
   payloadBytes: number;
@@ -158,6 +162,7 @@ export function sidInfo(bytes: Uint8Array, options: { songlengths?: SonglengthsD
     playAddress: file.playAddress, clock: file.clock, sidModels: [...file.sidModels],
     ...(file.secondSidAddress === undefined ? {} : { secondSidAddress: file.secondSidAddress }),
     ...(file.thirdSidAddress === undefined ? {} : { thirdSidAddress: file.thirdSidAddress }),
+    sidAddresses: file.sidAddresses, ...(file.v5 ? { v5: file.v5 } : {}),
     speeds: subtunes(file).map((song) => songSpeed(file, song)),
     sizeBytes: bytes.length, payloadBytes: file.payload.length, md5: md5ForSonglengths(bytes), warnings: file.warnings,
   };

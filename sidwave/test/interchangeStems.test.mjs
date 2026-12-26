@@ -96,9 +96,10 @@ test("a voice that copies another voice is rendered together with its source", a
   assert.ok(result.coupling.some((c) => c.kind === "copy"));
 });
 
-test("scores with digi samples or several SIDs beyond PSID are refused", async () => {
+test("stems of a score with more SIDs than a version 4 file holds render through a version 5 file", async () => {
   const many = parse({ ...PLAIN, sids: { layout: "ultisid8" }, voices: [...PLAIN.voices, ...[4, 5, 6, 7].map((id) => ({ id, instrument: "p", patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 C5" } } }))] });
-  await assert.rejects(() => renderStems(many, { seconds: 1, emulation: "sidlite" }), /at most 3 SIDs|PSID/);
+  const result = await renderStems(many, { seconds: 1, emulation: "sidlite" });
+  assert.equal(result.stems.length, many.voices.length);
 });
 
 test("sidwave render --stems writes mix, stems and a manifest; refuses to overwrite", async () => {
@@ -138,9 +139,8 @@ test("sidwave render --stems writes mix, stems and a manifest; refuses to overwr
     assert.equal((await run("plain.yaml", "--stems", "--sample-rate", "22050", "--seconds", "1", "--emulation", "sidlite", "-o", "alias")).code, 0);
     assert.equal(new WaveFile(fs.readFileSync(path.join(dir, "alias", "plain.mix.wav"))).fmt.sampleRate, 22050);
     assert.equal((await run("plain.yaml", "--stems", "--json", "-o", "alias", "--force", "--seconds", "1", "--engine", "sidlite")).code, 0);
-    const many = { ...PLAIN, sids: { layout: "ultisid8" }, voices: [...PLAIN.voices, ...[4, 5, 6, 7].map((id) => ({ id, instrument: "p", patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 C5" } } }))] };
-    fs.writeFileSync(path.join(dir, "many.yaml"), yaml.stringify(many));
-    const refused = await run("many.yaml", "--stems", "--json", "-o", "refused", "--engine", "sidlite", "--seconds", "1");
+    fs.copyFileSync(new URL("../data/sound/examples/digi_groove.yaml", import.meta.url), path.join(dir, "digi.yaml"));
+    const refused = await run("digi.yaml", "--stems", "--json", "-o", "refused", "--engine", "sidlite", "--seconds", "1");
     assert.equal(refused.code, 5, "a refused score is limit_exceeded");
     assert.equal(JSON.parse(refused.out).error.category, "limit_exceeded");
     fs.writeFileSync(path.join(dir, "bad.yaml"), "sidwave: 1.7\nvoices: nonsense\n");

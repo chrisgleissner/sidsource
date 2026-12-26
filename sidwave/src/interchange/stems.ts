@@ -5,7 +5,7 @@
 
 import { StemsRefusedError } from "./errors.js";
 import type { ParsedSidwave } from "../sidwave.js";
-import { arrangeSidwave, compileSidwaveToPrg, compileSidwaveToSid } from "../sidwaveCompiler.js";
+import { arrangeSidwave, compileSidwaveToPrg, compileSidwaveToSid, planSidwaveSidExport } from "../sidwaveCompiler.js";
 import { songDoc } from "../sidwaveSongs.js";
 import { createLibsidplayfpEngine, type SidEngine, type SidEmulation } from "../engine/libsidplayfp.js";
 
@@ -103,8 +103,9 @@ export function keepVoices(doc: ParsedSidwave, keep: ReadonlySet<number>): Parse
 }
 
 function toPsid(doc: ParsedSidwave): Uint8Array {
-  const prg = compileSidwaveToPrg(doc);
-  return new Uint8Array(compileSidwaveToSid(doc, prg.prg, { initAddress: prg.initAddress, playAddress: prg.playAddress }).sid);
+  const plan = planSidwaveSidExport(doc);
+  const prg = compileSidwaveToPrg(plan.doc);
+  return new Uint8Array(compileSidwaveToSid(plan.doc, prg.prg, { initAddress: prg.initAddress, playAddress: prg.playAddress, plan }).sid);
 }
 
 /** The voice groups of the stems in output order, without rendering: each voice with the voices it copies or follows. */
@@ -113,12 +114,11 @@ export function stemVoiceGroups(input: ParsedSidwave, song = 0): number[][] {
   return doc.voices.map((voice) => [...dependencies(doc, voice.id)].sort((a, b) => a - b));
 }
 
-/** Renders the mix and one stem per voice. Throws for scores that cannot be a PSID (digi samples, more than 3 SIDs). */
+/** Renders the mix and one stem per voice. Throws for scores with digi samples. */
 export async function renderStems(input: ParsedSidwave, options: StemOptions = {}): Promise<StemResult> {
   const doc = input.songs ? songDoc(input, options.song ?? 0) : input;
   if (options.song && !input.songs) throw new StemsRefusedError("the score has no songs");
   if (doc.samples || doc.digiVoices?.length) throw new StemsRefusedError("stems of scores with digi samples are not supported (the PSID player omits the CIA2 NMI samples)");
-  if (doc.sids.length > 3) throw new StemsRefusedError("stems are rendered through a PSID, which supports at most 3 SIDs");
   const emulation = options.emulation ?? "sidlite";
   const engine = options.engine ?? createLibsidplayfpEngine({ emulation });
   const arrangement = arrangeSidwave(doc);

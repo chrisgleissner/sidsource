@@ -35,7 +35,7 @@ writeFileSync("song.sid", sid);
 
 ## SID files
 
-`sidwave/sid-file` reads and writes PSID and RSID files (versions 1 to 4): `parseSidFile`, `writeSidFile`, `subtunes`, `songSpeed`, `effectiveInitAddress` and `md5ForSonglengths`. Invalid input throws `SidFileError` with a `code`. `sidwave/songlengths` parses the HVSC Songlengths database: `parseSonglengths`, `parseSonglengthsWithPaths`, `parseDuration` and `lookupSonglength`. Both are also exported from the package root. `sidwave/hvsc` has the header editor (`editSidHeader`), the Songlengths writer and verifier, the STIL parser and the SIDId matcher; see [doc/hvsc.md](doc/hvsc.md).
+`sidwave/sid-file` reads and writes PSID and RSID files (versions 1 to 5): `parseSidFile`, `writeSidFile`, `subtunes`, `songSpeed`, `effectiveInitAddress` and `md5ForSonglengths`. Invalid input throws `SidFileError` with a `code`. `sidwave/songlengths` parses the HVSC Songlengths database: `parseSonglengths`, `parseSonglengthsWithPaths`, `parseDuration` and `lookupSonglength`. Both are also exported from the package root. `sidwave/hvsc` has the header editor (`editSidHeader`), the Songlengths writer and verifier, the STIL parser and the SIDId matcher; see [doc/hvsc.md](doc/hvsc.md).
 
 ```ts
 import { readFileSync } from "node:fs";
@@ -414,7 +414,7 @@ setTempo(up.text, { bpm: 90 }).report.changed; // ["/tempo"]
 
 ## Engine
 
-`sidwave/engine` renders and traces SID files with [libsidplayfp-wasm](https://www.npmjs.com/package/libsidplayfp-wasm) (reSIDfp or SIDLite). `sidwave/verify` compares the SID register writes of two tunes (levels T0 and T1) and, with a SIDLite engine, their PCM (level A0). The package is an optional peer dependency (`^1.1.1`): install it yourself (also for `render`, `trace`, `verify`, `reconstruct` of a SID file, local playback and the other commands that emulate the SID).
+`sidwave/engine` renders and traces SID files with [libsidplayfp-wasm](https://www.npmjs.com/package/libsidplayfp-wasm) (reSIDfp or SIDLite). `sidwave/verify` compares the SID register writes of two tunes (levels T0 and T1) and, with a SIDLite engine, their PCM (level A0). The package is an optional peer dependency (`^1.3.0`): install it yourself (also for `render`, `trace`, `verify`, `reconstruct` of a SID file, local playback and the other commands that emulate the SID).
 
 ```bash
 npm install libsidplayfp-wasm
