@@ -414,7 +414,7 @@ setTempo(up.text, { bpm: 90 }).report.changed; // ["/tempo"]
 
 ## Engine
 
-`sidwave/engine` renders and traces SID files with [libsidplayfp-wasm](https://www.npmjs.com/package/libsidplayfp-wasm) (reSIDfp or SIDLite). `sidwave/verify` compares the SID register writes of two tunes (levels T0 and T1) and, with a SIDLite engine, their PCM (level A0). The package is an optional peer dependency (`^1.1.1`): install it yourself (also for `render`, `trace`, `verify`, `reconstruct` of a SID file, local playback and the other commands that emulate the SID).
+`sidwave/engine` renders and traces SID files with [libsidplayfp-wasm](https://www.npmjs.com/package/libsidplayfp-wasm) (reSIDfp or SIDLite). `sidwave/verify` compares the SID register writes of two tunes (levels T0 and T1) and, with a SIDLite engine, their PCM (level A0). The package is an optional peer dependency (`^1.3.0`): install it yourself (also for `render`, `trace`, `verify`, `reconstruct` of a SID file, local playback and the other commands that emulate the SID).
 
 ```bash
 npm install libsidplayfp-wasm

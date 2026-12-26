@@ -1,6 +1,6 @@
 {
   "name": "sidwave",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "description": "SIDWave music format for the SID chip: parser, compiler to C64 PRG and PSID, linter, generator and offline analysis",
   "type": "module",
   "main": "./dist/index.js",
@@ -184,7 +184,7 @@
     "url": "https://github.com/chrisgleissner/sidwave/issues"
   },
   "peerDependencies": {
-    "libsidplayfp-wasm": "^1.1.1"
+    "libsidplayfp-wasm": "^1.3.0"
   },
   "peerDependenciesMeta": {
     "libsidplayfp-wasm": {
@@ -193,7 +193,7 @@
   },
   "devDependencies": {
     "fast-xml-parser": "^5.2.5",
-    "libsidplayfp-wasm": "1.1.1",
+    "libsidplayfp-wasm": "1.3.0",
     "midi-file": "^1.2.4",
     "wavefile": "^11.0.0"
   }
