@@ -378,7 +378,7 @@ test("limits: the largest valid documents compile within a time bound or refuse 
 // ---------------------------------------------------------------------------
 // 5. PSID round trips
 
-test("round trip: PSID headers match the document for 1 to 3 SIDs, speeds and clocks; unsupported maps are refused", { timeout: 300_000 }, () => {
+test("round trip: PSID headers match the document for 1 to 3 SIDs, speeds and clocks, and other maps become version 5", { timeout: 300_000 }, () => {
   const stop = deadline(4_000);
   const total = count(120);
   const addresses = ["$D420", "$D440", "$D480", "$D500", "$D5A0", "$D7E0", "$D460", "$D620"];
@@ -397,7 +397,7 @@ test("round trip: PSID headers match the document for 1 to 3 SIDs, speeds and cl
       tempo: int(r, 60, 200), mode: pick(r, ["PAL", "NTSC"]), speed: int(r, 1, 4), sids, cpu: "turbo", voices, timeline: [{ bars: 1, layers: Object.fromEntries(voices.map(({ id }) => [`v${id}`, "A"])) }] };
     check("roundtrip", `psid#${i}`, doc, { loop: i % 2 === 0, maxCalls: 30 });
   }
-  // A map without the primary SID at $D400 and a digi score cannot be a PSID.
+  // A map without a SID at $D400 becomes version 5, which moves a SID there.
   const noPrimary = { sidwave: "1.7", sids: [{ id: "a", address: "$D420" }], voices: [{ id: 1, patterns: { A: { groove: ["C3"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] };
   const noPrimaryResult = exercise(noPrimary, { loop: false, maxCalls: 10 });
   record("roundtrip", "psid without primary SID", noPrimary, false, noPrimaryResult.faults);

@@ -1,6 +1,7 @@
 // Shared pieces of the SIDWave fuzz and soak tests: seeded PRNG, document grammar, a harness that parses,
 // compiles and plays a document in the 6502 emulator while checking invariants, and a document minimiser.
-import { compileSidwaveToPrg, compileSidwaveToSid, SIDWAVE_MEMORY_END } from "../../src/sidwaveCompiler.js";
+import { compileSidwaveToPrg, compileSidwaveToSid, planSidwaveSidExport, SIDWAVE_MEMORY_END } from "../../src/sidwaveCompiler.js";
+import { parseSidFile } from "../../src/sidFile.js";
 import { parseSidwave, SidwaveValidationError } from "../../src/sidwave.js";
 import { Cpu } from "./sidwaveEmulator.mjs";
 
@@ -557,17 +558,39 @@ export function emulate(doc, compiled, { loop, maxCalls }, fault, stats = {}) {
   for (const [address, count] of stray) stop("stray-write", `write to $${address.toString(16)} (${count}x)`);
 }
 
+/** A score that versions 2 to 4 cannot hold: its version 5 file names every SID once, at the address the plan gave it. */
+function checkSidV5RoundTrip(doc, fault) {
+  let plan;
+  let sid;
+  try {
+    plan = planSidwaveSidExport(doc);
+    // SIDs that move can need other code, which may no longer fit; that is a refusal like any other.
+    ({ sid } = compileSidwaveToSid(plan.doc, compileSidwaveToPrg(plan.doc).prg, { plan }));
+  } catch (error) {
+    cleanError("psid", error, fault);
+    return;
+  }
+  const file = parseSidFile(sid);
+  if (file.version !== 5) { fault("psid-header-version", `version: got ${file.version}, expected 5`); return; }
+  const planned = plan.doc.sids.map(({ address }) => address).sort((a, b) => a - b);
+  const listed = [...file.sidAddresses].sort((a, b) => a - b);
+  if (new Set(planned).size !== doc.sids.length || planned.some((address) => !listed.includes(address))) fault("psid-v5-addresses", `SIDs at ${planned}, header has ${listed}`);
+  if (file.warnings.length) fault("psid-v5-header", file.warnings.join("; "));
+  const models = new Set(doc.sids.map(({ model }) => model).filter(Boolean));
+  if (models.size && !models.has(file.sidModels[0])) fault("psid-v5-model", `${file.sidModels[0]} is no model of the score`);
+  if (models.size > 1 && !plan.notes.some(({ code }) => code === "SID-MODEL")) fault("psid-v5-silent-loss", "several models without a note");
+}
+
 /** Checks the PSID header against the document, or that the compiler refuses cleanly when PSID cannot hold it. */
 export function checkPsidRoundTrip(doc, compiled, fault) {
   const primary = doc.sids.find(({ address }) => address === 0xd400);
   const psidOk = doc.sids.length <= 3 && primary && !(doc.samples && (doc.songs?.length ?? 1) > 1);
+  if (!psidOk) { checkSidV5RoundTrip(doc, fault); return; }
   let sid;
   try { ({ sid } = compileSidwaveToSid(doc, compiled.prg)); } catch (error) {
-    if (psidOk) fault("psid-refused-valid-doc", `${error?.message}`.split("\n")[0]);
-    else cleanError("psid", error, fault);
+    fault("psid-refused-valid-doc", `${error?.message}`.split("\n")[0]);
     return;
   }
-  if (!psidOk) { fault("psid-accepted-unsupported-doc", `${doc.sids.length} SIDs, samples ${!!doc.samples}, primary ${!!primary}`); return; }
   const expectedVersion = doc.sids.length >= 3 ? 4 : doc.sids.length === 2 ? 3 : 2;
   const bad = (what, got, want) => fault(`psid-header-${what}`, `${what}: got ${got}, expected ${want}`);
   // A score with samples installs its own interrupts, which only an RSID file may do: it starts like the PRG and has no play routine.
