@@ -53,6 +53,12 @@ export type Execution = {
   /** Set when the run stopped early. Only complete calls are kept. */
   failure?: CaptureFailure;
   environment: Record<string, unknown>;
+  /**
+   * Set when the writes have no time inside a player call. Every `cycle` is then the entry of its call, the level `cycle`
+   * cannot be reached, the distance limit of the level `tolerance` is one call, and `environment.emulator` is not compared,
+   * because the writes do not come from an emulated CPU.
+   */
+  timing?: "call";
 };
 
 export type Status = "PASS" | "FAIL" | "INCONCLUSIVE" | "NOT_RUN";

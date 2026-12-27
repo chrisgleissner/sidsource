@@ -41,6 +41,31 @@
         "FURNACE_BIN"
       ]
     },
+    "furnace-source": {
+      "name": "Furnace, source of the engine",
+      "version": "0.6.8.3 (tag v0.6.8.3, commit f2619dbd988c92bf9c7173648d191648f60aecbf)",
+      "url": "https://codeload.github.com/tildearrow/furnace/tar.gz/f2619dbd988c92bf9c7173648d191648f60aecbf",
+      "source": "https://github.com/tildearrow/furnace, source archive of the commit of tag v0.6.8.3, with the two submodules the engine needs; only the engine is built, linked with scripts/furnace-regdump",
+      "license": "GPL-2.0-or-later (LICENSE in the archive)",
+      "sha256": "c1136282df952d2488938b7c579ab413863947fd2f8efcbbe7a8399a69498947",
+      "archive": "tar.gz",
+      "build": "furnace-regdump",
+      "submodules": [
+        {
+          "path": "extern/fmt",
+          "url": "https://codeload.github.com/fmtlib/fmt/tar.gz/e57ca2e3685b160617d3d95fcd9e789c4e06ca88",
+          "sha256": "2d18d7b1c393791a180c8321cedd702093b5527625be955178bef8af2b1cf6db"
+        },
+        {
+          "path": "extern/adpcm",
+          "url": "https://codeload.github.com/superctr/adpcm/tar.gz/ef7a217154badc3b99978ac481b268c8aab67bd8",
+          "sha256": "46da29342d2968ff222ba00e07c646e038b76af2e6c86de037c653059a056251"
+        }
+      ],
+      "provides": [
+        "FURNACE_REGDUMP"
+      ]
+    },
     "sidfactory2": {
       "name": "SID Factory II",
       "version": "master commit c72b7106fb7d9e081f982183515d5e73f915859f (2026-11-16)",

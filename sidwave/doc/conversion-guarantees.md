@@ -74,6 +74,8 @@ An execution is a list of `{cycle, sid, register, value}` in the order of the wr
 - **V31** The level `tolerance` reports the number of removed repeated writes for each side, the largest cycle distance seen and the limit used. A report never names a level without its limits.
 - **V32** A divergence holds: subtune, call, cycle in both executions, seconds, SID, voice, register, expected and observed value, and one of `missing-write`, `extra-write`, `value`, `order`, `timing`, `length`.
 
+- **V36** An adapter whose player is not run on an emulated CPU reports its writes by player call only (`timing: "call"`). The level `cycle` is then not reachable, the distance limit of the level `tolerance` is one call, which `limits.cycles` reports, and the emulators of the two sides are not compared (`environment-mismatch` then concerns the SID models only). The Furnace adapter is of this kind: its unit is the engine tick.
+
 ### Alignment
 
 Players start with different latency. Alignment is the number of calls by which the candidate starts later than the reference.
