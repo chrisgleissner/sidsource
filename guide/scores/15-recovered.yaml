@@ -1,0 +1,61 @@
+sidwave: "1.7"
+title: "Reconstructed"
+tempo: 187.96703296703296
+mode: "PAL"
+speed: 1
+#[show
+instruments:
+  i1:
+    waveform: "pulse"
+    adsr: [2, 2, 10, 3]
+  i2:
+    waveform: "saw"
+    adsr: [2, 2, 10, 3]
+voices:
+  - id: 1
+    instrument: "i1"
+    patterns:
+      P1:
+        groove: "E5 ~ ~ A4 C5 ~ B4 A4 A4 ~ F4 ~"
+        length: 0.75
+#]
+      P2:
+        groove: "C5 ~ ~ ~ G4 ~ ~ C5 E5 ~"
+        length: 0.75
+      P3:
+        groove: "D5 C5 D5 ~ B4 ~ G4 ~ ~ -"
+        length: 0.75
+      P4:
+        groove:
+          - note: "E5"
+            len: 1.0625
+          - "-"
+        length: 2.9375
+  - id: 2
+    instrument: "i2"
+    patterns:
+      P1:
+        groove: "A2 ~ A3 A2 - A2 E3 A2 F2 ~ F3"
+        length: 0.75
+      P2:
+        groove: "F2 - F2 C3 F2 C3 ~ C4 C3 - C3"
+        length: 0.75
+      P3:
+        groove: "G2 C3 G2 ~ G3 G2 - G2 D3 B2"
+        length: 0.75
+      P4:
+        groove:
+          - note: "A2"
+            len: 1.0625
+          - "-"
+        length: 2.9375
+timeline:
+  - section: "Song"
+    bars: 7
+    layers:
+      v1: "P1 P2 P3 P4"
+      v2: "P1 P2 P3 P4"
+player:
+  init:
+    - reg: "$D418"
+      value: 0

@@ -634,6 +634,7 @@ export const FIGURES = {
   "sample-drums": () => soundTrace("12-drums.yaml", 4, "The samples alone", VOICE[1]), // ch12
   "game-build": () => terminal([["13-cave-run.yaml", "cave.yaml"]], [["compile", "cave.yaml", "--target", "game", "--origin", "0x2000", "--symbols", "64tass", "-o", "cave"]]), // ch13
   "midi-losses": () => terminal([["06-lantern-road.yaml", "lantern-road.yaml"]], [["convert", "lantern-road.yaml", "lantern.mid"]]), // ch14
+  "recovery-verdict": () => terminal([["06-lantern-road.yaml", "lantern-road.yaml"]], [["replica", "lantern-road.sid", "audible.yaml", "--seconds", "30"]], { setup: [["compile", "lantern-road.yaml", "-o", "lantern-road.sid"], ["reconstruct", "lantern-road.sid", "--seconds", "30", "--audible", "-o", "audible.yaml"]], keep: 6 }), // ch15
 };
 
 /** Writes <name>.svg and <name>.tex for each figure named. */
