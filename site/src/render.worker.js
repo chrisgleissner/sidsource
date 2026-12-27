@@ -128,18 +128,20 @@ const TAIL_SECONDS = 0.6;
 let wanted = []; // keys to render in the background, the most urgent first
 let filling = false;
 let next; // { id, key }: the loop that takes over at the next bar line
+let sounding; // the loop that is being sent
 
 function loopOf({ key, sid, rate, engine, seconds, bar }) {
   const tag = keyOf({ sid, rate, engine, start: 0 });
   const found = loops.get(key);
   if (found?.tag === tag) return found;
-  found?.release();
+  // One that is being sent is rendered on until another has taken over.
+  if (found && found !== sounding) found.free();
   const length = Math.round(seconds * rate);
   const size = length + Math.round(TAIL_SECONDS * rate);
   const cache = {
     tag, rate, length, tail: size - length, size, bar: Math.round(bar * rate), filled: 0,
     mix: new Float32Array(size * 2), voices: [0, 1, 2].map(() => new Float32Array(size)), regs: [],
-    release() { this.released = true; this.opened?.then(drop); },
+    free() { this.freed = true; this.opened?.then(drop); },
   };
   cache.open = () => (cache.opened ??= load({ sid, rate, engine, start: 0 }));
   loops.set(key, cache);
@@ -150,7 +152,7 @@ function loopOf({ key, sid, rate, engine, seconds, bar }) {
 async function fill(cache) {
   const tune = await cache.open();
   // Another caller may have finished it meanwhile.
-  if (cache.released || cache.filled >= cache.size) return;
+  if (cache.freed || cache.filled >= cache.size) return;
   const ok = step(tune.engines, tune.queues, cache.regs);
   const count = Math.min(Math.floor(Math.min(...tune.queues.map((q) => q.length)) / 2), cache.size - cache.filled);
   cache.mix.set(floats(tune.queues[0], count, false), cache.filled * 2);
@@ -202,6 +204,7 @@ async function playLoop(request, mine) {
   const offset = position;
   const count = Math.round(rate / 10);
   next = undefined;
+  sounding = cache;
   played = 0;
   port.postMessage({ type: "begin", id, offset });
   self.postMessage({ type: "started", id });
@@ -217,7 +220,8 @@ async function playLoop(request, mine) {
           position = at;
         }
         if (at === position) {
-          cache = other;
+          if (cache !== loops.get(next.key) && ![...loops.values()].includes(cache)) cache.free();
+          cache = sounding = other;
           self.postMessage({ type: "switched", id, key: next.key, at: at / rate });
           next = undefined;
         }

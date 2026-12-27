@@ -6,8 +6,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../sidwave/dist/sidwave.js";
 import { arrangeSidwave, compileSidwaveToPrg, compileSidwaveToSid } from "../sidwave/dist/sidwaveCompiler.js";
+import { buildup } from "./buildup.mjs";
 import { fingerprint } from "./fingerprint.mjs";
-import { formatNames } from "./formats.mjs";
+import { accept, beside, exportButtons, flow } from "./formats.mjs";
+import { EXPORT, LABELS, OPEN } from "./offered.mjs";
+import { convert } from "../sidwave/dist/interchange/convert.js";
 import { buildGuide } from "./guide.mjs";
 import { scoreMap } from "./src/score-map.js";
 import { HEADLINE, SONGS } from "./songs.mjs";
@@ -143,6 +146,30 @@ const FIRST = 5;
 const list = (part) => `  <ul class="songs">\n${part.map(row).join("\n")}\n  </ul>`;
 const songsHtml = `${list(songs.slice(0, FIRST))}\n  <details>\n    <summary>Show all ${songs.length} songs</summary>\n${list(songs.slice(FIRST))}\n  </details>`;
 
+// ---- the score of the headline song, and the eight bars of it that are built up in five steps ----
+const whole = compile(HEADLINE.name, example(HEADLINE.name));
+const steps = buildup(example(HEADLINE.name)).map(({ name, line, source }, i) => {
+  compile(`step${i + 1}`, source);
+  return { name, line, source };
+});
+// The file behind "Try with an example": the headline song, written by the package's own exporter.
+const sample = EXPORT.find((id) => OPEN.includes(id));
+if (sample) {
+  const { output } = await convert(Buffer.from(example(HEADLINE.name)), { from: "sidwave", to: sample });
+  writeFileSync(join(out, "songs", `example${LABELS[sample].extension}`), output);
+}
+const stepsHtml = `  <ol class="build" id="build" aria-label="Eight bars, built up">${steps.map(({ name, line }, i) =>
+  `<li><button type="button" data-step="${i + 1}" aria-pressed="false"><b>${i + 1} ${html(name)}</b><span>${html(line)}</span></button></li>`).join("")}</ol>`;
+writeFileSync(join(out, "score.json"), JSON.stringify({ title: whole.meta.title, source: example(HEADLINE.name), steps }));
+const count = (n) => n.toLocaleString("en-US");
+const FACTS = [
+  ["PRG size", `${count(whole.result.prg.length)} bytes`],
+  ["Player calls", `${Math.round(whole.result.framesPerSecond)} a second`],
+  ["Peak raster lines", `${Math.ceil((whole.meta.cycles * whole.meta.calls) / 63)} of 312`],
+  ["Instruments", Object.keys(parseSidwave(example(HEADLINE.name)).instruments).length],
+];
+const factsHtml = `  <dl class="tune-facts">${FACTS.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
+
 const costs = songs.map(({ title, cycles, calls }) => ({ title, cycles, calls }));
 const rasterHtml = `  <div class="screen">
     <canvas id="frame" width="768" height="544" role="img" aria-label="A PAL picture of a C64. The lines of the border that pass while the music player runs are yellow."></canvas>
@@ -160,9 +187,15 @@ const index = readFileSync(join(site, "src/index.html"), "utf8")
   .replaceAll("<!--GUIDE-PDF-->", pdfLink)
   .replaceAll("<!--HEADLINE-->", () => html(headline))
   .replaceAll("<!--HEADLINE-NAME-->", HEADLINE.name)
+  .replace("<!--FACTS-->", () => factsHtml)
   .replace("<!--SONGS-->", () => songsHtml)
   .replace("<!--RASTER-->", () => rasterHtml)
-  .replace("<!--FORMATS-->", () => formatNames());
+  .replace("<!--STEPS-->", () => stepsHtml)
+  .replace("<!--BESIDE-->", () => html(beside()))
+  .replace("<!--ACCEPT-->", accept())
+  .replace("<!--EXPORTS-->", () => exportButtons())
+  .replace("<!--FLOW-->", () => flow())
+  .replace("<!--EXAMPLE-->", () => (sample ? `songs/example${LABELS[sample].extension}` : ""));
 writeFileSync(join(out, "index.html"), index);
 if (!existsSync(join(out, "assets/hero-wide.webm"))) console.warn("No recordings yet: run `npm run record:site`.");
 console.log(`Built ${out}: ${songs.length} songs; guide with ${guide.playable} playable listings${guide.hasPdf ? " and the PDF" : ""}.`);

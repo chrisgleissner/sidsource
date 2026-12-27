@@ -1,6 +1,8 @@
+import { createBring } from "./bring.js";
 import { compilerCall, trackOf } from "./compiler-client.js";
 import { LESSONS } from "./lessons.js";
 import { createPlayer } from "./player.js";
+import { createScorebook } from "./scorebook.js";
 import { createFrameStrip, createScopes, createScore, drawWave, filterReading, fit } from "./views.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -131,7 +133,7 @@ function draw() {
   // The first view shows tunes only, and only once their signal arrives, so that it is never a set of flat lines:
   // before that it holds the recording, and after Stop the last picture.
   const key = player.current?.key;
-  if (frame?.peak > 0.001 && (key === "hero" || key === "own" || key?.startsWith("song-"))) {
+  if (frame?.peak > 0.001 && (["hero", "own", "whole", "build", "brought"].includes(key) || key?.startsWith("song-"))) {
     goLive();
     scopes(frame.voices, frame.regs, player.sampleRate());
     score(meta?.map, player.seconds);
@@ -148,6 +150,8 @@ function draw() {
       meters[v].style.height = `${Math.min(100, Math.max(0, high - low) * 220 + 4)}%`;
     });
     lightChord(frame.regs);
+    if (key === "note" && frame.regs) { noteRegs = frame.regs; noteFields(); }
+    if (key === "chord") chordRegs(frame.regs);
   } else lightChord();
 }
 
@@ -290,10 +294,34 @@ for (const format of ["prg", "sid"]) {
 }
 showStep(0);
 
+createScorebook({ player, fail, download, fetchSong, headline: $("#hero-play").dataset.song });
+createBring({ player, fail, download });
+
 // ---- one note -----------------------------------------------------------------------
 
 const slider = (id) => Number($(`#${id}`).value);
 const noteAdsr = () => [slider("attack"), slider("decay"), slider("sustain"), slider("release")];
+
+const hex = (value) => value.toString(16).toUpperCase().padStart(2, "0");
+/** "$D405 = $09  $D406 = $86" for the registers from `first`, from a video frame of the SID. */
+const registers = (regs, first, count = 1) => Array.from({ length: count }, (_, i) =>
+  `$D4${hex(first + i)} = ${regs ? `$${hex(regs[first + i])}` : "$--"}`).join("  ");
+
+let noteRegs; // the newest frame of the note that was played or rendered
+function noteFields() {
+  const wave = $("[name=wave]:checked").value;
+  const fields = {
+    wave: [`waveform: ${wave}`, registers(noteRegs, 4)],
+    adsr: [`adsr: [${noteAdsr().join(", ")}]`, registers(noteRegs, 5, 2)],
+    width: [wave === "pulse" ? `pulse_width: ${slider("width") / 100}` : "", registers(noteRegs, 2, 2)],
+    cutoff: [`cutoff: ${slider("cutoff")}Hz`, registers(noteRegs, 21, 2)],
+  };
+  for (const node of $$("[data-values]")) {
+    const [field, register] = fields[node.dataset.values];
+    node.replaceChildren(Object.assign(document.createElement("code"), { textContent: field }), " ", register);
+  }
+}
+const chordRegs = (regs) => { $("#chord-regs").textContent = registers(regs, 0, 2); };
 
 function noteValues() {
   const [a, d, s, r] = noteAdsr();
@@ -304,6 +332,7 @@ function noteValues() {
   $("#o-width").textContent = `${slider("width")} %`;
   $("#o-cutoff").textContent = `${slider("cutoff")} Hz`;
   $("#width").disabled = $("[name=wave]:checked").value !== "pulse";
+  noteFields();
 }
 
 const noteScore = () => `sidwave: 1.8
@@ -334,6 +363,9 @@ async function playNote() {
   const rendered = await player.render(built.sid, 4);
   if (turn !== noteTurn) return;
   drawnNote = { samples: rendered.voices[0], adsr: noteAdsr(), rate: player.sampleRate() };
+  // Some way into the note, with its gate still on.
+  noteRegs = rendered.regs[Math.min(10, rendered.regs.length - 1)];
+  noteFields();
   drawNote();
 }
 
@@ -421,6 +453,7 @@ $("#speed").addEventListener("change", () => {
   if (player.current?.key === "chord" && player.state === "playing") playChord().catch((error) => fail(error.message));
 });
 chordValues();
+chordRegs();
 
 // ---- raster time ----------------------------------------------------------------------
 
@@ -462,53 +495,6 @@ function drawRaster() {
 pick.addEventListener("change", drawRaster);
 drawRaster();
 document.fonts.load('36px "IBM Plex Mono"').then(drawRaster, () => {});
-
-// ---- your own SID file ------------------------------------------------------------------
-
-let ownSid;
-toggles.set("own", { button: $("#sid-play"), label: "Play it" });
-$("#sid-file").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
-  const list = $("#sid-fields");
-  $("#sid-info").hidden = false;
-  list.replaceChildren();
-  const row = (name, value) => {
-    const term = document.createElement("dt");
-    const data = document.createElement("dd");
-    term.textContent = name;
-    data.textContent = value;
-    list.append(term, data);
-  };
-  try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const info = await compilerCall("header", { bytes });
-    const hex = (n) => `$${n.toString(16).toUpperCase().padStart(4, "0")}`;
-    row("Format", `${info.type} version ${info.version}`);
-    row("Name", info.name || "(empty)");
-    row("Author", info.author || "(empty)");
-    row("Released", info.released || "(empty)");
-    row("Songs", `${info.songs}, starting with ${info.startSong}`);
-    row("Clock and SID", `${info.clock}, ${info.model}`);
-    row("Load, init, play", `${hex(info.loadAddress)}, ${hex(info.initAddress)}, ${hex(info.playAddress)}`);
-    if (info.warnings.length) row("Warnings", info.warnings.join("; "));
-    ownSid = { key: "own", sid: bytes, title: info.name || file.name, duration: 600, loops: false, loopSeconds: 0, meta: {} };
-    $("#sid-play").hidden = false;
-  } catch (error) {
-    ownSid = undefined;
-    $("#sid-play").hidden = true;
-    row("Not a SID file", error.message);
-  }
-});
-$("#sid-play").addEventListener("click", async () => {
-  if (player.current?.key === "own" && player.state !== "stopped") return player.stop();
-  try {
-    player.unlock();
-    await player.play(ownSid);
-  } catch (error) {
-    fail(error.message);
-  }
-});
 
 $("#copy").addEventListener("click", async (event) => {
   try {

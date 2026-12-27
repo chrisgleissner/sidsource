@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { OPEN } from "../offered.mjs";
+import { readFileSync } from "node:fs";
+import { EXPORT, LABELS, OPEN } from "../offered.mjs";
 import { fixture } from "./fixtures.mjs";
 
 test.describe("the converters in the browser give the score of the command line", () => {
@@ -21,4 +22,47 @@ test.describe("the converters in the browser give the score of the command line"
       expect(source).toBe(score);
     });
   }
+});
+
+test.describe("bring a song you know", () => {
+  test("the example becomes a score that plays and is written again", async ({ page }) => {
+    await page.goto("./");
+    await page.locator("#example").click();
+    await expect(page.locator("#brought-score")).toHaveValue(/^sidwave: /m);
+    await expect(page.locator("#loss-list li").first()).toBeVisible();
+    expect(await page.locator("#loss-list li:visible").count()).toBeLessThanOrEqual(5);
+    await page.locator("#brought-play").click();
+    await expect.poll(() => page.evaluate(() => {
+      const player = window.sidwavePlayer;
+      return player.current?.key === "brought" && player.state === "playing" && (player.frame?.peak ?? 0) > 0.01;
+    })).toBe(true);
+    const download = page.waitForEvent("download");
+    await page.locator('[data-export="goattracker"]').click();
+    const written = readFileSync(await (await download).path());
+    expect(written.subarray(0, 4).toString()).toBe("GTS5");
+  });
+
+  test("the page offers exactly the formats of its list", async ({ page }) => {
+    await page.goto("./");
+    const extensions = (ids) => ids.map((id) => LABELS[id].extension);
+    await expect(page.locator("#song-file")).toHaveAttribute("accept", [...extensions(OPEN), ".sid"].join(","));
+    expect(await page.locator("#brought [data-export]").evaluateAll((all) => all.map((b) => b.dataset.export))).toEqual(EXPORT);
+    await expect(page.locator(".flow div").first().locator("code")).toHaveText(extensions(OPEN));
+    await expect(page.locator(".flow div").last().locator("code")).toHaveText([...extensions(EXPORT), ".sid", ".prg"]);
+    for (const id of OPEN.filter((f) => f !== "midi")) await expect(page.locator(".hero .what")).toContainText(LABELS[id].name);
+  });
+
+  test("a file of each format can be opened by hand, and a broken one gets one sentence", async ({ page }) => {
+    await page.goto("./");
+    for (const format of OPEN) {
+      const { name, bytes } = await fixture(format);
+      await page.locator("#song-file").setInputFiles({ name, mimeType: "application/octet-stream", buffer: bytes });
+      await expect(page.locator("#bring-status")).toHaveText(`${name} is now a score.`);
+    }
+    await page.locator("#song-file").setInputFiles({ name: "broken.sng", mimeType: "application/octet-stream", buffer: Buffer.from("not a song") });
+    await expect(page.locator("#bring-status")).toHaveText("SIDWave cannot read broken.sng as a GoatTracker file.");
+    await expect(page.locator("#brought")).toBeHidden();
+    await page.locator("#song-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    await expect(page.locator("#bring-status")).toContainText("Choose a .sng");
+  });
 });

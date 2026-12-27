@@ -1,15 +1,25 @@
 // Which characters of the score each voice is playing at which moment.
 
+/** The words of a groove written as text: notes, holds, rests, drum letters and bracketed chords. */
+const words = (text) => (text.match(/\([^)]*\)\S*|\S+/g) ?? []).filter((word) => word !== "|");
+
 /** The entries of one pattern as short texts and the beats each lasts, or undefined for a form the page does not list. */
 function patternEntries(pattern) {
   if (!pattern) return undefined;
   const length = pattern.length;
   let texts;
-  if (Array.isArray(pattern.groove)) texts = pattern.groove.map((entry) => (typeof entry === "string" ? entry : entry.note ?? entry.chord));
-  else if (typeof pattern.groove === "string") texts = pattern.groove.split(/\s+/).filter((t) => t && t !== "|");
+  if (Array.isArray(pattern.groove)) texts = pattern.groove.flatMap((entry) => (typeof entry === "string" ? words(entry) : [entry.note ?? entry.chord]));
+  else if (typeof pattern.groove === "string") texts = words(pattern.groove);
   else if (typeof pattern.drums?.steps === "string") texts = [...pattern.drums.steps.replace(/[\s|]/g, "")];
   if (!texts || !length || !pattern.bars || texts.some((t) => typeof t !== "string")) return undefined;
   return { texts, length, bars: pattern.bars };
+}
+
+/** The instrument an entry plays; a hold or a rest keeps the one before. */
+function sound(doc, voice, pattern, text, before) {
+  if (text === "~" || text === "-") return before;
+  const named = /@([\w-]+)/.exec(text)?.[1];
+  return named ?? pattern.drums?.kit?.[text] ?? doc.kit?.[text] ?? voice.instrument;
 }
 
 /**
@@ -37,12 +47,16 @@ export function scoreMap(doc, arrangement) {
         const slot = queue.length ? queue[n % queue.length] : undefined;
         if (slot) {
           row.pattern = slot.name;
+          row.index = slot.i;
           const found = patternEntries(voice.patterns?.[slot.name]);
           if (found) {
             const perBar = found.texts.length / found.bars;
             if (Number.isInteger(perBar) && Math.abs(perBar * found.length - (nextBeat - beat)) < 1e-6) {
-              row.entries = found.texts.slice(slot.i * perBar, (slot.i + 1) * perBar)
-                .map((text, k) => ({ text: text.replace(/@.*$/, ""), start: seconds(beat + k * found.length) }));
+              let last = voice.instrument;
+              row.entries = found.texts.slice(slot.i * perBar, (slot.i + 1) * perBar).map((text, k) => {
+                last = sound(doc, voice, voice.patterns[slot.name], text, last);
+                return { text: text.replace(/@.*$/, ""), sound: last, start: seconds(beat + k * found.length) };
+              });
             }
           }
         }

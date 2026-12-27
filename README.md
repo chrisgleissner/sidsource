@@ -95,6 +95,12 @@ timeline:
 - Converting and reconstructing lose detail. See [all limitations](sidwave/doc/limitations.md).
 - CI runs on Linux only.
 
+## Standing on
+
+- By the same author: [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm), the SID emulation, and [6502-toolkit](6502-toolkit/README.md), the assembler of the player.
+- Built on: [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) (Simon White, Antti Lankila, Leandro Nini) with reSIDfp and SIDLite, from [reSID](https://github.com/libsidplayfp/resid) (Dag Lem), and [yaml](https://github.com/eemeli/yaml).
+- Works with files of [GoatTracker](https://sourceforge.net/projects/goattracker2/), [SID-Wizard](https://sourceforge.net/projects/sid-wizard/), [CheeseCutter](https://github.com/theyamo/CheeseCutter), [SID Factory II](https://github.com/Chordian/sidfactory2), [Furnace](https://github.com/tildearrow/furnace), [VICE](https://vice-emu.sourceforge.io/) and [HVSC](https://www.hvsc.c64.org/).
+
 ## Licence
 
 `sidwave` is GPL-2.0-or-later with the [SIDWave Player Exception](sidwave/LICENSE-EXCEPTION.md): you may release compiled tunes and games under any terms. Read the [licensing notes](sidwave/doc/licensing.md). The [6502-toolkit](6502-toolkit/README.md) is MIT. See [LICENSES.md](LICENSES.md).
