@@ -6,7 +6,7 @@
  * file, and the PSID is the machine image. `GT2RELOC` names the relocator of GoatTracker 2.77, `GTULTRA_RELOC` that of
  * GTUltra, which plays songs that carry GTUltra's settings or have more than three channels. The relocator is built
  * locally, so the sources next to it (`../src`, relative to the binary) are pinned and the hash of the binary is
- * recorded.
+ * recorded and the binary must pass the known-answer test of `goattrackerKnownAnswer.ts`.
  *
  * The values below are read from the player sources of those versions, never from captured output.
  *
@@ -20,6 +20,12 @@
  * Restart window (`src/player.s`, `mt_gatetimer`): the player releases the gate and writes the hard restart envelope
  * when the tick counter equals the instrument's gate timer (bits 0 to 5), so that many calls before the next note.
  * Bit 7 switches the hard restart off; bit 6 (legato) also keeps the gate.
+ *
+ * Subtunes: the adapter counts them in the song file. The relocator leaves out a subtune with an empty voice and numbers
+ * the following ones anew, so a PSID with fewer subtunes than the file is a failure.
+ *
+ * SID model: GTUltra stores it in its settings (`gsong.c`). A plain song file has none; GoatTracker's default is the 6581
+ * (`sidmodel` in `goattrk2.c`).
  */
 
 import fs from "node:fs/promises";
@@ -29,9 +35,11 @@ import { CLOCK_HZ } from "../execution.js";
 import type { ClockName, RestartWindow } from "../types.js";
 import type { NativeAdapter, NativeFailure, NativeOptions, NativeProject } from "./adapter.js";
 import { readGoatTracker, type GtContainer } from "./goattrackerContainer.js";
+import { KNOWN_ANSWERS } from "./goattrackerKnownAnswer.js";
 import { AdapterError, failureOf, hashFiles, readToolFile, runTool, sha256, withTempDir } from "./pinnedTool.js";
+import { restartWindowByEnvelope } from "./restartWindow.js";
 
-type Editor = { name: string; version: string; variable: "GT2RELOC" | "GTULTRA_RELOC"; sources: readonly string[]; pins: readonly string[] };
+type Editor = { name: keyof typeof KNOWN_ANSWERS; version: string; variable: "GT2RELOC" | "GTULTRA_RELOC"; sources: readonly string[]; pins: readonly string[] };
 
 const COMMON_SOURCES = ["gt2reloc.c", "greloc.c", "gsong.c", "gplay.c", "gtable.c", "gcommon.h", "player.s", "altplayer.s"];
 
@@ -49,6 +57,7 @@ export const GTULTRA_EDITOR: Editor = {
 /** GoatTracker's defaults for the settings that a plain song file does not store (`src/gt2reloc.c`). */
 const DEFAULT_MULTIPLIER = 1;
 const DEFAULT_AD_PARAM = 0x0f00;
+const DEFAULT_SID_MODEL = "6581";
 
 /** The settings block of a GTUltra song with the editor's defaults (`src/gsong.c`, `src/gt2stereo.c`). */
 function gtUltraSettingsBlock(multiplier: number, adParam: number, channels: number): Buffer {
@@ -94,6 +103,36 @@ export async function relocate(binary: string, song: Uint8Array, extra: readonly
   });
 }
 
+/**
+ * The relocator's command line and the song that it reads. Both relocators get the editor's defaults for a plain song.
+ * GTUltra's takes its settings only from the song, so the default settings block is appended to the copy that it reads;
+ * without one it would relocate with all settings zero. Its player for more than three channels only assembles with
+ * buffered register writes.
+ */
+function invocation(editor: Editor, project: Uint8Array, plain: { multiplier: number; adParam: number; channels: number; hasSettings: boolean }) {
+  const { multiplier, adParam, channels, hasSettings } = plain;
+  if (editor !== GTULTRA_EDITOR) return { input: project, args: [`-S${multiplier}`, `-A${adParam.toString(16).padStart(4, "0")}`, "-P"] };
+  const input = hasSettings ? project : Buffer.concat([project, gtUltraSettingsBlock(multiplier, adParam, channels)]);
+  return { input, args: [`-U${channels}`, ...(channels > 3 ? ["-B1"] : [])] };
+}
+
+/** Binaries, by editor and hash, that have been tested in this process. */
+const tested = new Map<string, boolean>();
+
+async function requireKnownAnswers(editor: Editor, binary: string, binaryHash: string, options: NativeOptions): Promise<void> {
+  const key = `${editor.name} ${binaryHash}`;
+  let right = tested.get(key);
+  if (right === undefined) {
+    right = true;
+    for (const { song, channels, psid } of KNOWN_ANSWERS[editor.name]) {
+      const { input, args } = invocation(editor, song, { multiplier: DEFAULT_MULTIPLIER, adParam: DEFAULT_AD_PARAM, channels, hasSettings: false });
+      if (sha256(await relocate(binary, input, args, options)) !== psid) { right = false; break; }
+    }
+    tested.set(key, right);
+  }
+  if (!right) throw new AdapterError("player-unverified", `${binary} does not build the known PSID files of ${editor.name} ${editor.version}`);
+}
+
 /** The fields of the PSID that the relocator writes. */
 function readPsid(bytes: Buffer) {
   if (bytes.length < 0x7e || bytes.toString("latin1", 0, 4) !== "PSID") throw new AdapterError("player-failed", "the relocator wrote no PSID");
@@ -108,11 +147,7 @@ function readPsid(bytes: Buffer) {
 
 function restartWindowOf(song: GtContainer): RestartWindow {
   const calls = (gateTimer: number) => (gateTimer & 0xc0 ? 0 : Math.min(3, gateTimer & 0x3f));
-  // A gate-on is identified by its envelope; of several instruments with that envelope the shortest window applies.
-  return (gateOn) => {
-    const matching = song.instruments.filter((i) => i.ad === gateOn.attackDecay && i.sr === gateOn.sustainRelease);
-    return matching.length ? Math.min(...matching.map((i) => calls(i.gateTimer))) : 0;
-  };
+  return restartWindowByEnvelope(song.instruments.map((i) => ({ ad: i.ad, sr: i.sr, calls: calls(i.gateTimer) })));
 }
 
 async function load(project: Uint8Array, options: NativeOptions): Promise<NativeProject> {
@@ -136,19 +171,18 @@ async function load(project: Uint8Array, options: NativeOptions): Promise<Native
   const tempo = gtDefaultTempo(song, multiplier);
   if (tempo < 2) throw new AdapterError("no-adapter", "the song starts with a funk tempo set by instrument 63");
 
-  // Both relocators get the editor's defaults for a plain song. GTUltra's takes its settings only from the song, so the
-  // default settings block is appended to the copy that it reads; without one it would relocate with all settings zero.
-  // Its player for more than three channels only assembles with buffered register writes.
+  await requireKnownAnswers(editor, binary, binaryHash, options);
   const buffered = song.channels > 3;
-  let input = project;
-  const args: string[] = [];
-  if (!ultra) args.push(`-S${multiplier}`, `-A${adParam.toString(16).padStart(4, "0")}`, "-P");
-  else {
-    if (!settings) input = Buffer.concat([project, gtUltraSettingsBlock(multiplier, adParam, song.channels)]);
-    args.push(`-U${song.channels}`);
-    if (buffered) args.push("-B1");
-  }
+  const { input, args } = invocation(editor, project, { multiplier, adParam, channels: song.channels, hasSettings: settings !== undefined });
   const psid = readPsid(await relocate(binary, input, args, options));
+  // Nine and more channels take two subtunes of the file for one of the PSID.
+  const subtunes = song.channels >= 9 ? Math.ceil(song.subtunes.length / 2) : song.subtunes.length;
+  if (psid.songs !== subtunes) {
+    const empty = song.subtunes.flatMap((complete, i) => (complete ? [] : [i + 1]));
+    throw new AdapterError("player-failed", `the relocator exports ${psid.songs} of ${subtunes} subtunes`
+      + (empty.length ? `; subtune ${empty.join(", ")} of the file has an empty voice and is left out` : ""));
+  }
+  const sidModel = settings?.sidModel ?? DEFAULT_SID_MODEL;
 
   const reason = "the song file does not store it; the default of the editor is used";
   const assumptions = settings ? [] : [
@@ -156,6 +190,7 @@ async function load(project: Uint8Array, options: NativeOptions): Promise<Native
     { field: "callRate", value: CLOCK_HZ[clock] / gtCyclesPerCall(clock, multiplier), reason },
     { field: "speedMultiplier", value: multiplier, reason },
     { field: "hardRestartAdsr", value: adParam, reason },
+    { field: "sidModel", value: sidModel, reason },
   ];
   const restartWindow = restartWindowOf(song);
   const image = {
@@ -165,6 +200,7 @@ async function load(project: Uint8Array, options: NativeOptions): Promise<Native
     clock,
     cyclesPerCall: gtCyclesPerCall(clock, multiplier),
     sidAddresses: psid.sidAddresses,
+    sidModels: psid.sidAddresses.map(() => sidModel),
     bankRegister: psid.load + psid.data.length <= 0xa000 ? 0x37 : 0x35,
   };
   return {
