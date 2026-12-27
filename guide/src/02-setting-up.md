@@ -1,7 +1,7 @@
 # Setting up {#setting-up}
 
-**What you will hear:** four bars with a melody, a bass and drums, played by all three voices of the SID, repeating
-until you stop it.
+**What you will hear:** a melody over a bass and drums, four bars that lead straight back into themselves, on the
+three voices of the SID.
 
 ## Install SIDWave
 

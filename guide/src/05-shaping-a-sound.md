@@ -1,7 +1,7 @@
 # Shaping a sound {#shaping-a-sound}
 
-**What you will hear:** the same eight bars, step by step turning into two instruments: a soft lead whose tone slowly
-moves and sings on its long notes, and a short, dry bass.
+**What you will hear:** the same eight bars, with a lead whose colour drifts from hollow to thin and whose long notes
+begin to waver, over a bass that stops short.
 
 An *instrument* is a sound with a name. From here on the score has a list of them, and each voice says which one it
 plays. In `05-waveform.yaml` the voices say `instrument: lead` and `instrument: bass`, and the instruments stand above

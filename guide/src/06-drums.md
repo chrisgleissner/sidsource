@@ -1,6 +1,7 @@
 # Drums {#drums}
 
-**What you will hear:** a kick drum, then snare and hi-hat, then the whole of *Lantern Road* with all three voices.
+**What you will hear:** a kick made of one click and a falling tone, then the whole of *Lantern Road*: bass alone,
+drums arriving, a bridge that climbs to A5, and a last held note.
 
 The SID has no drum machine. A drum is an instrument that changes its waveform and pitch very fast, within the first
 few frames of a note.

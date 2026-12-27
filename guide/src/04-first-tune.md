@@ -1,7 +1,7 @@
 # Your first tune {#first-tune}
 
-**What you will hear:** four bars of a melody. Then a bass joins it, and four more bars answer the first
-four.
+**What you will hear:** a melody in A minor that sets off on a long E and ends on an open question. A bass joins it,
+and four more bars answer on the way back.
 
 ## A melody
 

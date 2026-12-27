@@ -1,5 +1,8 @@
 # Welcome and two routes {#welcome}
 
+**What you will hear:** four notes that climb and turn round, again and again. By chapter 6 they have grown into a
+minute of music with a melody, a bass and drums.
+
 A C64 makes its sound with one chip, the SID. It has three voices, and they share one filter. SIDWave is a way to write
 music for that chip as text. You write which notes each voice plays and how each voice sounds. The `sidwave` command
 turns the text into a program for the C64, or into a SID file for a SID player.

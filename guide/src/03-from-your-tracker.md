@@ -1,7 +1,7 @@
 # From your tracker to a score {#from-your-tracker}
 
-**What you will hear:** an arpeggio over a bass in funk tempo, built from a wave table, a pulse table, a hard restart
-and two order lists.
+**What you will hear:** an octave arpeggio that limps against its bass in a funk tempo of 7 and 5 frames, with a pulse
+width that keeps moving.
 
 {{score 03-order-list.yaml}}
 
