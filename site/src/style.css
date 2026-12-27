@@ -82,7 +82,7 @@ details > summary { cursor: pointer; color: var(--lamp); padding-block: 0.4rem; 
 .bars i { width: 4px; background: var(--v1); height: 65%; }
 .bars i + i { background: var(--v2); height: 100%; }
 .bars i + i + i { background: var(--v3); height: 45%; }
-.top nav { display: flex; gap: 1.4rem; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; white-space: nowrap; }
 .top nav a { color: var(--soft); text-decoration: none; }
 .top nav a:hover { color: var(--text); text-decoration: underline; }
 

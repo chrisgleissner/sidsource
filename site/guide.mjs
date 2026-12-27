@@ -1,0 +1,64 @@
+// The web edition of the User's Guide as a part of the page: dist/guide/. Built by guide/build.mjs without LaTeX, then
+// given the page's header, the play buttons and, when `npm run guide` has made it, the PDF.
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseSidwave } from "../sidwave/dist/sidwave.js";
+import { compileSidwaveToPrg } from "../sidwave/dist/sidwaveCompiler.js";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const PDF = "sidwave-users-guide.pdf";
+
+/** True when the text of a listing is a score by itself. A part of a score is not, and gets no play button. */
+export function isScore(text) {
+  try {
+    compileSidwaveToPrg(parseSidwave(`${text}\n`));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+const header = `<a class="skip" href="#guide-text">Skip to the text</a>
+<header class="site-top"><div>
+  <a class="mark" href="../"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>SIDWave</a>
+  <nav aria-label="Site"><a href="index.html">User's Guide</a><a href="../#first-tune">First tune</a><a href="https://github.com/chrisgleissner/sidwave">GitHub</a></nav>
+</div></header>
+<span id="guide-text"></span>
+`;
+
+/** Builds site/dist/guide in `out` and says whether the PDF is there. */
+export function buildGuide(out) {
+  const built = spawnSync(process.execPath, [join(root, "guide", "build.mjs"), "--web"], { stdio: ["ignore", "ignore", "inherit"] });
+  if (built.status !== 0) throw new Error("The web edition of the guide did not build (it needs pandoc 3).");
+  const target = join(out, "guide");
+  cpSync(join(root, "guide", "out", "web"), target, { recursive: true });
+  cpSync(join(root, "site", "src", "guide-site.css"), join(target, "site.css"));
+  const pdf = join(root, "guide", "out", PDF);
+  const hasPdf = existsSync(pdf);
+  if (hasPdf) cpSync(pdf, join(target, PDF));
+
+  let playable = 0;
+  for (const file of readdirSync(target).filter((f) => f.endsWith(".html"))) {
+    let html = readFileSync(join(target, file), "utf8");
+    const put = (marker, text, after = false) => {
+      if (!html.includes(marker)) throw new Error(`${file}: no ${marker}`);
+      html = html.replace(marker, () => (after ? marker + text : text + marker));
+    };
+    html = html.replace(/(<figure class="listing"[^>]*)(>[\s\S]*?<pre><code>([\s\S]*?)<\/code><\/pre>)/g, (all, open, rest, code) => {
+      if (!isScore(unescape(code))) return all;
+      playable++;
+      return `${open} data-play${rest}`;
+    });
+    put("<head>", `\n  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">\n  <meta name="referrer" content="no-referrer">\n  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">`, true);
+    put("</head>", `  <link rel="stylesheet" href="site.css">\n  <script type="module" src="../guide-play.js"></script>\n`);
+    put("<body>", `\n${header}`, true);
+    if (file === "index.html" && hasPdf) put('<div class="contents">', `<p class="pdf"><a href="${PDF}">PDF</a></p>\n`);
+    put("</body>", `<footer class="site-foot"><a href="../">SIDWave</a> · <a href="index.html">Contents</a>${hasPdf ? ` · <a href="${PDF}">PDF</a>` : ""}</footer>\n`);
+    writeFileSync(join(target, file), html);
+  }
+  return { hasPdf, playable };
+}

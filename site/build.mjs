@@ -8,6 +8,7 @@ import { parseSidwave } from "../sidwave/dist/sidwave.js";
 import { arrangeSidwave, compileSidwaveToPrg, compileSidwaveToSid } from "../sidwave/dist/sidwaveCompiler.js";
 import { fingerprint } from "./fingerprint.mjs";
 import { formatsTable } from "./formats.mjs";
+import { buildGuide } from "./guide.mjs";
 import { scoreMap } from "./src/score-map.js";
 import { SONGS } from "./songs.mjs";
 
@@ -23,6 +24,8 @@ const options = {
   minify: true, legalComments: "eof", logLevel: "warning",
 };
 await build({ ...options, entryPoints: ["app.js", "render.worker.js", "worklet.js"].map((f) => join(site, "src", f)) });
+// At the root, beside the workers it starts, and not in guide/.
+await build({ ...options, entryPoints: { "guide-play": join(site, "src/guide.js") } });
 await build({
   ...options,
   entryPoints: [join(site, "src/compiler.worker.js")],
@@ -127,10 +130,14 @@ const rasterHtml = `  <div class="screen">
   </div>
   <script type="application/json" id="raster-data">${JSON.stringify(costs).replace(/</g, "\\u003c")}</script>`;
 
+const guide = buildGuide(out);
+const pdfLink = guide.hasPdf ? ' · <a href="guide/sidwave-users-guide.pdf">PDF</a>' : "";
+
 const index = readFileSync(join(site, "src/index.html"), "utf8")
+  .replaceAll("<!--GUIDE-PDF-->", pdfLink)
   .replace("<!--SONGS-->", () => songsHtml)
   .replace("<!--RASTER-->", () => rasterHtml)
   .replace("<!--FORMATS-->", () => formatsTable());
 writeFileSync(join(out, "index.html"), index);
 if (!existsSync(join(out, "assets/hero-wide.webm"))) console.warn("No recordings yet: run `npm run record:site`.");
-console.log(`Built ${out}: ${songs.length} songs.`);
+console.log(`Built ${out}: ${songs.length} songs; guide with ${guide.playable} playable listings${guide.hasPdf ? " and the PDF" : ""}.`);

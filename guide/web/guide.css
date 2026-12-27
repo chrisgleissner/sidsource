@@ -1,10 +1,10 @@
-@font-face { font-family: "IBM Plex Serif"; src: url("fonts/IBMPlexSerif-Regular.ttf"); }
-@font-face { font-family: "IBM Plex Serif"; font-weight: 600; src: url("fonts/IBMPlexSerif-SemiBold.ttf"); }
-@font-face { font-family: "IBM Plex Serif"; font-style: italic; src: url("fonts/IBMPlexSerif-Italic.ttf"); }
-@font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Regular.ttf"); }
-@font-face { font-family: "IBM Plex Sans"; font-weight: 600; src: url("fonts/IBMPlexSans-SemiBold.ttf"); }
-@font-face { font-family: "IBM Plex Mono"; src: url("fonts/IBMPlexMono-Regular.ttf"); }
-@font-face { font-family: "IBM Plex Mono"; font-weight: 600; src: url("fonts/IBMPlexMono-SemiBold.ttf"); }
+@font-face { font-family: "IBM Plex Serif"; src: url("fonts/IBMPlexSerif-Regular.ttf"); font-display: swap; }
+@font-face { font-family: "IBM Plex Serif"; font-weight: 600; src: url("fonts/IBMPlexSerif-SemiBold.ttf"); font-display: swap; }
+@font-face { font-family: "IBM Plex Serif"; font-style: italic; src: url("fonts/IBMPlexSerif-Italic.ttf"); font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Regular.ttf"); font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; src: url("fonts/IBMPlexSans-SemiBold.ttf"); font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/IBMPlexMono-Regular.ttf"); font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; src: url("fonts/IBMPlexMono-SemiBold.ttf"); font-display: swap; }
 
 :root { --ink: #1c1b19; --muted: #5c5952; --rule: #dcd6ca; --paper: #fbf9f4; --accent: #2a6f97; }
 * { box-sizing: border-box; }
@@ -52,4 +52,7 @@ p, li, dd { overflow-wrap: break-word; }
 @media (max-width: 40em) {
   table { display: block; overflow-x: auto; }
   td:last-child { min-width: 12em; }
+  /* A drawing keeps a readable size and scrolls inside its frame. */
+  figure.drawing { overflow-x: auto; }
+  figure.drawing img { min-width: 38rem; }
 }
