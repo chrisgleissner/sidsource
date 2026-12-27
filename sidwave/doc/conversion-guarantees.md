@@ -76,6 +76,8 @@ An execution is a list of `{cycle, sid, register, value}` in the order of the wr
 
 - **V36** An adapter whose player is not run on an emulated CPU reports its writes by player call only (`timing: "call"`). The level `cycle` is then not reachable, the distance limit of the level `tolerance` is one call, which `limits.cycles` reports, and the emulators of the two sides are not compared (`environment-mismatch` then concerns the SID models only). The Furnace adapter is of this kind: its unit is the engine tick.
 
+- **V36** Furnace has no C64 player, and its writes carry only the number of the call. When one side is timed like this, `cycle` cannot be reached, `limits.cycles` is the length of one call, so `tolerance` and `call` say nothing about the time inside a call, and the emulator versions are not compared. The report marks such an execution with `timing: "call"`. Its horizon is always `limited`, because there is no machine state that could recur.
+
 ### Alignment
 
 Players start with different latency. Alignment is the number of calls by which the candidate starts later than the reference.
