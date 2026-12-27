@@ -7,6 +7,9 @@ An *instrument* is a sound with a name. From here on the score has a list of the
 plays. In `05-waveform.yaml` the voices say `instrument: lead` and `instrument: bass`, and the instruments stand above
 them.
 
+To follow along in your own file: put the `instruments` block above `voices`, add `instrument: lead` to voice 1, and in
+voice 2 replace `waveform: saw` with `instrument: bass`.
+
 ## Waveform
 
 {{score 05-waveform.yaml}}
@@ -16,7 +19,7 @@ colour of the tone.
 
 {{figure waveforms: Three periods of the note C3 for each waveform, rendered by the SID emulation.}}
 
-The triangle is round and quiet. The sawtooth is bright, with all overtones. The pulse jumps between high and low and
+The triangle is round and quiet. The sawtooth is bright and buzzing. The pulse jumps between high and low and
 can be tuned from hollow to thin. Noise has no pitch of its own and is the material of drums and wind.
 
 **One thing to change:** give `bass` the waveform `pulse`.
@@ -45,7 +48,7 @@ sooner.
 
 ## Pulse width
 
-A pulse wave is high for part of each period and low for the rest. That part is the *pulse width*. At 0.5 the wave is a
+A pulse wave is high for part of each repeat of its shape and low for the rest. That part is the *pulse width*. At 0.5 the wave is a
 square and sounds hollow. Narrower pulses sound thinner and more nasal.
 
 {{figure pulse-widths: Two periods of a pulse wave at three widths.}}
@@ -57,11 +60,13 @@ square and sounds hollow. Narrower pulses sound thinner and more nasal.
 ## A width that moves
 
 A fixed width sounds still. A *pulse table* changes the width while notes play. Each step either sets the width or
-adds to it on every frame, and `loop` names the step to go back to. Steps are counted from 0.
+adds to it on every *frame*, and `loop` names the step to go back to. Steps are counted from 0. A frame is one picture
+of the C64 screen, a fiftieth of a second on PAL, and the player does its work once in each.
 
 {{score 05-pulse-table.yaml}}
 
-The width starts at 0.15, rises for 100 frames, falls for 100 frames, and so on. Without the two extra lines a new
+The width starts at 0.15, rises for 100 frames, falls for 100 frames, and so on. `add: 14` widens the pulse by 14 of
+4095 parts on every frame. Without the two extra lines a new
 note would start the table and the width afresh. `reset: false` keeps the place in the table and `continue: true`
 keeps the width, so the movement runs on through the melody.
 
@@ -112,7 +117,7 @@ The *hard restart* avoids this: 2 frames before a note the player releases the g
 instrument changes it with `hard_restart: { frames, adsr, test }`.
 
 The pulse width register has 12 bits. A fraction is multiplied by 4095 and kept between 1 and 4094. `add` in a pulse
-table is in register units per frame, from -2048 to 2047. `reset: false` without `continue: true` keeps only the place
+table is in register units per frame, from -2048 to 2047. `set: 0.15` is register value 614 (`$266`). `reset: false` without `continue: true` keeps only the place
 in the table: each new note writes the pulse width of the instrument, and the `add` steps go on from there. A pulse table takes priority over the `pwm_sweep` pattern
 effect.
 

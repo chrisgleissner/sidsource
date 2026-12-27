@@ -1,6 +1,6 @@
 # Your first tune {#first-tune}
 
-**What you will hear:** four bars of a melody in A minor. Then a bass joins it, and four more bars answer the first
+**What you will hear:** four bars of a melody. Then a bass joins it, and four more bars answer the first
 four.
 
 ## A melody
@@ -15,15 +15,18 @@ sidwave watch melody.yaml
 
 The first four lines set the stage. `sidwave: 1.8` names the version of the score language. `title` is the name of the
 piece. `tempo` counts beats per minute, where a *beat* is the steady pulse you would tap your foot to. `sids` names the
-chip: the address `$D400` is where a C64 has it, and `8580` is the newer of the two SID models.
+chip: `$D400` is the place in the C64's memory where the chip is found, and `8580` is the newer of the two SID models.
 
 Then comes `voices`. A *voice* plays one note at a time, and the SID has three. Voice 1 has one *pattern*, a list of
-notes, which we called `first`. `timeline` says what is played: for 4 bars, voice 1 (`v1`) plays `first`. When the
+notes, which we called `first`. `groove` holds the notes, one line for each bar. A hyphen at the start of a line only
+separates the items of a list.
+
+`timeline` says what is played: for 4 bars, voice 1 (`v1`) plays `first`. When the
 timeline ends, it starts again.
 
 ## Notes, holds and rests
 
-A note is a letter from `A` to `G`, sometimes with `#` (one step higher), and a number that says how high. `A4` is
+A note is a letter from `A` to `G`, sometimes with `#`, which raises it by one key of a piano, and a number that says how high. `A4` is
 higher than `A3` by one *octave*: the same note, twice the frequency.
 
 `length: 0.5` gives each entry of the list half a beat. A *bar* is a group of four beats, so eight entries fill it. The
@@ -34,27 +37,27 @@ sign `|` marks the end of a bar.
 | `E5` | Start this note. |
 | `~` | Hold the note that sounds for one more entry. |
 | `-` | Rest: let the note go. |
-| `\|` | End of a bar. It takes no time. |
+| `|` | End of a bar. It takes no time. |
 
 So the first bar, `E5 ~ ~ A4 C5 ~ B4 A4`, is a long E lasting three entries, a short A, a C held for two, then B and A.
 
-{{figure first-score: The first four bars. Above each bar is the text of the score, below it the notes the compiler made from it.}}
+{{figure first-score: The first four bars. Above each bar is the text of the score, below it the notes the compiler made from it: a higher block is a higher note, a longer block a longer note.}}
 
 The compiler counts every bar. If one has an entry too few or too many, it says so instead of playing something you did
-not write. Delete one `~` in the third bar and save:
+not write. Delete one `~` in the third bar and save. The message names the pattern, and `group 3` is its third bar:
 
 {{figure bar-error: The message for a bar that is half a beat short.}}
 
 ## A bass
 
-A second voice plays low notes under the melody. Add these lines after the last line of voice 1, and replace the
-`timeline` at the end with the new one:
+A second voice plays low notes under the melody. Add these lines after the last line of voice 1, keeping the spaces at
+their start, and replace the `timeline` at the end with the new one:
 
 {{score 04-bass.yaml}}
 
 `waveform: saw` gives voice 2 a brighter, buzzing tone, so that the ear can tell the two apart. Chapter 5 is about such
-choices. The bass moves between a note and the same note one octave up. Each bar stays on one root, A, F, C and G, and
-the root gives the bar its chord: A minor, F major, C major and G major.
+choices. The bass moves between a note and the same note one octave up. The note that a bar of bass rests on is its *root*.
+The four roots here are A, F, C and G.
 
 In the timeline, both voices are listed under `layers`, and they play at the same time.
 
@@ -62,7 +65,7 @@ In the timeline, both voices are listed under `layers`, and they play at the sam
 
 ## An answer
 
-The first four bars end on G, away from the A minor they started in. Four more bars answer them. Each voice gets a
+The first four bars end on G. Four more bars answer them. Each voice gets a
 second pattern. Put this one into voice 1, below `first`:
 
 {{score 04-answer.yaml 1}}

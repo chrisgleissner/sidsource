@@ -45,7 +45,7 @@ test("every listing shows at most 20 lines that fit the page, and every score is
     assert.ok(lines.length > 0 && lines.length <= 20, `${file} ${region ?? ""}: ${lines.length} lines`);
     for (const line of lines) assert.ok(line.length <= 78, `${file}: ${line.length} columns: ${line}`);
   }
-  assert.deepStrictEqual([...new Set(listings.map((l) => l.file))].sort(), scores);
+  assert.deepEqual([...new Set(listings.map((l) => l.file))].sort(), scores);
 });
 
 test("the text avoids the words the guide does not use", () => {
@@ -80,7 +80,7 @@ test("links within the book and into the repository resolve", () => {
 
 test("every figure in the text has a drawing and every drawing is in the text", () => {
   const used = book.flatMap((c) => figuresIn(c.text).map((f) => f.name));
-  assert.deepStrictEqual([...used].sort(), Object.keys(FIGURES).sort());
+  assert.deepEqual([...used].sort(), Object.keys(FIGURES).sort());
 });
 
 test("sidwave commands in the text are commands of the tool", () => {

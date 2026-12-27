@@ -3,7 +3,7 @@
 **What you will hear:** a kick drum, then snare and hi-hat, then the whole of *Lantern Road* with all three voices.
 
 The SID has no drum machine. A drum is an instrument that changes its waveform and pitch very fast, within the first
-few frames of a note. A *frame* is one picture of the C64 screen, a fiftieth of a second on PAL.
+few frames of a note.
 
 ## A kick drum
 
