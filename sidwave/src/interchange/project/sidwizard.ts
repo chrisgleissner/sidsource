@@ -45,6 +45,8 @@ function programStarts(entries: readonly TableEntry[]): number[] {
   });
   return starts;
 }
+/** The chords by number. Chord 1 starts the table, also an empty one: instruments name it in songs without chords. */
+const chordStarts = (entries: readonly TableEntry[]): number[] => (entries.length ? programStarts(entries) : [0]);
 /** The values of the tempo program that starts at `position`. */
 function programCalls(entries: readonly TableEntry[], position: number): number[] {
   const calls: number[] = [];
@@ -85,7 +87,7 @@ function tempoBytes(entries: readonly TableEntry[]): number[] {
 interface Programs { chords: TableEntry[]; tempos: TableEntry[] }
 
 const chordRef = (n: number, p: Programs): TableRef | undefined => {
-  const position = programStarts(p.chords)[n - 1];
+  const position = chordStarts(p.chords)[n - 1];
   return position === undefined ? undefined : { table: CHORDS, position };
 };
 
@@ -164,7 +166,7 @@ function effectCell(c: Command, p: Programs): Cell | undefined {
   const small = (high: number, x: number): Cell | undefined => (nibble(x) ? { fx: (high << 4) | x } : undefined);
   const chordNumber = (ref: TableRef | null): number | undefined => {
     if (!ref) return 0;
-    const at = ref.table === CHORDS ? programStarts(p.chords).indexOf(ref.position) : -1;
+    const at = ref.table === CHORDS ? chordStarts(p.chords).indexOf(ref.position) : -1;
     return at < 0 ? undefined : at + 1;
   };
   const exponential = (rate: { unit: string; index?: number } | null): number | undefined => (rate === null ? 0 : rate.unit === "exponential" ? rate.index : undefined);
@@ -185,7 +187,8 @@ function effectCell(c: Command, p: Programs): Cell | undefined {
       if (has.filter(Boolean).length !== 1) return undefined;
       return c.attack !== undefined ? small(2, c.attack) : c.decay !== undefined ? small(3, c.decay) : c.sustain !== undefined ? small(5, c.sustain) : small(6, c.release!);
     }
-    case "chord": { const n = chordNumber(c.ref); return n === undefined ? undefined : big(7, n); }
+    // The small effect takes one byte less than the big one.
+    case "chord": { const n = chordNumber(c.ref); return n === undefined ? undefined : n > 0 && n < 16 ? small(7, n) : big(7, n); }
     case "table": {
       const kind = (INSTRUMENT_TABLES as readonly string[]).indexOf(c.table);
       return kind >= 0 && c.relative && c.ref ? big(9 + kind, c.ref.position) : undefined;
@@ -223,8 +226,7 @@ function instrumentCell(c: Command, p: Programs): number | undefined {
   if (c.kind === "raw") return c.code > 0 && c.code < 0x80 && c.code !== LEGATO ? c.code : undefined;
   const cell = effectCell(c, p);
   if (cell && cell.value === undefined && cell.fx >= 0x40 && cell.fx < 0x80) return cell.fx;
-  // A chord is written as a big effect in the effect column and as small effect 7 here.
-  if (cell?.fx === 0x07 && cell.value! < 16) return 0x70 | cell.value!;
+  if (cell?.fx === 0x07 && cell.value === 0) return 0x70;
   return undefined;
 }
 
@@ -441,7 +443,7 @@ function encodeInstrument(instrument: Instrument, tables: ReadonlyMap<number, Ta
   const lead = restart ? clamped(instrument.gateLead, 0, 2) : 0;
   const packed = (high: number, low: number): number => (clamped(high, 0, 15) << 4) | clamped(low, 0, 15);
   const start = instrument.start.control;
-  const chordAt = instrument.tables.chord?.table === CHORDS ? programStarts(p.chords).indexOf(instrument.tables.chord.position) : -1;
+  const chordAt = instrument.tables.chord?.table === CHORDS ? chordStarts(p.chords).indexOf(instrument.tables.chord.position) : -1;
   const data: number[] = [
     lead | (restart && restart.control !== null ? 4 : 0) | (start === null ? 0 : 8) | (vibrato.type << 4)
       | (instrument.tables.pulse?.reset === "instrument" ? 0x40 : 0) | (instrument.tables.filter?.reset === "instrument" ? 0x80 : 0),
@@ -458,7 +460,8 @@ function encodeInstrument(instrument: Instrument, tables: ReadonlyMap<number, Ta
     const from = ref?.position ?? 0;
     const part = from ? entries.slice(from).map((e): TableEntry => (e.kind === "jump" ? (e.jump >= from ? { kind: "jump", jump: e.jump - from } : { kind: "end" }) : e)) : entries;
     for (const entry of part) data.push(...entryBytes(entry, k, at, speed));
-    data.push(0xff);
+    // A module stores the instrument size where the filter table ends.
+    if (k < 2) data.push(0xff);
     const gateOff = instrument.gateOff?.[kind];
     if (gateOff !== undefined) data[12 + k] = (at + 3 * gateOff) & 0xff;
   });
