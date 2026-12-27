@@ -4,6 +4,8 @@
 //   node sidwave/scripts/interchange-baseline.mjs --shard 0/8 --out part0.jsonl    # measure; an existing file is resumed
 //   node sidwave/scripts/interchange-baseline.mjs --table part*.jsonl               # the table as Markdown
 //
+// Each record also holds the first divergence of `musical` and the source elements that fail `project`, by kind
+// (test/corpus/convert.mjs).
 // A conversion that fails a check is a measurement, not an error of this script.
 import fs from "node:fs";
 import { parseArgs } from "node:util";
@@ -33,6 +35,22 @@ function table(records) {
     const measured = all.filter((r) => r.project);
     const levels = ["cycle", "call", "tolerance"].map((level) => percent(measured.filter((r) => r.level === level).length, measured.length || 1)).join(" / ");
     lines.push(`| ${source} to ${target} | ${all.length} | ${all.filter((r) => r.refused).length} | ${all.filter((r) => r.crash).length} | ${share(measured, "project")} | ${share(measured, "musical")} | ${share(measured, "register")} | ${levels} |`);
+  }
+  return `${lines.join("\n")}\n\n${causes(records, directions)}`;
+}
+
+/** Per direction: the most frequent first divergence of `musical` and the element kinds that most often fail `project`. */
+function causes(records, directions) {
+  const top = (keys) => {
+    const counts = new Map();
+    for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key, n]) => `${key} (${n})`).join("; ");
+  };
+  const first = ({ class: name, shift }) => `${name ?? "lead-in or timing"}${shift === undefined || shift === null ? "" : `, ${Math.abs(shift)} calls ${shift > 0 ? "late" : "early"}`}`;
+  const lines = ["| Direction | First divergence of musical (cases) | Failing source elements (cases) |", "| --- | --- | --- |"];
+  for (const [source, target] of directions) {
+    const all = records.filter((r) => r.source === source && r.target === target);
+    lines.push(`| ${source} to ${target} | ${top(all.flatMap((r) => (r.divergence ? [first(r.divergence)] : [])))} | ${top(all.flatMap((r) => Object.keys(r.elements ?? {})))} |`);
   }
   return lines.join("\n");
 }
