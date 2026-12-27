@@ -3,7 +3,7 @@
 
 /**
  * The few values of a GoatTracker or GTUltra song file that the native adapter needs: which editor saved it, its
- * channel count, its editor settings and the restart settings of its instruments. The layout follows `loadsong` in
+ * channel count, its subtunes, its editor settings and the restart settings of its instruments. The layout follows `loadsong` in
  * `src/gsong.c` of GoatTracker 2.77 and of GTUltra. This is not the SIDWave parser (V51); the relocator reads the song.
  */
 
@@ -12,12 +12,18 @@ import { AdapterError } from "./pinnedTool.js";
 export type GtInstrument = { ad: number; sr: number; wavePointer: number; gateTimer: number };
 
 /** The settings that GTUltra appends to a song. */
-export type GtUltraSettings = { ntsc: boolean; adParam: number; multiplier: number; channels: number };
+export type GtUltraSettings = { ntsc: boolean; sidModel: "6581" | "8580"; adParam: number; multiplier: number; channels: number };
 
 export type GtContainer = {
   magic: string;
   /** Channels that the song plays on. */
   channels: number;
+  /**
+   * One entry for each subtune that the editor stores: whether its first three voices all have a pattern list that is
+   * not empty. `savesong` stores the songs up to the last such one, and the relocator exports only such songs
+   * (`greloc.c`), so empty ones behind it are not subtunes. A file has at least one.
+   */
+  subtunes: readonly boolean[];
   /** Instrument 1 first. */
   instruments: readonly GtInstrument[];
   settings?: GtUltraSettings;
@@ -48,7 +54,15 @@ export function readGoatTracker(bytes: Uint8Array): GtContainer {
     return songs > 0;
   };
   let channels = magic >= "GTS3" && stereo() ? 6 : 3;
-  for (let i = 0; i < songs * channels; i++) skip(u8() + 1);
+  const filled: boolean[] = [];
+  for (let i = 0; i < songs * channels; i++) {
+    const length = u8();
+    // `countpatternlengths` of `gsong.c`: the list ends at $FF.
+    filled.push(length > 0 && (bytes[pos] ?? 0xff) !== 0xff);
+    skip(length + 1);
+  }
+  const complete = Array.from({ length: songs }, (_, s) => filled.slice(s * channels, s * channels + 3).every(Boolean));
+  const subtunes = complete.slice(0, Math.max(1, complete.lastIndexOf(true) + 1));
 
   const instruments: GtInstrument[] = [];
   if (magic === "GTS!") {
@@ -60,7 +74,7 @@ export function readGoatTracker(bytes: Uint8Array): GtContainer {
       skip(16 + waveBytes);
       instruments.push({ ad, sr, wavePointer: waveBytes ? 1 : 0, gateTimer: 2 | (pulse & 1 ? 0x80 : 0) });
     }
-    return { magic, channels, instruments };
+    return { magic, channels, subtunes, instruments };
   }
 
   const count = u8();
@@ -72,17 +86,17 @@ export function readGoatTracker(bytes: Uint8Array): GtContainer {
     skip(1 + 16);
     instruments.push({ ad, sr, wavePointer, gateTimer });
   }
-  if (magic === "GTS2") return { magic, channels, instruments };
+  if (magic === "GTS2") return { magic, channels, subtunes, instruments };
   for (let table = 0; table < 4; table++) skip(2 * u8());
   const patterns = u8();
   for (let i = 0; i < patterns; i++) skip(4 * u8());
   if (pos > bytes.length) throw new AdapterError("unexplained-bytes", "the song file ends inside a structure");
 
-  if (bytes[pos] !== ULTRA_SETTINGS_ID || pos + 18 > bytes.length) return { magic, channels, instruments };
+  if (bytes[pos] !== ULTRA_SETTINGS_ID || pos + 18 > bytes.length) return { magic, channels, subtunes, instruments };
   skip(4);
   const ntsc = u8() !== 0;
-  skip(1);
-  const settings = { ntsc, adParam: u32() & 0xffff, multiplier: u32(), channels: u32() };
+  const sidModel = u8() ? "8580" as const : "6581" as const;
+  const settings = { ntsc, sidModel, adParam: u32() & 0xffff, multiplier: u32(), channels: u32() };
   channels = settings.channels;
-  return { magic, channels, instruments, settings };
+  return { magic, channels, subtunes, instruments, settings };
 }

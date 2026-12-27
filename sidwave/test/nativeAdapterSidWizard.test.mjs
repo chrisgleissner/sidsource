@@ -26,12 +26,12 @@ const load = async (module) => {
 };
 
 /** The module of `HAND` with another frame speed and, per subtune, the patterns of the two sounding channels. */
-const song = ({ speed = 1, subtunes = [[1, 2]] } = {}) => buildSwm({
+const song = ({ speed = 1, subtunes = [[1, 2]], tempos = subtunes.map(() => [0x86, 0x83]) } = {}) => buildSwm({
   speed,
   seqs: subtunes.flatMap(([a, b]) => [[a, 0xff, 0x00], [b, 0xff, 0x00], [0xfe]]),
   patterns: [P1, P2],
   instruments: [instrumentBytes({ name: "LEAD", ad: 0x09, sr: 0xa9 }), instrumentBytes({ name: "PULSE", pulse: 0x800, ad: 0x08, sr: 0xa8, ctrl: 0x19 })],
-  subtunes: subtunes.map(() => [0x86, 0x83]),
+  subtunes: tempos,
 });
 
 test("the adapter imports no SIDWave importer, exporter or parser", () => {
@@ -84,7 +84,7 @@ for (const [name, module, sids] of [["mono", HAND, [0xd400]], ["stereo", HAND_SW
     assert.equal(first.player.name, "SID-Wizard");
     assert.match(first.player.options.exporterSha256, /^[0-9a-f]{64}$/);
     assert.deepEqual(first.subtunes[0].image.sidAddresses, sids);
-    assert.deepEqual(first.assumptions.map((a) => a.field), ["clock", "callRate"]);
+    assert.deepEqual(first.assumptions.map((a) => a.field), ["clock", "sidModel", "callRate"]);
     assert.equal(first.subtunes[0].restartWindow({ sid: 1, voice: 1, call: 3, attackDecay: 0x09, sustainRelease: 0xa9 }, 1), 2);
     const result = compareSelf(first, second);
     assert.deepEqual([result.register.status, result.register.level, result.musical.status], ["PASS", "cycle", "PASS"]);
@@ -119,4 +119,25 @@ test("failures: missing tool, unknown sources, wrong file", async () => {
     fs.writeFileSync(path.join(bin, "64tass"), "#!/bin/sh\nexit 3\n", { mode: 0o755 });
     assert.equal(await reasonOf(HAND(), { PATH: bin, SIDWAVE_SIDWIZARD_DIR: DIR }), "player-failed");
   } finally { fs.rmSync(bin, { recursive: true, force: true }); }
+});
+
+test("each subtune starts after the calls of its own tempo", { skip }, async () => {
+  const project = await load(song({ subtunes: [[1, 2], [1, 2]], tempos: [[0x86, 0x83], [0x82, 0x82]] }));
+  assert.deepEqual(project.subtunes.map((s) => s.startupCalls), [2, 1]);
+});
+
+test("the SID model is stated as an assumption", { skip }, async () => {
+  const project = await load(HAND_SWS());
+  assert.deepEqual(project.subtunes[0].image.sidModels, ["6581", "6581"]);
+  assert.equal(project.assumptions.find((a) => a.field === "sidModel")?.value, "6581");
+});
+
+test("an assembler that writes another exporter is refused", { skip }, async () => {
+  const real = (process.env.PATH ?? "").split(path.delimiter).map((d) => path.join(d, "64tass")).find((f) => fs.existsSync(f));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-64tass-"));
+  try {
+    fs.writeFileSync(path.join(dir, "64tass"), `#!/bin/sh\n'${real}' "$@" || exit 1\nprintf x >> exporter.prg\n`, { mode: 0o755 });
+    const result = await sidWizardAdapter.load(HAND(), { env: { ...env, PATH: `${dir}${path.delimiter}${env.PATH}` } });
+    assert.equal(result.reason, "player-unverified");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
