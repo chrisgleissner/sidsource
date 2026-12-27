@@ -686,7 +686,7 @@ clear magic (0.9 or more), the content wins and a warning is printed.
 (ScorePlan, below) then `write` (exporter). With `--verify` the output is read again and compared with the score.
 Converting a SIDWave score to the same format is a plain copy through the writer.
 
-GoatTracker to GoatTracker does not pass through the score (see `design/tracker-project.md`): the whole project is kept, all
+GoatTracker to GoatTracker and SID-Wizard to SID-Wizard do not pass through the score (see `design/tracker-project.md`): the whole project is kept, all
 subtunes included, and the chain is `read`, `project`, `write`. The score is still built for `--keep-score` and `--verify`.
 `--song` keeps one subtune and `--title` sets the title. `--voices` below the number of channels uses the chain above. The input and output of a
 converted pair are always checked first: nothing is written when any output file exists (without `--force`) or when
@@ -889,7 +889,7 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | sidwizard | musicxml | 1.00 | 1.00 | 0.92 | 1.00 | the tracker's row grid is read back on the 0.25 beat grid |
 | sidwizard | goattracker | 1.00 | 1.00 | 0.96 | 1.00 | notes and ends move to the row grid |
 | sidwizard | furnace | 1.00 | 1.00 | 0.96 | 1.00 | notes and ends move to the row grid |
-| sidwizard | sidwizard | 1.00 | 1.00 | 0.83 | 1.00 | notes and ends move to the row grid |
+| sidwizard | sidwizard | 1.00 | 1.00 | 1.00 | 1.00 | the tracker project is kept |
 | sidwizard | cheesecutter | 1.00 | 1.00 | 0.96 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides |
 | sidwizard | sf2 | 1.00 | 1.00 | 0.96 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides |
 <!-- quality:sidwizard:end -->

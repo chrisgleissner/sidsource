@@ -12,6 +12,7 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 ### Changed
 
 - `convert` from GoatTracker to GoatTracker keeps the whole project: all subtunes, the order lists, patterns, instruments and tables as stored (unused ones included), GTUltra stereo songs and their settings. The output is no longer rebuilt from the SIDWave score, so `--verify-native` and `--lossless` can pass. `--voices` below the number of channels of the song still converts through the score.
+- `convert` from SID-Wizard to SID-Wizard keeps the whole project in the same way: all subtunes, order lists, patterns, instruments with their tables, the chord table, the tempo programs and the editor settings.
 - `convert --verify` compares the timbre over the whole song (up to one hour), not only the first 1,500 player calls, and reports the coverage in `metrics.timbre.coverage`. Agreement values of longer songs can differ from earlier versions. The readable summary shows the timbre agreement.
 - `convert --verify`: a ratio with nothing to compare is `null` (`not compared` in the summary) instead of 1. In TypeScript the ratios of `NoteAgreement` and `TimbreMeasure` are `number | null`.
 

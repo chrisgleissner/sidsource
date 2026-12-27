@@ -502,29 +502,7 @@
     "outputUnmatched": 0
    }
   },
-  "losses": [
-   {
-    "stage": "read",
-    "code": "rows.merged",
-    "severity": "approx",
-    "count": 1,
-    "message": "rows are 1 to 1 calls long; SIDWave needs at least 3 frames per note, so 3 grid steps of 1 calls are merged and note starts are moved to the merged grid"
-   },
-   {
-    "stage": "write",
-    "code": "tempo.quantised",
-    "severity": "approx",
-    "count": 1,
-    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
-   },
-   {
-    "stage": "write",
-    "code": "expression.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Note velocities (3 distinct values) are not exported; the module plays at full volume."
-   }
-  ]
+  "losses": []
  },
  "sidwizard:fuer-elise -> vice-dump": {
   "ok": true,
