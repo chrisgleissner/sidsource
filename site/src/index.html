@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<!-- 'unsafe-inline' styles: WebKit's own video element applies one, and reports an error without it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>SIDWave: write music for the C64's SID chip</title>
 <meta name="description" content="Hear a SID tune, see its three voices, change a score and take home a file that plays on a C64. SIDWave is a music language and compiler for the SID chip.">
 <meta property="og:type" content="website">
@@ -43,7 +44,7 @@
       <button type="button" class="main" id="hero-play" data-song="arp_ballad">Play “A Window in Rain”</button>
       <a class="next" href="#first-tune">Your first tune in five minutes</a>
     </p>
-    <p class="aside"><a href="#trackers">I already write SID music</a></p>
+    <p class="aside"><a href="#trackers" id="to-trackers">I already write SID music</a></p>
     <p class="notice" id="hero-error" role="alert" hidden></p>
   </div>
 
@@ -137,59 +138,59 @@ npx sidwave compile tune.yaml --format sid</code></pre>
   </div>
 </section>
 
-<section class="wrap" id="chord" aria-labelledby="h-chord">
+<section class="wrap big" id="chord" aria-labelledby="h-chord">
   <h2 id="h-chord">One voice, a whole chord</h2>
   <p class="intro">One voice plays one note at a time. Change the note every few video frames and the ear hears a chord. Start slow, then speed up.</p>
   <div class="chord">
-    <div>
     <p class="notes" aria-label="The note the voice is playing now">
       <span data-note="4455">C</span><span data-note="5613">E</span><span data-note="6675">G</span>
     </p>
-    <label class="slider">Speed <output id="o-speed"></output><input type="range" id="speed" min="0" max="5" value="0"></label>
-    <p class="actions"><button type="button" class="main" id="chord-play">Play the chord</button></p>
+    <div class="controls">
+      <label class="slider">Speed <output id="o-speed"></output><input type="range" id="speed" min="0" max="5" value="0"></label>
+      <p class="actions"><button type="button" class="main" id="chord-play">Play the chord</button></p>
     </div>
-    <div>
     <figure class="frames"><canvas id="frames" role="img" aria-label="The note in the frequency register, video frame by video frame"></canvas>
       <figcaption>The last two seconds of the voice, one column for each video frame, read from its frequency register.</figcaption></figure>
     <pre><code id="chord-code">chord: { type: arpeggio, notes: [C4, E4, G4], frame_rate: 25 }</code></pre>
-    </div>
   </div>
 </section>
 
-<section class="wrap" id="songs" aria-labelledby="h-songs">
+<section class="band" id="songs" aria-labelledby="h-songs">
+  <div class="wrap">
   <h2 id="h-songs">Listen</h2>
-  <p class="intro">The example songs of SIDWave. Each is a score you can read, and a file you can load.</p>
+  <p class="intro">The example songs of SIDWave. Each is a score you can read, and a file you can load. The three traces beside a title are its three voices from the first second to the last.</p>
 <!--SONGS-->
+  </div>
 </section>
 
-<section class="wrap" id="raster" aria-labelledby="h-raster">
+<section class="wrap wide" id="raster" aria-labelledby="h-raster">
   <h2 id="h-raster">It has to run on the real thing</h2>
   <p class="intro">A PAL C64 draws 50 frames a second, 312 raster lines each. The music player must fit into that time and leave room for your demo or game.</p>
 <!--RASTER-->
   <p>You get a PRG that runs on its own, a SID file for players, or a <a href="https://github.com/chrisgleissner/sidwave/tree/main/sidwave#using-the-player-in-a-game">player to call from your game</a>.</p>
 </section>
 
-<section class="wrap split" id="formats" aria-labelledby="h-formats">
-  <div>
+<section class="wrap quiet" id="formats" aria-labelledby="h-formats">
   <h2 id="h-formats">Your music is not locked in</h2>
   <p class="intro">SIDWave reads and writes the files of other music tools. Every format has limits, listed below and by <code>sidwave formats</code>.</p>
-  </div>
-  <div>
 <!--FORMATS-->
   <details id="trackers">
-    <summary>I already write SID music: the tracker words in a score</summary>
-    <dl class="terms">
-      <dt>Order list</dt><dd><code>sections</code> and <code>timeline</code></dd>
-      <dt>Pattern</dt><dd><code>patterns</code> of a voice</dd>
-      <dt>Wave table</dt><dd><code>wavetable</code> of an instrument</dd>
-      <dt>Pulse table</dt><dd><code>pulsetable</code></dd>
-      <dt>Filter table</dt><dd><code>filtertable</code></dd>
-      <dt>Hard restart</dt><dd><code>hard_restart</code></dd>
-      <dt>Multispeed</dt><dd><code>speed</code>, or <code>call_rate</code></dd>
+    <summary>I already write SID music: tracker words and their place in a score</summary>
+    <dl class="trackers">
+      <dt>Order list</dt><dd><code>sections</code> and <code>timeline</code>; <code>loop_to</code> names where the song starts again</dd>
+      <dt>Pattern</dt><dd><code>patterns</code> of a voice; <code>length</code> is beats for each entry, 0.25 is a sixteenth</dd>
+      <dt>ADSR</dt><dd><code>adsr: [0, 8, 5, 7]</code>, each value 0 to 15</dd>
+      <dt>Wave table</dt><dd><code>wavetable</code>: steps such as <code>{ wave: noise, note: C6, frames: 2 }</code>, 1 to 255 frames</dd>
+      <dt>Pulse table</dt><dd><code>pulsetable</code>: <code>{ set: 0..4095 }</code> and <code>{ add, frames }</code>, with <code>loop</code></dd>
+      <dt>Filter table</dt><dd><code>filtertable</code>: <code>cutoff</code> 0 to 2047 or in Hz, <code>resonance</code> 0 to 15, <code>type</code></dd>
+      <dt>Hard restart</dt><dd><code>hard_restart: { frames: 2, adsr: [0, 0, 0, 0] }</code> is the default; <code>test: true</code> holds the TEST bit</dd>
+      <dt>Gate off</dt><dd><code>gate_off</code>: 0 to 255 frames before the end of the note</dd>
+      <dt>Multispeed</dt><dd><code>speed</code>: 1 to 8 player calls a frame, or <code>call_rate</code>: 16 to 480 calls a second</dd>
+      <dt>Funk tempo</dt><dd><code>tempo: { frames: [6, 5], row: 0.25 }</code>, or <code>swing</code> from 0.5 to 0.75</dd>
+      <dt>Vibrato</dt><dd><code>depth</code> 0.03 to 6 semitones, <code>rate</code> 0.2 to 12 Hz, <code>delay</code> 0 to 255 frames</dd>
     </dl>
     <p><a href="https://github.com/chrisgleissner/sidwave/blob/main/sidwave/data/sound/sidwave.md">The language reference</a> gives every field, range and default.</p>
   </details>
-</div>
 </section>
 
 <section class="wrap split" id="tools" aria-labelledby="h-tools">
@@ -213,12 +214,9 @@ sidwave analyze tune.sid</code></pre>
 </div>
 </section>
 
-<section class="wrap split" id="start" aria-labelledby="h-start">
-  <div>
+<section class="wrap big" id="start" aria-labelledby="h-start">
   <h2 id="h-start">Start</h2>
   <p class="intro">You need Node.js 22.12 or later. This writes an example score and compiles it:</p>
-  </div>
-  <div>
   <div class="copy"><pre><code id="cmd">npx sidwave examples chiptune_drive -o .
 npx sidwave compile chiptune_drive.yaml</code></pre><button type="button" id="copy">Copy</button></div>
   <p class="links">
@@ -226,7 +224,6 @@ npx sidwave compile chiptune_drive.yaml</code></pre><button type="button" id="co
     <a href="https://github.com/chrisgleissner/sidwave/blob/main/sidwave/data/sound/sidwave.md">Language reference</a>
     <a href="https://github.com/chrisgleissner/sidwave">Source on GitHub</a>
   </p>
-</div>
 </section>
 </main>
 
@@ -242,13 +239,15 @@ npx sidwave compile chiptune_drive.yaml</code></pre><button type="button" id="co
   <button type="button" id="player-stop">Stop</button>
   <details>
     <summary>Details</summary>
-    <label>SID engine
-      <select id="engine">
-        <option value="sidlite">SIDLite (fast)</option>
-        <option value="residfp">reSIDfp (closest to the chip)</option>
-      </select>
-    </label>
-    <p>With reSIDfp you hear reSIDfp; the voice scopes stay on SIDLite.</p>
+    <div class="panel">
+      <label>SID engine
+        <select id="engine">
+          <option value="sidlite">SIDLite (fast)</option>
+          <option value="residfp">reSIDfp (closest to the chip)</option>
+        </select>
+      </label>
+      <p>With reSIDfp you hear reSIDfp; the voice scopes stay on SIDLite.</p>
+    </div>
   </details>
 </aside>
 </body>

@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../sidwave/dist/sidwave.js";
 import { arrangeSidwave, compileSidwaveToPrg, compileSidwaveToSid } from "../sidwave/dist/sidwaveCompiler.js";
+import { fingerprint } from "./fingerprint.mjs";
 import { formatsTable } from "./formats.mjs";
 import { scoreMap } from "./src/score-map.js";
 import { SONGS } from "./songs.mjs";
@@ -92,35 +93,36 @@ const reordered = opening.replace(/^timeline: \[(.*?)("chorus".*)\]$/m, (_, befo
 if (reordered === opening) throw new Error("arp_ballad has no chorus in a one-line timeline");
 compile("hero", reordered);
 
-const songs = SONGS.map(({ name, about, listen = true }) => {
+const songs = [];
+for (const { name, about, listen = true } of SONGS) {
   const source = example(name);
-  const { meta, result } = compile(name, source);
+  const { meta, result, sid } = compile(name, source);
   writeFileSync(join(out, "songs", `${name}.prg`), result.prg);
   writeFileSync(join(out, "songs", `${name}.yaml`), source);
+  if (listen) writeFileSync(join(out, "songs", `${name}.svg`), await fingerprint(sid, result.durationSeconds));
   const turbo = result.requiresTurbo ? " · needs a faster CPU than a C64" : "";
-  return { ...meta, name, about, listen, turbo, prgBytes: result.prg.length };
-});
+  songs.push({ ...meta, name, about, listen, turbo, prgBytes: result.prg.length });
+}
 
 const row = (song) => `    <li>
       ${song.listen ? `<button type="button" class="listen" data-listen="${song.name}" aria-label="Play ${html(song.title)}">Play</button>` : "<span></span>"}
-      <div>
-        <div><h3>${html(song.title)}</h3><p class="facts">${clockText(song.duration)} · PRG ${(song.prgBytes / 1024).toFixed(1)} KB${song.turbo}</p></div>
-        <p class="about">${html(song.about)}</p>
-        <p class="get"><a href="songs/${song.name}.prg" download aria-label="${html(song.title)}, PRG">.prg</a><a href="songs/${song.name}.sid" download aria-label="${html(song.title)}, SID">.sid</a><a href="songs/${song.name}.yaml" download aria-label="${html(song.title)}, score">score</a></p>
-      </div>
+      <div class="title"><h3>${html(song.title)}</h3><p class="facts">${clockText(song.duration)} · PRG ${(song.prgBytes / 1024).toFixed(1)} KB${song.turbo}</p></div>
+      ${song.listen ? `<img class="print" src="songs/${song.name}.svg" loading="lazy" width="600" height="72" alt="Loudness of the three voices${song.sids > 1 ? " of the first SID" : ""} over the length of ${html(song.title)}">` : `<span class="print"></span>`}
+      <p class="about">${html(song.about)}</p>
+      <p class="get"><a href="songs/${song.name}.prg" download aria-label="${html(song.title)}, PRG">.prg</a><a href="songs/${song.name}.sid" download aria-label="${html(song.title)}, SID">.sid</a><a href="songs/${song.name}.yaml" download aria-label="${html(song.title)}, score">score</a></p>
     </li>`;
 const FIRST = 5;
 const list = (part) => `  <ul class="songs">\n${part.map(row).join("\n")}\n  </ul>`;
 const songsHtml = `${list(songs.slice(0, FIRST))}\n  <details>\n    <summary>Show all ${songs.length} songs</summary>\n${list(songs.slice(FIRST))}\n  </details>`;
 
 const costs = songs.map(({ title, cycles, calls }) => ({ title, cycles, calls }));
-const rasterHtml = `  <div class="raster">
-    <canvas id="frame" role="img" aria-label="One video frame of 312 raster lines, with the lines of the music player lit"></canvas>
-    <div>
-      <label>Song <select id="raster-song">${costs.map((c) => `<option>${html(c.title)}</option>`).join("")}</select></label>
-      <p id="raster-text" role="status">${html(costs[0].title)}: at most ${costs[0].cycles * costs[0].calls} of 19,656 cycles a frame.</p>
-      <p class="aside">The compiler's estimate of the worst call of the player, without the interrupt entry and the cycles the video chip takes.</p>
-    </div>
+const rasterHtml = `  <div class="screen">
+    <canvas id="frame" width="768" height="544" role="img" aria-label="A PAL picture of a C64. The lines of the border that pass while the music player runs are yellow."></canvas>
+  </div>
+  <div class="raster-text">
+    <label>Song <select id="raster-song">${costs.map((c) => `<option>${html(c.title)}</option>`).join("")}</select></label>
+    <p id="raster-text" role="status">${html(costs[0].title)}: at most ${costs[0].cycles * costs[0].calls} of 19,656 cycles a frame.</p>
+    <p>Coders measure a player by changing the border colour when it starts and changing it back when it returns. The picture does that with the compiler's estimate of the worst call, as if the call began at the top of the picture. The estimate leaves out the interrupt entry and the cycles the video chip takes.</p>
   </div>
   <script type="application/json" id="raster-data">${JSON.stringify(costs).replace(/</g, "\\u003c")}</script>`;
 

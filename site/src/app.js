@@ -64,7 +64,6 @@ function goLive() {
   teaser.pause();
   teaser.removeAttribute("src");
   $("#stage-caption").textContent = "Each trace is one voice, rendered alone by the SID engine. Select a trace to hear only that voice.";
-  scopes();
 }
 
 for (const button of $$(".scope")) button.addEventListener("click", () => player.solo(Number(button.dataset.voice)));
@@ -78,7 +77,6 @@ function toggle(key, button, start) {
     if (player.current?.key === key && player.state !== "stopped") return player.stop();
     try {
       player.unlock();
-      goLive();
       await start();
     } catch (error) {
       fail(error.message);
@@ -143,8 +141,11 @@ function draw() {
   lastDraw = performance.now();
   const frame = player.frame;
   const meta = player.current?.meta;
-  // After Stop the last picture stays.
-  if (stage.classList.contains("on") && frame) {
+  // The first view shows tunes only, and only once their signal arrives, so that it is never a set of flat lines:
+  // before that it holds the recording, and after Stop the last picture.
+  const key = player.current?.key;
+  if (frame?.peak > 0.001 && (key === "hero" || key === "own" || key?.startsWith("song-"))) {
+    goLive();
     scopes(frame.voices);
     score(meta?.map, player.seconds);
     const reading = filterReading(frame?.regs);
@@ -166,7 +167,11 @@ function draw() {
 $("#player-pause").addEventListener("click", () => (player.state === "paused" ? player.resume() : player.pause()));
 $("#player-stop").addEventListener("click", () => player.stop());
 $("#engine").addEventListener("change", (event) => player.setEngine(event.target.value));
-addEventListener("resize", () => stage.classList.contains("on") && !player.frame && scopes());
+
+// The small player is fixed to the bottom: the page keeps that much room free below its end.
+new ResizeObserver(() => document.documentElement.style.setProperty("--player", `${mini.offsetHeight}px`)).observe(mini);
+$("#to-trackers").addEventListener("click", () => { $("#trackers").open = true; });
+if (location.hash === "#trackers") $("#trackers").open = true;
 
 // ---- your first tune ----------------------------------------------------------------
 
@@ -207,15 +212,22 @@ function showStep(i) {
   $("#lesson-take").hidden = i !== LESSONS.length - 1;
   $("#lesson-values").textContent = "";
   editor.value = texts[i];
-  editor.rows = Math.min(24, Math.max(14, lesson.score.split("\n").length));
   $("#lesson-undo").hidden = texts[i] === lesson.score;
   status.classList.remove("error");
   status.textContent = "The score compiles when you press Play or type.";
+  grow();
   [...tabs.children].forEach((item, k) => {
     item.firstChild.setAttribute("aria-current", k === i ? "step" : "false");
     item.classList.toggle("done", done.has(k));
   });
 }
+
+/** The editor is as high as its text, so that no line of a score is hidden. */
+function grow() {
+  editor.style.height = "auto";
+  editor.style.height = `${editor.scrollHeight + 2}px`;
+}
+addEventListener("resize", grow);
 
 /** Compiles the editor. Returns undefined, and says why, when the score has a mistake. */
 async function compileEditor() {
@@ -254,7 +266,6 @@ $("#lesson-play").addEventListener("click", async () => {
   if (player.current?.key === `lesson-${step}` && player.state !== "stopped") return player.stop();
   try {
     player.unlock();
-    goLive();
     await playLesson();
   } catch (error) {
     fail(error.message);
@@ -263,6 +274,7 @@ $("#lesson-play").addEventListener("click", async () => {
 
 let typing;
 editor.addEventListener("input", () => {
+  grow();
   texts[step] = editor.value;
   $("#lesson-undo").hidden = editor.value === LESSONS[step].score;
   clearTimeout(typing);
@@ -370,7 +382,6 @@ for (const input of $$("#one-note input")) {
   input.addEventListener("change", async () => {
     try {
       player.unlock();
-      goLive();
       await playNote();
     } catch (error) {
       fail(error.message);
@@ -431,36 +442,42 @@ chordValues();
 
 const costs = JSON.parse($("#raster-data").textContent);
 const pick = $("#raster-song");
+// The part of a PAL frame an emulator shows: raster lines 16 to 287, 384 pixels wide; the screen window is 320 x 200
+// pixels from line 51. Colours: VIC-II blue, light blue and yellow.
+const VIC = { blue: "#2e2c9b", lightBlue: "#706deb", yellow: "#edf171" };
 function drawRaster() {
   const song = costs[pick.selectedIndex];
   const perFrame = song.cycles * song.calls;
-  const lines = Math.ceil(perFrame / 63);
+  const lines = perFrame / 63;
   const share = Math.round((perFrame / 19656) * 100);
+  const count = Math.ceil(lines);
   $("#raster-text").textContent = lines > 312
     ? `${song.title} needs up to ${perFrame.toLocaleString("en-US")} cycles a frame, more than the 19,656 a PAL frame has. It needs a faster machine, such as an Ultimate 64 or a C64 Ultimate.`
-    : `${song.title}: at most ${perFrame.toLocaleString("en-US")} of 19,656 cycles, ${lines} of 312 raster lines, ${share} % of the frame.`;
-  const { g, width, height, ratio } = fit($("#frame"));
-  const line = height / 312;
-  const used = Math.min(lines, 312);
-  for (let i = 0; i < 312; i++) {
-    g.fillStyle = i >= 312 - used ? (i % 4 < 2 ? "#ffcf8a" : "#eab873") : i % 4 < 2 ? "#1b2348" : "#141a37";
-    g.fillRect(0, Math.floor(i * line), width, Math.ceil(line));
-  }
-  g.font = `${13 * ratio}px "IBM Plex Mono", monospace`;
+    : `${song.title}: at most ${perFrame.toLocaleString("en-US")} of 19,656 cycles, ${count} of 312 raster lines, ${share} % of the frame.`;
+  const canvas = $("#frame");
+  const g = canvas.getContext("2d");
+  const { width, height } = canvas;
+  const line = height / 272;
+  g.fillStyle = VIC.lightBlue;
+  g.fillRect(0, 0, width, height);
+  g.fillStyle = VIC.yellow;
+  const whole = Math.min(272, Math.floor(lines));
+  g.fillRect(0, 0, width, whole * line);
+  // The call returns in the middle of a raster line.
+  if (whole < 272) g.fillRect(0, whole * line, width * (lines - Math.floor(lines)), line);
+  g.fillStyle = VIC.blue;
+  g.fillRect(width / 12, 35 * line, (width * 5) / 6, 200 * line);
+  g.fillStyle = "#ffffff";
   g.textAlign = "center";
-  const free = (312 - used) * line;
-  if (free > 30 * ratio) {
-    g.fillStyle = "#c9c6d6";
-    g.fillText(`free: ${312 - used} lines`, width / 2, free / 2);
-  }
-  if (used * line > 30 * ratio) {
-    g.fillStyle = "#1b1206";
-    g.fillText(`music: ${lines} lines`, width / 2, height - (used * line) / 2);
-  }
+  g.font = '64px "IBM Plex Mono", monospace';
+  g.fillText(`${share} %`, width / 2, height / 2 - 8);
+  g.font = '30px "IBM Plex Mono", monospace';
+  g.fillText(`${count} of 312 raster lines`, width / 2, height / 2 + 52);
+  g.fillText(`music: ${song.title}`, width / 2, height / 2 + 102, (width * 5) / 6 - 24);
 }
 pick.addEventListener("change", drawRaster);
 drawRaster();
-addEventListener("resize", drawRaster);
+document.fonts.load('30px "IBM Plex Mono"').then(drawRaster, () => {});
 
 // ---- your own SID file ------------------------------------------------------------------
 
@@ -503,7 +520,6 @@ $("#sid-play").addEventListener("click", async () => {
   if (player.current?.key === "own" && player.state !== "stopped") return player.stop();
   try {
     player.unlock();
-    goLive();
     await player.play(ownSid);
   } catch (error) {
     fail(error.message);

@@ -122,12 +122,12 @@ export function drawWave(canvas, samples, { from = 0, count = samples.length, co
     }
   }
   g.stroke();
-  g.font = `${12 * ratio}px "IBM Plex Mono", monospace`;
+  g.font = `${15 * ratio}px "IBM Plex Mono", monospace`;
   g.fillStyle = "#c9c6d6";
   for (const { at, text } of marks) {
     const x = Math.min(at, 0.98) * width;
     g.fillRect(x, 0, ratio, height);
-    g.fillText(text, x + 4 * ratio, 12 * ratio);
+    g.fillText(text, x + 4 * ratio, 15 * ratio);
   }
 }
 
@@ -137,7 +137,7 @@ export function createFrameStrip(canvas, pitches, length = 100) {
   const paint = () => {
     const { g, width, height, ratio } = fit(canvas);
     const row = height / pitches.length;
-    g.font = `${12 * ratio}px "IBM Plex Mono", monospace`;
+    g.font = `${15 * ratio}px "IBM Plex Mono", monospace`;
     pitches.forEach(({ name }, i) => {
       g.fillStyle = "#c9c6d6";
       g.fillText(name, 8 * ratio, height - i * row - row / 2 + 4 * ratio);
