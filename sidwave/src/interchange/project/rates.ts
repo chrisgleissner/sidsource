@@ -22,15 +22,19 @@ export interface ConvertedRate {
   worst: number;
 }
 
-const units = (rate: Rate, pitch: number, frequencies: Frequencies): number => {
+/**
+ * The register units of a rate at a pitch. An exponential rate of index i is the frequency 108 semitones below the note that
+ * lies half of i, rounded up, above the pitch (exponent table of SID-Wizard).
+ */
+export const rateUnits = (rate: Rate, pitch: number, frequencies: Frequencies = equalTemperament()): number => {
+  if (rate.unit === "exponential") return rate.index ? Math.floor(frequencies(pitch + Math.ceil(rate.index / 2) - 108)) : 0;
   if (rate.unit === "register") return rate.value;
-  if (rate.unit === "semitone") return (frequencies(pitch + 1) - frequencies(pitch)) >> rate.shift;
-  throw new RangeError("an exponential rate needs the table of its player");
+  return (frequencies(pitch + 1) - frequencies(pitch)) >> rate.shift;
 };
 
 function measured(source: Rate, rate: Rate, pitches: readonly number[], frequencies: Frequencies): ConvertedRate {
   const errors = pitches.map((pitch) => {
-    const from = units(source, pitch, frequencies), to = units(rate, pitch, frequencies);
+    const from = rateUnits(source, pitch, frequencies), to = rateUnits(rate, pitch, frequencies);
     return { pitch, error: from ? to / from - 1 : to ? 1 : 0 };
   });
   return { rate, errors, worst: errors.reduce((w, e) => Math.max(w, Math.abs(e.error)), 0) };
@@ -48,7 +52,7 @@ export function convertRate(source: Rate, unit: "register" | "semitone", pitches
   if (unit === "semitone") for (let shift = 0; shift <= maxShift; shift++) candidates.push({ unit, shift });
   else {
     // The value with the smallest worst relative error lies between the smallest and the largest value that is exact somewhere.
-    const values = at.map((p) => units(source, p, frequencies));
+    const values = at.map((p) => rateUnits(source, p, frequencies));
     const low = Math.min(...values), high = Math.max(...values);
     const value = low + high ? Math.round((2 * low * high) / (low + high)) : 0;
     candidates.push({ unit, value: Math.min(maxValue, value) });

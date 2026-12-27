@@ -230,7 +230,8 @@ export interface Instrument {
 export type Extra = { kind: string; element: string; subtune?: number; channel?: number; bytes: Uint8Array };
 
 export interface TrackerProject {
-  source: { format: string; version: string; driver?: string };
+  /** `translatedFrom`: the format of the source of a project that was translated into the terms of `format`. */
+  source: { format: string; version: string; driver?: string; translatedFrom?: string };
   texts: { title: TrackerText; author: TrackerText; copyright: TrackerText };
   /** Only when the file stores it. */
   clock?: "PAL" | "NTSC";
