@@ -305,7 +305,7 @@ const noteAdsr = () => [slider("attack"), slider("decay"), slider("sustain"), sl
 const hex = (value) => value.toString(16).toUpperCase().padStart(2, "0");
 /** "$D405 = $09  $D406 = $86" for the registers from `first`, from a video frame of the SID. */
 const registers = (regs, first, count = 1) => Array.from({ length: count }, (_, i) =>
-  `$D4${hex(first + i)} = ${regs ? `$${hex(regs[first + i])}` : "$--"}`).join("  ");
+  `$D4${hex(first + i)}\u00a0=\u00a0${regs ? `$${hex(regs[first + i])}` : "$--"}`).join("  ");
 
 let noteRegs; // the newest frame of the note that was played or rendered
 function noteFields() {

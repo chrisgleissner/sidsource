@@ -9,7 +9,7 @@ export const PASSAGE = "b";
 export const STEPS = [
   { name: "Notes", line: "Lead only, plain." },
   { name: "Voices", line: "Bass and chords, plain." },
-  { name: "Envelopes and pulse tables", line: "Envelopes and pulse widths." },
+  { name: "Envelopes and pulse tables", line: "ADSR values and pulse sweeps." },
   { name: "Wave tables and drums", line: "Arpeggios and drums." },
   { name: "Filter and effects", line: "As in the song." },
 ];
