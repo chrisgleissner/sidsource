@@ -118,6 +118,17 @@ test("Furnace import: the vibrato effect has a depth in sixteenths of a semitone
   assert.ok(!vibrato(0x08)?.startsWith("{"), "a speed of 0 does not move the pitch");
 });
 
+test("an exported module ends its song info with three pointers to empty asset directories", () => {
+  // Furnace refuses a module of version 156 or later without them ("invalid instrument directory data").
+  const file = exportFurnace(parseSidwave(importFurnace(fur228()).yaml)).bytes;
+  const end = 40 + file.readUInt32LE(36);
+  for (let i = 0; i < 3; i++) {
+    const at = file.readUInt32LE(end - 12 + 4 * i);
+    assert.equal(file.toString("latin1", at, at + 4), "ADIR", `directory ${i}`);
+    assert.deepEqual([file.readUInt32LE(at + 4), file.readUInt32LE(at + 8)], [4, 0]);
+  }
+});
+
 test("sidwave import and export handle Furnace modules on the command line", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-fur-"));
   try {

@@ -21,6 +21,7 @@ import { convert } from "../src/interchange/convert.ts";
 import { ctFile, ctInflated, orderList, rowsToSequence, smallSong } from "./helpers/ctFixtures.mjs";
 import { registerNotes, sidRegisterCalls } from "./helpers/sidRegisters.mjs";
 import { scoreNotes, stereoScore } from "./helpers/stereoScore.mjs";
+import { skipUnless } from "./helpers/differentialTools.mjs";
 
 const { CT, CheeseCutterError, ctSongCount, isStereoCt, parseCheeseCutter, songOrderLists, subtuneCount, writeCheeseCutter } = cheeseCutter;
 const read = (text) => exportEvents(parseSidwave(text));
@@ -179,7 +180,7 @@ test("a score without a voice on the first SID uses the channels of the first SI
 });
 
 const gtultra = process.env.GTULTRA_RELOC;
-test("GTUltra loads the exported stereo song and its player plays every note of the six voices", { skip: gtultra ? false : "GTULTRA_RELOC does not name the gt2reloc of a GTUltra build" }, () => {
+test("GTUltra loads the exported stereo song and its player plays every note of the six voices", { skip: skipUnless("GTULTRA_RELOC", Boolean(gtultra) && fs.existsSync(gtultra), "GTULTRA_RELOC does not name the gt2reloc of a GTUltra build") }, () => {
   const doc = parseSidwave(stereoScore()), dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gtu-"));
   try {
     fs.writeFileSync(path.join(dir, "six.sng"), exportGoatTracker(doc).bytes);
