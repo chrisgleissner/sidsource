@@ -58,29 +58,37 @@
 \definecolor{chapE}{HTML}{40655E}
 \definecolor{chapF}{HTML}{9C4722}
 \colorlet{accent}{chapA}
-\newcommand{\chaphue}{\ifcase\value{chapter}chapA\or chapA\or chapB\or chapC\or chapD\or chapE\or chapF\else chapA\fi}
+% Six hues, repeated. The appendices use the last one and one thumb tab of their own.
+\newif\ifguideappendix
+\newcounter{huenumber}
+\newcommand{\hueof}[1]{\ifcase\numexpr(#1)-6*((#1-3)/6)\relax chapF\or chapA\or chapB\or chapC\or chapD\or chapE\or chapF\fi}
+\newcommand{\chaphue}{\ifguideappendix chapF\else\hueof{\value{chapter}}\fi}
+\newcounter{tabnumber}
+\newcommand{\chapterword}{CHAPTER}
 \pagecolor{paper}
 \color{ink}
 
 % ----------------------------------------------------------- thumb tabs
+% One tab for each of the 17 chapters and one for the appendices.
 \newcounter{tabloop}
 \newcommand{\drawthumbtabs}{%
   \ifnum\value{chapter}>0\relax
+    \ifguideappendix\setcounter{tabnumber}{18}\else\setcounter{tabnumber}{\value{chapter}}\fi
     \setcounter{tabloop}{0}%
-    \loop\ifnum\value{tabloop}<6\relax
+    \loop\ifnum\value{tabloop}<18\relax
       \stepcounter{tabloop}%
-      \edef\tabhue{\ifcase\value{tabloop}chapA\or chapA\or chapB\or chapC\or chapD\or chapE\or chapF\fi}%
-      \ifnum\value{tabloop}=\value{chapter}\relax
+      \edef\tabhue{\hueof{\value{tabloop}}}%
+      \ifnum\value{tabloop}=\value{tabnumber}\relax
         \def\tabfill{\tabhue}\def\tabwide{7mm}%
       \else
-        \def\tabfill{\tabhue!16!paper}\def\tabwide{4.4mm}%
+        \def\tabfill{\tabhue!16!paper}\def\tabwide{4mm}%
       \fi
       \ifodd\value{page}%
-        \put(\LenToUnit{\dimexpr\paperwidth-\tabwide\relax},\LenToUnit{\dimexpr-48mm-\value{tabloop}\dimexpr17mm\relax\relax}){%
-          \textcolor{\tabfill}{\rule{\tabwide}{17mm}}}%
+        \put(\LenToUnit{\dimexpr\paperwidth-\tabwide\relax},\LenToUnit{\dimexpr-33mm-\value{tabloop}\dimexpr13mm\relax\relax}){%
+          \textcolor{\tabfill}{\rule{\tabwide}{12.6mm}}}%
       \else
-        \put(0,\LenToUnit{\dimexpr-48mm-\value{tabloop}\dimexpr17mm\relax\relax}){%
-          \textcolor{\tabfill}{\rule{\tabwide}{17mm}}}%
+        \put(0,\LenToUnit{\dimexpr-33mm-\value{tabloop}\dimexpr13mm\relax\relax}){%
+          \textcolor{\tabfill}{\rule{\tabwide}{12.6mm}}}%
       \fi
     \repeat
   \fi}
@@ -102,11 +110,11 @@
       \setlength{\fboxsep}{0pt}%
       \colorbox{accent}{\parbox[c][22mm][c]{\textwidth}{%
         \hspace{7mm}\sffamily\bfseries\fontsize{40}{40}\selectfont\color{white}\thechapter
-        \hspace{5mm}\raisebox{2.2mm}{\sffamily\fontsize{10}{12}\selectfont\color{white!82}\addfontfeature{LetterSpace=8}CHAPTER}}}%
+        \hspace{5mm}\raisebox{2.2mm}{\sffamily\fontsize{10}{12}\selectfont\color{white!82}\addfontfeature{LetterSpace=8}\chapterword}}}%
     \endgroup\par\vskip 14pt}
   \renewcommand{\afterchapternum}{}
   \renewcommand{\printchaptertitle}[1]{\chaptitlefont ##1\par\vskip 8pt {\color{accent}\rule{34mm}{2.6pt}}}
-  \renewcommand{\printchapternonum}{}
+  \renewcommand{\printchapternonum}{\xglobal\colorlet{accent}{chapF}}
 }
 \makeatother
 \chapterstyle{guide}
@@ -152,13 +160,28 @@
 % -------------------------------------------------------------- figures
 \usepackage[font={sf,small,color=muted},labelfont={color=accent,bf},labelsep=period,skip=5pt]{caption}
 \counterwithin{figure}{chapter}
+% Figures float, so that a page is filled by the text that follows.
+\setcounter{topnumber}{3}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{4}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.7}\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+% In the depth box a figure cannot float.
+\newif\ifguidefixed
+\makeatletter
 \newenvironment{guidefigure}
-  {\par\vspace{0.4\baselineskip}\noindent\begin{minipage}{\linewidth}}
-  {\end{minipage}\par\vspace{0.3\baselineskip}}
+  {\ifguidefixed\par\noindent\begin{minipage}{\linewidth}\def\@captype{figure}\else\begin{figure}[!htbp]\centering\fi}
+  {\ifguidefixed\end{minipage}\par\else\end{figure}\fi}
+\makeatother
 
 % ------------------------------------------------------------- in depth
 % Set apart by a tinted area, a dark band and smaller sans type. The main text never requires it.
 \newtcolorbox{depthbox}{%
   enhanced, sharp corners, boxrule=0pt, toprule=3pt, colframe=ink, colback=rule!45!paper,
   left=9pt, right=9pt, top=6pt, bottom=6pt, width=\linewidth, fontupper=\sffamily\small,
-  before skip=1.2\baselineskip, before upper={\setlength{\parskip}{0.45\baselineskip}}}
+  before skip=1.2\baselineskip, before upper={\guidefixedtrue\setlength{\parskip}{0.45\baselineskip}}}
+
+% openany: no blank page after the cover or the contents.
+\let\cleardoublepage\clearpage
+
+% ---------------------------------------------------------------- index
+\makeindex
+\renewcommand{\preindexhook}{}

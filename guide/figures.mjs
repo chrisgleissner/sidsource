@@ -4,7 +4,7 @@
 // Figures that belong to a voice use that voice's colour (VOICE below), in every chapter.
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -14,6 +14,7 @@ import { compileSidwaveBytes } from "../sidwave/dist/sidwaveOps.js";
 import { RELEASE_MS } from "../sidwave/dist/sidwaveLint.js";
 import { createLibsidplayfpEngine } from "../sidwave/dist/engine/libsidplayfp.js";
 import { exportEvents } from "../sidwave/dist/interchange/events.js";
+import { MODERN_LIBRARY } from "../sidwave/dist/sidwaveInstrumentLibrary.js";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const SCORES = join(HERE, "scores");
@@ -166,7 +167,7 @@ function scoreFigure(file, bars, voices) {
 }
 
 /** Each voice of a score rendered alone. */
-async function voiceTraces(file, voices, seconds) {
+async function voiceTraces(file, voices, seconds, from = 0) {
   const raw = parseYaml(readFileSync(join(SCORES, file), "utf8"));
   const drawing = new Drawing(voices.length * 19 + 6);
   for (const [row, { id, label }] of voices.entries()) {
@@ -174,14 +175,37 @@ async function voiceTraces(file, voices, seconds) {
     for (const section of solo.timeline.every((s) => typeof s === "string") ? Object.values(solo.sections) : solo.timeline) {
       for (const key of Object.keys(section.layers)) if (key !== `v${id}`) section.layers[key] = "-";
     }
-    const samples = await render(JSON.stringify(solo), seconds);
+    const samples = (await render(JSON.stringify(solo), from + seconds)).subarray(Math.round(from * RATE));
     const top = row * 19;
     drawing.rect(0, top, WIDTH, 17, PANEL);
     drawing.text(1.5, top + 3.5, label, { bold: true, colour: VOICE[id], size: 8 });
     filled(drawing, envelope(samples, 420), 0, top + 10, WIDTH, 6, VOICE[id]);
   }
   for (let s = 0; s <= seconds; s++) {
-    drawing.text((s / seconds) * WIDTH, voices.length * 19 + 3, `${s} s`, { size: 6.5, colour: MUTED, anchor: s === 0 ? "start" : "middle" });
+    drawing.text((s / seconds) * WIDTH, voices.length * 19 + 3, `${Math.round(from + s)} s`, { size: 6.5, colour: MUTED, anchor: s === 0 ? "start" : "middle" });
+  }
+  return drawing;
+}
+
+/** Each voice of a score as `render --stems` writes it: for copies, which are silent without their source. */
+function stemTraces(file, voices, seconds, from = 0) {
+  const dir = mkdtempSync(join(tmpdir(), "sidwave-guide-"));
+  const run = spawnSync(process.execPath, [BIN, "render", join(SCORES, file), "--stems", "-o", dir, "--seconds", String(from + seconds)], { encoding: "utf8" });
+  if (run.status !== 0) throw new Error(run.stderr);
+  const drawing = new Drawing(voices.length * 19 + 6);
+  for (const [row, { id, label }] of voices.entries()) {
+    const stem = readdirSync(dir).filter((f) => f.endsWith(".wav") && !/mix/i.test(f)).sort()[id - 1];
+    const wav = readFileSync(join(dir, stem));
+    const data = wav.subarray(wav.indexOf("data") + 8);
+    const samples = new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.length));
+    const rate = wav.readUInt32LE(24);
+    const top = row * 19;
+    drawing.rect(0, top, WIDTH, 17, PANEL);
+    drawing.text(1.5, top + 3.5, label, { bold: true, colour: VOICE[id], size: 8 });
+    filled(drawing, envelope(samples.subarray(Math.round(from * rate)), 420), 0, top + 10, WIDTH, 6, VOICE[id]);
+  }
+  for (let s = 0; s <= seconds; s++) {
+    drawing.text((s / seconds) * WIDTH, voices.length * 19 + 3, `${Math.round(from + s)} s`, { size: 6.5, colour: MUTED, anchor: s === 0 ? "start" : "middle" });
   }
   return drawing;
 }
@@ -396,18 +420,26 @@ function drumGrid() {
 
 // ---------------------------------------------------------------- terminal
 
-/** Runs the tool in a directory that holds the named scores and draws what a terminal shows. */
-function terminal(files, commands) {
+/**
+ * Runs the tool in a directory that holds the named scores and draws what a terminal shows. `setup` commands run
+ * first and are not shown; `keep` limits the lines shown for each command.
+ */
+function terminal(files, commands, { setup = [], keep = Infinity, drop } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sidwave-guide-"));
   for (const [from, to, edit] of files) {
     if (edit) writeFileSync(join(dir, to), edit(readFileSync(join(SCORES, from), "utf8")));
     else copyFileSync(join(SCORES, from), join(dir, to));
   }
+  const tool = (args) => spawnSync(process.execPath, [BIN, ...args], { cwd: dir, encoding: "utf8" });
+  for (const args of setup) tool(args);
   const lines = [];
   for (const args of commands) {
     lines.push({ text: `$ sidwave ${args.join(" ")}`, bold: true });
-    const run = spawnSync(process.execPath, [BIN, ...args], { cwd: dir, encoding: "utf8" });
-    for (const line of `${run.stdout}${run.stderr}`.replaceAll(`${realpathSync(dir)}/`, "").replaceAll(`${dir}/`, "").trimEnd().split("\n")) {
+    const run = tool(args);
+    const output = `${run.stdout}${run.stderr}`.replaceAll(`${realpathSync(dir)}/`, "").replaceAll(`${dir}/`, "").trimEnd().split("\n");
+    const shown = output.filter((line) => !drop?.test(line));
+    if (shown.length > keep) shown.splice(keep, shown.length, "...");
+    for (const line of shown) {
       let rest = line;
       while (rest.length > 80) {
         const cut = rest.lastIndexOf(" ", 80);
@@ -420,6 +452,157 @@ function terminal(files, commands) {
   const drawing = new Drawing(lines.length * 4.2 + 5);
   drawing.rect(0, 0, WIDTH, drawing.height, "#24221F");
   lines.forEach((l, i) => drawing.text(3, 6 + i * 4.2, l.text, { mono: true, size: 7.2, colour: l.bold ? "#FFFFFF" : "#CFCABF", bold: l.bold }));
+  return drawing;
+}
+
+// ---------------------------------------------------------------- arrangement
+
+/** Which voice plays which pattern in each bar, read from the sections and the timeline of a score. */
+function arrangement(file, { song, voices } = {}) {
+  const raw = parseYaml(readFileSync(join(SCORES, file), "utf8"));
+  const timeline = song === undefined ? raw.timeline : raw.songs.find((s) => s.name === song).timeline;
+  const blocks = [];
+  let bar = 0;
+  for (const entry of timeline) {
+    let section = entry, shift = 0, name = "";
+    if (typeof entry === "string") {
+      const [, id, amount] = /^([a-z]+)([+-]\d+)?$/i.exec(entry);
+      section = raw.sections[id];
+      shift = Number(amount ?? 0);
+      name = entry;
+    } else if (entry.use) {
+      section = { ...raw.sections[entry.use], layers: { ...raw.sections[entry.use].layers, ...entry.layers } };
+      name = entry.use;
+    }
+    blocks.push({ bar, bars: section.bars, layers: section.layers, shift, name });
+    bar += section.bars;
+  }
+  const ids = voices ?? raw.voices.map((v) => v.id);
+  const x0 = 11, w = (WIDTH - x0) / bar, h = 8;
+  const drawing = new Drawing(ids.length * h + 12);
+  for (const { bar: at, bars, name } of blocks) {
+    drawing.line([[x0 + at * w, 4], [x0 + at * w, 6 + ids.length * h]], RULE, 0.3);
+    if (name) drawing.text(x0 + at * w + 0.8, 3.5, name, { size: 6.5, mono: true });
+    drawing.text(x0 + at * w + 0.3, ids.length * h + 10, `${at + 1}`, { size: 6, colour: MUTED });
+  }
+  ids.forEach((id, row) => {
+    const top = 5 + row * h;
+    const number = typeof id === "number" ? id : 3;
+    drawing.text(0, top + 5, typeof id === "number" ? `v${id}` : id, { size: 7, bold: true, colour: VOICE[((number - 1) % 3) + 1] });
+    for (const { bar: at, bars, layers } of blocks) {
+      const layer = layers[typeof id === "number" ? `v${id}` : id];
+      if (!layer || layer === "-") continue;
+      drawing.rect(x0 + at * w + 0.3, top, bars * w - 0.6, h - 1.4, VOICE[((number - 1) % 3) + 1]);
+      if (bars * w > String(layer).length * 1.15) drawing.text(x0 + at * w + 1.2, top + 4.5, String(layer), { size: 6, mono: true, colour: "#FFFFFF" });
+    }
+  });
+  return drawing;
+}
+
+// ---------------------------------------------------------------- registers over time
+
+/** The pitch a voice's frequency register holds at each frame, from `from` for `frames` frames. */
+async function pitches(file, voice, from, frames) {
+  const frame = 19656 / PAL_HZ;
+  const writes = await trace(readFileSync(join(SCORES, file), "utf8"), from + (frames + 2) * frame);
+  const base = (voice - 1) * 7;
+  const state = new Array(32).fill(0);
+  const out = [];
+  let k = 0;
+  const first = writes.find(([time, reg, value]) => time >= from && reg === base + 4 && value & 1)[0];
+  for (let f = 0; f < frames; f++) {
+    for (; k < writes.length && writes[k][0] < first + (f + 0.5) * frame; k++) state[writes[k][1]] = writes[k][2];
+    const hz = ((state[base] + 256 * state[base + 1]) * PAL_HZ) / 2 ** 24;
+    out.push({ midi: 69 + 12 * Math.log2(hz / 440), gate: (state[base + 4] & 1) === 1 });
+  }
+  return out;
+}
+
+/** One block per frame at the height of its pitch; frames with the gate off are pale. */
+async function pitchSteps(file, voice, { from = 0, frames = 48 } = {}) {
+  const values = await pitches(file, voice, from, frames);
+  const sounding = values.filter((v) => v.gate).map((v) => v.midi);
+  const low = Math.floor(Math.min(...sounding)), high = Math.ceil(Math.max(...sounding));
+  const x0 = 12, w = (WIDTH - x0) / frames, height = 34;
+  const y = (midi) => 2 + (1 - (midi - low) / Math.max(1, high - low)) * (height - 6);
+  const drawing = new Drawing(height + 6);
+  drawing.rect(x0, 0, WIDTH - x0, height, PANEL);
+  const named = new Set();
+  values.forEach(({ midi, gate }, i) => {
+    if (midi >= low - 0.5 && midi <= high + 0.5) drawing.rect(x0 + i * w, y(midi), w * 0.9, 1.6, gate ? VOICE[voice] : RULE);
+    const nearest = Math.round(midi);
+    if (gate && Math.abs(midi - nearest) < 0.05 && !named.has(nearest) && [...named].every((n) => Math.abs(y(n) - y(nearest)) > 2.6)) {
+      named.add(nearest);
+      drawing.text(x0 - 1.5, y(nearest) + 1.6, noteName(nearest), { size: 6.5, anchor: "end", colour: MUTED });
+    }
+  });
+  drawing.text(x0, height + 4, from ? `${from} s` : "frame 1", { size: 6.5, colour: MUTED });
+  drawing.text(WIDTH, height + 4, from ? `${frames} frames later` : `frame ${frames}`, { size: 6.5, colour: MUTED, anchor: "end" });
+  return drawing;
+}
+
+/** The filter cutoff over time, from the writes of a trace ($D415 and $D416). */
+async function cutoff(file, seconds, { from = 0 } = {}) {
+  const writes = await trace(readFileSync(join(SCORES, file), "utf8"), from + seconds);
+  const count = 900;
+  const lo = series(writes, 21, 31, from + seconds, count * 1).map((v) => v & 7);
+  const hi = series(writes, 22, 31, from + seconds, count).map((v) => v & 255);
+  const skip = Math.round((from / (from + seconds)) * count);
+  const values = hi.map((v, i) => v * 8 + lo[i]).slice(skip);
+  const drawing = new Drawing(36);
+  drawing.rect(12, 0, WIDTH - 12, 30, PANEL);
+  for (const level of [0, 1024, 2047]) {
+    const y = 29 - (level / 2047) * 28;
+    drawing.line([[12, y], [WIDTH, y]], RULE, 0.2);
+    drawing.text(10.5, y + 1, `${level}`, { size: 6.5, colour: MUTED, anchor: "end" });
+  }
+  drawing.line(values.slice(2).map((v, i) => [12 + ((i + 2) / values.length) * (WIDTH - 12), 29 - (v / 2047) * 28]), VOICE[2], 0.25);
+  drawing.text(12, 34, `${Math.round(from)} s`, { size: 6.5, colour: MUTED });
+  drawing.text(WIDTH, 34, `${Math.round(from + seconds)} s`, { size: 6.5, colour: MUTED, anchor: "end" });
+  return drawing;
+}
+
+/** The sound of the first seconds of a score, as one trace. */
+async function soundTrace(file, seconds, label, colour) {
+  const samples = await render(readFileSync(join(SCORES, file), "utf8"), seconds);
+  const drawing = new Drawing(26);
+  drawing.rect(0, 0, WIDTH, 21, PANEL);
+  drawing.text(1.5, 3.5, label, { bold: true, colour, size: 8 });
+  filled(drawing, envelope(samples, 600), 0, 11.5, WIDTH, 8.5, colour);
+  for (let s = 0; s <= seconds; s++) drawing.text((s / seconds) * WIDTH, 25, `${s} s`, { size: 6.5, colour: MUTED, anchor: s === 0 ? "start" : s === Math.floor(seconds) && s === seconds ? "end" : "middle" });
+  return drawing;
+}
+
+/** The cover: eight seconds of Lantern Road, each voice rendered alone, in its colour. */
+export async function coverFigure() {
+  const raw = parseYaml(readFileSync(join(SCORES, "06-lantern-road.yaml"), "utf8"));
+  const from = (4 * 4 * 60) / raw.tempo, seconds = (4 * 4 * 60) / raw.tempo;
+  const drawing = new Drawing(3 * 30);
+  for (const [row, id] of [1, 2, 3].entries()) {
+    const solo = structuredClone(raw);
+    for (const section of Object.values(solo.sections)) {
+      for (const key of Object.keys(section.layers)) if (key !== `v${id}`) section.layers[key] = "-";
+    }
+    const samples = (await render(JSON.stringify(solo), from + seconds)).subarray(Math.round(from * RATE));
+    filled(drawing, envelope(samples, 300), 0, 15 + row * 30, WIDTH, 13, VOICE[id]);
+  }
+  return drawing;
+}
+
+// ---------------------------------------------------------------- library
+
+/** Each built-in instrument playing one note, drawn alone. */
+async function librarySounds() {
+  const names = Object.keys(MODERN_LIBRARY);
+  const rows = Math.ceil(names.length / 2), w = (WIDTH - 4) / 2;
+  const drawing = new Drawing(rows * 13);
+  for (const [i, name] of names.entries()) {
+    const x = (i % 2) * (w + 4), y = Math.floor(i / 2) * 13;
+    const samples = await render(note(`{ extends: "lib:${name}" }`, "C4", 1, 1), 1);
+    drawing.rect(x, y, w, 12, PANEL);
+    drawing.text(x + 1, y + 3, `lib:${name}`, { mono: true, size: 6.5 });
+    filled(drawing, envelope(samples, 180), x + 1, y + 7.8, w - 2, 3.8, VOICE[1]);
+  }
   return drawing;
 }
 
