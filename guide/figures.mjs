@@ -625,6 +625,8 @@ export const FIGURES = {
   "drum-voices": () => voiceTraces("06-band.yaml", [{ id: 1, label: "Voice 1, melody" }, { id: 2, label: "Voice 2, bass" }, { id: 3, label: "Voice 3, drums" }], 8),
   "lint-finding": () => terminal([["06-lantern-road.yaml", "lantern-road.yaml"]], [["lint", "lantern-road.yaml"]]),
   "song-map": () => arrangement("07-sequences.yaml"), // ch07
+  "arpeggio-steps": () => pitchSteps("08-arpeggio.yaml", 2, { frames: 30 }), // ch08
+  "slide-steps": () => pitchSteps("08-slides.yaml", 3, { from: 1.35, frames: 72 }), // ch08
 };
 
 /** Writes <name>.svg and <name>.tex for each figure named. */
