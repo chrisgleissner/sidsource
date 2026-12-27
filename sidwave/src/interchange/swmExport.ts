@@ -166,7 +166,7 @@ function pulseRows(program: InstrumentProgram, table: FlatTable<PulseStep>, tabl
 
 /**
  * Filter table rows: `$8X..` sets passband (bits 4 to 6), resonance (low nibble) and the cutoff's top eight bits, and the voices routed
- * (`$80` and the voice mask in the third column); it takes one call. A row `a`, `b` adds `b` x 8 on each of `a` calls and takes one
+ * (`$80` and the voice mask in the third column); it takes one call. A row `a`, `b` adds `b` to the 11-bit cutoff on each of `a` calls and takes one
  * call more to advance; `$FE` jumps.
  */
 function filterRows(table: FlatTable<FilterStep>, mask: number, tableAt: number, notes: SwmInstrumentNotes): Rows {
@@ -184,7 +184,7 @@ function filterRows(table: FlatTable<FilterStep>, mask: number, tableAt: number,
       while (remaining > 0) { const n = Math.min(128, remaining); rows.push([n - 1, 0, 0]); remaining -= n; }
       return;
     }
-    const per = perCall(step) / 8;
+    const per = perCall(step);
     while (remaining > 0) {
       const n = Math.min(128, remaining);
       const scaled = n > 1 ? (per * n) / (n - 1) : 0;
@@ -393,7 +393,7 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
   if (notes.wave) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${notes.wave} wavetable step(s) use a register pitch, a hold, a glide or a loop beyond the first 16 table rows, which the instrument's wave table cannot hold; they play the note's pitch or end without the loop.`, { count: notes.wave }));
   if (notes.vibratoApprox) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${notes.vibratoApprox} vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls).`, { count: notes.vibratoApprox }));
   if (notes.slideApprox) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${notes.slideApprox} slide(s) are written as wave table pitch steps of whole semitones (a slide in register units is written for a note near middle C and held after 24 semitones).`, { count: notes.slideApprox }));
-  if (notes.steps) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${notes.steps} pulse or filter step(s) are rounded: an add per call is a whole number of register units (pulse) or of eight cutoff units (filter), a cadence is averaged, and a held value takes the table rows of the player.`, { count: notes.steps }));
+  if (notes.steps) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${notes.steps} pulse or filter step(s) are rounded: an add per call is a whole number of register units, a cadence is averaged, and a held value takes the table rows of the player.`, { count: notes.steps }));
   if (notes.tablesDropped) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${notes.tablesDropped} pulse or filter table(s) do not fit the 255 bytes an instrument can address and are not exported.`, { count: notes.tablesDropped }));
   if (notes.jumps) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${notes.jumps} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: notes.jumps }));
 

@@ -391,3 +391,16 @@ test("export writes the hard restart envelope of the score, and the editor's def
   assert.deepEqual(registers([1, 2, 3, 4]), [0x12, 0x34]);
   assert.deepEqual(registers(), [0x0f, 0x00]);
 });
+
+test("a filter sweep step of SID-Wizard adds to the 11-bit cutoff, in both directions", () => {
+  const score = { sidwave: 1.7, title: "Sweep", tempo: 125.3114,
+    instruments: { a: { waveform: "saw", adsr: [0, 4, 8, 3], filtertable: { steps: [{ cutoff: 256, resonance: 8, type: "lowpass", frames: 1 }, { add: 32, frames: 20 }] } } },
+    voices: [{ id: 1, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: "C4 C4 C4 C4" } } }],
+    timeline: [{ section: "one", bars: 1, layers: { v1: "p" } }] };
+  const bytes = exportSwm(parseSidwave(yaml.stringify(score))).bytes;
+  const sweep = instrumentTables(parseSwm(bytes).instruments[0].data, "a").filter[1];
+  // 20 calls of 32 units are 19 adds and the call that advances: 34 a call.
+  assert.equal(sweep.b, 34);
+  const step = Object.values(yaml.parse(importSwm(bytes).yaml).instruments)[0].filtertable.steps[1];
+  assert.equal(step.add, 34);
+});
