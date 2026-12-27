@@ -1,13 +1,16 @@
 // The User's Guide (guide/): every listing compiles and is short, the text keeps its own rules, links and figures
 // resolve, and the exact values in the text are the values of the compiler. Needs no pandoc and no LaTeX.
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import assert from "#test/assert";
 import test from "#test/runner";
 
 import { FIGURES } from "../../../guide/figures.mjs";
-import { chapters, envelopeTable, figuresIn, scoresIn, shownLines } from "../../../guide/source.mjs";
+import { commands, libraryDescriptions, noteRows, referenceTables, scoreReference } from "../../../guide/reference.mjs";
+import { INDEX_TERMS, chapters, envelopeTable, figuresIn, mentions, scoresIn, shownLines, withIds } from "../../../guide/source.mjs";
 import { RELEASE_MS } from "../../dist/sidwaveLint.js";
 import {
   SIDWAVE_HARD_RESTART_FRAMES,
@@ -19,6 +22,7 @@ import {
 import { HELP } from "../../dist/cli.js";
 import { compileSidwaveBytes, lintSidwave } from "../../dist/sidwaveOps.js";
 import { parseSidwave } from "../../dist/sidwave.js";
+import { MODERN_LIBRARY } from "../../dist/sidwaveInstrumentLibrary.js";
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
 const SCORES = join(ROOT, "guide", "scores");
@@ -64,7 +68,7 @@ test("the first tune is shown before the first table", () => {
 });
 
 test("chapters from the second on end with a part in depth", () => {
-  for (const { file, text } of book.slice(1)) assert.match(text.trimEnd(), /^::: depth\n## In depth\n[\s\S]*\n:::$/m, file);
+  for (const { file, text } of book.slice(1).filter((c) => !c.file.startsWith("a"))) assert.match(text.trimEnd(), /^::: depth\n## In depth\n[\s\S]*\n:::$/m, file);
 });
 
 test("links within the book and into the repository resolve", () => {
@@ -131,4 +135,75 @@ test("npm run guide starts the build of the guide", () => {
   const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.strictEqual(scripts.guide, "node guide/build.mjs");
   assert.ok(existsSync(join(ROOT, "guide", "build.mjs")));
+});
+
+test("the command reference names every command of the help text and says what it does", () => {
+  const listed = commands();
+  const inHelp = new Set([...HELP.matchAll(/^ {2}sidwave ([a-z][a-z-]*)\b/gm)].map((m) => m[1]));
+  assert.deepEqual(listed.map((c) => c.command).sort(), [...inHelp].sort());
+  for (const { command, usage, text } of listed) {
+    assert.ok(text && text.length > 10, `${command}: no description`);
+    for (const line of usage) assert.ok(line.length <= 100, `${command}: ${line}`);
+  }
+});
+
+test("the score reference has a row for every field of a score and of an instrument", () => {
+  const schema = JSON.parse(readFileSync(join(ROOT, "sidwave", "data", "sound", "sidwave.schema.json"), "utf8"));
+  const tables = referenceTables();
+  const fields = (heading) => new Set(tables.filter((t) => t.heading === heading)
+    .flatMap((t) => t.rows.slice(2).flatMap((row) => [...row.split("|")[1].matchAll(/`([^`]+)`/g)].map((m) => m[1]))));
+  // These two are described where the reference speaks of the calls of the player, in text.
+  const inText = ["call_rate", "call_spacing"];
+  const document = fields("Document");
+  for (const name of Object.keys(schema.properties)) if (!inText.includes(name)) assert.ok(document.has(name), `document field ${name}`);
+  const instrument = new Set(tables.flatMap((t) => fields(t.heading).size ? [...fields(t.heading)] : []));
+  for (const name of Object.keys(schema.$defs.instrument.properties)) {
+    if (!["wave", "extends", "gate_off"].includes(name)) assert.ok(instrument.has(name), `instrument field ${name}`);
+  }
+  assert.ok(scoreReference().includes("### Wavetable"));
+});
+
+test("the instrument appendix describes every built-in instrument", () => {
+  const described = libraryDescriptions();
+  assert.deepEqual([...described.keys()].sort(), Object.keys(MODERN_LIBRARY).sort());
+});
+
+test("the note table has the register values of the compiler", () => {
+  const rows = noteRows();
+  assert.strictEqual(rows.length, 96);
+  const by = new Map(rows.map((r) => [r.note, r]));
+  assert.strictEqual(by.get("A4").pal, 7493);
+  assert.strictEqual(by.get("B7").pal, null);
+  assert.ok(by.get("A#7").pal <= 0xffff && by.get("B7").ntsc <= 0xffff);
+});
+
+test("the scores that the tool writes are what it writes today", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sidwave-guide-test-"));
+  const tool = (...args) => spawnSync(process.execPath, [join(ROOT, "sidwave", "bin", "sidwave.js"), ...args], { cwd: dir, encoding: "utf8" });
+  // The guide adds comment lines and the two lines that mark what it shows.
+  const bare = (text) => text.split("\n").filter((l) => !/^# Accepted lint|^#(\[show|\])$/.test(l)).join("\n");
+  tool("convert", join(SCORES, "06-lantern-road.yaml"), "lantern.mid");
+  tool("convert", "lantern.mid", "from-midi.yaml");
+  assert.strictEqual(bare(readFileSync(join(SCORES, "14-from-midi.yaml"), "utf8")), bare(readFileSync(join(dir, "from-midi.yaml"), "utf8")));
+  tool("compile", join(SCORES, "04-bass.yaml"), "-o", "four.sid");
+  const recovery = tool("reconstruct", "four.sid", "--seconds", "8", "-o", "recovered.yaml");
+  assert.match(recovery.stdout + recovery.stderr, /a strict match/);
+  assert.strictEqual(bare(readFileSync(join(SCORES, "15-recovered.yaml"), "utf8")), bare(readFileSync(join(dir, "recovered.yaml"), "utf8")));
+});
+
+test("every index term is in the text and every glossary entry is a word the guide uses", () => {
+  const found = new Set(book.flatMap((c) => mentions(withIds(c.text, c.file)).flatMap((p) => [...p.terms.keys()])));
+  assert.deepEqual(Object.keys(INDEX_TERMS).filter((t) => !found.has(t)), []);
+  const glossary = book.find((c) => c.file === "a6-glossary.md").text;
+  const rest = book.filter((c) => !c.file.startsWith("a")).map((c) => c.text).join("\n").toLowerCase();
+  for (const [, entry] of glossary.matchAll(/^([A-Z][^\n]*)\n: {3}/gm)) {
+    for (const word of entry.split(", ")) assert.ok(rest.includes(word.toLowerCase()), `glossary: ${word}`);
+  }
+});
+
+test("the generated parts that the text asks for exist", () => {
+  const known = ["command-reference", "score-reference", "instrument-reference", "note-table", "envelope-table"];
+  for (const { file, text } of book) {
+    for (const [, name] of text.matchAll(/^\{\{([\w-]+-(?:reference|table))\}\}$/gm)) assert.ok(known.includes(name), `${file}: ${name}`);
+  }
 });
