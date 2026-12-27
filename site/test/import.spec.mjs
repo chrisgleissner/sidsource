@@ -27,7 +27,8 @@ test.describe("the converters in the browser give the score of the command line"
 });
 
 test.describe("bring a song you know", () => {
-  test("the example becomes a score that plays and is written again", async ({ page }) => {
+  const opens = OPEN.length ? test : test.skip;
+  opens("the example becomes a score that plays and is written again", async ({ page }) => {
     await page.goto("./");
     await page.locator("#example").click();
     await expect(page.locator("#brought-score")).toHaveValue(/^sidwave: /m);
@@ -46,7 +47,7 @@ test.describe("bring a song you know", () => {
     await expect(page.locator("#loss-list li").first()).toHaveText(/^(lost|changed) /);
   });
 
-  test("lists what a file loses on the way in, lost first and five at a time", async ({ page }) => {
+  opens("lists what a file loses on the way in, lost first and five at a time", async ({ page }) => {
     const { name, bytes } = await fixture("midi");
     const { losses } = await convert(Uint8Array.from(bytes), { from: "midi", to: "sidwave", inputName: name });
     const expected = lossLines(losses);
@@ -68,12 +69,15 @@ test.describe("bring a song you know", () => {
     const extensions = (ids) => ids.map((id) => LABELS[id].extension);
     await expect(page.locator("#song-file")).toHaveAttribute("accept", [...extensions(OPEN), ".sid"].join(","));
     expect(await page.locator("#brought [data-export]").evaluateAll((all) => all.map((b) => b.dataset.export))).toEqual(EXPORT);
+    await expect(page.locator(".flow")).toHaveCount(OPEN.length ? 1 : 0);
+    await expect(page.locator("#example")).toBeVisible({ visible: OPEN.length > 0 });
+    if (!OPEN.length) return;
     await expect(page.locator(".flow div").first().locator("code")).toHaveText(extensions(OPEN));
     await expect(page.locator(".flow div").last().locator("code")).toHaveText([...extensions(EXPORT), ".sid", ".prg"]);
     for (const id of OPEN.filter((f) => f !== "midi")) await expect(page.locator(".hero .what")).toContainText(LABELS[id].name);
   });
 
-  test("a file of each format can be opened by hand, and a broken one gets one sentence", async ({ page }) => {
+  opens("a file of each format can be opened by hand, and a broken one gets one sentence", async ({ page }) => {
     await page.goto("./");
     for (const format of OPEN) {
       const { name, bytes } = await fixture(format);
@@ -85,5 +89,11 @@ test.describe("bring a song you know", () => {
     await expect(page.locator("#brought")).toBeHidden();
     await page.locator("#song-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
     await expect(page.locator("#bring-status")).toContainText("Choose a .sng");
+  });
+
+  test("a file the page does not read gets one sentence", async ({ page }) => {
+    await page.goto("./");
+    await page.locator("#song-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    await expect(page.locator("#bring-status")).toHaveText(/^Choose a (\.\w+(, \.\w+)* or )?\.sid file\.$/);
   });
 });

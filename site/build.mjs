@@ -184,6 +184,7 @@ const index = readFileSync(join(site, "src/index.html"), "utf8")
   .replace("<!--STEPS-->", () => stepsHtml)
   .replace("<!--BESIDE-->", () => html(beside()))
   .replace("<!--ACCEPT-->", accept())
+  .replace("<!--BRING-->", OPEN.length ? "Bring a song you know" : "Look inside a SID file")
   .replace("<!--EXPORTS-->", () => exportButtons())
   .replace("<!--FLOW-->", () => flow())
   .replace("<!--EXAMPLE-->", () => (sample ? `songs/example${LABELS[sample].extension}` : ""));

@@ -15,7 +15,7 @@ const either = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} 
 
 export function beside() {
   const trackers = OPEN.filter((id) => id !== "midi").map((id) => LABELS[id].name);
-  if (!trackers.length) return "Works beside your tracker: change your music as text.";
+  if (!trackers.length) return "Write SID music as text. Hear it here, then take it to your C64.";
   return `Works beside your tracker: open a ${either(trackers)} song, hear it, change it as text.`;
 }
 
@@ -26,6 +26,7 @@ export const exportButtons = () => EXPORT
 
 /** What goes in, the score, and what comes out. Throws where the converter cannot go the way the picture shows. */
 export function flow() {
+  if (!OPEN.length) return "";
   const all = formats().result.formats;
   const check = (id, way) => {
     const found = all.find((f) => f.id === id);

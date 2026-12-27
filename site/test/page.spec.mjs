@@ -1,3 +1,4 @@
+import { OPEN } from "../offered.mjs";
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -183,8 +184,10 @@ test("fits a width of 360 pixels", async ({ page }) => {
   await sounding(page, "hero");
   await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
   await page.getByRole("button", { name: "Take it home" }).click();
-  await page.locator("#example").click();
-  await expect(page.locator("#brought")).toBeVisible();
+  if (OPEN.length) {
+    await page.locator("#example").click();
+    await expect(page.locator("#brought")).toBeVisible();
+  }
   await page.locator('[data-step="5"]').click();
   await expect(page.locator("#song-score")).toHaveValue(/filtertable/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);

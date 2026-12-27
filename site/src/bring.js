@@ -76,7 +76,7 @@ export function createBring({ player, fail, download }) {
     $("#brought").hidden = true;
     ownSid = latest = undefined;
     if (!format && extension !== ".sid") {
-      return say(`Choose a ${OPEN.map((id) => LABELS[id].extension).join(", ")} or .sid file.`, true);
+      return say(`Choose a ${[OPEN.map((id) => LABELS[id].extension).join(", "), ".sid"].filter(Boolean).join(" or ")} file.`, true);
     }
     say(`Reading ${file}…`);
     try {
