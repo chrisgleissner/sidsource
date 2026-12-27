@@ -15,7 +15,8 @@ import { fakeAdapter, note } from "./helpers/fakeNative.mjs";
 import { script } from "./helpers/verifyNativeKit.mjs";
 
 /** A GoatTracker file that a conversion to GoatTracker reproduces byte for byte. */
-const SONG = Buffer.from((await convert(gts(), { from: "goattracker", to: "goattracker" })).output);
+// Written from the score, so that it differs from gts(): GoatTracker to GoatTracker would return gts() unchanged.
+const SONG = Buffer.from((await convert((await convert(gts(), { to: "sidwave" })).output, { from: "sidwave", to: "goattracker" })).output);
 const file = (bytes = SONG, format = "goattracker", name = "song.sng") => ({ bytes, format, name });
 const CHANGED = Buffer.concat([SONG, Buffer.from([1])]);
 const isOutput = (bytes) => bytes.length !== SONG.length;
@@ -244,7 +245,7 @@ test("CLI: a passing required check replaces the output and leaves no temporary 
 for (const [name, args, io, code] of [
   ["a failed check", ["--require", "register"], { nativeAdapters: [fakeAdapter("goattracker", (() => { let n = 0; return () => (n++ ? { play: note({ high: 0x30 }) } : {}); })())] }, 1],
   ["an inconclusive check", ["--require", "musical"], failing, 6],
-  ["a loss under --lossless", ["--lossless"], {}, 1],
+  ["a loss under --lossless", ["--lossless", "--voices", "2"], {}, 1],
 ]) {
   test(`CLI: after ${name} the exit code is ${code}, existing files keep their content and only the report is written`, async () => {
     const dir = withOld();
@@ -281,7 +282,7 @@ test("CLI: nothing is created for a failed check in a new directory", async () =
 });
 
 test("CLI: --explain classifies the source elements and lists the losses; --dry-run writes nothing", async () => {
-  const result = await run(["convert", "song.sng", "out.sng", "--explain", "--dry-run"]);
+  const result = await run(["convert", "song.sng", "out.sng", "--voices", "2", "--explain", "--dry-run"]);
   assert.equal(result.code, 0, result.err);
   assert.deepEqual(result.files, ["song.sng"]);
   assert.match(result.out, /volume\.dropped/);
@@ -299,9 +300,9 @@ test("CLI: a wrong --require list and a report that names the output are usage e
 });
 
 test("binary passes when the output converts back to the source and fails when it does not", async () => {
-  const back = await verify({ require: req("binary") }, file(Buffer.from(gts())));
+  const back = await verify({ require: req("binary") }, file());
   assert.deepEqual([back.verdict, back.guarantees.binary.status, back.guarantees.binary.compared], ["PASS", "PASS", SONG.length]);
-  const other = await verify({ require: req("binary") }, file(), file(Buffer.from(gts())));
+  const other = await verify({ require: req("binary") }, file(Buffer.from(gts())), file());
   assert.deepEqual([other.verdict, other.guarantees.binary.status], ["FAIL", "FAIL"]);
 });
 

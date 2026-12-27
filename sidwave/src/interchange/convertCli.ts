@@ -294,7 +294,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
     ...(song === undefined ? {} : { song }), ...(voices === undefined ? {} : { voices }), ...(sids === undefined ? {} : { sids }), ...(grid === undefined ? {} : { grid }),
     ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(seconds === undefined ? {} : { seconds }), ...(title === undefined ? {} : { title }),
     ...(driver ? { driver } : {}),
-    verify: a.flags.has("--verify"), timbre: a.flags.has("--verify"),
+    verify: a.flags.has("--verify"), timbre: a.flags.has("--verify"), keepScore: keepScore !== undefined,
     readOptions: confinedReadOptions(io.cwd, a.allowDirs, path),
     ...(io.createEngine ? { createEngine: io.createEngine } : {}), ...(io.signal ? { signal: io.signal } : {}),
     notice: (message: string) => { notices.push(message); if (!json) io.err(`notice: ${message}\n`); },

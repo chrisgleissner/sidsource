@@ -19,6 +19,7 @@ import { parseFurnace } from "./furnace.js";
 import { exportGoatTracker } from "./goattrackerExport.js";
 import { importGoatTracker } from "./goattrackerImport.js";
 import { parseGoatTracker } from "./goattracker.js";
+import { readGoatTrackerProject, writeGoatTrackerProject } from "./project/goattracker.js";
 import { exportMidi } from "./midiExport.js";
 import { IMPORT_DRUMS } from "./gm.js";
 import { importMidi } from "./midiImport.js";
@@ -185,6 +186,8 @@ export const GOATTRACKER: FormatDefinition = {
     const out = fromExport(result, { report: { ticksPerRow: result.ticksPerRow, rowSeconds: result.rowSeconds, tempo: result.tempo, multiplier: result.multiplier, hardRestartAdsr: result.hardRestartAdsr, rows: result.rows, patterns: result.patterns, instruments: result.instruments, voices: result.voices, maxTimingErrorCalls: result.maxTimingErrorCalls } });
     return { bytes: result.bytes, losses: out.losses, report: out.report };
   },
+  readProject: (bytes) => readGoatTrackerProject(bytes),
+  writeProject: writeGoatTrackerProject,
   describe: (bytes) => { const s = parseGoatTracker(bytes); return { version: s.family, magic: s.magic, title: s.name, author: s.author, songs: s.songs.length }; },
 };
 

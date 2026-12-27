@@ -173,22 +173,7 @@
     "outputUnmatched": 0
    }
   },
-  "losses": [
-   {
-    "stage": "write",
-    "code": "hard-restart.approximated",
-    "severity": "info",
-    "count": 1,
-    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0F00 or gt2reloc -A0F00."
-   },
-   {
-    "stage": "write",
-    "code": "volume.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
-   }
-  ]
+  "losses": []
  },
  "goattracker:chiptune-drive -> furnace": {
   "ok": true,

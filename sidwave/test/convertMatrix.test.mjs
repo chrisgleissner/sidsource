@@ -280,6 +280,8 @@ test("a chain gives the same bytes as the two-step import then export", { timeou
     const toScore = await convert(input.bytes, { to: "sidwave", inputName: input.name });
     for (const target of WRITABLE_FORMATS) {
       if (target === "sid" && input.format === "sid") continue;
+      // Converted through the tracker project, not through the score (convertTrackerProject.test.mjs).
+      if (target === "goattracker" && input.format === "goattracker") continue;
       if (ENGINE_TARGETS.includes(target) || !results.has(caseKey(input, target))) continue; // engine targets are not part of the identity check
       const direct = results.get(caseKey(input, target)).result?.output;
       const ok = direct !== undefined;
