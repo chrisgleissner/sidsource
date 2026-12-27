@@ -173,8 +173,7 @@ test("a missing libsidplayfp-wasm package gives SidEngineUnavailableError naming
   assert.equal(seen.code, "engine_unavailable");
   assert.equal(
     seen.message,
-    "The libsidplayfp-wasm package is required but could not be loaded (Error: Cannot find package 'libsidplayfp-wasm'). " +
-      "Install it with: npm install libsidplayfp-wasm",
+    "SIDWave cannot load its sound engine (libsidplayfp-wasm); reinstall it with: npm install -g sidwave",
   );
 });
 

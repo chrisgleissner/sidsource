@@ -35,7 +35,7 @@ If you modify SIDWave, you may extend the exception to your version, but you are
 | --- | --- | --- |
 | `6502-toolkit` | MIT (same author) | Required. Assembles the player. |
 | `yaml` 2.9 | ISC | Required. Parses YAML scores. |
-| `libsidplayfp-wasm` 1.1 | GPL-2.0-or-later | Optional peer dependency, not included in the `sidwave` package. Used for rendering, tracing, verification, reconstruction and local playback. Wraps libsidplayfp 3.1.1 and reSIDfp, both GPL-2.0-or-later. |
+| `libsidplayfp-wasm` 1.3 | GPL-2.0-or-later | Required. Installed with `sidwave` as a separate package, not copied into it. Used for rendering, tracing, verification, reconstruction and local playback. Wraps libsidplayfp 3.1.1 and reSIDfp, both GPL-2.0-or-later. |
 
 `sidplayfp` and VICE are separate programs that you install and run yourself. SIDWave calls them as external processes and does not include or link their code.
 
