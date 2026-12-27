@@ -15,6 +15,7 @@ import { VerifyError } from "./verify/index.js";
 import { RetargetError } from "./retarget/types.js";
 import { SidEngineError } from "./engine/types.js";
 import type { SidEmulation, SidEngine } from "./engine/types.js";
+import type { NativeAdapter } from "./verify/native/adapters/adapter.js";
 
 /**
  * Error categories of the command line and of the operation functions behind it. The category decides the exit
@@ -31,6 +32,8 @@ export const EXIT_INPUT = 3;
 export const EXIT_ENGINE_UNAVAILABLE = 4;
 /** A resource budget was exceeded or the run was cancelled. */
 export const EXIT_LIMIT = 5;
+/** A required check of `convert --require` or `--lossless` is inconclusive. */
+export const EXIT_INCONCLUSIVE = 6;
 export const EXIT_INTERNAL = 70;
 
 export const EXIT_CODES: Record<ErrorCategory, number> = {
@@ -110,6 +113,10 @@ export interface CliIo {
   signal?: AbortSignal;
   /** Replaces the creation of the libsidplayfp engines; used by tests and embedders. */
   createEngine?: (emulation: SidEmulation) => SidEngine;
+  /** Where the native adapters of `convert` find third-party tools; `process.env` when absent. */
+  env?: Readonly<Record<string, string | undefined>>;
+  /** Replaces the native adapters of `convert`; used by tests and embedders. */
+  nativeAdapters?: readonly NativeAdapter[];
 }
 
 export interface JsonEnvelope {

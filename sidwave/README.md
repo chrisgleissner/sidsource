@@ -125,6 +125,7 @@ With `--json` every command prints one JSON document on standard output:
 | Category | Exit | Meaning |
 | --- | --- | --- |
 | (none, failed verdict) | 1 | the check that a command was asked to make failed, for example `verify` below the requested level, `lint --strict` findings, differences found by `diff`, `compare` or `format --check`, `merge` conflicts, an inexact `reconstruct`, or an infeasible `retarget` budget |
+| (none, inconclusive) | 6 | `convert --require` or `--lossless` could not decide a required check |
 | `usage` | 2 | unknown command or option, missing or invalid argument, refusing to overwrite an input file |
 | `input` | 3 | unreadable or invalid file (including SID files), unwritable output path |
 | `validation` | 3 | the score is invalid; `details.path` is the JSON path of the first error |
