@@ -318,3 +318,11 @@ stealing, UCI loading
 of the bank, the end-of-sample IRQ (the compiler knows every end frame), a start offset per note, streaming of samples
 longer than the REU, selection of the rate formula by model detection at run time (a C64U build on a U64 MK1 is off by
 0.25 tick, 2.1 cents at divider 200; on a U2 or U2+L by 0.5 tick, 4.3 cents), 8-bit SID digi techniques.
+
+## Example score
+
+[`examples/sampler/bells_and_drums.yaml`](../examples/sampler/bells_and_drums.yaml) has a SID bass and lead with a
+sampled kit, a looped pad and bells. Compile it to a PRG with `sidwave compile examples/sampler/bells_and_drums.yaml`.
+Hear it on the host with `sidwave render examples/sampler/bells_and_drums.yaml` (stereo; the sampler level is
+uncalibrated). On a C64 Ultimate or Ultimate 64, enable "Map Ultimate Audio $DF20-DFFF" and a REU of at least 1 MB.
+Without them the PRG plays the SID voices only.

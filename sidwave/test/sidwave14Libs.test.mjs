@@ -11,7 +11,8 @@ import { runCli } from "../src/cli.js";
 import YAML from "yaml";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
-import { SIDWAVE_SCORE_RESOURCES, readSidwaveExample } from "../src/sidwaveExamples.js";
+import { SIDWAVE_SCORE_RESOURCES } from "../src/sidwaveExamples.js";
+import { readSidwaveExample17 } from "./helpers/examples17.mjs";
 import { compileSidwaveBytes, confinedReadOptions } from "../src/sidwaveOps.js";
 import { readExampleScore } from "../src/sidwaveOps.js";
 import { diffSidwave, formatSidwave, mergeSidwave } from "../src/format/sidwaveFormat.js";
@@ -625,8 +626,8 @@ test("scores without imports keep their recorded bytes when read with a library 
     for (const { name } of SIDWAVE_SCORE_RESOURCES) {
       if (!hashes[name]) continue;
       const file = path.join(dir, `${name}.yaml`);
-      fs.writeFileSync(file, readSidwaveExample(name));
-      const doc = parseSidwave(readSidwaveExample(name), confinedReadOptions(dir, [], file));
+      fs.writeFileSync(file, readSidwaveExample17(name));
+      const doc = parseSidwave(readSidwaveExample17(name), confinedReadOptions(dir, [], file));
       assert.equal(doc.libraries, undefined);
       assert.equal(sha(compileSidwaveToPrg(doc).prg), hashes[name].prg, name);
       checked++;

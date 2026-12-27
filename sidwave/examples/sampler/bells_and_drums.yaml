@@ -1,9 +1,7 @@
-# Ultimate Audio sampler example (SIDWave 1.7): a SID bass and lead with a sampled kit, a looped pad and bells.
-# Compile to a PRG: sidwave compile examples/sampler/bells_and_drums.yaml
-# Hear it on the host: sidwave render examples/sampler/bells_and_drums.yaml (stereo; the sampler level is uncalibrated)
-# On a C64 Ultimate or Ultimate 64: enable "Map Ultimate Audio $DF20-DFFF" and a REU of at least 1 MB. Without them the
-# PRG plays the SID voices only.
-sidwave: 1.7
+# Glass Orchard: SID bass and lead with sampled drums, pad and bells.
+# A minor, 125.31 BPM.
+# Needs the Ultimate Audio sampler and a 1 MB REU; without them only the SIDs play.
+sidwave: 1.8
 title: "Glass Orchard"
 tempo: 125.31
 sampler:

@@ -286,10 +286,10 @@ test("sfx keeps the interrupt and decimal flags of the caller, and only the cont
 test("the effects example of the specification and the README example parse and compile with the effects they show", async () => {
   const fs = await import("node:fs");
   const spec = fs.readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
-  const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const readme = fs.readFileSync(new URL("../doc/game.md", import.meta.url), "utf8");
   const sources = [
     spec.slice(spec.indexOf("### Example: effects"), spec.indexOf("### Example: tracks")),
-    readme.slice(readme.indexOf("### Sound effects"), readme.indexOf("### Example game programs")),
+    readme.slice(readme.indexOf("## Sound effects"), readme.indexOf("## Example game programs")),
   ];
   let count = 0;
   for (const source of sources) {

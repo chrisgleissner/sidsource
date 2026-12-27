@@ -9,6 +9,8 @@ This file lists repository-level changes (CI, licences, documentation of the rep
 
 ## Unreleased
 
+- Shorter READMEs; their reference text moved to `sidwave/doc/` and `doc/development.md`.
+
 ## 0.9.0 - 2026-11-27
 
 ### Added

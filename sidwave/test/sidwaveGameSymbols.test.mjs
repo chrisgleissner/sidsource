@@ -10,10 +10,10 @@ import { assemblyToPrgDetailed } from "6502-toolkit/assembler";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwave, freePageRange, sidwaveGamePsid } from "../src/sidwaveGame.js";
 import { parseSidFile } from "../src/sidFile.js";
-import { readSidwaveExample } from "../src/sidwaveExamples.js";
+import { readSidwaveExample17 } from "./helpers/examples17.mjs";
 import { gameMachine, sidTrace } from "./helpers/sidwaveGameHarness.mjs";
 
-const load = (name) => parseSidwave(readSidwaveExample(name));
+const load = (name) => parseSidwave(readSidwaveExample17(name));
 const ALL = ["acme", "kickass", "ca65", "vice", "json"];
 const elise = (extra = {}) => compileSidwave(load("fuer_elise"), { target: "game", origin: 0x1000, measure: false, symbols: ALL, ...extra });
 const entries = (text, pattern) => text.split("\n").filter((line) => pattern.test(line));
@@ -227,8 +227,8 @@ test("a game PSID for an NTSC score passes X = 1; a split layout is one image wi
 // ---- README -------------------------------------------------------------------------------------------------------
 
 test("the README example assembles with 6502-toolkit and calls init and play at the documented addresses", () => {
-  const readme = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "README.md"), "utf8");
-  const section = readme.slice(readme.indexOf("## Using the player in a game"));
+  const readme = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "doc", "game.md"), "utf8");
+  const section = readme.slice(readme.indexOf("# Using the player in a game"));
   const code = /```asm\n([\s\S]*?)```/.exec(section)[1];
   const b = elise();
   const assembled = assemblyToPrgDetailed(code, { fileName: "game.asm", resolveInclude: (name) => {
@@ -252,8 +252,8 @@ test("the README example assembles with 6502-toolkit and calls init and play at 
 });
 
 test("README example: init, then the raster interrupt routine's play call, run on the bundled emulator", () => {
-  const readme = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "README.md"), "utf8");
-  const code = /```asm\n([\s\S]*?)```/.exec(readme.slice(readme.indexOf("## Using the player in a game")))[1];
+  const readme = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "doc", "game.md"), "utf8");
+  const code = /```asm\n([\s\S]*?)```/.exec(readme.slice(readme.indexOf("# Using the player in a game")))[1];
   const b = elise();
   const assembled = assemblyToPrgDetailed(code, { fileName: "game.asm", resolveInclude: () => b.symbols.acme });
   const m = gameMachine(b);

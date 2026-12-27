@@ -1,5 +1,5 @@
-# A small drum kit for the lessons. A library holds instruments, patterns and effects that scores import.
-sidwave: 1.7
+# A small drum kit for the lessons. Scores import its instruments, patterns and effects.
+sidwave: 1.8
 library:
   name: learn-chip-kit
   version: 1.0.0

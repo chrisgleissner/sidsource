@@ -1,15 +1,7 @@
-# Lesson 6: filter sweep and pulse width modulation
-#
-# Concepts: the SID has one filter that can darken a sound; moving its cutoff makes the sound open and close.
-# Pulse width modulation (PWM) moves the width of a pulse wave, which makes a thin sound move and shimmer.
-#
-# The lead uses `pwm_sweep`: the width moves between 0.5 - depth and 0.5 + depth, `speed` times a second. The bass uses
-# `filter_mod`: "+900 over 8 steps" opens the filter by 900 units while the pattern plays its first eight entries, and
-# starts again at every repeat. A filter belongs to one SID chip and is declared with it: here voice 2 owns the filter
-# and routes its own channel through it (`filter` in `sids`). A filter needs the chip `model` (6581 and 8580 differ).
-#
-# Try this: set the sweep to "-900 over 8 steps", or raise `speed` of pwm_sweep to 2.
-sidwave: 1.7
+# Lesson 6: filter sweep and pulse width modulation.
+# E minor, 107.41 BPM.
+# Look at "sids": the chip says which voice owns its filter.
+sidwave: 1.8
 title: Lesson 6 - Movement
 tempo: 107.41
 mode: PAL

@@ -1,16 +1,7 @@
-# Lesson 7: songs and a sound effect for a game
-#
-# Concepts: `songs` puts several songs (a title tune and a game-over jingle) into one player that a game selects by
-# number; `effects` defines short sounds that a game starts at any moment, on top of the music.
-#
-# The instruments, voices, patterns and `sections` are shared by both songs. Each song has its own timeline, and its
-# own tempo if it wants one. The title loops (it returns to its first section). The jingle has `loop: false`: it plays
-# once and ends. The effect "coin" runs on voice 3, which the music leaves free; a game starts it by calling the
-# player's sfx entry with the effect number (0 for the first effect). See "Using the player in a game" in the
-# README for the calls.
-#
-# Try this: add a third song, or make the coin effect one step longer with another { freq: ... } line.
-sidwave: 1.7
+# Lesson 7: songs and a sound effect for a game.
+# A minor, 125.31 BPM.
+# Look at "songs" and "effects": a game picks them by number.
+sidwave: 1.8
 title: Lesson 7 - Game Music
 tempo: 125.31
 mode: PAL

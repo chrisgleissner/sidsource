@@ -540,7 +540,7 @@ test("transformations refuse results that the compiler rejects, naming the compi
     refused("drum_and_bass.yaml", (x) => transpose(x, { semitones: 1 }), /^The result does not compile: .*outside the playable SID frequency range on PAL/),
     refused("acid_line.yaml", (x) => setTempo(x, { bpm: 200 }), /^The result (does not compile|is not a valid SIDWave score): /),
     refused("ambient_filter.yaml", (x) => setTempo(x, { bpm: 120 }), /^The result (does not compile|is not a valid SIDWave score): /),
-    refused("acid_line.yaml", (x) => scaleTempo(x, { factor: 1.1 }), /^The result does not compile: Invalid SIDWAVE at \$\.timeline\[6\]/),
+    refused("acid_line.yaml", (x) => scaleTempo(x, { factor: 1.1 }), /^The result does not compile: Invalid SIDWAVE at \$\.timeline[^]*bar 44 v2/),
     refused("chiptune_drive.yaml", (x) => quantise(x, { grid: 1 }), /^The result does not compile: /),
   ]);
 });
