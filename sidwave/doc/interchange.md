@@ -573,13 +573,14 @@ supported by design or not yet: events are a lossy view, a PRG has no score, and
 These options run the source file and the output file in the players of their own editors and compare the two runs.
 The rules, the reasons for `INCONCLUSIVE`, the exit codes and the report are in
 [conversion-guarantees.md](conversion-guarantees.md). Native players exist for `goattracker`, `sidwizard`,
-`cheesecutter` and `sf2`. Third-party tools are found through environment variables, with no default location:
+`cheesecutter`, `sf2` and `furnace`. Third-party tools are found through environment variables, with no default location:
 
 | Variable | Tool |
 | --- | --- |
 | `GT2RELOC` | `gt2reloc` of GoatTracker 2.77, with its sources in `../src` |
 | `GTULTRA_RELOC` | `gt2reloc` of GTUltra 1.5.8, for GTUltra songs, with its sources in `../src` |
 | `SIDWAVE_SIDWIZARD_DIR` | SID-Wizard 1.9.7 source tree; `64tass` must be on `PATH` |
+| `FURNACE_REGDUMP` | `furnace-regdump`, built with `scripts/furnace-regdump`; a Furnace side never has a complete horizon or audio |
 
 CheeseCutter and SID Factory II files carry their player and need no tool.
 
@@ -591,7 +592,7 @@ CheeseCutter and SID Factory II files carry their player and need no tool.
 
 A GoatTracker subtune with an empty voice is left out by `gt2reloc`. A song from which it would leave out a subtune is
 `player-failed`, and the message names the subtune. A plain GoatTracker song and a SID-Wizard module do not store a
-SID model; the 6581 is used and listed in `assumptions`.
+SID model. The model that the other file stores is used, else an assumed one, and `assumptions` lists it.
 
 `audio` and `perceptual` render the same captured runs with `libsidplayfp`. A run counts only when the engine writes
 the same registers at the same times as the capture, otherwise the result is `INCONCLUSIVE` (`unsupported-runtime`).
