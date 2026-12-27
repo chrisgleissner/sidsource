@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { SIDWAVE_LATEST_VERSION, parseSidwave } from "../../sidwave/dist/sidwave.js";
 import { compileSidwaveToPrg, compileSidwaveToSid } from "../../sidwave/dist/sidwaveCompiler.js";
 import { parseSidFile } from "../../sidwave/dist/sidFile.js";
 import { LESSONS } from "../src/lessons.js";
+import { HEADLINE } from "../songs.mjs";
 
 let problems;
 test.beforeEach(({ page, baseURL }) => {
@@ -53,7 +55,7 @@ test("every score on the page declares the latest language version", async ({ pa
 
 test("plays a tune with three different voice traces", async ({ page }) => {
   await page.goto("./");
-  await page.getByRole("button", { name: "Play “A Window in Rain”" }).click();
+  await page.getByRole("button", { name: "Play “Neon Run”" }).click();
   await sounding(page, "hero");
   await expect(page.locator("#stage")).toHaveClass(/on/);
   await expect.poll(() => page.evaluate(() => {
@@ -62,6 +64,54 @@ test("plays a tune with three different voice traces", async ({ page }) => {
     return voices.length === 3 && differs(voices[0], voices[1]) && differs(voices[1], voices[2]);
   })).toBe(true);
   await expect(page.locator(".row li.lit").first()).toBeVisible();
+});
+
+test("the first view and every first command play the headline song", async ({ page }) => {
+  const title = parseSidwave(readFileSync(new URL(`../../sidwave/data/sound/examples/${HEADLINE.name}.yaml`, import.meta.url), "utf8")).song.title;
+  await page.goto("./");
+  await expect(page.locator("#hero-play")).toHaveText(`Play “${title}”`);
+  await expect(page.locator("#hero-play")).toHaveAttribute("data-song", HEADLINE.name);
+  for (const path of ["README.md", "sidwave/README.md", "guide/src/02-setting-up.md", "site/src/index.html"]) {
+    const text = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+    const paths = [...text.matchAll(/<!-- first-path -->([\s\S]*?)<!-- \/first-path -->/g)].map((m) => m[1]).join("");
+    const named = [...paths.matchAll(/npx sidwave (?:examples|play|watch|compile) ([\w-]+)/g)].map((m) => m[1]);
+    expect(named, path).toEqual([HEADLINE.name, HEADLINE.name, HEADLINE.name, HEADLINE.name]);
+  }
+});
+
+// What reaches the audio output and what the first view draws, on the clock of the output device: see probe.js.
+test.describe("sound and picture", () => {
+  test.use({ bypassCSP: true });
+  const probe = fileURLToPath(new URL("probe.js", import.meta.url));
+
+  test("the tune is ready at the click once the pointer has moved", async ({ page }) => {
+    await page.addInitScript({ path: probe });
+    await page.goto("./");
+    await page.waitForLoadState("load");
+    const engine = page.waitForResponse((response) => response.url().endsWith(".wasm"), { timeout: 30_000 });
+    await page.mouse.move(100, 100);
+    await page.mouse.move(300, 300, { steps: 4 });
+    await engine;
+    // The engine renders the start of the tune.
+    await page.waitForTimeout(3000);
+    await page.locator("#hero-play").click();
+    await expect.poll(() => page.evaluate(() => window.__probe.frames.filter((f) => f.moving).length)).toBeGreaterThan(5);
+    const { sound, trace } = await page.evaluate(() => window.__probe.report());
+    expect(sound).toBeLessThan(1000);
+    expect(trace).toBeLessThan(1000);
+  });
+
+  test("the picture shows what is heard, 200 ms after it is written", async ({ page }) => {
+    await page.addInitScript("window.__latency = 0.2");
+    await page.addInitScript({ path: probe });
+    await page.goto("./");
+    await page.locator("#hero-play").click();
+    await expect.poll(() => page.evaluate(() => window.sidwavePlayer.seconds), { timeout: 60_000 }).toBeGreaterThan(3);
+    const { ahead, aheadLow, aheadHigh } = await page.evaluate(() => window.__probe.report());
+    expect(Math.abs(ahead)).toBeLessThan(40);
+    expect(aheadLow).toBeGreaterThan(-120);
+    expect(aheadHigh).toBeLessThan(120);
+  });
 });
 
 test("an edited score sounds different", async ({ page }) => {
