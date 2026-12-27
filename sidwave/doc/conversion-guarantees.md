@@ -104,7 +104,7 @@ Players start with different latency. Alignment is the number of calls by which 
 | `unsupported-runtime` | The player reads a source that the environment does not model, such as the raster position, a CIA timer or oscillator 3, or needs an interrupt that is not modelled. |
 | `unexplained-bytes` | V13. |
 | `unknown-element` | An element is `UNKNOWN` (V11). |
-| `environment-mismatch` | The two executions ran with different clocks, SID models or emulator versions. |
+| `environment-mismatch` | The two executions ran with different SID models or emulator versions. A different clock or call rate is a `FAIL` (V24). |
 
 - **V50** An error that is not listed is an internal error. It ends the command with an error status and writes no output.
 
