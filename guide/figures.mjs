@@ -636,6 +636,9 @@ export const FIGURES = {
   "midi-losses": () => terminal([["06-lantern-road.yaml", "lantern-road.yaml"]], [["convert", "lantern-road.yaml", "lantern.mid"]]), // ch14
   "recovery-verdict": () => terminal([["06-lantern-road.yaml", "lantern-road.yaml"]], [["replica", "lantern-road.sid", "audible.yaml", "--seconds", "30"]], { setup: [["compile", "lantern-road.yaml", "-o", "lantern-road.sid"], ["reconstruct", "lantern-road.sid", "--seconds", "30", "--audible", "-o", "audible.yaml"]], keep: 6 }), // ch15
   "sid-header": () => terminal([["16-jukebox.yaml", "signals.yaml"]], [["sid", "info", "signals.sid"]], { setup: [["compile", "signals.yaml", "-o", "signals.sid"]] }), // ch16
+  "score-errors": () => terminal([["17-last-orders.yaml", "slow.yaml", (s) => s.replace("instrument: stool", "instrument: stoool")]], [["compile", "slow.yaml"]]), // ch17
+  "range-error": () => terminal([["17-last-orders.yaml", "slow.yaml", (s) => s.replace('timeline:\n  - {', 'timeline:\n  - { transpose: 36,').replace('timeline:\n  - { transpose: 36, bars: 6, layers: { v2: floor } }\n  - { bars: 6,', 'timeline:\n  - { bars: 6, layers: { v2: floor } }\n  - { transpose: 36, bars: 6,')]], [["compile", "slow.yaml"]]), // ch17
+  "lint-muted": () => terminal([["17-last-orders.yaml", "slow.yaml", (s) => s.replace("vibrato: { depth: 0.25, rate: 5, delay: 20, fade: 24 } }", "vibrato: { depth: 0.25, rate: 5, delay: 20, fade: 24 },\n           filtertable: [{ cutoff: 30, route: [1] }] }")]], [["lint", "slow.yaml"]]), // ch17
 };
 
 /** Writes <name>.svg and <name>.tex for each figure named. */
