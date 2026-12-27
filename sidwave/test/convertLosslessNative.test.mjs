@@ -13,6 +13,7 @@ import { exportCheeseCutter } from "../src/interchange/cheesecutterExport.ts";
 import { verifyConversion } from "../src/verify/native/verifyConversion.ts";
 import { gts } from "./helpers/gtFixtures.mjs";
 import { HAND, HAND_SWS, P1, P2, buildSwm, instrumentBytes } from "./helpers/swmKit.mjs";
+import { CHIP_C64_6581, writeFurnace } from "../src/interchange/furnace.js";
 import { buildCtPlayer } from "./helpers/ctPlayerBuild.mjs";
 import { score } from "./helpers/nativeAdapterSongs.mjs";
 import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
@@ -42,14 +43,35 @@ async function itself(bytes, format) {
 test("a GoatTracker song passes against itself, audio included", { skip: noGt }, () => itself(gts(), "goattracker"));
 test("a SID-Wizard module passes against itself, audio included", { skip: noSwm }, () => itself(HAND(), "sidwizard"));
 test("a stereo SID-Wizard module passes against itself, audio included", { skip: noSwm }, () => itself(HAND_SWS(), "sidwizard"));
-test("a SID-Wizard module at frame speed 2, played from the CIA timer, renders", { skip: noSwm }, () => itself(buildSwm({
-  speed: 2, seqs: [[1, 0xff, 0x00], [2, 0xff, 0x00], [0xfe]], patterns: [P1, P2],
-  instruments: [instrumentBytes({ name: "LEAD" }), instrumentBytes({ name: "PULSE", pulse: 0x800 })],
-}), "sidwizard"));
+test("a SID-Wizard module at frame speed 2 loads a CIA timer and is INCONCLUSIVE", { skip: noSwm }, async () => {
+  const bytes = buildSwm({
+    speed: 2, seqs: [[1, 0xff, 0x00], [2, 0xff, 0x00], [0xfe]], patterns: [P1, P2],
+    instruments: [instrumentBytes({ name: "LEAD" }), instrumentBytes({ name: "PULSE", pulse: 0x800 })],
+  });
+  const file = { bytes: Buffer.from(bytes), format: "sidwizard", name: "song.swm" };
+  const report = await verifyConversion(file, file, { env, require: [{ guarantee: "musical" }] });
+  assert.deepEqual([report.verdict, report.guarantees.musical.reason], ["INCONCLUSIVE", "unsupported-runtime"], JSON.stringify(report.guarantees.musical));
+  assert.match(report.guarantees.musical.message, /CIA timer at \$dc0/);
+});
 test("a SID Factory II song passes against itself, audio included", { skip: noSf2 }, () =>
   itself(exportSf2(parseSidwave(score(1)), { driver: fs.readFileSync(DRIVER) }).bytes, "sf2"));
 test("a CheeseCutter song passes against itself, audio included", { skip: noCt }, () =>
   itself(exportCheeseCutter(parseSidwave(score(1)), { driver: ctDriver }).bytes, "cheesecutter"));
+
+const regdump = process.env.FURNACE_REGDUMP;
+const noFurnace = skipUnless("FURNACE_REGDUMP", Boolean(regdump) && fs.existsSync(regdump), "FURNACE_REGDUMP does not name furnace-regdump");
+
+test("a Furnace module against itself passes the checks but no required one, because its horizon is limited", { skip: noFurnace }, async () => {
+  const bytes = writeFurnace({
+    name: "verify fixture", author: "SIDWave", chip: CHIP_C64_6581, speed: 6, tickRate: 985_248 / 19_656, patternLength: 16, orders: [[0, 0, 0]],
+    instruments: [{ name: "saw", flags1: 2, flags2: 0, ad: 0x00, sr: 0xf0, duty: 2048 }],
+    patterns: [0, 1, 2].map((channel) => [Array.from({ length: 16 }, (_, row) => ({ note: channel === 0 && row === 0 ? 117 : -1, ins: 0, vol: -1 }))]),
+  });
+  const file = { bytes, format: "furnace", name: "song.fur" };
+  const report = await verifyConversion(file, file, { env: { PATH: process.env.PATH, FURNACE_REGDUMP: regdump }, require: [{ guarantee: "musical" }, { guarantee: "audio" }] });
+  assert.equal(report.verdict, "INCONCLUSIVE", JSON.stringify(report.guarantees));
+  assert.deepEqual([report.guarantees.musical.reason, report.guarantees.register.status, report.guarantees.audio.reason], ["horizon-limited", "PASS", "no-adapter"]);
+});
 
 test("GoatTracker to SID-Wizard: the checks run, the differences are reported and --require writes nothing", { skip: noGt || noSwm }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-lossless-"));

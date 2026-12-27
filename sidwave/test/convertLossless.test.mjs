@@ -12,6 +12,7 @@ import { renderReport, reportJson } from "../src/verify/native/report.ts";
 import { goatTrackerAdapter } from "../src/verify/native/adapters/goattracker.ts";
 import { gts } from "./helpers/gtFixtures.mjs";
 import { fakeAdapter, note } from "./helpers/fakeNative.mjs";
+import { script } from "./helpers/verifyNativeKit.mjs";
 
 /** A GoatTracker file that a conversion to GoatTracker reproduces byte for byte. */
 const SONG = Buffer.from((await convert(gts(), { from: "goattracker", to: "goattracker" })).output);
@@ -140,6 +141,36 @@ test("the report is the same for the same input and holds no absolute path; the 
   const text = renderReport(a);
   assert.match(text.split("\n")[0], /^verification: INCONCLUSIVE \(required: musical\).*musical INCONCLUSIVE \[player-unavailable\].*register INCONCLUSIVE \[player-unavailable\] \(level none\)/);
   assert.ok(text.includes(a.guarantees.musical.message) && text.includes(a.output.sha256));
+});
+
+/** A side as the Furnace adapter returns it: an execution instead of a machine image, without a time inside a call. */
+const furnaceSide = (frequency = 0x20) => ({
+  format: "furnace",
+  async capture() {
+    const calls = [[[24, 15], [5, 0x22], [6, 0xa9]], [[1, frequency], [4, 0x41]], [[0, 1]], [[4, 0x40]]];
+    const execution = script(calls.map((writes, n) => writes.map(([register, value]) => [register, value, 0])), { timing: "call", sidModels: ["6581"] });
+    return { player: { name: "furnace", version: "1", sha256: "0".repeat(64), options: {} }, subtunes: [{ execution, startupCalls: 0, restartWindow: () => 0 }], assumptions: [] };
+  },
+});
+const furnace = (bytes) => file(bytes, "furnace", "song.fur");
+
+test("Furnace sides are compared over a limited horizon and have no audio", async () => {
+  const options = { require: req("musical", "register", "audio"), adapters: [furnaceSide()] };
+  const report = await verify(options, furnace(CHANGED), furnace(SONG));
+  assert.equal(report.verdict, "INCONCLUSIVE", JSON.stringify(report.guarantees));
+  assert.deepEqual(["musical", "register", "audio"].map((n) => report.guarantees[n].reason), ["horizon-limited", "horizon-limited", "no-adapter"]);
+  assert.equal(report.guarantees.register.level, "call");
+  assert.equal(report.subtunes[0].horizon.complete, false);
+  assert.deepEqual([report.environment.clock.callSource, report.environment.emulator.register.name, report.environment.startup], ["engine-tick", "script", undefined]);
+  assert.doesNotMatch(renderReport(report), /undefined/);
+  let n = 0;
+  const changing = [{ format: "furnace", capture: () => furnaceSide(n++ ? 0x30 : 0x20).capture() }];
+  assert.equal((await verify({ require: req("musical"), adapters: changing }, furnace(CHANGED), furnace(SONG))).verdict, "FAIL");
+});
+
+test("the Furnace adapter is registered", async () => {
+  const report = await verifyConversion(furnace(SONG), furnace(CHANGED), { env: {}, require: req("musical") });
+  assert.deepEqual([report.guarantees.musical.reason, report.guarantees.musical.message], ["player-unavailable", "reference: FURNACE_REGDUMP is not set"]);
 });
 
 // The command line.
