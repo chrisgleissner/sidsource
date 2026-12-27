@@ -313,7 +313,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.995,
     "compared": 1303
    },
    "pulse": {
@@ -367,7 +367,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.995,
     "compared": 1303
    },
    "pulse": {

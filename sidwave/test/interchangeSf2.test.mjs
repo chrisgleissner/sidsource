@@ -608,3 +608,18 @@ test("bestFrameGrid: a tempo chain longer than 16 values becomes a frame grid wi
   for (let k = 0; k < 4 * chain.length; k++) if (chain[k % chain.length] !== grid.frames[k % grid.frames.length]) differ++;
   assert.equal(grid.mismatches, differ);
 });
+
+test("hard_restart.test is the oscillator reset flag in both directions, without a wave step", () => {
+  const score = { sidwave: 1.7, title: "Reset", tempo: 125.3114,
+    instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3], hard_restart: { test: true }, wavetable: [{ wave: "saw", note: "+7", frames: 1 }, { wave: "saw" }] } },
+    voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 1, bars: 1, groove: "C4 C4 C4 C4" } } }],
+    timeline: [{ section: "one", bars: 1, layers: { v1: "a" } }] };
+  const result = exportSf2(parseSidwave(yaml.stringify(score)), { driver: smallSf2() });
+  assert.equal(parseSf2(result.bytes).image[L.instr + 2 * 32] & 0x10, 0x10);
+  const back = importSf2(result.bytes).yaml;
+  assert.equal(Object.values(yaml.parse(back).instruments)[0].wavetable[0].test, true);
+  const again = parseSf2(exportSf2(parseSidwave(back), { driver: smallSf2() }).bytes);
+  assert.equal(again.image[L.instr + 2 * 32] & 0x10, 0x10);
+  const rows = (song) => Array.from({ length: 3 }, (_, r) => [song.image[L.wave + r], song.image[L.wave + 256 + r]]);
+  assert.deepEqual(rows(again), rows(parseSf2(result.bytes)));
+});

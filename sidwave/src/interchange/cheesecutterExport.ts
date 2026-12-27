@@ -11,7 +11,7 @@ import { exportEvents, type EventExportOptions, type ExportedInstrument, type Ex
 import { InterchangeLimitError } from "./errors.js";
 import { trackerVoices } from "./trackerVoices.js";
 import { LossCode, loss } from "./loss.js";
-import { filterTable, perCall, programOf, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { firstFrameProgram, filterTable, perCall, programOf, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { gridFromFrames, planRowGrid } from "./rowGrid.js";
 import { REST_ROWS, packOrders, silentOrder, voiceOrder, type PackedList } from "./trackOrder.js";
 import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
@@ -58,7 +58,7 @@ function waveByte(inst: InstrumentProgram): number {
  * to the restart waveform (`restart`); without that the whole program would play one call late. The pitch of that step is not
  * heard on the first call.
  */
-function waveProgram(inst: InstrumentProgram, wave: FlatWave, baseWave: number): { rows: Array<[number, number]>; loop?: number; restart?: number; lowered: boolean } | undefined {
+function waveProgram(inst: InstrumentProgram, wave: FlatWave, baseWave: number, testStart: boolean): { rows: Array<[number, number]>; loop?: number; restart?: number; lowered: boolean } | undefined {
   const steps = wave.steps.map((step) => ({ ...step, calls: Math.max(1, step.calls) }));
   let loopStep = wave.loop;
   const byteOf = (step: ExportedWaveStep): number => {
@@ -73,7 +73,8 @@ function waveProgram(inst: InstrumentProgram, wave: FlatWave, baseWave: number):
   };
   let restart: number | undefined;
   const first = steps[0];
-  if (first?.gate) {
+  // With `hard_restart.test` the restart call is the $09 frame of its own, and the whole program follows it.
+  if (first?.gate && !testStart) {
     restart = byteOf(first);
     // A program that loops to its first step keeps its period: the call given to the restart moves to the end of the loop.
     if (loopStep === 0) steps.push({ ...first, calls: 1 });
@@ -372,11 +373,12 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
     let id = instMap.get(key);
     if (id !== undefined) return id;
     const inst = exported.get(note.instrument);
-    const program = inst ? programOf(inst) : undefined;
+    const program = inst ? firstFrameProgram(programOf(inst)) : undefined;
     id = instMap.size;
     if (id >= CT.INSTRUMENTS) throw new InterchangeLimitError(`the score uses more than ${CT.INSTRUMENTS} instruments`);
     instMap.set(key, id);
     const wave = program ? waveByte(program) : 0x40;
+    const testStart = program !== undefined && program.hardRestart !== "none" && program.hardRestart.test;
     const ad = program ? (program.adsr[0] << 4) | program.adsr[1] : 0x09;
     const sr = program ? (program.adsr[2] << 4) | program.adsr[3] : 0xa4;
     const arp = program?.arpeggio && program.arpeggio.offsets.length > 1 ? program.arpeggio : undefined;
@@ -385,7 +387,7 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
     // In the second attempt: the instruments after this one need at least a waveform row and a stop row each.
     const reserved = reserveWaveRows ? 2 * Math.max(0, exported.size - id - 1) : 0;
     const fitted = (flat: FlatWave | undefined) => {
-      const written = flat ? waveProgram(program!, flat, wave) : undefined;
+      const written = flat ? waveProgram(program!, flat, wave, testStart) : undefined;
       return { flat, written: written && wlen + written.rows.length + 1 + reserved > 255 ? undefined : written };
     };
     let { flat: flatWave, written: wprogram } = fitted(program && !arp ? waveSteps(program, { slide: slideCommand(program) === undefined }) : undefined);
@@ -453,7 +455,7 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
     instTable[0 * CT.INSTRUMENTS + id] = ad;
     instTable[1 * CT.INSTRUMENTS + id] = sr;
     instTable[2 * CT.INSTRUMENTS + id] = 0x80 | arpDelay;
-    instTable[3 * CT.INSTRUMENTS + id] = (wprogram?.restart ?? wave) | 1;
+    instTable[3 * CT.INSTRUMENTS + id] = testStart ? 0x09 : (wprogram?.restart ?? wave) | 1;
     instTable[4 * CT.INSTRUMENTS + id] = filterByte;
     instTable[5 * CT.INSTRUMENTS + id] = pulseByte;
     instTable[6 * CT.INSTRUMENTS + id] = 0;

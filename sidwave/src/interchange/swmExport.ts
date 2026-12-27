@@ -10,7 +10,7 @@ import type { ParsedSidwave } from "../sidwave.js";
 import { InterchangeLimitError } from "./errors.js";
 import { exportEvents, type ExportedInstrument, type ExportedScore, type ExportedWaveStep } from "./events.js";
 import { trackerVoices } from "./trackerVoices.js";
-import { filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { firstFrameProgram, filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { LossCode, loss } from "./loss.js";
 import { planRowGrid } from "./rowGrid.js";
 import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
@@ -205,7 +205,7 @@ function filterRows(table: FlatTable<FilterStep>, mask: number, tableAt: number,
  */
 export function swmInstrumentFor(inst: ExportedInstrument, name: string, options: { callRate?: number; notes?: SwmInstrumentNotes; /** Voices that play the instrument (bit 0 is the first track); the filter table routes them. */ mask?: number } = {}): SwmInstrument {
   const notes = options.notes ?? { wave: 0, steps: 0, tablesDropped: 0, jumps: 0 };
-  const program = programOf(inst);
+  const program = firstFrameProgram(programOf(inst), true);
   let wave = waveBitsOf(program.waveform);
   if (wave === 0) wave = 0x10;
   if (program.ring) wave |= 4;

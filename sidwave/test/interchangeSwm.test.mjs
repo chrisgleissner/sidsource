@@ -356,3 +356,15 @@ test("CPU time: a 100-pattern module (13.6 KB, 15,000 notes) reads, converts and
   assert.ok(read.ms < 500 && write.ms < 500 && imp.ms < 8000 && exp.ms < 8000);
   bytes = undefined;
 });
+
+test("hard_restart.test is read from a first-frame waveform with TEST, not from the instrument's test switch alone", () => {
+  const module = (waveform) => {
+    const instrument = instrumentBytes({ name: "A" });
+    const data = Uint8Array.from(instrument.data);
+    data[0] = 0x0a; data[15] = waveform;
+    return buildSwm({ seqs: [[1, 0xff, 0], [0xfe], [0xfe]], patterns: [P1], instruments: [{ ...instrument, data }] });
+  };
+  const restart = (waveform) => Object.values(yaml.parse(importSwm(module(waveform)).yaml).instruments)[0].hard_restart;
+  assert.equal(restart(0x09).test, true);
+  assert.equal(restart(0x01).test, undefined);
+});

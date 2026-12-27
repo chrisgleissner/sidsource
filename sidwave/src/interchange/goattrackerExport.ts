@@ -16,7 +16,7 @@ import { sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedScore } from "./events.js";
 import { GT, writeGoatTracker, type GtInstrument } from "./goattracker.js";
 import { InterchangeLimitError } from "./errors.js";
-import { waveSteps } from "./exportPrograms.js";
+import { firstFrameProgram, waveSteps } from "./exportPrograms.js";
 import { trackerVoices } from "./trackerVoices.js";
 import { LossCode, loss, type LossSeverity, type TypedLoss } from "./loss.js";
 import { isJump, waveformBits, type FilterStep, type InstrumentProgram, type PulseStep, type TableProgram, type WaveStep } from "./program/index.js";
@@ -463,7 +463,7 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
     if (id >= GT.MAX_INSTR) throw new InterchangeLimitError(`the score uses more than ${GT.MAX_INSTR - 1} instruments`);
     instMap.set(key, id);
     const out = instruments[id]!;
-    const p = program;
+    const p = firstFrameProgram(program);
     out.ad = (p.adsr[0] << 4) | p.adsr[1];
     out.sr = (p.adsr[2] << 4) | p.adsr[3];
     out.name = (p.name ?? inst?.name ?? `inst ${note.instrument}`).replace(/^lib:/, "").slice(0, GT.MAX_INSTRNAMELEN - 1);

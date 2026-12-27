@@ -213,13 +213,6 @@
    },
    {
     "stage": "write",
-    "code": "wavetable.approximated",
-    "severity": "approx",
-    "count": 1,
-    "message": "An absolute wavetable note outside C#0..B-7 is limited to that range."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "info",
     "count": 1,
@@ -271,6 +264,13 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch."
    },
    {
     "stage": "write",
@@ -427,6 +427,13 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -502,6 +509,13 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -553,6 +567,13 @@
     "severity": "lost",
     "count": 32,
     "message": "32 glides and 0 instruments with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 wavetable step(s) use a register pitch, a hold, a glide or a loop beyond the first 16 table rows, which the instrument's wave table cannot hold; they play the note's pitch or end without the loop."
    },
    {
     "stage": "write",
