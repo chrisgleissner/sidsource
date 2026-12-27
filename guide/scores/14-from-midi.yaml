@@ -1,7 +1,7 @@
 # Accepted lint: TABLE-CUT. The import leaves the built-in drums on short notes.
 # Imported from a Standard MIDI File (format 1, 480 ticks per quarter note) by SIDWave.
 # Grid 0.25 beats; see the import report for what was dropped or moved.
-sidwave: "1.7"
+sidwave: 1.8
 title: Lantern Road
 tempo: 125.31
 mode: PAL

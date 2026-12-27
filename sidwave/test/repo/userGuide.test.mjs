@@ -34,6 +34,7 @@ const prose = (text) => text.replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`]*`/
 test("every score of the guide compiles to PRG and SID, and each lint finding is named in its header", () => {
   for (const file of scores) {
     const source = readFileSync(join(SCORES, file), "utf8");
+    assert.match(source, /^sidwave: 1\.8$/m, file);
     const doc = parseSidwave(source);
     for (const format of ["prg", "sid"]) assert.ok(compileSidwaveBytes(doc, { format }).bytes.length > 0, file);
     const header = source.split("\n").filter((l) => l.startsWith("#")).join("\n");
@@ -180,8 +181,8 @@ test("the note table has the register values of the compiler", () => {
 test("the scores that the tool writes are what it writes today", () => {
   const dir = mkdtempSync(join(tmpdir(), "sidwave-guide-test-"));
   const tool = (...args) => spawnSync(process.execPath, [join(ROOT, "sidwave", "bin", "sidwave.js"), ...args], { cwd: dir, encoding: "utf8" });
-  // The guide adds comment lines and the two lines that mark what it shows.
-  const bare = (text) => text.split("\n").filter((l) => !/^# Accepted lint|^#(\[show|\])$/.test(l)).join("\n");
+  // The guide adds comment lines and the two lines that mark what it shows, and declares the current language version.
+  const bare = (text) => text.split("\n").filter((l) => !/^# Accepted lint|^#(\[show|\])$|^sidwave: /.test(l)).join("\n");
   tool("convert", join(SCORES, "06-lantern-road.yaml"), "lantern.mid");
   tool("convert", "lantern.mid", "from-midi.yaml");
   assert.strictEqual(bare(readFileSync(join(SCORES, "14-from-midi.yaml"), "utf8")), bare(readFileSync(join(dir, "from-midi.yaml"), "utf8")));
