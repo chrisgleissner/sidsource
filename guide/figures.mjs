@@ -629,6 +629,7 @@ export const FIGURES = {
   "slide-steps": () => pitchSteps("08-slides.yaml", 3, { from: 1.35, frames: 72 }), // ch08
   "filter-sweep": () => cutoff("09-sweep.yaml", 36), // ch09
   "filter-pluck": () => cutoff("09-pluck.yaml", 1.12), // ch09
+  "wheel-steps": () => pitchSteps("10-wavetable.yaml", 2, { frames: 36 }), // ch10
 };
 
 /** Writes <name>.svg and <name>.tex for each figure named. */
