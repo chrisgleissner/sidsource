@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseSidwave } from "../src/sidwave.js";
 import { exportSf2 } from "../src/interchange/sf2Export.ts";
-import { parseSf2, writeSf2 } from "../src/interchange/sf2.ts";
+import { parseSf2, SF2, setCell, tableOf, writeSf2 } from "../src/interchange/sf2.ts";
 import { loadSf2, sf2Adapter } from "../src/verify/native/adapters/sf2.ts";
 import { SF2_DRIVERS } from "../src/verify/native/adapters/driverHashes.ts";
 import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
@@ -104,4 +104,21 @@ test("SID Factory II adapter reports damaged files and files without a pinned dr
   assert.equal(loadSf2(bytes).reason, "player-unverified");
   assert.equal(loadSf2(bytes.subarray(0, 40)).reason, "no-adapter");
   assert.equal(loadSf2(Buffer.from("not a song")).reason, "no-adapter");
+});
+
+test("the restart window of a driver 11 instrument follows its hard restart flag", { skip }, () => {
+  const envelope = [0x12, 0x34];
+  const windowWith = (flags) => {
+    const bytes = changed(song(), (sf) => {
+      const table = tableOf(sf, SF2.TABLE.Instruments);
+      for (const [column, value] of [...envelope, flags].entries()) setCell(sf, table, 5, column, value);
+    });
+    return load(bytes).subtunes[0].restartWindow({ sid: 0, voice: 0, call: 8, attackDecay: envelope[0], sustainRelease: envelope[1] }, 1);
+  };
+  assert.deepEqual([windowWith(0x80), windowWith(0x00)], [2, 0]);
+});
+
+test("drivers that restart every instrument have the window for any envelope; an unknown layout has none", { skip }, () => {
+  const window = (name) => load(driver(name)).subtunes[0].restartWindow({ sid: 0, voice: 0, call: 8, attackDecay: 0x12, sustainRelease: 0x34 }, 1);
+  assert.deepEqual(["12_00", "13_00", "15_00", "16_00", "_np20_00"].map(window), [2, 2, 2, 2, 0]);
 });

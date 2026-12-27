@@ -9,12 +9,16 @@
  * the song table entry 0 points at them and holds the speed, and the editor flag is set so that init reads that entry
  * (`subinit` in `src/c64/player_v4.acme`). The one variable that init does not set, the transposition read by the track
  * reader (`shtrans2`), gets the value of the assembled player, 0.
+ *
+ * Restart window: bit 7 of the instrument's restart type (`INS_HR`) makes the player write the hard restart envelope
+ * while the gate is off before a note (`syncnottied`); without it only the gate is released, and there is no window.
  */
 
 import { createHash } from "node:crypto";
 import type { NativeAdapter, NativeFailure, NativeProject, NativeSubtune } from "./adapter.js";
 import { readCtFile, type CtFile } from "./cheesecutterFile.js";
 import { CHEESECUTTER_PLAYERS } from "./driverHashes.js";
+import { restartWindowByEnvelope } from "./restartWindow.js";
 
 const INIT = 0x1000;
 /** `jmp subplay`: the call at the start of a video frame. */
@@ -25,8 +29,10 @@ const EXTRA_CALL = 0x1006;
 const STUB = 0x0420;
 /** `EMULATION_CYCLES_PER_FRAME`: 312 lines of 63 cycles (PAL), 263 lines of 65 cycles (NTSC). */
 const FRAME_CYCLES = { PAL: 19_656, NTSC: 17_095 };
+/** The instrument table of the player: 48 instruments, stored by column (`INSNO`, `INS_AD`, `INS_SR`, `INS_HR`). */
+const INSTRUMENTS = 48;
 /** Byte offsets of the 16-bit entries of the pointer table at $0FA0 (`enum Offsets`, `src/ct/base.d`). */
-const POINTER = { songTable: 3, track1: 19, track4: 34 };
+const POINTER = { songTable: 3, instruments: 18, track1: 19, track4: 34 };
 
 const pointer = (image: Uint8Array, index: number): number => image[0x0fa0 + index * 2]! | (image[0x0fa1 + index * 2]! << 8);
 
@@ -69,8 +75,12 @@ function subtune(file: CtFile, player: (typeof CHEESECUTTER_PLAYERS)[number], in
   }
   // The player needs two video frames to reset and fetch, and two more for the gate-off before the first note
   // (`subplay`, `updtrack`, `updseq`, `syncnottied` in player_v4.acme): the gate rises in frame 4, whatever the speed.
-  // A frame has `multiplier` calls. The restart window is those two frames of gate-off, capped by V21.
+  // A frame has `multiplier` calls. A hard restart lasts those two frames of gate-off, capped by V21.
   const window = Math.min(3, 2 * file.multiplier);
+  const at = pointer(image, POINTER.instruments);
+  const column = (instrument: number, n: number) => image[at + n * INSTRUMENTS + instrument]!;
+  // A gate-on is identified by its envelope; of several instruments with that envelope the shortest window applies.
+  const windows = Array.from({ length: INSTRUMENTS }, (_, i) => ({ ad: column(i, 0), sr: column(i, 1), calls: column(i, 2) & 0x80 ? window : 0 }));
   return {
     image: {
       memory: [{ address: 0, data: image }],
@@ -84,7 +94,7 @@ function subtune(file: CtFile, player: (typeof CHEESECUTTER_PLAYERS)[number], in
       bankRegister: 0x35,
     },
     startupCalls: 4 * file.multiplier,
-    restartWindow: () => window,
+    restartWindow: restartWindowByEnvelope(windows),
   };
 }
 

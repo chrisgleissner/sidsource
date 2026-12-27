@@ -8,11 +8,17 @@
  * lists of that song (`SelectSong` in `utilities/editor_utils.cpp`) and init is called with the song number in A
  * (`GetSongLengthInMilliseconds` in `driver/driver_utils.cpp`). The editor calls update once per video frame
  * (`execution/executionhandler.cpp`).
+ *
+ * Restart window: in the drivers 11 and 14 bit 7 of the instrument's flags, its third byte, enables the hard restart
+ * (the editor's driver notes). The drivers 12, 13, 15 and 16 restart every instrument (their code; for 15 and 16 also
+ * the notes). No window is derived for any other driver.
  */
 
 import { createHash } from "node:crypto";
+import type { RestartWindow } from "../types.js";
 import type { NativeAdapter, NativeFailure, NativeProject, NativeSubtune } from "./adapter.js";
 import { SF2_CODE_TOP, SF2_DRIVERS, SF2_INIT, SF2_UPDATE, type Sf2Pin } from "./driverHashes.js";
+import { restartWindowByEnvelope } from "./restartWindow.js";
 import { readSf2File, type Sf2File } from "./sf2File.js";
 
 /** `EMULATION_CYCLES_PER_FRAME` in `environmentdefines.h`. */
@@ -24,6 +30,17 @@ const FRAME_CYCLES = { PAL: 19_656, NTSC: 17_095 };
 const STARTUP_CALLS = 4;
 /** The trigger values 2 and 1 hold the gate off before a note. */
 const RESTART_CALLS = 2;
+const FLAGGED_RESTART = [11, 14];
+const ALWAYS_RESTART = [12, 13, 15, 16];
+
+function restartWindowOf(file: Sf2File): RestartWindow {
+  const major = Number(file.version.split(".")[0]);
+  if (ALWAYS_RESTART.includes(major)) return () => RESTART_CALLS;
+  const table = file.instruments;
+  if (!FLAGGED_RESTART.includes(major) || !table || table.columns < 3) return () => 0;
+  const at = (row: number, column: number) => file.image[(table.address + (table.columnMajor ? column * table.rows + row : row * table.columns + column)) & 0xffff]!;
+  return restartWindowByEnvelope(Array.from({ length: table.rows }, (_, row) => ({ ad: at(row, 0), sr: at(row, 1), calls: at(row, 2) & 0x80 ? RESTART_CALLS : 0 })));
+}
 
 function findDriver(file: Sf2File): Sf2Pin | undefined {
   if (file.codeTop !== SF2_CODE_TOP || file.init !== SF2_INIT || file.update !== SF2_UPDATE) return undefined;
@@ -60,7 +77,7 @@ function subtune(file: Sf2File, song: number): NativeSubtune {
       bankRegister: 0x35,
     },
     startupCalls: STARTUP_CALLS,
-    restartWindow: () => RESTART_CALLS,
+    restartWindow: restartWindowOf(file),
   };
 }
 

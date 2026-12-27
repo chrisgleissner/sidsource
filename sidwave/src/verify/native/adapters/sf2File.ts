@@ -26,6 +26,8 @@ export type Sf2File = {
   orderListSize: number;
   orderList1: number;
   songs: number;
+  /** Undefined when the header defines no instrument table (table 1). */
+  instruments: { address: number; columns: number; rows: number; columnMajor: boolean } | undefined;
   /** Undefined when the file has no hardware preferences. */
   hardware: { model: "6581" | "8580"; ntsc: boolean } | undefined;
 };
@@ -62,6 +64,18 @@ export function readSf2File(bytes: Uint8Array): Sf2File | string {
   const two = (value: number) => String(value).padStart(2, "0");
   const version = `${image[a + 5]!}.${two(image[a + 6]!)}.${two(a + 7 < limit ? image[a + 7]! : 0)}`;
 
+  // Table definitions: type, id, size, zero-terminated name, layout, 4 bytes, address, columns, rows.
+  let instruments: Sf2File["instruments"];
+  const tables = blocks.get(3);
+  for (let at = tables?.at ?? 0, stop = at + (tables?.size ?? 0); at < stop && image[at] !== 0xff;) {
+    let b = at + 3;
+    while (b < stop && image[b] !== 0) b++;
+    if (b + 12 > stop) return "the table definitions are damaged";
+    b++;
+    if (image[at + 1] === 1) instruments = { columnMajor: image[b] === 1, address: word(b + 5), columns: word(b + 7), rows: word(b + 9) };
+    at = b + 12;
+  }
+
   let songs = 1;
   let hardware: Sf2File["hardware"];
   const aux = load <= AUX_POINTER && end >= AUX_POINTER + 2 ? word(AUX_POINTER) : 0;
@@ -81,7 +95,7 @@ export function readSf2File(bytes: Uint8Array): Sf2File | string {
   const file: Sf2File = {
     image, version, name, codeTop, init: word(common.at), update: word(common.at + 4),
     tracks: image[music.at]!, orderPointersLow: word(music.at + 1), orderPointersHigh: word(music.at + 3),
-    orderListSize: word(music.at + 10), orderList1: word(music.at + 12), songs, hardware,
+    orderListSize: word(music.at + 10), orderList1: word(music.at + 12), songs, instruments, hardware,
   };
   if (songs < 1 || file.orderList1 + songs * file.tracks * file.orderListSize > 0x10000) return "the order lists of the songs do not fit in memory";
   return file;
