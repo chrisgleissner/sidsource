@@ -6,6 +6,8 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ### Added
 
+- `sidwave diff` compares two GoatTracker, SID-Wizard, CheeseCutter or SID Factory II files in musical terms, with file size, peak player cycles when the native player is available, `--audible` for the time ranges that play differently, and the same git diff driver. See `doc/tracker-diff-and-check.md`.
+- `sidwave check` reports size, load range, zero page, cycles, play rate and SID addresses of a score or tracker file; `--max-bytes` and `--max-cycles` fail with exit code 5, or 6 when the value cannot be determined.
 - A native adapter for Furnace modules (`src/verify/native/adapters/furnace.ts`), not yet reachable from the command line. It logs the SID writes of each engine tick with `furnace-regdump`, built from the pinned Furnace source.
 - `convert --verify-native`, `--require`, `--lossless` and `--explain`: the source and the output are run in the players of their own editors (GoatTracker, GTUltra, SID-Wizard, CheeseCutter, SID Factory II) and compared by the rules of `doc/conversion-guarantees.md`. With `--require` or `--lossless` nothing is written unless every required check passes. `--report` then writes the report `sidwave.verification/1`. New exit code 6: a required check is inconclusive.
 

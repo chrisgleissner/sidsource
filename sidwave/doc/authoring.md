@@ -61,6 +61,9 @@ and with `--compile` the last line tells whether both scores compile to the same
 is an error (exit 3). The compile is off by default. Exit 0 when equal, 1 when different (like `diff(1)`); `--ignore-formatting` counts a difference of
 formatting alone as equal.
 
+Two tracker files (GoatTracker, SID-Wizard, CheeseCutter, SID Factory II) are compared too; see
+[tracker-diff-and-check.md](tracker-diff-and-check.md).
+
 ### As a git diff driver
 
 ```gitattributes

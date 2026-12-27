@@ -68,7 +68,8 @@ sidwave import   <file> [--format <format>] [-o <out.yaml>] [options]
 sidwave export   <score> [--format <format>] [-o <out>] [--driver <file>] [options]
 sidwave render   <score> --stems [-o <dir>] [options]
 sidwave format   <score>... [--check|--write]
-sidwave diff     <a> <b> [--json] [--compile]
+sidwave diff     <a> <b> [--json] [--compile] [--audible]
+sidwave check    <file> [--max-bytes <n>] [--max-cycles <n>] [--json]
 sidwave merge    <base> <ours> <theirs> [-o <out>]
 sidwave transform <score> <operation>... [-o <out>]
 sidwave generate [--style <s>] [--seed <n>] [--profile <p>] [-o <score>] [--prg <f>] [--sid <f>] | --list
@@ -93,6 +94,7 @@ sidwave --help | --version
 
 - `convert`, `formats`, `info`, `import` and `export` read and write other formats; `export` also writes the event list, and `render --stems` one WAV per voice. See [doc/interchange.md](doc/interchange.md).
 - `format`, `diff`, `merge`, `transform` and `generate` are described in [doc/authoring.md](doc/authoring.md); `complete` under [Composing and completing](#composing-and-completing) and `retarget` under [Retargeting](#retargeting).
+- `diff` also compares two tracker files, and `check` fails a build when music exceeds a size or cycle limit. See [doc/tracker-diff-and-check.md](doc/tracker-diff-and-check.md).
 - `lock` writes the SHA-256 of each library that a score imports into the score; `bundle` writes the score and its libraries into one directory that compiles offline. See [Asset libraries](data/sound/sidwave.md#asset-libraries).
 - `analyze`, `compare`, `isolate` and `extract-instruments` are described in [doc/analysis.md](doc/analysis.md), `preserve` in [doc/preservation.md](doc/preservation.md).
 
@@ -125,12 +127,12 @@ With `--json` every command prints one JSON document on standard output:
 | Category | Exit | Meaning |
 | --- | --- | --- |
 | (none, failed verdict) | 1 | the check that a command was asked to make failed, for example `verify` below the requested level, `lint --strict` findings, differences found by `diff`, `compare` or `format --check`, `merge` conflicts, an inexact `reconstruct`, or an infeasible `retarget` budget |
-| (none, inconclusive) | 6 | `convert --require` or `--lossless` could not decide a required check |
+| (none, inconclusive) | 6 | `convert --require` or `--lossless` could not decide a required check, or `check` could not determine a limited value |
 | `usage` | 2 | unknown command or option, missing or invalid argument, refusing to overwrite an input file |
 | `input` | 3 | unreadable or invalid file (including SID files), unwritable output path |
 | `validation` | 3 | the score is invalid; `details.path` is the JSON path of the first error |
 | `engine_unavailable` | 4 | `libsidplayfp-wasm` is not installed or could not be loaded |
-| `limit_exceeded` | 5 | a `--max-*` budget or an engine limit was exceeded |
+| `limit_exceeded` | 5 | a `--max-*` budget, a `check` limit or an engine limit was exceeded |
 | `aborted` | 5 | the run was cancelled (SIGINT) |
 | `internal` | 70 | an unexpected error |
 
