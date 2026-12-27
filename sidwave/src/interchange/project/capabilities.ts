@@ -93,7 +93,7 @@ export const TARGET_CAPABILITIES: Record<string, TargetCapabilities> = {
   },
   sf2: {
     format: "sf2", version: "driver 11",
-    sids: 4, subtunes: 1, patterns: { count: 128, rows: 1024 }, orderList: { entries: 254, transpose: [-32, 31], repeat: 1 },
+    sids: 4, subtunes: 16, patterns: { count: 128, rows: 1024 }, orderList: { entries: 254, transpose: [-32, 31], repeat: 1 },
     instruments: 32, pitches: [0, 110],
     tables: { wave: { entries: 256, scope: "song" }, pulse: { entries: 256, scope: "song" }, filter: { entries: 256, scope: "song" }, chord: { entries: 256, scope: "song" }, tempo: { entries: 256, scope: "song" }, command: { entries: 64, scope: "song" }, restart: { entries: 16, scope: "song" } },
     commandsPerRow: 1,
@@ -103,7 +103,7 @@ export const TARGET_CAPABILITIES: Record<string, TargetCapabilities> = {
     slide: { rates: ["register"] },
     vibrato: { depths: ["semitone"], shape: "centred on the note, 2 to 256 calls each way, the first direction half as long (a half step when that is not whole)" },
     sources: {
-      limits: "SIDFactoryII/drivers/sf2driver11_00.prg (header blocks), dist/documentation/notes_driver11.txt; 11.05 has 8 restart rows",
+      limits: "SIDFactoryII/drivers/sf2driver11_00.prg (header blocks), dist/documentation/notes_driver11.txt; 11.05 has 8 restart rows; songs: source/runtime/editor/utilities/editor_utils.h",
       tables: "header blocks of the driver",
       commands: "dist/documentation/notes_driver11.txt (pulse, tempo and volume commands from 11.02, delay from 11.04)",
       clocks: "register writes of a driver 11.00 song in a 6502 emulator",

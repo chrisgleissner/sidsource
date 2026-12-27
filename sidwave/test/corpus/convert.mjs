@@ -21,8 +21,8 @@ function driver(target, sids) {
 /** `{ output, losses }`, or `{ error }` with the category of the error; `internal` is a defect of SIDWave. */
 export async function convertProject(bytes, source, target, sids = 1) {
   try {
-    // CheeseCutter to itself keeps the player of the source; another player would be a changed project.
-    const bytesOfDriver = source === target && target === "cheesecutter" ? undefined : driver(target, sids);
+    // A conversion to the same format keeps the player of the source; another player would be a changed project.
+    const bytesOfDriver = source === target ? undefined : driver(target, sids);
     const result = await convert(bytes, { from: source, to: target, inputName: `song.${FORMATS[source].extension}`, ...(bytesOfDriver ? { driver: bytesOfDriver } : {}) });
     return { output: Buffer.from(result.output), losses: result.losses };
   } catch (error) {

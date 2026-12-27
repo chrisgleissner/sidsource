@@ -7,7 +7,7 @@ source file -> parser -> TrackerProject -> planner (classification) -> target wr
                       -> SIDWave score   -> all other formats
 ```
 
-The existing importers and exporters stay. A format uses the project path to itself when it provides `readProject` and `writeProject` of `FormatDefinition`; a pair of different formats keeps the score path until its writer translates the project of the other. GoatTracker (`project/goattracker.ts`), SID-Wizard (`project/sidwizard.ts`) and CheeseCutter (`project/cheesecutter.ts`) are on the project path. A score as source uses the score path, as before. A voice limit below the number of channels of the source uses the score path.
+The existing importers and exporters stay. A format uses the project path to itself when it provides `readProject` and `writeProject` of `FormatDefinition`; a pair of different formats keeps the score path until its writer translates the project of the other. GoatTracker (`project/goattracker.ts`), SID-Wizard (`project/sidwizard.ts`), CheeseCutter (`project/cheesecutter.ts`) and SID Factory II (`project/sf2.ts`) are on the project path. A reader returns no project for a file that it does not cover, which then takes the score path. A score as source uses the score path, as before. A voice limit below the number of channels of the source uses the score path.
 
 ## Rules
 
@@ -33,7 +33,7 @@ Values are given for GoatTracker 2.77 (GT), SID-Wizard 1.97 (SW), CheeseCutter 2
 | `Subtune.tempo`, `tempo` command: calls for each row, a cycle repeats | tempo, funk pair | tempo, program | speed + 1 | value + 1, chain |
 | `OrderEntry.transpose`: semitones, from this entry on | -16 to 14 | -16 to 15 | about -32 to 31 | -32 to 31 |
 | `Channel.loop`: where the list continues; `subtune`: in another one | entry | entry, subtune | entry | entry |
-| `Channel.end`: what the end of a list without loop stops | song | voice | - (every list goes on) | ? |
+| `Channel.end`: what the end of a list without loop stops | song | voice | - (every list goes on) | song (from 11.04.1) |
 | `Note.on.restart`: false keeps envelope and tables of the sounding note, from call 0 | portamento row | legato | tie | tie |
 | `gateLead`: calls before the next note; `rules.gateLeadFrom` says whose value | 0-63, of the sounding instrument | 0-2, of the instrument of the next note | 2 | 2 |
 | `restart`: written in those calls, taken from the instrument of the next note | gate off, player's ADSR, each by flag | HR ADSR | gate off; ADSR by flag | gate off always; restart table ADSR by flag |
@@ -53,7 +53,7 @@ Commands act from `rules.commandCall` of their row. `lasts` of `slide`, `portame
 | `slide`: rate in each call | register or semitone; row | exponential; note | register; note | register; note of a new pitch |
 | `portamento`: rate towards the note, or immediate | row | exponential; note | register; changed | register; changed |
 | `vibrato.shape`: depth in each call, calls each way, first calls | compare + 2; half, rounded up; up | exponential | nibbles + 1; half; `growth` | XX + 1; half; semitone / 2^YY, up |
-| `envelope`, `waveform`: register nibbles or byte | yes | yes | envelope | envelope |
+| `envelope`, `waveform`: register nibbles or byte | yes | yes | envelope | envelope; `lasts` note or changed |
 | `table`: start, stop or (`relative`) move in a table | wave, pulse, filter | also chord, tempo; relative | pulse, filter, chord | wave, pulse, filter, tempo |
 | `filter`: cutoff in 1/16 of $D416, resonance, route, mode | cutoff; resonance and route | yes | through the table | through the table |
 | `volume`: 0-15 | yes | yes | yes | from 11.02 |
@@ -77,6 +77,10 @@ A table entry acts in the call in which the player reaches it. Several instrumen
 | `next`: position that follows, null stops | jump entry | jump entry | in each step | jump entry |
 | filter `mode`, `resonance`, `route` (`voice`: the instrument's) | with the next cutoff | own voice; a row can name the routed voices | a step of one call, with or without a cutoff | with the cutoff |
 | `chord`: semitones; `tempo`: calls; `restart`: ADSR; `command` | command in wave table | chord, tempo | chord, command | chord, tempo, restart, command |
+
+## SID Factory II
+
+`project/sf2.ts` reads the values from the machine code of the drivers 11.00 to 11.05. A project of another driver is not read. A pulse or filter step of counter n acts n times up to 11.02 (a filter step n + 1 times), and n + 1 times from 11.03; `calls` holds the number of calls, so the writer encodes the counter for its driver. `Instrument.routeFilter` is the filter enable flag of 11.03. The `delay` of a command table entry is the note delay of 11.04, and a row holds it as a `delay` command beside the other one. A `jump` with `fromStart` counts from the position where the chord or tempo table was started. The fret slide is a `raw` command. The driver, the auxiliary data, the volume and the filter mode at the start and the song names are `extras`; `--driver` replaces the driver. A SID Factory II song has no title, author or copyright.
 
 ## CheeseCutter
 

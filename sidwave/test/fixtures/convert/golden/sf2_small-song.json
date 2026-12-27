@@ -479,7 +479,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.974,
+    "agreement": 1,
     "compared": 152
    },
    "pulse": {
@@ -497,57 +497,7 @@
     "outputUnmatched": 0
    }
   },
-  "losses": [
-   {
-    "stage": "read",
-    "code": "timing.approximated",
-    "severity": "approx",
-    "count": 1,
-    "message": "Main volume and the global filter are approximated."
-   },
-   {
-    "stage": "plan",
-    "code": "metadata.dropped",
-    "severity": "info",
-    "count": 1,
-    "message": "The title and the author are not stored in the target."
-   },
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
-    "code": "wavetable.dropped",
-    "severity": "approx",
-    "count": 2,
-    "message": "2 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
-   },
-   {
-    "stage": "write",
-    "code": "instrument.simplified",
-    "severity": "approx",
-    "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
-   },
-   {
-    "stage": "write",
-    "code": "timing.row-grid",
-    "severity": "approx",
-    "count": 1,
-    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
-   }
-  ]
+  "losses": []
  },
  "sf2:small-song -> sidwizard": {
   "ok": true,
