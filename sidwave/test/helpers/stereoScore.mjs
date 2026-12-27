@@ -2,7 +2,7 @@
 import yaml from "yaml";
 
 const TUNES = ["C4 E4 G4 E4", "E3 ~ G3 ~", "C2 C2 G2 G2", "G4 A4 B4 C5", "C5 ~ ~ D5", "A2 E3 A2 E3", "D4 ~ D4 ~", "F3 ~ ~ ~", "C3 ~ ~ ~"];
-const SIDS = [{ id: "left", address: "$D400" }, { id: "right", address: "$D420" }, { id: "third", address: "$D440" }];
+export const SIDS = [{ id: "left", address: "$D400" }, { id: "right", address: "$D420" }, { id: "third", address: "$D440" }];
 
 /** `voices` lists the voice numbers (1 to 9, three per SID). The third voice of each SID plays through its filter. */
 export function stereoScore(voices = [1, 2, 3, 4, 5, 6], extra = {}) {
