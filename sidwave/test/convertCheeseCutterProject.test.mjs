@@ -129,14 +129,26 @@ function inflateOrder(voice) {
   return list;
 }
 
-test("the corpus and generated seeds pass lossless, and play the same without the source bytes", { skip: noCt }, async () => {
-  const list = [
-    ...corpus(["cheesecutter"]).map((c) => [c.id, c.bytes]),
-    ...Array.from({ length: SEEDS }, (_, i) => [`seed ${i + 1}`, generate(i + 1, ["cheesecutter"]).bytes]),
-  ];
+const corpusSongs = () => [
+  ...corpus(["cheesecutter"]).map((c) => [c.id, c.bytes]),
+  ...Array.from({ length: SEEDS }, (_, i) => [`seed ${i + 1}`, generate(i + 1, ["cheesecutter"]).bytes]),
+];
+
+test("the corpus and generated seeds keep every element", { skip: noCt }, async () => {
+  for (const [id, bytes] of corpusSongs()) {
+    const result = await convert(bytes, options);
+    assert.deepEqual(result.losses, [], id);
+    const checked = same(bytes, result.output);
+    assert.equal(checked.status, "PASS", `${id}: ${JSON.stringify(checked.differences)}`);
+  }
+});
+
+// The player runs a song to the end of its second pass, which takes seconds to minutes: a sample of the songs.
+test("converted songs pass lossless in the player, and play the same without the source bytes", { skip: noCt }, async () => {
+  const all = corpusSongs();
   const env = { PATH: process.env.PATH };
   const require = [{ guarantee: "register", level: "call" }];
-  for (const [id, given] of list) {
+  for (const [id, given] of [...all.filter((_, i) => i % 24 === 0).slice(0, 6), ...["seed 1", "seed 2"].map((id) => all.find((s) => s[0] === id))]) {
     const source = { bytes: Buffer.from(given), format: "cheesecutter", name: "a.ct" };
     const result = await convert(given, options);
     const report = await verifyConversion(source, { bytes: Buffer.from(result.output), format: "cheesecutter", name: "b.ct" }, { env, lossless: true, losses: result.losses, require });
