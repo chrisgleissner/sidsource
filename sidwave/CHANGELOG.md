@@ -2,6 +2,13 @@
 
 All notable changes to `sidwave` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
+## Unreleased
+
+### Changed
+
+- `convert --verify` compares the timbre over the whole song (up to one hour), not only the first 1,500 player calls, and reports the coverage in `metrics.timbre.coverage`. Agreement values of longer songs can differ from earlier versions. The readable summary shows the timbre agreement.
+- `convert --verify`: a ratio with nothing to compare is `null` (`not compared` in the summary) instead of 1. In TypeScript the ratios of `NoteAgreement` and `TimbreMeasure` are `number | null`.
+
 ## 0.15.0 - 2026-12-26
 
 ### Added

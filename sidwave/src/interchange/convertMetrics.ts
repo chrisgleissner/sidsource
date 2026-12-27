@@ -10,29 +10,29 @@ import { exportEvents, type ExportedScore } from "./events.js";
 import type { FormatDefinition } from "./formatTypes.js";
 import type { ScorePlanResult } from "./scorePlan.js";
 
-/** Agreement of two note lists. Every ratio is 0..1. */
+/** Agreement of two note lists. Every ratio is 0..1, or null when there was nothing to compare. */
 export interface NoteAgreement {
   /** F1 of notes that match in pitch (drum hits: in drum identity) and onset time within the tolerance. */
-  noteF1: number;
-  precision: number;
-  recall: number;
+  noteF1: number | null;
+  precision: number | null;
+  recall: number | null;
   /** F1 that ignores whether a note is a drum hit: only pitch and onset time count. */
-  noteF1PitchOnly: number;
+  noteF1PitchOnly: number | null;
   /** F1 that also accepts a pitch that differs by whole octaves. `octaveShifted` counts these extra matches. */
-  noteF1OctaveTolerant: number;
+  noteF1OctaveTolerant: number | null;
   octaveShifted: number;
   referenceNotes: number;
   outputNotes: number;
   onsetError: { meanMs: number; maxMs: number; matched: number };
   onsetToleranceMs: number;
   /** Mean over matched notes of (overlap of the two note intervals) / (union of the intervals). 1 when note ends agree. */
-  durationOverlap: number;
+  durationOverlap: number | null;
   /** Share of matched notes whose output voice is the voice that most notes of the same reference voice went to (best mapping, invariant under a permutation of the voices). */
-  voiceAgreement: number;
+  voiceAgreement: number | null;
   /** Share of matched notes that stay in the voice with the same number. Unlike `voiceAgreement` it is not invariant under a permutation of the voices. */
-  voiceAgreementIdentity: number;
-  /** Matched drum hits whose output note is also a drum hit of the same kind, over the drum hits of the reference. 1 without drum hits. */
-  drumIdentity: number;
+  voiceAgreementIdentity: number | null;
+  /** Matched drum hits whose output note is also a drum hit of the same kind, over the drum hits of the reference. Null without drum hits. */
+  drumIdentity: number | null;
 }
 
 export interface ConvertMetrics extends Partial<NoteAgreement> {
@@ -52,8 +52,8 @@ export interface ConvertMetrics extends Partial<NoteAgreement> {
   fdiff?: { equal: boolean; differingCalls: number; comparedCalls: number };
 }
 
-/** Agreement of one timbre quantity: `agreement` is the share of the `compared` calls in which both sides agree (1 when nothing was compared). */
-export interface TimbreMeasure { agreement: number; compared: number }
+/** Agreement of one timbre quantity: `agreement` is the share of the `compared` calls in which both sides agree (null when nothing was compared). */
+export interface TimbreMeasure { agreement: number | null; compared: number }
 
 export interface TimbreVoice { sid: number; voice: number; waveform: TimbreMeasure; pulse: TimbreMeasure; cutoff: TimbreMeasure }
 
@@ -72,7 +72,16 @@ export interface TimbreAgreement {
   cutoffTolerance: number;
 }
 
-export type TimbreMetrics = ({ available: true } & TimbreAgreement) | { available: false; reason: string };
+/** How much of the reference song the register traces cover. */
+export interface TimbreCoverage {
+  /** Player calls of the reference song that were traced, and the calls that the song has. */
+  comparedCalls: number;
+  songCalls: number;
+  /** False when a trace of the reference or of the output stopped at TIMBRE_MAX_SECONDS before the end of its song. */
+  complete: boolean;
+}
+
+export type TimbreMetrics = ({ available: true; coverage: TimbreCoverage } & TimbreAgreement) | { available: false; reason: string };
 
 /** SID register state after every player call: `regs[(call * sids + sid) * 32 + register]`. */
 export interface RegisterTrack { calls: number; sids: number; regs: Uint8Array }
@@ -81,13 +90,13 @@ export interface RegisterTrack { calls: number; sids: number; regs: Uint8Array }
 export interface TimbreSide { track: RegisterTrack; callRate: number; hits: readonly Hit[] }
 
 const SID_STRIDE = 32;
-/** The trace is limited, not resampled: a longer score is compared over its first calls. */
-export const TIMBRE_MAX_CALLS = 1500;
+/** The trace is limited to this much music to bound time and memory: of a longer song only the start is compared. */
+export const TIMBRE_MAX_SECONDS = 3600;
 export const PULSE_TOLERANCE = 256;
 export const CUTOFF_TOLERANCE = 128;
 
 /** Register state after every call of a traced score. Registers keep their value between calls; the writes of init are not part of a trace. */
-export function registerTrack(trace: DocTrace, maxCalls = TIMBRE_MAX_CALLS): RegisterTrack {
+export function registerTrack(trace: DocTrace, maxCalls = trace.callCount): RegisterTrack {
   const calls = Math.min(trace.callCount, maxCalls);
   let sids = 1;
   for (let i = 0; i < trace.writes.length; i++) sids = Math.max(sids, (trace.writes[i]! >> 13) + 1);
@@ -179,7 +188,7 @@ export function compareTimbre(reference: TimbreSide, output: TimbreSide, toleran
   };
 }
 
-const measure = ([agree, compared]: [number, number]): TimbreMeasure => ({ agreement: round(compared ? agree / compared : 1), compared });
+const measure = ([agree, compared]: [number, number]): TimbreMeasure => ({ agreement: ratio(compared ? agree / compared : null), compared });
 
 export interface TimbreInput {
   reference: ParsedSidwave;
@@ -194,45 +203,24 @@ export interface TimbreInput {
   tolerance: number;
 }
 
-/**
- * The first sections of a score that last about `maxCalls` player calls. Compiling and tracing a long score costs more than
- * the rest of a conversion, and the trace is limited to `maxCalls` anyway. The loop and the end block are dropped, so the
- * shortened score plays once. A score without a timeline, or one that is short enough, is returned unchanged.
- */
-export function headOfScore(doc: ParsedSidwave, maxCalls: number, callRate: number): ParsedSidwave {
-  if (!doc.timeline.length) return doc;
-  const kept: ParsedSidwave["timeline"] = [];
-  let tempo = doc.song.tempo, calls = 0, bars = 0;
-  for (const section of doc.timeline) {
-    if (typeof section.tempo === "number") tempo = section.tempo;
-    else if (section.tempo) tempo = section.tempo.to;
-    calls += section.bars * (section.meter?.beats ?? doc.song.meter) * 60 / tempo * callRate;
-    bars += section.bars;
-    kept.push(section);
-    if (calls >= maxCalls) break;
-  }
-  if (kept.length === doc.timeline.length) return doc;
-  return { ...doc, timeline: kept, song: { ...doc.song, length_bars: bars }, loopTo: undefined, end: undefined };
-}
-
 function traceSong(doc: ParsedSidwave, song: number | undefined, callRate: number): DocTrace {
   // A PRG holds every song and its init selects one, so the trace runs the document reduced to the selected song.
   const single = doc.songs && song !== undefined ? songDoc(doc, song) : doc;
-  try {
-    return traceDocument(headOfScore(single, TIMBRE_MAX_CALLS, callRate), { calls: TIMBRE_MAX_CALLS });
-  } catch (error) {
-    // The shortened score can be one that the compiler refuses (for example a sample schedule that reaches past its end): trace the whole score.
-    if (headOfScore(single, TIMBRE_MAX_CALLS, callRate) === single) throw error;
-    return traceDocument(single, { calls: TIMBRE_MAX_CALLS });
-  }
+  return traceDocument(single, { calls: Math.ceil(TIMBRE_MAX_SECONDS * callRate) });
 }
 
 /** Timbre agreement of two scores: both are compiled and run on the player, and the register traces are compared note by note. Never throws. */
 export function timbreOfScores(input: TimbreInput): TimbreMetrics {
   try {
-    const reference: TimbreSide = { track: registerTrack(traceSong(input.reference, input.referenceSong, input.referenceCallRate)), callRate: input.referenceCallRate, hits: input.referenceHits };
-    const output: TimbreSide = { track: registerTrack(traceSong(input.output, input.outputSong, input.outputCallRate)), callRate: input.outputCallRate, hits: input.outputHits };
-    return { available: true, ...compareTimbre(reference, output, input.tolerance) };
+    const refTrace = traceSong(input.reference, input.referenceSong, input.referenceCallRate);
+    const outTrace = traceSong(input.output, input.outputSong, input.outputCallRate);
+    const reference: TimbreSide = { track: registerTrack(refTrace), callRate: input.referenceCallRate, hits: input.referenceHits };
+    const output: TimbreSide = { track: registerTrack(outTrace), callRate: input.outputCallRate, hits: input.outputHits };
+    const coverage: TimbreCoverage = {
+      comparedCalls: refTrace.callCount, songCalls: refTrace.compile.totalFrames,
+      complete: refTrace.callCount === refTrace.compile.totalFrames && outTrace.callCount === outTrace.compile.totalFrames,
+    };
+    return { available: true, coverage, ...compareTimbre(reference, output, input.tolerance) };
   } catch (error) {
     return { available: false, reason: `a score could not be traced: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -251,6 +239,7 @@ export function hitsOf(score: ExportedScore): Hit[] {
 }
 
 const round = (n: number, digits = 3): number => Math.round(n * 10 ** digits) / 10 ** digits;
+const ratio = (n: number | null): number | null => (n === null ? null : round(n));
 const FRAME = 0.02;
 const TOLERANCE_CAP = 0.1;
 
@@ -287,10 +276,11 @@ function matchBy(ref: readonly Hit[], out: readonly Hit[], tol: number, key: (h:
   return { pairs, refLeft, outLeft: out.filter((h) => !used.has(h)) };
 }
 
-const f1 = (matched: number, ref: number, out: number): { p: number; r: number; f: number } => {
-  const p = out ? matched / out : ref ? 0 : 1;
-  const r = ref ? matched / ref : 1;
-  return { p, r, f: p + r ? (2 * p * r) / (p + r) : 0 };
+/** Precision, recall and F1; a value is null when it has nothing to compare (F1: when both lists are empty). */
+const f1 = (matched: number, ref: number, out: number): { p: number | null; r: number | null; f: number | null } => {
+  const p = out ? matched / out : ref ? 0 : null;
+  const r = ref ? matched / ref : null;
+  return { p, r, f: p === null ? null : p && r ? (2 * p * r) / (p + r) : 0 };
 };
 
 const identity = (h: Hit): string => (h.drum !== undefined ? `d:${h.drum}` : `p:${h.pitch}`);
@@ -325,14 +315,14 @@ export function compareHits(ref: readonly Hit[], out: readonly Hit[], tol: numbe
   const drumsRef = ref.filter((h) => h.drum !== undefined).length;
   const drumsMatched = exact.pairs.filter(([a]) => a.drum !== undefined).length;
   return {
-    noteF1: round(e.f), precision: round(e.p), recall: round(e.r), noteF1PitchOnly: round(po.f), noteF1OctaveTolerant: round(o.f), octaveShifted: octave.pairs.length,
+    noteF1: ratio(e.f), precision: ratio(e.p), recall: ratio(e.r), noteF1PitchOnly: ratio(po.f), noteF1OctaveTolerant: ratio(o.f), octaveShifted: octave.pairs.length,
     referenceNotes: ref.length, outputNotes: out.length,
     onsetError: { meanMs: round(mean, 2), maxMs: round(errors.length ? Math.max(...errors) : 0, 2), matched: exact.pairs.length },
     onsetToleranceMs: round(tol * 1000, 1),
-    durationOverlap: round(exact.pairs.length ? overlap / exact.pairs.length : ref.length ? 0 : 1),
-    voiceAgreement: round(exact.pairs.length ? agree / exact.pairs.length : ref.length ? 0 : 1),
-    voiceAgreementIdentity: round(exact.pairs.length ? sameVoice / exact.pairs.length : ref.length ? 0 : 1),
-    drumIdentity: round(drumsRef ? drumsMatched / drumsRef : 1),
+    durationOverlap: ratio(exact.pairs.length ? overlap / exact.pairs.length : ref.length ? 0 : null),
+    voiceAgreement: ratio(exact.pairs.length ? agree / exact.pairs.length : ref.length ? 0 : null),
+    voiceAgreementIdentity: ratio(exact.pairs.length ? sameVoice / exact.pairs.length : ref.length ? 0 : null),
+    drumIdentity: ratio(drumsRef ? drumsMatched / drumsRef : null),
   };
 }
 

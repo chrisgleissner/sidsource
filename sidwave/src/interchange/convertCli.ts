@@ -231,12 +231,16 @@ function humanSummary(file: string, result: ConvertResult, outputs: Array<{ kind
   if (result.losses.length) { lines.push(`losses (${severityCounts(result.losses)}):`); lines.push(...lossLines(result.losses)); }
   else lines.push("losses: none");
   const m = result.metrics;
+  const value = (n: number | null | undefined): string => (n === null || n === undefined ? "not compared" : String(n));
   if (m) {
     if (!m.available) lines.push(`quality: not measured (${m.reason})`);
     else {
-      lines.push(`quality (reference: the score after the import, all voices): note F1 ${m.noteF1} (precision ${m.precision}, recall ${m.recall}), pitch only ${m.noteF1PitchOnly}, drum identity ${m.drumIdentity}`);
-      lines.push(`  onset error mean ${m.onsetError?.meanMs} ms, max ${m.onsetError?.maxMs} ms (tolerance ${m.onsetToleranceMs} ms); duration overlap ${m.durationOverlap}; voice agreement ${m.voiceAgreement} (same voice number ${m.voiceAgreementIdentity}); octave shifts ${m.octaveShifted}; voices dropped ${m.voicesDropped}; instruments mapped ${m.instruments?.mapped}/${m.instruments?.used}; length ${m.durationSeconds?.reference} s -> ${m.durationSeconds?.output} s`);
-      if (m.sourceVsOutput) lines.push(`  against the ${m.sourceVsOutput.source}: F1 ${m.sourceVsOutput.noteF1PitchOnly} (precision ${m.sourceVsOutput.precision}, recall ${m.sourceVsOutput.recall}), duration overlap ${m.sourceVsOutput.durationOverlap}`);
+      lines.push(`quality (reference: the score after the import, all voices): note F1 ${value(m.noteF1)} (precision ${value(m.precision)}, recall ${value(m.recall)}), pitch only ${value(m.noteF1PitchOnly)}, drum identity ${value(m.drumIdentity)}`);
+      lines.push(`  onset error ${m.onsetError?.matched ? `mean ${m.onsetError.meanMs} ms, max ${m.onsetError.maxMs} ms` : "not compared"} (tolerance ${m.onsetToleranceMs} ms); duration overlap ${value(m.durationOverlap)}; voice agreement ${value(m.voiceAgreement)} (same voice number ${value(m.voiceAgreementIdentity)}); octave shifts ${m.octaveShifted}; voices dropped ${m.voicesDropped}; instruments mapped ${m.instruments?.mapped}/${m.instruments?.used}; length ${m.durationSeconds?.reference} s -> ${m.durationSeconds?.output} s`);
+      const t = m.timbre;
+      if (t?.available) lines.push(`  timbre: waveform ${value(t.waveform.agreement)}, pulse width ${value(t.pulse.agreement)}, cutoff ${value(t.cutoff.agreement)}; ${t.coverage.comparedCalls} of ${t.coverage.songCalls} player calls of the song compared${t.coverage.complete ? "" : " (incomplete)"}`);
+      else if (t) lines.push(`  timbre: not compared (${t.reason})`);
+      if (m.sourceVsOutput) lines.push(`  against the ${m.sourceVsOutput.source}: F1 ${value(m.sourceVsOutput.noteF1PitchOnly)} (precision ${value(m.sourceVsOutput.precision)}, recall ${value(m.sourceVsOutput.recall)}), duration overlap ${value(m.sourceVsOutput.durationOverlap)}`);
       if (m.fdiff) lines.push(`  F-diff ${m.fdiff.differingCalls} register-class differences over ${m.fdiff.comparedCalls} calls`);
     }
   }
