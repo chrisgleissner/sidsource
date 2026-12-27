@@ -76,13 +76,21 @@ const playSong = async (name) => player.play(await fetchSong(name));
 // the engine is larger than the rest of the first view.
 let heroTrack;
 const hero = () => (heroTrack ??= fetchSong("hero", "hero").catch((error) => { heroTrack = undefined; throw error; }));
-const signs = ["pointermove", "pointerdown", "touchstart", "keydown"];
+const signs = ["pointerdown", "touchstart", "keydown"];
+let pointer;
 function prepare() {
   for (const sign of signs) removeEventListener(sign, prepare);
+  removeEventListener("pointermove", moved);
   // A click reports what goes wrong.
   hero().then((track) => player.prepare(track)).catch(() => {});
 }
+/** A browser may report a pointer that rests over the page as it loads: only a second place is a movement. */
+function moved({ clientX, clientY }) {
+  if (pointer && pointer !== `${clientX},${clientY}`) prepare();
+  pointer = `${clientX},${clientY}`;
+}
 for (const sign of signs) addEventListener(sign, prepare, { passive: true });
+addEventListener("pointermove", moved, { passive: true });
 toggle("hero", $("#hero-play"), async () => player.play(await hero()));
 for (const button of $$("[data-listen]")) toggle(`song-${button.dataset.listen}`, button, () => playSong(button.dataset.listen));
 
