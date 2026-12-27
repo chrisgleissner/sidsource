@@ -150,6 +150,8 @@ jobs:
             test/nativeAdapterImports.test.mjs \
             test/verifyConversionMutations.test.mjs \
             test/convertLosslessNative.test.mjs \
+            test/interchangeCorpus.test.mjs \
+            test/interchangeGenerated.test.mjs \
             test/differentialTools.test.mjs 2>&1 | tee "$RUNNER_TEMP/differential.log"
           grep -q '^ℹ skipped 0$' "$RUNNER_TEMP/differential.log"
           grep -q '^ℹ fail 0$' "$RUNNER_TEMP/differential.log"
