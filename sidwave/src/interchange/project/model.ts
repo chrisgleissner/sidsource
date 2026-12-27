@@ -37,11 +37,13 @@ export interface VibratoShape { depth: Rate; callsPerDirection: number; firstCal
 export type Lasts = "row" | "note" | "changed";
 
 /**
- * A command of a row, an order entry or a table. A `ref` of a slide, vibrato or tempo command is the entry of a table that the
+ * A command of a row, an order entry or a table. `entry` is the position of the command table that a row takes the command
+ * from, under the same rule as `ref`. A `ref` of a slide, vibrato or tempo command is the entry of a table that the
  * source shares the value through; the value in the command is authoritative, and a writer keeps `ref` only while the entry
  * holds that value.
  */
-export type Command =
+export type Command = CommandValue & { entry?: TableRef };
+type CommandValue =
   | { kind: "slide"; direction: "up" | "down"; rate: Rate | null; lasts: Lasts; ref?: TableRef }
   | { kind: "portamento"; rate: Rate | "immediate"; lasts: Lasts; ref?: TableRef }
   | { kind: "vibrato"; shape: VibratoShape | null; lasts: Lasts; ref?: TableRef }
@@ -139,9 +141,10 @@ export interface WaveEntry {
 /**
  * A step of a pulse or a filter table. `set` is written in the first call of the step, `add` in each of its `calls` calls
  * (`calls` 0: the player stays on the step), then `idle` further calls pass. `track` is the keyboard tracking value of the
- * player, `next` the position that follows (absent: the following entry; null: the table stops).
+ * player, `next` the position that follows (absent: the following entry; null: the table stops). `delay` is the number of
+ * the first of the `calls` calls in which `add` is not applied yet.
  */
-export interface SweepStep { set?: number; add?: number; calls: number; idle?: number; track?: number; next?: number | null }
+export interface SweepStep { set?: number; add?: number; calls: number; idle?: number; delay?: number; track?: number; next?: number | null }
 /** `set` is the 12-bit pulse width. */
 export type PulseEntry = { kind: "pulse" } & SweepStep;
 /** `set` and `add` are cutoff values in 1/16 of a step of $D416; `route` as in the filter command. */
@@ -190,9 +193,10 @@ export interface Instrument {
   gateLead: number;
   /**
    * What the player writes in those calls before a note of this instrument: whether the gate goes off, the envelope
-   * (`player`: the value that the player is set to, which the file does not store) and the control byte. Null: nothing.
+   * (`player`: the value that the player is set to, which the file does not store; `releaseOnly`: only its sustain and
+   * release) and the control byte. Null: nothing.
    */
-  restart: { gateOff: boolean; envelope: Adsr | "player" | null; control: number | null } | null;
+  restart: { gateOff: boolean; envelope: Adsr | "player" | null; control: number | null; releaseOnly?: boolean } | null;
   /** `delay` is the number of calls of effects before the vibrato starts; null: it never starts. */
   vibrato: { shape: VibratoShape | null; ref?: TableRef; delay: number | null };
   tables: Partial<Record<StartedTable, TableRef>>;
@@ -200,6 +204,8 @@ export interface Instrument {
   gateOff?: Partial<Record<StartedTable, number>>;
   /** Semitones added to every note of the instrument. */
   transpose?: number;
+  /** The 12-bit pulse width set at the start of a note. */
+  pulseWidth?: number;
   /** Calls for each step of the wave table; absent: one. */
   waveSpeed?: number;
   /** Where this instrument differs from the `advance` of the project. */
@@ -257,6 +263,7 @@ export function projectProblems(project: TrackerProject): string[] {
     else if (!Number.isInteger(ref.position) || ref.position < 0 || ref.position >= limit) problems.push(`${where} names position ${ref.position} of the ${kind} table, which holds ${limit}`);
   };
   const command = (where: string, c: Command): void => {
+    if (c.entry) position(where, c.entry, "command");
     if (c.kind === "table") { if (c.ref && !c.relative) position(where, c.ref, c.table); }
     else if (c.kind === "chord") { if (c.ref) position(where, c.ref, "chord"); }
     else if (c.kind === "tempo") { if (c.ref) position(where, c.ref, project.tables.find((t) => t.id === c.ref!.table)?.kind === "tempo" ? "tempo" : "speed"); }
