@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { EXPORT, LABELS, OPEN } from "../offered.mjs";
+import { convert } from "../../sidwave/dist/interchange/convert.js";
+import { lossLines } from "../../sidwave/dist/interchange/lossLines.js";
 import { fixture } from "./fixtures.mjs";
 
 test.describe("the converters in the browser give the score of the command line", () => {
@@ -29,8 +31,7 @@ test.describe("bring a song you know", () => {
     await page.goto("./");
     await page.locator("#example").click();
     await expect(page.locator("#brought-score")).toHaveValue(/^sidwave: /m);
-    await expect(page.locator("#loss-list li").first()).toBeVisible();
-    expect(await page.locator("#loss-list li:visible").count()).toBeLessThanOrEqual(5);
+    await expect(page.locator("#losses-title")).toBeVisible();
     await page.locator("#brought-play").click();
     await expect.poll(() => page.evaluate(() => {
       const player = window.sidwavePlayer;
@@ -40,6 +41,26 @@ test.describe("bring a song you know", () => {
     await page.locator('[data-export="goattracker"]').click();
     const written = readFileSync(await (await download).path());
     expect(written.subarray(0, 4).toString()).toBe("GTS5");
+    // What the .sng cannot hold is listed, lost first, five at a time.
+    await expect(page.locator("#losses-title")).toHaveText("Changed or lost in the .sng file");
+    await expect(page.locator("#loss-list li").first()).toHaveText(/^(lost|changed) /);
+  });
+
+  test("lists what a file loses on the way in, lost first and five at a time", async ({ page }) => {
+    const { name, bytes } = await fixture("midi");
+    const { losses } = await convert(Uint8Array.from(bytes), { from: "midi", to: "sidwave", inputName: name });
+    const expected = lossLines(losses);
+    expect(expected.length).toBeGreaterThan(0);
+    await page.goto("./");
+    await page.locator("#song-file").setInputFiles({ name, mimeType: "audio/midi", buffer: bytes });
+    await expect(page.locator("#loss-list li")).toHaveCount(expected.length);
+    expect(await page.locator("#loss-list li:visible").count()).toBe(Math.min(5, expected.length));
+    const severities = await page.locator("#loss-list b").allTextContents();
+    expect(severities).toEqual([...severities].sort((a, b) => (a === "lost" ? 0 : 1) - (b === "lost" ? 0 : 1)));
+    if (expected.length > 5) {
+      await page.locator("#loss-all").click();
+      await expect(page.locator("#loss-list li:visible")).toHaveCount(expected.length);
+    }
   });
 
   test("the page offers exactly the formats of its list", async ({ page }) => {
