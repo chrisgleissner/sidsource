@@ -208,7 +208,7 @@ function waveStep(row: Definition, calls: number): WaveStep {
     ...(row.ring !== undefined ? { ring: row.ring as boolean } : {}),
     ...(row.sync !== undefined ? { sync: row.sync as boolean } : {}),
     ...(row.test !== undefined ? { test: row.test as boolean } : {}),
-    ...(row.reg !== undefined ? { pitch: { reg: row.reg as number } } : row.note !== undefined ? { pitch: tablePitch(String(row.note)) } : {}),
+    ...(row.reg !== undefined ? { pitch: { reg: row.reg as number } } : row.note === "hold" ? { pitch: "hold" as const } : row.note !== undefined ? { pitch: tablePitch(String(row.note)) } : {}),
     ...(row.slide_to !== undefined ? { slideTo: tablePitch(String(row.slide_to)) } : {}),
     calls,
   };

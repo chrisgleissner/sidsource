@@ -136,15 +136,15 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
       at.set(d[11]! + i * 3, steps2.length);
       if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) fLoop = target; break; }
       else if (r.a & 0x80) { const type = FILTER_TYPES[(r.a >> 4) & 7]; steps2.push({ cutoff: clamp(r.b << 3, 0, 2047), resonance: r.a & 15, ...(type ? { type } : {}), frames: 1 }); }
-      else if (r.a <= 0x7f) steps2.push({ add: clamp(signed(r.b) * 8, -2048, 2047), frames: r.a + 1 });
+      else if (r.a <= 0x7f) steps2.push({ add: signed(r.b), frames: r.a + 1 });
     }
     if (steps2.length) out.filtertable = { steps: steps2.slice(0, 255), ...(fLoop !== undefined && fLoop < steps2.length ? { loop: fLoop } : {}) };
-    approximated.push("filter table cutoff steps are scaled from the high byte (8 units per step); keyboard tracking and the filter switch are not imported");
+    approximated.push("keyboard tracking and the filter switch are not imported");
   }
   // Hard restart.
   const ctrl = d[0]!;
   const timer = ctrl & 3;
-  out.hard_restart = timer === 0 ? { frames: 0 } : { frames: timer, adsr: [d[1]! >> 4, d[1]! & 15, d[2]! >> 4, d[2]! & 15], ...(ctrl & 8 ? { test: true } : {}) };
+  out.hard_restart = timer === 0 ? { frames: 0 } : { frames: timer, adsr: [d[1]! >> 4, d[1]! & 15, d[2]! >> 4, d[2]! & 15], ...(ctrl & 8 && d[15]! & 8 ? { test: true } : {}) };
   // Vibrato (player.asm, SETVIBR and SETFMOD): the high nibble of byte 5 is the amplitude, the low nibble the rate (a period of 2 x rate calls);
   // byte 6 is the delay in calls. Each call adds the frequency of the note `4 x amplitude - 108` semitones from the played note, for half a
   // period, so the swing is `2^((4 x amplitude - 108) / 12) x rate / 2` of the note frequency on each side, whatever the note. Checked

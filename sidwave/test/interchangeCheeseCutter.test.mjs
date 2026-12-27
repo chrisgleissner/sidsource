@@ -22,6 +22,10 @@ import { haveEngine, compareSids, compileScoreToSid } from "./helpers/trackerDif
 import { buildCtPlayer } from "./helpers/ctPlayerBuild.mjs";
 import { compareVoices } from "./helpers/roundTrip.mjs";
 import { assertQuality } from "./helpers/quality.mjs";
+import { exportGoatTracker } from "../src/interchange/goattrackerExport.js";
+import { parseGoatTracker } from "../src/interchange/goattracker.js";
+import { exportSwm } from "../src/interchange/swmExport.js";
+import { instrumentTables, parseSwm } from "../src/interchange/swm.js";
 
 const pitches = (text) => exportEvents(parseSidwave(text)).voices.map((v) => v.notes.map((n) => n.pitch));
 /** A stand-in for the CheeseCutter player: data areas and pointer table only, no player code. Enough for the structure tests. */
@@ -517,4 +521,29 @@ test("the chords of a song that needs more than 255 wavetable steps are imported
   const result = importCheeseCutter(bytes);
   assert.ok(!result.report.losses.some((loss) => /Chord commands are not imported/.test(loss)), result.report.losses.join("\n"));
   assert.ok(Object.keys(yaml.parse(result.yaml).instruments).length > Object.keys(yaml.parse(importCheeseCutter(bytes, { chords: false }).yaml).instruments).length);
+});
+
+test("restart waveform $09 of an imported song is exported as $09 alone, in CheeseCutter, GoatTracker and SID-Wizard", () => {
+  const source = ctFile(smallSong({ instruments: { 0: [0x08, 0xa5, 0x80, 0x09, 0, 1, 0, 1], 1: [0x0a, 0x89, 0x00, 0x21, 0, 0, 0, 3] } }));
+  const imported = importCheeseCutter(source);
+  const doc = parseSidwave(imported.yaml);
+  const ct = parseCheeseCutter(exportCheeseCutter(doc, { driver: source }).bytes);
+  const column = (c, n) => ct.image[ct.pointers[CT.OFS.instrumentTable] + c * CT.INSTRUMENTS + n];
+  assert.ok([0, 1, 2].some((n) => column(3, n) === 0x09), [0, 1, 2].map((n) => column(3, n)).join());
+  const gt = parseGoatTracker(exportGoatTracker(doc).bytes);
+  const lead = gt.instruments.find((i) => i?.firstwave === 0x09);
+  assert.ok(lead, JSON.stringify(gt.instruments.filter((i) => i?.ad).map((i) => i.firstwave)));
+  assert.notEqual(gt.ltable[0][lead.ptr[0] - 1], 0xe9, "the wave table repeats the first frame");
+  const swm = parseSwm(exportSwm(doc).bytes);
+  for (const instrument of swm.instruments) assert.ok(!instrumentTables(instrument.data, "i").wf.some((row) => row.a === 0x09));
+});
+
+test("export writes the hard restart envelope of the score: one attack and decay per song, sustain and release per instrument", () => {
+  const instrument = (adsr) => ({ waveform: "saw", adsr: [0, 4, 8, 3], hard_restart: { adsr } });
+  const score = { sidwave: 1.7, title: "Restart", tempo: 125.3114, instruments: { a: instrument([0, 15, 1, 1]), b: instrument([0, 4, 2, 2]) },
+    voices: [{ id: 1, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: ["C4", "C4", { note: "C4", inst: "b" }, "C4"] } } }],
+    timeline: [{ section: "one", bars: 1, layers: { v1: "p" } }] };
+  const result = exportCheeseCutter(parseSidwave(yaml.stringify(score)), { driver: ctFile(smallSong()) });
+  const restarts = Object.values(yaml.parse(importCheeseCutter(result.bytes).yaml).instruments).map((i) => i.hard_restart.adsr);
+  assert.deepEqual(restarts, [[0, 15, 1, 1], [0, 4, 2, 2]]);
 });

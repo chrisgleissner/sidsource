@@ -10,7 +10,7 @@ import type { ParsedSidwave } from "../sidwave.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
 import { LossCode, loss } from "./loss.js";
-import { filterTable, perCall, programOf as instrumentProgram, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { firstFrameProgram, restartEnvelope, filterTable, perCall, programOf as instrumentProgram, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { barStartFrames, gridFromFrames, gridKeepsTempo, planRowGrid } from "./rowGrid.js";
 import { REST_ROWS, packOrders, silentOrder, voiceOrder, type VoiceOrder } from "./trackOrder.js";
 import type { FilterStep, InstrumentProgram, PulseStep } from "./program/model.js";
@@ -57,12 +57,13 @@ interface WaveProgram { rows: Array<[number, number]>; /** Row the closing jump 
  * `loop`. A last step that is held forever takes one row. A leading one-call step that only sets the test bit is the
  * driver's oscillator reset (instrument flag 0x10). Undefined when the program is longer than the table.
  */
-function waveProgram(inst: InstrumentProgram, wave: FlatWave, base: number): WaveProgram | undefined {
+function waveProgram(inst: InstrumentProgram, wave: FlatWave, base: number, testStart: boolean): WaveProgram | undefined {
   let steps = wave.steps;
   let loopStep = wave.loop;
   const first = steps[0]!;
-  const oscReset = steps.length > 1 && loopStep !== 0 && !!first.test && first.gate && !first.waveform && !first.offset && first.absolute === undefined && first.calls === 1;
-  if (oscReset) { steps = steps.slice(1); if (loopStep !== undefined) loopStep--; }
+  const leading = !testStart && steps.length > 1 && loopStep !== 0 && !!first.test && first.gate && !first.waveform && !first.offset && first.absolute === undefined && first.calls === 1;
+  const oscReset = testStart || leading;
+  if (leading) { steps = steps.slice(1); if (loopStep !== undefined) loopStep--; }
   const target = loopStep ?? steps.length - 1;
   const rows: Array<[number, number]> = [];
   let loop = 0, lowered = false;
@@ -227,13 +228,13 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   if (chain.length + 1 > t.tempo!.rows) throw new InterchangeLimitError("the tempo table of the driver is too small for the row length of the score");
   chain.forEach((c, k) => setCell(song, t.tempo!, k, 0, c - 1)); setCell(song, t.tempo!, chain.length, 0, 0x7f);
   setCell(song, t.init, 0, 0, 0); setCell(song, t.init, 0, 1, 0x0f);
-  // Hard restart row 0: zero ADSR, like the SIDWave default.
+  // Hard restart row 0 until an instrument takes it: zero ADSR, like the SIDWave default. Each distinct envelope takes a row.
   setCell(song, t.hr, 0, 0, 0); setCell(song, t.hr, 0, 1, 0);
 
   // Instruments. Notes that differ only in effects (arpeggio, vibrato, local ADSR) share one driver instrument; the effects are
   // written as per-note commands, the way the driver expresses them. The importer expands every effect variant of an
   // instrument into an instrument of its own, so a score read from a song can hold many more instruments than the driver.
-  const exported = new Map(score.instruments.map((i): [number, Inst] => [i.index, { ...instrumentProgram(i), index: i.index }]));
+  const exported = new Map(score.instruments.map((i): [number, Inst] => [i.index, { ...firstFrameProgram(instrumentProgram(i)), index: i.index }]));
   const allNotes = voices.flatMap((v) => v.notes);
   const baseKey = (inst: Inst | undefined, withAdsr: boolean): string => inst ? `${waveByte(inst)}:${inst.pulseWidth ?? ""}:${withAdsr ? inst.adsr.join(",") : ""}` : "none";
   const adsrCount = new Map<string, number>();
@@ -244,12 +245,13 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   const programs = new Map<number, WaveProgram>();
   const slideWritten = new Set<number>();
   let tooLong = 0, waveApprox = 0;
+  const testStart = (inst: Inst): boolean => inst.hardRestart !== "none" && inst.hardRestart.test;
   for (const inst of exported.values()) {
     let flat = waveSteps(inst, { slide: slideCommand(inst) === undefined });
     if (!flat || (inst.arpeggio && inst.arpeggio.offsets.length > 1)) continue;
-    let program = waveProgram(inst, flat, waveByte(inst));
+    let program = waveProgram(inst, flat, waveByte(inst), testStart(inst));
     // A slide that moves steps below the note, or that makes the program too long, is left out of the program of the instrument.
-    if (inst.wave && flat.slide && (!program || program.lowered)) { flat = waveSteps(inst, { slide: false }); program = flat && waveProgram(inst, flat, waveByte(inst)); }
+    if (inst.wave && flat.slide && (!program || program.lowered)) { flat = waveSteps(inst, { slide: false }); program = flat && waveProgram(inst, flat, waveByte(inst), testStart(inst)); }
     if (!flat) continue;
     waveApprox += flat.approximated;
     if (program && flat.slide) slideWritten.add(inst.index);
@@ -261,8 +263,20 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   const droppedPrograms = new Set<number>();
   const programOf = (inst: Inst | undefined): WaveProgram | undefined => (inst && !droppedPrograms.has(inst.index) ? programs.get(inst.index) : undefined);
   const tablesKey = (inst: Inst | undefined): string => (inst ? JSON.stringify([pulseTable(inst)?.steps, pulseTable(inst)?.loop, filterTable(inst)?.steps, filterTable(inst)?.loop]) : "");
-  const programKey = (inst: Inst | undefined): string => { const p = programOf(inst); return p ? JSON.stringify([p.rows, p.loop, p.oscReset]) : JSON.stringify([plainRows(inst), 0, false]); };
-  const instrumentKey = (inst: Inst | undefined, adsr: boolean): string => `${baseKey(inst, adsr)}|${programKey(inst)}|${tablesKey(inst)}`;
+  const programKey = (inst: Inst | undefined): string => { const p = programOf(inst); return p ? JSON.stringify([p.rows, p.loop, p.oscReset]) : JSON.stringify([plainRows(inst), 0, !!inst && testStart(inst)]); };
+  const instrumentKey = (inst: Inst | undefined, adsr: boolean): string => `${baseKey(inst, adsr)}|${programKey(inst)}|${tablesKey(inst)}|${restartEnvelope(inst)}`;
+  // The low three flag bits of an instrument select the row of the hard restart table that its notes restart with.
+  const restartRows: string[] = [];
+  let restartDropped = 0;
+  const restartRow = (inst: Inst | undefined): number => {
+    const envelope = restartEnvelope(inst), key = String(envelope);
+    let row = restartRows.indexOf(key);
+    if (row >= 0) return row;
+    if (restartRows.length >= Math.min(8, t.hr!.rows)) { restartDropped++; return 0; }
+    row = restartRows.push(key) - 1;
+    setCell(song, t.hr!, row, 0, envelope[0]); setCell(song, t.hr!, row, 1, envelope[1]);
+    return row;
+  };
   /** Decides whether the ADSR is part of the instrument, then leaves out the least used wave programs until the tables suffice. */
   let withAdsr = true;
   const plan = (adsr: boolean): void => {
@@ -332,7 +346,7 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
       pulseRow = at;
     }
     // Filter program: instrument flag 0x40 and the first row; the voices that play the instrument are routed.
-    let filterRow = 0, flags = program?.oscReset ? 0x90 : 0x80;
+    let filterRow = 0, flags = (program?.oscReset || (inst && testStart(inst)) ? 0x90 : 0x80) | restartRow(inst);
     const flatFilter = inst ? filterTable(inst) : undefined;
     if (inst && flatFilter) {
       const mask = filterMask.get(note.instrument) ?? 1;
@@ -479,7 +493,8 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   if (lowered) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${lowered} instrument(s) have wavetable steps below the note, which the driver's wave table cannot hold; those steps play the note itself.`, { count: lowered }));
   if (stepsApproximated) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${stepsApproximated} pulse or filter step(s) are rounded: an add per call is a whole number (pulse) or half the 12-bit step (filter), and a cadence is averaged.`, { count: stepsApproximated }));
   if (jumpsDropped) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${jumpsDropped} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: jumpsDropped }));
-  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."));
+  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."));
+  if (restartDropped) losses.push(loss(LossCode.HARD_RESTART_APPROXIMATED, "approx", `${restartDropped} instrument(s) restart with the envelope of another one: the hard restart table of the driver holds ${Math.min(8, t.hr!.rows)} envelopes.`, { count: restartDropped }));
   losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
   const offGrid = ownOrders?.filter((order) => order.error > 0) ?? [];
   if (offGrid.length) losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", `The length or the loop point of ${offGrid.length} voice(s) is not on a row line; they are moved by up to ${Math.max(...offGrid.map((order) => order.error))} frame(s), so these voices drift against the others at every repeat.`, { count: offGrid.length }));

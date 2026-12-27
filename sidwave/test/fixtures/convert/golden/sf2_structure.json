@@ -227,13 +227,6 @@
    },
    {
     "stage": "write",
-    "code": "wavetable.approximated",
-    "severity": "approx",
-    "count": 1,
-    "message": "An absolute wavetable note outside C#0..B-7 is limited to that range."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "info",
     "count": 1,
@@ -299,6 +292,13 @@
     "severity": "approx",
     "count": 3,
     "message": "Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 3,
+    "message": "3 wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch."
    },
    {
     "stage": "write",
@@ -490,10 +490,24 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 3,
+    "message": "3 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 instrument(s) restart with another attack and decay: CheeseCutter has one for the whole song."
    },
    {
     "stage": "write",
@@ -572,10 +586,17 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 3,
+    "message": "3 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -637,6 +658,13 @@
     "severity": "info",
     "count": 2,
     "message": "The beat is not a whole number of rows of whole player calls: the module has a tempo program of 2 row lengths (5, 4 calls) with the mean 4.5 calls per row."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 3,
+    "message": "3 wavetable step(s) use a register pitch, a hold, a glide or a loop beyond the first 16 table rows, which the instrument's wave table cannot hold; they play the note's pitch or end without the loop."
    },
    {
     "stage": "write",

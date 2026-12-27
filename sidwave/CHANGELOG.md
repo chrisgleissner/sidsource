@@ -18,6 +18,11 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ### Fixed
 
+- Conversions between GoatTracker, SID-Wizard, CheeseCutter and SID Factory II: the first frame of a note with waveform $09 is written once, as the target player's own first-frame setting. A `note: hold` wavetable step is exported as a held pitch; it was written as the lowest note.
+- SID-Wizard export no longer pads a song that is shorter than a whole number of patterns to 32 rows, so the song loops where the score loops.
+- CheeseCutter, SID-Wizard and SID Factory II export write the hard restart envelope of the score; they wrote a fixed one.
+- GoatTracker export writes legato glides and `set.slide` as portamento commands; they were written as plain notes.
+- SID-Wizard import and export: a filter table sweep step adds its byte to the 11-bit cutoff. It was taken as eight times that.
 - Furnace export writes the three asset directories. Furnace refused the exported `.fur` files before ("invalid instrument directory data").
 
 ## 0.15.0 - 2026-12-26

@@ -220,13 +220,6 @@
    },
    {
     "stage": "write",
-    "code": "wavetable.approximated",
-    "severity": "approx",
-    "count": 1,
-    "message": "An absolute wavetable note outside C#0..B-7 is limited to that range."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "info",
     "count": 1,
@@ -292,6 +285,13 @@
     "severity": "approx",
     "count": 2,
     "message": "Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 5,
+    "message": "5 wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch."
    },
    {
     "stage": "write",
@@ -494,10 +494,17 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 5,
+    "message": "5 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -545,6 +552,13 @@
     "severity": "lost",
     "count": 1,
     "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 5,
+    "message": "5 wavetable step(s) use a register pitch, a hold, a glide or a loop beyond the first 16 table rows, which the instrument's wave table cannot hold; they play the note's pitch or end without the loop."
    },
    {
     "stage": "write",
