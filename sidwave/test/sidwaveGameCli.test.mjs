@@ -34,7 +34,7 @@ test("compile --target game writes the player binary and the symbol files and pr
     assert.equal(fs.readFileSync(path.join(dir, "song.acme"), "utf8"), expected.symbols.acme);
     assert.equal(fs.readFileSync(path.join(dir, "song.vice"), "utf8"), expected.symbols.vice);
     assert.equal(fs.readFileSync(path.join(dir, "song.symbols.json"), "utf8"), expected.symbols.json);
-    assert.equal(r.out, `song.bin: game build, player $1000-$15EC, worst 1519 cycles per play call (measured over 51 s), upper bound 1826\n`);
+    assert.equal(r.out, `song.bin: game build, player $1000-$1597, worst 1517 cycles per play call (measured over 51 s), upper bound 1826\n`);
     // The score's only finding is the TEMPO-GRID lint of its 76 BPM, which is left to lint.
     assert.match(expected.warnings.join(), /^TEMPO-GRID: /);
     assert.equal(r.err, "");
@@ -88,7 +88,7 @@ test("--format sid writes a PSID with the player image and the free page range",
     assert.deepEqual(fs.readdirSync(dir).sort(), ["song.sid", "song.yaml"]);
     const sid = fs.readFileSync(path.join(dir, "song.sid"));
     assert.equal(sid.subarray(0, 4).toString("ascii"), "PSID");
-    assert.deepEqual([sid[0x78], sid[0x79], sid.readUInt16BE(10), sid.readUInt16BE(12)], [0x18, 0xb8, 0x1721, 0x1003]);
+    assert.deepEqual([sid[0x78], sid[0x79], sid.readUInt16BE(10), sid.readUInt16BE(12)], [0x17, 0xb9, 0x16cc, 0x1003]);
     assert.equal(run(dir, "compile", "song.yaml", "--target", "game", "--origin", "0xCF00", "--format", "sid", "--no-measure").code, EXIT_INPUT);
   } finally { done(); }
 });

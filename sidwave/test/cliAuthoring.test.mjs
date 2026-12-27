@@ -384,10 +384,10 @@ test("merge keeps the comments of ours when both sides changed different values"
   const { dir, done } = sandbox();
   try {
     const commentLines = (text) => text.split("\n").filter((line) => /^\s*#/.test(line));
-    const base = SCORE;
-    const ours = transpose(base, { semitones: 1, scope: { voices: ["1"] }, validate: "none" }).text;
+    const base = fs.readFileSync(new URL("./fixtures/merge-comments.yaml", import.meta.url), "utf8");
+    const ours = "# Ours: keep this annotation\n" + transpose(base, { semitones: 1, scope: { voices: ["1"] }, validate: "none" }).text;
     const theirs = setTempo(transpose(base, { semitones: -1, scope: { voices: ["2"] }, validate: "none" }).text, { bpm: 101, validate: "none" }).text;
-    assert.ok(commentLines(ours).length > 20, "the example has comments");
+    assert.equal(commentLines(ours).length, 4, "ours has a header and comments inside the score");
     write(dir, "base.yaml", base);
     write(dir, "ours.yaml", ours);
     write(dir, "theirs.yaml", theirs);
@@ -398,7 +398,8 @@ test("merge keeps the comments of ours when both sides changed different values"
     const lost = commentLines(ours).filter((line) => !kept.has(line.trim()));
     assert.deepEqual(lost, [], "every comment line of ours is still there");
     const parsed = YAML.parse(merged.out);
-    assert.equal(parsed.tempo ?? parsed.song?.tempo, 101, "theirs tempo and both voice changes are merged");
+    assert.equal(parsed.tempo, 101, "theirs tempo is merged");
+    assert.deepEqual(parsed.voices, [YAML.parse(ours).voices[0], YAML.parse(theirs).voices[1]], "both voice changes are merged");
     assert.equal(merged.out, mergeSidwave(base, ours, theirs).merged);
     assert.equal(mergeSidwave(base, ours, theirs).preserved, true);
   } finally { done(); }

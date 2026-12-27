@@ -136,9 +136,10 @@ test("the guide reads without JavaScript and shows no dead button", async ({ bro
 
 test("page and guide link to each other", async ({ page }) => {
   await page.goto("./");
-  for (const where of ["header nav", "#lesson-take", "footer"]) {
-    await expect(page.locator(`${where} a[href^="guide/"]`).first(), where).toHaveText("User's Guide");
+  for (const where of ["header nav", "footer"]) {
+    await expect(page.locator(where).getByRole("link", { name: "User's Guide", exact: true })).toHaveAttribute("href", "guide/");
   }
+  await expect(page.locator('#lesson-take a[href="guide/04-first-tune.html"]')).toHaveText("First tune guide");
   await expect(page.locator('a[href$=".pdf"]')).toHaveCount(existsSync(`${DIST}guide/sidwave-users-guide.pdf`) ? 1 : 0);
   await page.locator("header nav").getByRole("link", { name: "User's Guide" }).click();
   await expect(page).toHaveURL(/\/sidwave\/guide\/$/);

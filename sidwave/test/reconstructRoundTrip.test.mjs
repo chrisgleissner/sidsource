@@ -10,6 +10,8 @@ import { buildIr } from "../src/reconstruct/ir.ts";
 import { fdiff } from "../src/reconstruct/fdiff.ts";
 import { bestFdiff, stateOnlyIr } from "../src/reconstruct/reconstruct.ts";
 import { mantissaShift } from "../src/sidwaveCompiler.ts";
+import { compileSidwaveBytes } from "../src/sidwaveOps.ts";
+import { parseSidwave } from "../src/sidwave.ts";
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const EXACT = ["basic", "pulse", "arpeggio", "hard_restart", "vibrato", "filter"];
@@ -49,6 +51,8 @@ test("round trip of combined features (pulse, arpeggio, hard restart, vibrato an
   for (const seed of [1, 3, 5]) {
     const r = await roundTrip(buildScore("combined", seed));
     assert.equal(verdict(r.report), "exact", `combined seed ${seed}: ${JSON.stringify(r.report.fdiff.first)}`);
+    const recompiled = compileSidwaveBytes(parseSidwave(r.score), { format: "sid", loop: true });
+    assert.deepEqual(r.compiled, new Uint8Array(recompiled.bytes), `combined seed ${seed}: returned score matches verified bytes`);
   }
 });
 

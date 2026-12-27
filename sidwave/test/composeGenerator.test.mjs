@@ -101,7 +101,12 @@ test("generateSidwave composes with composer 2 and refuses the removed composer 
   const base = { root: "C3", style: "chiptune", seed: 9, system: "PAL" };
   const v2 = generateSidwave(base);
   assert.ok(v2.score.timeline.length > 1);
-  assert.equal(v2.score.sidwave, "1.7");
+  assert.equal(v2.score.sidwave, "1.8");
+  const previous = traceDocument(parseSidwave({ ...v2.score, sidwave: "1.7" }));
+  const latest = traceDocument(parseSidwave(v2.score));
+  assert.deepEqual(latest.initWrites, previous.initWrites);
+  assert.deepEqual(latest.starts, previous.starts);
+  assert.deepEqual(latest.writes, previous.writes);
   assert.ok(v2.profile && v2.sections.length > 1);
   assert.equal(JSON.stringify(generateSidwave({ ...base, composer: 2 })), JSON.stringify(v2));
   assert.equal(JSON.stringify(generateSidwave(base)), JSON.stringify(v2));

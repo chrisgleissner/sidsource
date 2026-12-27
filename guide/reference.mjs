@@ -56,7 +56,7 @@ export function commands() {
     }
     const text = first.startsWith(`sidwave ${command}: `)
       ? first.slice(command.length + 10)
-      : lines.find((line) => /^[A-Z][a-z].*\.$/.test(line)) ?? "";
+      : lines.map((line) => line.trim()).find((line) => /^[A-Z][a-z].*\.$/.test(line)) ?? "";
     return { command, usage: (usage.length ? usage : [`sidwave ${command} --help`]).flatMap((line) => wrap(line)), text };
   });
 }

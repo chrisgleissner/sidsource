@@ -59,11 +59,13 @@ test("usage errors exit 2", () => {
 test("validate accepts a valid score and reports the error path of an invalid one", () => {
   const { dir, done } = sandbox();
   try {
-    fs.writeFileSync(path.join(dir, "ok.yaml"), ELISE);
-    const ok = run(dir, "validate", "ok.yaml");
-    assert.equal(ok.code, EXIT_OK);
-    assert.match(ok.out, /valid SIDWAVE 1\.7, 3 voices, 1 SID$/m);
-    assert.deepEqual(JSON.parse(run(dir, "validate", "ok.yaml", "--json").out), { ok: true, command: "validate", result: { file: "ok.yaml", version: "1.7", title: "Für Elise", mode: "PAL", voices: 3, sids: 1 } });
+    for (const version of ["1.7", "1.8"]) {
+      fs.writeFileSync(path.join(dir, "ok.yaml"), ELISE.replace(/^sidwave: .*$/m, `sidwave: "${version}"`));
+      const ok = run(dir, "validate", "ok.yaml");
+      assert.equal(ok.code, EXIT_OK);
+      assert.ok(ok.out.endsWith(`valid SIDWAVE ${version}, 3 voices, 1 SID\n`), ok.out);
+      assert.deepEqual(JSON.parse(run(dir, "validate", "ok.yaml", "--json").out), { ok: true, command: "validate", result: { file: "ok.yaml", version, title: "Für Elise", mode: "PAL", voices: 3, sids: 1 } });
+    }
     fs.writeFileSync(path.join(dir, "bad.yaml"), ELISE.replace("tempo:", "tempoo:"));
     const bad = run(dir, "validate", "bad.yaml");
     assert.equal(bad.code, EXIT_INPUT);

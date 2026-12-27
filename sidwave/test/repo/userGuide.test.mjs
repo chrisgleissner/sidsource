@@ -30,7 +30,7 @@ const SCORES = join(ROOT, "guide", "scores");
 const book = chapters();
 const scores = readdirSync(SCORES).filter((f) => f.endsWith(".yaml")).sort();
 const listings = book.flatMap((c) => scoresIn(c.text));
-const prose = (text) => text.replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`]*`/g, "");
+const prose = (text) => text.replace(/<!--[\s\S]*?-->/g, "").replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`]*`/g, "");
 
 test("every score of the guide compiles to PRG and SID, and each lint finding is named in its header", () => {
   for (const file of scores) {
@@ -105,10 +105,17 @@ test("every figure in the text has a drawing and every drawing is in the text", 
   assert.deepEqual([...used].sort(), Object.keys(FIGURES).sort());
 });
 
+const overview = HELP.split("\n\n").find((section) => section.startsWith("Write "));
+assert.ok(overview, "short help lists the command groups");
+const inHelp = new Set([
+  ...[...HELP.matchAll(/^ {2}sidwave ([a-z][a-z-]*)\b/gm)].map((m) => m[1]),
+  ...[...overview.matchAll(/ {2,}([a-z][a-z-]*) /g)].map((m) => m[1]),
+]);
+
 test("sidwave commands in the text are commands of the tool", () => {
   for (const { file, text } of book) {
     for (const [, block] of text.matchAll(/^``` sh\n([\s\S]*?)^```/gm)) {
-      for (const [, command] of block.matchAll(/^sidwave ([a-z]+)/gm)) assert.match(HELP, new RegExp(`sidwave ${command}\\b`), `${file}: ${command}`);
+      for (const [, command] of block.matchAll(/^sidwave ([a-z][a-z-]*)\b/gm)) assert.ok(inHelp.has(command), `${file}: ${command}`);
     }
   }
 });
@@ -157,7 +164,6 @@ test("npm run guide starts the build of the guide", () => {
 
 test("the command reference names every command of the help text and says what it does", () => {
   const listed = commands();
-  const inHelp = new Set([...HELP.matchAll(/^ {2}sidwave ([a-z][a-z-]*)\b/gm)].map((m) => m[1]));
   assert.deepEqual(listed.map((c) => c.command).sort(), [...inHelp].sort());
   for (const { command, usage, text } of listed) {
     assert.ok(text && text.length > 10, `${command}: no description`);

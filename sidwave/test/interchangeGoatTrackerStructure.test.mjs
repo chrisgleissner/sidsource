@@ -215,7 +215,7 @@ test("a song that has more per-note variants than the compiler holds is imported
   compileSidwaveToPrg(parseSidwave(result.yaml));
 });
 
-test("sidwave convert writes a SIDWave 1.7 score with the frame-grid tempo", async () => {
+test("sidwave convert writes a SIDWave 1.8 score with the frame-grid tempo", async () => {
   const out = [], err = [];
   const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gts-"));
@@ -224,7 +224,7 @@ test("sidwave convert writes a SIDWave 1.7 score with the frame-grid tempo", asy
     const code = await runCli(["convert", "a.sng", "-o", "a.yaml", "--to", "sidwave"], { cwd: dir, out: (t) => out.push(t), err: (t) => err.push(t), outBytes: () => {} });
     assert.equal(code, 0, err.join(""));
     const text = fs.readFileSync(path.join(dir, "a.yaml"), "utf8");
-    assert.match(text, /^sidwave: "1\.7"$/m);
+    assert.match(text, /^sidwave: "1\.8"$/m);
     assert.match(text, /frames: \[/, "the tempo is a frame grid");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

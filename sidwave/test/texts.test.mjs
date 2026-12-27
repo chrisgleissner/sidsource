@@ -4,7 +4,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
@@ -32,8 +32,7 @@ test("each README is within its word limit outside code and has at most three ba
 });
 
 test("every sidwave command and example name in the READMEs exists", () => {
-  const help = execFileSync(process.execPath, [path.join(pkg, "bin", "sidwave.js"), "--help"], { encoding: "utf8" });
-  const commands = new Set([...help.matchAll(/^ {2}sidwave ([a-z][a-z-]*)/gm)].map((m) => m[1]));
+  const checked = new Set();
   for (const [file] of READMES) {
     let found = 0;
     for (const [, block] of read(file).matchAll(/^```sh\n([\s\S]*?)^```/gm)) {
@@ -44,7 +43,12 @@ test("every sidwave command and example name in the READMEs exists", () => {
           continue;
         }
         found += 1;
-        assert.ok(commands.has(used[1]), `${rel(file)}: no command ${used[1]}`);
+        const command = used[1];
+        if (!checked.has(command)) {
+          const help = spawnSync(process.execPath, [path.join(pkg, "bin", "sidwave.js"), command, "--help"], { encoding: "utf8" });
+          assert.equal(help.status, 0, `${rel(file)}: no command ${command}: ${help.stderr}`);
+          checked.add(command);
+        }
         if (used[1] === "examples" && used[2]) assert.ok(fs.existsSync(path.join(pkg, "data/sound/examples", `${used[2]}.yaml`)), used[2]);
       }
     }
