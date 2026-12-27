@@ -9,8 +9,8 @@ Open a terminal in a new folder.
 <!-- first-path -->
 ```sh
 npm install sidwave
-npx sidwave examples arp_ballad -o .
-npx sidwave play arp_ballad.yaml
+npx sidwave examples chiptune_drive -o .
+npx sidwave play chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
@@ -18,15 +18,15 @@ Save a change to the score while it plays. Press Ctrl-C to stop.
 
 <!-- first-path -->
 ```sh
-npx sidwave watch arp_ballad.yaml
+npx sidwave watch chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-Make `arp_ballad.prg` for a C64 or VICE.
+Make `chiptune_drive.prg` for a C64 or VICE.
 
 <!-- first-path -->
 ```sh
-npx sidwave compile arp_ballad.yaml
+npx sidwave compile chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
@@ -46,7 +46,7 @@ Watch shows the file, line and column. The last score that worked keeps playing 
 
 ## Take it to a C64
 
-Copy `arp_ballad.prg` to a disk or SD card. On the C64, load and run it.
+Copy `chiptune_drive.prg` to a disk or SD card. On the C64, load and run it.
 
 ``` basic
 LOAD "ARP_BALLAD.PRG",8

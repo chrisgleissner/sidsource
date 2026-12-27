@@ -63,14 +63,35 @@ function fail(message) {
   $("#status").textContent = message;
 }
 
-async function playSong(name, key = `song-${name}`) {
+async function fetchSong(name, key = `song-${name}`) {
   const [meta, sid] = await Promise.all([
     fetch(`songs/${name}.json`).then((r) => r.json()),
     fetch(`songs/${name}.sid`).then((r) => r.arrayBuffer()),
   ]);
-  await player.play(trackOf(key, { ...meta, sid: new Uint8Array(sid) }));
+  return trackOf(key, { ...meta, sid: new Uint8Array(sid) });
 }
-toggle("hero", $("#hero-play"), () => playSong("hero", "hero"));
+const playSong = async (name) => player.play(await fetchSong(name));
+
+// The tune of the first view is made ready at the first sign of a visitor, so that it sounds at the click. Not before:
+// the engine is larger than the rest of the first view.
+let heroTrack;
+const hero = () => (heroTrack ??= fetchSong("hero", "hero").catch((error) => { heroTrack = undefined; throw error; }));
+const signs = ["pointerdown", "touchstart", "keydown"];
+let pointer;
+function prepare() {
+  for (const sign of signs) removeEventListener(sign, prepare);
+  removeEventListener("pointermove", moved);
+  // A click reports what goes wrong.
+  hero().then((track) => player.prepare(track)).catch(() => {});
+}
+/** A browser may report a pointer that rests over the page as it loads: only a second place is a movement. */
+function moved({ clientX, clientY }) {
+  if (pointer && pointer !== `${clientX},${clientY}`) prepare();
+  pointer = `${clientX},${clientY}`;
+}
+for (const sign of signs) addEventListener(sign, prepare, { passive: true });
+addEventListener("pointermove", moved, { passive: true });
+toggle("hero", $("#hero-play"), async () => player.play(await hero()));
 for (const button of $$("[data-listen]")) toggle(`song-${button.dataset.listen}`, button, () => playSong(button.dataset.listen));
 
 const mini = $("#player");
@@ -95,21 +116,15 @@ player.onChange((kind) => {
   } else {
     // Every report carries the frames since the one before, so none is lost to the drawing rate.
     if (player.current?.key === "chord") strip.add(player.frame.frames);
-    schedule();
+    // The player calls this from an animation frame, so what is drawn here appears with that frame.
+    draw();
   }
 });
 
-let scheduled = false;
 let lastDraw = 0;
-function schedule() {
-  // With reduced motion the displays change twice a second instead of following the signal.
-  if (scheduled || (still.matches && performance.now() - lastDraw < 500)) return;
-  scheduled = true;
-  requestAnimationFrame(draw);
-}
-
 function draw() {
-  scheduled = false;
+  // With reduced motion the displays change twice a second instead of following the signal.
+  if (still.matches && performance.now() - lastDraw < 500) return;
   lastDraw = performance.now();
   const frame = player.frame;
   const meta = player.current?.meta;
@@ -118,7 +133,7 @@ function draw() {
   const key = player.current?.key;
   if (frame?.peak > 0.001 && (key === "hero" || key === "own" || key?.startsWith("song-"))) {
     goLive();
-    scopes(frame.voices);
+    scopes(frame.voices, frame.regs, player.sampleRate());
     score(meta?.map, player.seconds);
     const reading = filterReading(frame?.regs);
     filterText.textContent = reading.text + (meta?.sids > 1 ? ` · the traces show SID 1 of ${meta.sids}` : "");
@@ -129,7 +144,7 @@ function draw() {
     frame.voices.forEach((samples, v) => {
       let low = 1;
       let high = -1;
-      for (const s of samples) { low = Math.min(low, s); high = Math.max(high, s); }
+      for (const s of samples.subarray(-1024)) { low = Math.min(low, s); high = Math.max(high, s); }
       meters[v].style.height = `${Math.min(100, Math.max(0, high - low) * 220 + 4)}%`;
     });
     lightChord(frame.regs);

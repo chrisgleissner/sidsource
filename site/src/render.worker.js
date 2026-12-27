@@ -82,11 +82,49 @@ function chunk(queues, regs) {
 
 const buffers = (c) => [c.mix.buffer, ...c.voices.map((v) => v.buffer)];
 
-async function play({ id, sid, rate, engine, start, stopAt }) {
-  const mine = ++job;
+/** Engines for a tune and what they have rendered of it so far. */
+async function load({ sid, rate, engine, start }) {
   const engines = await openAll(sid, rate, engine, start);
-  if (mine !== job) return engines.forEach((e) => e.dispose());
-  const queues = engines.map(fifo);
+  return { engines, queues: engines.map(fifo), rendered: [], alive: true };
+}
+
+/** Renders `frames` more video frames into one chunk. */
+function advance(tune, frames) {
+  const regs = [];
+  for (let f = 0; f < frames && tune.alive; f++) tune.alive = step(tune.engines, tune.queues, regs);
+  tune.rendered.push(chunk(tune.queues, regs));
+}
+
+const drop = (tune) => tune?.engines.forEach((e) => e.dispose());
+const keyOf = ({ sid, rate, engine, start }) => [rate, engine, start, sid.length, sid.reduce((a, b) => (a * 31 + b) | 0, 0)].join();
+
+// The tune the visitor is likely to ask for, loaded and rendered a moment ahead before the click.
+let warm;
+
+async function prepare(request) {
+  const key = keyOf(request);
+  if (warm?.key === key) return;
+  warm?.tune.then(drop);
+  const mine = { key };
+  mine.tune = load(request).then(async (tune) => {
+    // Gives way to a tune that is asked for meanwhile.
+    for (let i = 0; i < AHEAD_SECONDS * 10 && warm === mine && tune.alive; i++) {
+      advance(tune, FRAMES_PER_CHUNK);
+      await nextTask();
+    }
+    return tune;
+  });
+  warm = mine;
+  await mine.tune;
+}
+
+async function play(request) {
+  const { id, rate, start, stopAt } = request;
+  const mine = ++job;
+  const ready = warm?.key === keyOf(request) ? warm.tune : undefined;
+  if (ready) warm = undefined;
+  const tune = await (ready ?? load(request));
+  if (mine !== job) return drop(tune);
   let sent = 0;
   played = 0;
   port.postMessage({ type: "begin", id, offset: Math.round(start * rate) });
@@ -96,19 +134,18 @@ async function play({ id, sid, rate, engine, start, stopAt }) {
       await new Promise((resolve) => { wake = resolve; });
       continue;
     }
-    const regs = [];
-    let alive = true;
-    for (let f = 0; f < FRAMES_PER_CHUNK && alive; f++) alive = step(engines, queues, regs);
-    const next = chunk(queues, regs);
+    // Short chunks at first, so that the sound does not wait for more of the tune than it needs.
+    if (!tune.rendered.length) advance(tune, sent < rate / 10 ? 1 : FRAMES_PER_CHUNK);
+    const next = tune.rendered.shift();
     sent += next.frames;
     port.postMessage({ ...next, id }, buffers(next));
-    if (!alive || (stopAt !== undefined && start + sent / rate >= stopAt)) {
+    if (!tune.rendered.length && (!tune.alive || (stopAt !== undefined && start + sent / rate >= stopAt))) {
       port.postMessage({ type: "end", id });
       break;
     }
     await nextTask();
   }
-  engines.forEach((e) => e.dispose());
+  drop(tune);
 }
 
 /** A short tune rendered completely, for the single note of the page. */
@@ -131,6 +168,7 @@ self.onmessage = async ({ data }) => {
         wake?.();
       };
     } else if (data.type === "play") await play(data);
+    else if (data.type === "warm") await prepare(data);
     else if (data.type === "stop") { job++; wake?.(); }
     else if (data.type === "render") await render(data);
   } catch (error) {

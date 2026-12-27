@@ -10,7 +10,7 @@ import { fingerprint } from "./fingerprint.mjs";
 import { formatNames } from "./formats.mjs";
 import { buildGuide } from "./guide.mjs";
 import { scoreMap } from "./src/score-map.js";
-import { SONGS } from "./songs.mjs";
+import { HEADLINE, SONGS } from "./songs.mjs";
 
 const site = dirname(fileURLToPath(import.meta.url));
 const root = dirname(site);
@@ -88,12 +88,16 @@ function compile(key, source) {
   return { meta, result, sid };
 }
 
-// The first view starts at the chorus, where all three voices play. The page gets that order as a tune of its own, so
-// that it sounds at once: starting a tune in its middle means rendering everything before it first.
-const opening = example("arp_ballad");
-const reordered = opening.replace(/^timeline: \[(.*?)("chorus".*)\]$/m, (_, before, from) => `timeline: [${from}, ${before.replace(/, $/, "")}]`);
-if (reordered === opening) throw new Error("arp_ballad has no chorus in a one-line timeline");
-compile("hero", reordered);
+// The first view starts in the middle of the headline song. The page gets that order as a tune of its own, so that it
+// sounds at once: starting a tune in its middle means rendering everything before it first.
+const opening = example(HEADLINE.name);
+const reordered = opening.replace(/^timeline: \[(.*)\]$/m, (line, sections) => {
+  const order = sections.split(", ");
+  const from = order.indexOf(`"${HEADLINE.opensWith}"`);
+  return from < 0 ? line : `timeline: [${[...order.slice(from), ...order.slice(0, from)].join(", ")}]`;
+});
+if (reordered === opening) throw new Error(`${HEADLINE.name} has no section ${HEADLINE.opensWith} to start at in a one-line timeline`);
+const headline = compile("hero", reordered).meta.title;
 
 const songs = [];
 for (const { name, listen = true } of SONGS) {
@@ -131,6 +135,8 @@ const pdfLink = guide.hasPdf ? ' · <a href="guide/sidwave-users-guide.pdf">PDF<
 
 const index = readFileSync(join(site, "src/index.html"), "utf8")
   .replaceAll("<!--GUIDE-PDF-->", pdfLink)
+  .replaceAll("<!--HEADLINE-->", () => html(headline))
+  .replaceAll("<!--HEADLINE-NAME-->", HEADLINE.name)
   .replace("<!--SONGS-->", () => songsHtml)
   .replace("<!--RASTER-->", () => rasterHtml)
   .replace("<!--FORMATS-->", () => formatNames());

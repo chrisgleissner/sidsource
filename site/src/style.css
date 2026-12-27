@@ -108,8 +108,8 @@ details > summary { cursor: pointer; color: var(--lamp); padding-block: 0.4rem; 
 .stage { margin: 0; min-width: 0; }
 .live, .teaser { border: 1px solid var(--rule); border-radius: 14px; background: #070a17; box-shadow: 0 0 60px -20px #6f7bd0aa; }
 /* The height of the live panel, so that nothing moves when the recording gives way to it. */
-.teaser { display: block; width: 100%; height: 484px; object-fit: contain; }
-@media (max-width: 559px) { .teaser { height: 588px; } .filter { min-height: 5rem; align-content: center; flex-wrap: wrap; gap: 0.25rem 0.75rem; } }
+.teaser { display: block; width: 100%; height: 581px; object-fit: contain; }
+@media (max-width: 559px) { .teaser { height: 636px; } .filter { min-height: 5rem; align-content: center; flex-wrap: wrap; gap: 0.25rem 0.75rem; } }
 .live { display: none; padding: 0.9rem 1rem 0.7rem; }
 .stage.on .live { display: block; }
 .stage.on .teaser { display: none; }
@@ -121,15 +121,17 @@ figcaption { font-size: 0.9375rem; color: var(--soft); margin-top: 0.6rem; }
 .v3 { --voice: var(--v3); }
 .voice-head { margin: 0; font: 0.9375rem/1.4rem var(--mono); color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .voice-head b { color: var(--voice); font-weight: 400; margin-right: 0.6rem; }
-.scope { display: block; width: 100%; height: 76px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: linear-gradient(var(--rule), var(--rule)) center / 100% 1px no-repeat; }
+.scope { display: block; width: 100%; height: 108px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: linear-gradient(var(--rule), var(--rule)) center / 100% 1px no-repeat; }
 .scope:hover { background-color: #0e1330; }
 .scope[aria-pressed="true"] { background-color: #161d40; outline: 1px solid var(--voice); }
-.scope canvas { display: block; width: 100%; height: 100%; }
+/* A layer of its own, so that a new picture does not repaint the panel and its shadow. */
+.scope canvas { display: block; width: 100%; height: 100%; will-change: transform; }
 .row { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); gap: 2px; height: 1.6rem; margin: 0.1rem 0 0.55rem; padding: 0; list-style: none; font: 0.9375rem/1.6rem var(--mono); text-align: center; color: var(--soft); }
 .row li { min-width: 0; white-space: nowrap; border-radius: 3px; }
 .row li.lit { background: var(--voice); color: #0a0e1d; }
 /* On a phone a bar of more than twelve entries takes two lines; every row keeps room for two, so nothing moves. */
 @media (max-width: 559px) {
+  .scope { height: 92px; }
   .row { grid-auto-rows: 1.5rem; line-height: 1.5rem; height: 3.1rem; align-content: start; }
   .row.dense { grid-template-columns: repeat(calc(var(--n) / 2), minmax(0, 1fr)); }
 }

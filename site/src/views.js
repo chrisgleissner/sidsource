@@ -15,42 +15,139 @@ export function fit(canvas) {
   return { g, width, height, ratio };
 }
 
-export function createScopes(canvases) {
-  let top = 0.05; // one scale for all three, so that a quiet voice looks quiet
-  function draw(voices) {
-    if (voices) {
-      let peak = 0;
-      const means = voices.map((samples) => samples.reduce((a, b) => a + b, 0) / samples.length);
-      voices.forEach((samples, v) => { for (const s of samples) peak = Math.max(peak, Math.abs(s - means[v])); });
-      top = Math.max(peak, top * 0.97, 0.05);
-      voices.forEach((samples, v) => trace(canvases[v], samples, means[v], VOICE_COLOURS[v]));
-    } else canvases.forEach((canvas, v) => trace(canvas, undefined, 0, VOICE_COLOURS[v]));
+const PHI2 = 985248; // PAL C64 cycles per second
+const SHAPE = 96; // points by which two windows are compared
+
+/** The window to draw: a few periods of the voice's pitch, so that the shape of the wave shows at every note. */
+function windowFor(regs, voice, rate) {
+  const at = voice * 7;
+  const control = regs?.[at + 4] ?? 0;
+  const hz = regs ? ((regs[at] | (regs[at + 1] << 8)) * PHI2) / 16777216 : 0;
+  // Noise has no period: a short stretch, different in every picture.
+  if (control & 0x80 || hz < 20) return { period: 0, length: Math.round(rate * 0.007) };
+  const period = rate / hz;
+  const periods = Math.max(2, Math.min(6, Math.round(hz * 0.02)));
+  return { period, length: Math.round(Math.min(period * periods, rate * 0.055)) };
+}
+
+const at = (samples, i) => {
+  const low = Math.floor(i);
+  return samples[low] + (samples[Math.min(low + 1, samples.length - 1)] - samples[low]) * (i - low);
+};
+
+/** Where the window ends: at most one period back, where it looks most like the picture before, so a tone stands. */
+function align(samples, { period, length }, before) {
+  const newest = samples.length - 1;
+  if (!period) return { end: newest };
+  const reach = Math.min(Math.ceil(period), newest - length);
+  let best = { end: newest, score: -Infinity };
+  for (let back = 0; back < reach; back += Math.max(1, period / 90)) {
+    const from = newest - back - length;
+    const shape = new Float32Array(SHAPE);
+    let mean = 0;
+    for (let i = 0; i < SHAPE; i++) mean += shape[i] = at(samples, from + (i / SHAPE) * length);
+    mean /= SHAPE;
+    let product = 0;
+    let energy = 1e-9;
+    for (let i = 0; i < SHAPE; i++) {
+      shape[i] -= mean;
+      energy += shape[i] * shape[i];
+      // Without an earlier picture: start on a rising edge.
+      product += shape[i] * (before ? before[i] : i < SHAPE / (length / period) / 2 ? 1 : -1);
+    }
+    const score = product / Math.sqrt(energy);
+    if (score > best.score) best = { end: newest - back, score, shape: shape.map((s) => s / Math.sqrt(energy)) };
   }
-  function trace(canvas, samples, mean, colour) {
-    const { g, width, height, ratio } = fit(canvas);
-    const middle = height / 2;
-    const span = 760; // about 16 ms
-    let from = 0;
-    // Start at a rising crossing, so that a steady tone stands still.
-    if (samples) {
-      for (let i = 1; i < samples.length - span; i++) {
-        if (samples[i - 1] <= mean && samples[i] > mean) { from = i; break; }
+  return best;
+}
+
+function waveName(regs, voice) {
+  if (!regs) return "";
+  const control = regs[voice * 7 + 4];
+  const width = Math.round(((regs[voice * 7 + 2] | ((regs[voice * 7 + 3] & 15) << 8)) / 4095) * 100);
+  const names = [[16, "triangle"], [32, "saw"], [64, `pulse ${width} %`], [128, "noise"]].filter(([bit]) => control & bit).map(([, name]) => name);
+  if (control & 4) names.push("ring");
+  if (control & 2) names.push("sync");
+  if (regs[23] & (1 << voice) && regs[24] & 0x70) names.push("filtered");
+  return names.join(" · ");
+}
+
+/**
+ * One trace a voice. Each fills its lane whatever its loudness; the bar at the left edge and the brightness of the
+ * trace show how loud the voice is.
+ */
+export function createScopes(canvases) {
+  const voices = canvases.map(() => ({ top: 0, shape: undefined, level: 0 }));
+  let loud = 0.1; // the loudest any voice has been
+  return (signals, regs, rate) => {
+    signals.forEach((samples, v) => {
+      const state = voices[v];
+      const view = windowFor(regs, v, rate);
+      const { end, shape } = align(samples, view, state.shape);
+      state.shape = shape;
+      const from = end - view.length;
+      let low = Infinity;
+      let high = -Infinity;
+      for (let i = Math.floor(from); i <= end; i++) {
+        low = Math.min(low, samples[i]);
+        high = Math.max(high, samples[i]);
       }
-    }
-    g.strokeStyle = colour;
-    g.lineWidth = 1.6 * ratio;
-    g.shadowColor = colour;
-    g.shadowBlur = 7 * ratio;
-    g.lineJoin = "round";
-    g.beginPath();
-    for (let x = 0; x <= width; x++) {
-      const s = samples ? samples[from + Math.floor((x / width) * (span - 1))] - mean : 0;
-      const y = middle - (s / top) * (middle - 4 * ratio);
-      if (x) g.lineTo(x, y); else g.moveTo(x, y);
-    }
+      const amplitude = (high - low) / 2;
+      // Up at once and down slowly, so that an attack fills the lane in its first picture.
+      state.top = Math.max(amplitude, state.top * 0.93);
+      loud = Math.max(loud, amplitude);
+      state.level = Math.max(Math.sqrt(amplitude / loud), state.level * 0.85);
+      paint(canvases[v], samples, { from, length: view.length, middle: (high + low) / 2, top: state.top, level: state.level }, VOICE_COLOURS[v], waveName(regs, v));
+    });
+  };
+}
+
+const SILENT = 0.008;
+
+function paint(canvas, samples, { from, length, middle, top, level }, colour, name) {
+  const { g, width, height, ratio } = fit(canvas);
+  const half = height / 2;
+  const left = 9 * ratio;
+  const reach = half - 6 * ratio;
+  const sounding = top > SILENT;
+  g.fillStyle = colour;
+  g.globalAlpha = 0.14;
+  g.fillRect(0, 0, 4 * ratio, height);
+  g.globalAlpha = 1;
+  if (sounding) g.fillRect(0, height * (1 - level), 4 * ratio, height * level);
+  g.strokeStyle = colour;
+  g.lineJoin = "bevel";
+  g.beginPath();
+  const step = 2 * ratio;
+  for (let x = left; x <= width; x += step) {
+    const s = sounding ? (at(samples, from + ((x - left) / (width - left)) * length) - middle) / top : 0;
+    const y = half - Math.max(-1, Math.min(1, s)) * reach;
+    if (x === left) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  const bright = sounding ? 0.45 + 0.55 * level : 0.3;
+  // A wide faint stroke under a thin one makes the glow; a canvas shadow would cost pictures.
+  for (const [thickness, alpha] of [[6, 0.2], [2.4, 1]]) {
+    g.lineWidth = thickness * ratio;
+    g.globalAlpha = alpha * bright;
     g.stroke();
   }
-  return draw;
+  g.lineTo(width, half);
+  g.lineTo(left, half);
+  g.globalAlpha = 0.16 * bright;
+  g.fill();
+  if (name && sounding) {
+    g.font = `${11 * ratio}px "IBM Plex Mono", monospace`;
+    g.textAlign = "right";
+    const space = g.measureText(name).width;
+    g.globalAlpha = 0.8;
+    g.fillStyle = "#070a17";
+    g.fillRect(width - space - 8 * ratio, 0, space + 8 * ratio, 15 * ratio);
+    g.globalAlpha = 1;
+    g.fillStyle = "#ede7da";
+    g.fillText(name, width - 4 * ratio, 11 * ratio);
+    g.textAlign = "left";
+  }
+  g.globalAlpha = 1;
 }
 
 /** Lights the entry of the current bar in each voice's row. */

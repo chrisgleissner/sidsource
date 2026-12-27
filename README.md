@@ -17,8 +17,8 @@ Use Node.js 22.12 or later. On Linux, if you have no audio player, install `apla
 <!-- first-path -->
 ```sh
 npm install sidwave
-npx sidwave examples arp_ballad -o .
-npx sidwave play arp_ballad.yaml
+npx sidwave examples chiptune_drive -o .
+npx sidwave play chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
@@ -26,15 +26,15 @@ Save a change to the score while it plays. Press Ctrl-C to stop.
 
 <!-- first-path -->
 ```sh
-npx sidwave watch arp_ballad.yaml
+npx sidwave watch chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-Make `arp_ballad.prg` for a C64 or VICE.
+Make `chiptune_drive.prg` for a C64 or VICE.
 
 <!-- first-path -->
 ```sh
-npx sidwave compile arp_ballad.yaml
+npx sidwave compile chiptune_drive.yaml
 ```
 <!-- /first-path -->
 

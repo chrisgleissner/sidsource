@@ -1,5 +1,8 @@
 // The one audio output of the page. Whatever plays (a song, a lesson, a single note) goes through here, so only one
 // thing sounds at a time and every display reads the same report.
+//
+// The worklet reports what it has written; the displays get what is heard at the moment they draw.
+import { createHistory } from "./history.js";
 
 export function createPlayer() {
   let context;
@@ -8,13 +11,15 @@ export function createPlayer() {
   let ready;
   let id = 0;
   let renders = 0;
+  let history = createHistory();
+  let drawing;
   const waiting = new Map();
   const listeners = new Set();
   const player = {
     current: null, // { key, title, duration, loops, loopSeconds, sid, meta }
     state: "stopped", // stopped | loading | playing | paused
     seconds: 0,
-    frame: null, // the latest report of the worklet
+    frame: null, // what is heard now: { position, voices, regs, frames, peak }
     engine: "sidlite",
     soloVoice: -1,
     loudest: 0, // highest output peak since the page was loaded
@@ -23,16 +28,44 @@ export function createPlayer() {
   const emit = (kind) => listeners.forEach((listener) => listener(kind, player));
   const setState = (state) => { player.state = state; emit("state"); };
 
+  function create() {
+    if (context) return;
+    if (!window.AudioContext || !window.WebAssembly || !window.Worker) throw new Error("This browser cannot run the SID engine.");
+    // Without this an iPhone with the silent switch on plays nothing.
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    context = new AudioContext();
+    ready = start();
+  }
+
   /** Must be called directly from a click, before anything is awaited: browsers start sound only then. */
   function unlock() {
-    if (!context) {
-      if (!window.AudioContext || !window.WebAssembly || !window.Worker) throw new Error("This browser cannot run the SID engine.");
-      // Without this an iPhone with the silent switch on plays nothing.
-      if (navigator.audioSession) navigator.audioSession.type = "playback";
-      context = new AudioContext();
-      ready = start();
-    }
+    create();
     if (context.state !== "running" && player.state !== "paused") context.resume();
+  }
+
+  /** The context time that is leaving the loudspeaker about when the next picture appears. */
+  function heard() {
+    const stamp = context.getOutputTimestamp?.();
+    // Some WebKit builds give a performanceTime on another clock: only a stamp of the last moment is used.
+    const age = performance.now() - stamp?.performanceTime;
+    const at = stamp?.contextTime > 0 && age > -100 && age < 200
+      ? stamp.contextTime + age / 1000
+      : context.currentTime - (context.outputLatency || context.baseLatency || 0);
+    return Math.min(at + 0.008, context.currentTime);
+  }
+
+  function follow() {
+    drawing = requestAnimationFrame(follow);
+    if (player.state !== "playing" && player.state !== "loading") return;
+    const now = history.at(heard(), context.sampleRate);
+    if (!now) return;
+    player.frame = now;
+    player.loudest = Math.max(player.loudest, now.peak);
+    let seconds = now.position / context.sampleRate;
+    const { duration, loops, loopSeconds } = player.current;
+    if (loops && duration > loopSeconds && seconds >= duration) seconds = loopSeconds + ((seconds - loopSeconds) % (duration - loopSeconds));
+    player.seconds = seconds;
+    emit("frame");
   }
 
   async function start() {
@@ -44,16 +77,10 @@ export function createPlayer() {
     node.port.postMessage({ type: "port", port: channel.port1 }, [channel.port1]);
     worker.postMessage({ type: "port", port: channel.port2 }, [channel.port2]);
     node.port.onmessage = ({ data }) => {
-      // While nothing plays, the worklet reports silence; the page keeps its last picture instead.
       if (data.id !== id || player.state === "stopped") return;
-      if (data.type === "ended") return player.stop();
-      player.frame = data;
-      player.loudest = Math.max(player.loudest, data.peak);
-      let seconds = data.position / context.sampleRate;
-      const { duration, loops, loopSeconds } = player.current;
-      if (loops && duration > loopSeconds && seconds >= duration) seconds = loopSeconds + ((seconds - loopSeconds) % (duration - loopSeconds));
-      player.seconds = seconds;
-      emit("frame");
+      // The end is written before it is heard.
+      if (data.type === "ended") setTimeout((mine) => mine === id && player.stop(), Math.max(0, context.currentTime - heard()) * 1000, id);
+      else history.add(data);
     };
     worker.onmessage = ({ data }) => {
       if (data.type === "rendered") {
@@ -67,6 +94,21 @@ export function createPlayer() {
       }
     };
   }
+
+  const request = (track, from) => ({
+    sid: track.sid, rate: context.sampleRate, engine: player.engine, start: from,
+    stopAt: track.loops ? undefined : track.duration + 1.5,
+  });
+
+  /**
+   * Loads the engine and renders the start of `track`, so that a later play() of it sounds at once. A browser may
+   * create the output before a click; it stays silent until unlock().
+   */
+  player.prepare = async (track) => {
+    create();
+    await ready;
+    if (player.state === "stopped") worker.postMessage({ type: "warm", ...request(track, 0) });
+  };
 
   /** `track` is { key, sid, title, duration, loops, loopSeconds, meta }; `start` in seconds. */
   player.play = async (track, { start: from = 0 } = {}) => {
@@ -82,10 +124,10 @@ export function createPlayer() {
     if (mine !== id) return;
     node.port.postMessage({ type: "solo", voice: -1 });
     node.port.postMessage({ type: "clear", id: mine });
-    worker.postMessage({
-      type: "play", id: mine, sid: track.sid, rate: context.sampleRate, engine: player.engine, start: from,
-      stopAt: track.loops ? undefined : track.duration + 1.5,
-    });
+    history = createHistory();
+    worker.postMessage({ type: "play", id: mine, ...request(track, from) });
+    cancelAnimationFrame(drawing);
+    follow();
   };
 
   player.pause = () => {
@@ -102,6 +144,7 @@ export function createPlayer() {
 
   player.stop = () => {
     id++;
+    cancelAnimationFrame(drawing);
     worker?.postMessage({ type: "stop" });
     node?.port.postMessage({ type: "clear", id });
     player.frame = null;

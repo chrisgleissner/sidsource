@@ -42,7 +42,7 @@
     <p class="lead">People are still finding out what they can say.</p>
     <p class="what">Write C64 SID music as text.</p>
     <p class="actions">
-      <button type="button" class="main" id="hero-play" data-song="arp_ballad">Play “A Window in Rain”</button>
+      <button type="button" class="main" id="hero-play" data-song="<!--HEADLINE-NAME-->">Play “<!--HEADLINE-->”</button>
       <a class="next" href="#first-tune">Your first tune</a>
     </p>
     <p class="aside"><a href="guide/03-from-your-tracker.html">I already write SID music</a></p>
@@ -69,7 +69,7 @@
       <p class="filter"><b>Filter</b> <span class="cutoff" aria-hidden="true"><i id="cutoff-bar"></i></span> <span id="filter-text">idle</span></p>
     </div>
     <video class="teaser" id="teaser" muted loop playsinline preload="none" poster="assets/hero-wide.jpg" aria-label="Silent recording of the three voices and the score while the tune plays"></video>
-    <figcaption id="stage-caption">Silent recording of this page. Play starts the tune at its chorus.</figcaption>
+    <figcaption id="stage-caption">Silent recording of this page.</figcaption>
   </figure>
 </section>
 
@@ -160,18 +160,18 @@
 </section>
 
 <section class="wrap wide" id="raster" aria-labelledby="h-raster">
-  <h2 id="h-raster">Player time</h2>
+  <h2 id="h-raster">It has to run on the real thing</h2>
 <!--RASTER-->
 </section>
 
 <section class="wrap" id="formats" aria-labelledby="h-formats">
-  <h2 id="h-formats">Formats</h2>
+  <h2 id="h-formats">Your music is not locked in</h2>
 <!--FORMATS-->
   <p><a href="guide/14-moving.html">All formats and limits</a></p>
 </section>
 
 <section class="wrap" id="tools" aria-labelledby="h-tools">
-  <h2 id="h-tools">SID file viewer</h2>
+  <h2 id="h-tools">Look inside a SID file</h2>
   <p class="actions"><label class="file">Open a SID file<input type="file" id="sid-file" accept=".sid"></label></p>
   <div id="sid-info" hidden>
     <dl class="terms" id="sid-fields"></dl>
@@ -185,16 +185,16 @@
   <p>Use Node.js 22.12 or later. On Linux, install <code>aplay</code> (<code>alsa-utils</code>) if you have no audio player.</p>
   <!-- first-path -->
   <div class="copy"><pre><code id="cmd">npm install sidwave
-npx sidwave examples arp_ballad -o .
-npx sidwave play arp_ballad.yaml</code></pre><button type="button" id="copy">Copy</button></div>
+npx sidwave examples chiptune_drive -o .
+npx sidwave play chiptune_drive.yaml</code></pre><button type="button" id="copy">Copy</button></div>
   <!-- /first-path -->
   <p>Save a change while it plays. Press Ctrl-C to stop.</p>
   <!-- first-path -->
-  <pre><code>npx sidwave watch arp_ballad.yaml</code></pre>
+  <pre><code>npx sidwave watch chiptune_drive.yaml</code></pre>
   <!-- /first-path -->
   <p>Make a PRG for a C64 or VICE.</p>
   <!-- first-path -->
-  <pre><code>npx sidwave compile arp_ballad.yaml</code></pre>
+  <pre><code>npx sidwave compile chiptune_drive.yaml</code></pre>
   <!-- /first-path -->
 </section>
 
