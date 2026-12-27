@@ -9,7 +9,8 @@
 // verified again and reused; nothing is written into the repository. GoatTracker's gt2reloc is built from the source
 // archive (needs gcc, g++, make, unzip and the SDL 1.2 development files for sdl-config). GTUltra's gt2reloc is also
 // built from source (needs gcc, g++, make, pkg-config and the SDL 2 and ALSA development files). Furnace is its official
-// Linux x86_64 release binary (needs libGL and ALSA at run time, no display).
+// Linux x86_64 release binary (needs libGL and ALSA at run time, no display). furnace-regdump, which logs the SID writes
+// of a module, is built from the Furnace source archive and scripts/furnace-regdump (needs gcc, g++, make, CMake 3.19).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -121,8 +122,27 @@ function buildGtultraReloc(root) {
   if (!fs.existsSync(binary)) throw new DifferentialToolError(`GTUltra's gt2reloc was not built at ${binary}`);
 }
 
+const REGDUMP_DIR = fileURLToPath(new URL("furnace-regdump/", import.meta.url));
+const REGDUMP_OPTIONS = ["BUILD_GUI", "USE_SDL2", "USE_RTMIDI", "USE_SNDFILE", "USE_BACKWARD", "WITH_JACK", "WITH_PORTAUDIO", "WITH_LOCALE"].map((name) => `-D${name}=OFF`);
+
 /**
- * Fetches, verifies, unpacks and (for GoatTracker and GTUltra) builds every entry. Returns the environment variables for the tests.
+ * Builds furnace-regdump from the unpacked Furnace source and writes `furnace-regdump.json` next to it, which records
+ * the hashes of the source archive, the harness and the program. The adapter compares them with its pins.
+ */
+function buildFurnaceRegdump(root, entry) {
+  const build = path.join(root, "build-regdump");
+  const harness = ["harness.cpp", "regdump.cmake"].map((name) => fs.readFileSync(path.join(REGDUMP_DIR, name)));
+  run("cmake", ["-S", root, "-B", build, `-DCMAKE_PROJECT_furnace_INCLUDE=${path.join(REGDUMP_DIR, "regdump.cmake")}`, ...REGDUMP_OPTIONS,
+    "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_FLAGS_RELEASE=-O1 -w", "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -w"]);
+  run("cmake", ["--build", build, "--target", "furnace-regdump", "-j", String(Math.max(1, Math.min(4, os.availableParallelism())))], { maxBuffer: 64 * 1024 * 1024 });
+  const binary = path.join(build, "furnace-regdump");
+  if (!fs.existsSync(binary)) throw new DifferentialToolError(`furnace-regdump was not built at ${binary}`);
+  fs.writeFileSync(`${binary}.json`, `${JSON.stringify({ source: entry.sha256, harness: sha256Of(Buffer.concat(harness)), binary: sha256Of(fs.readFileSync(binary)) })}\n`);
+  return binary;
+}
+
+/**
+ * Fetches, verifies, unpacks and (for GoatTracker, GTUltra and furnace-regdump) builds every entry. Returns the environment variables for the tests.
  * `download` replaces the HTTP client in tests.
  */
 export async function fetchAll({ lock = loadLock(), cacheDir, only, download = httpDownload, log = () => {} } = {}) {
@@ -158,10 +178,17 @@ export async function fetchAll({ lock = loadLock(), cacheDir, only, download = h
     const root = path.join(cacheDir, "tools", `${id}-${entry.sha256.slice(0, 12)}`);
     // Unpacked and built on every run from the verified archive; only downloads are ever reused.
     extract(entry, file, root);
+    for (const part of entry.submodules ?? []) {
+      const sub = await fetchVerified(id, { name: `${entry.name}, ${part.path}`, version: entry.version, url: part.url, sha256: part.sha256 }, cacheDir, download);
+      const target = path.resolve(root, part.path);
+      if (!target.startsWith(`${path.resolve(root)}${path.sep}`)) throw new DifferentialToolError(`${id}: submodule path ${part.path} leaves the source tree`);
+      extract(entry, sub.file, target);
+    }
     if (entry.build === "gt2reloc") buildGt2reloc(root);
     else if (entry.build === "gtultra-reloc") buildGtultraReloc(root);
     if (id === "goattracker") { env.GT2RELOC = path.join(root, "linux", "gt2reloc"); env.SIDWAVE_GT_EXAMPLES = path.join(root, "examples"); }
     else if (id === "gtultra") env.GTULTRA_RELOC = path.join(root, "linux", "gt2reloc");
+    else if (entry.build === "furnace-regdump") env.FURNACE_REGDUMP = buildFurnaceRegdump(root, entry);
     else if (id === "furnace") env.FURNACE_BIN = path.join(root, "furnace");
     else if (id === "sidfactory2") env.SIDWAVE_SF2_DIR = root;
     else if (id === "cheesecutter") env.SIDWAVE_CHEESECUTTER_DIR = root;

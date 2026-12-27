@@ -4,6 +4,10 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Added
+
+- A native adapter for Furnace modules (`src/verify/native/adapters/furnace.ts`), not yet reachable from the command line. It logs the SID writes of each engine tick with `furnace-regdump`, built from the pinned Furnace source.
+
 ### Changed
 
 - `convert --verify` compares the timbre over the whole song (up to one hour), not only the first 1,500 player calls, and reports the coverage in `metrics.timbre.coverage`. Agreement values of longer songs can differ from earlier versions. The readable summary shows the timbre agreement.
