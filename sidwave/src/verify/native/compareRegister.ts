@@ -284,7 +284,8 @@ export function inspectPair(pair: SubtunePair): Gate {
   if (reference.clock !== candidate.clock || reference.cyclesPerCall !== candidate.cyclesPerCall) return { pair: run, clockMismatch: true };
   const failure = reference.failure ?? candidate.failure;
   if (failure) return { pair: run, reason: failure.reason, message: failure.message };
-  const models = (r: Execution) => (r.sidModels ?? []).join(",");
+  // The models of the SIDs that both sides have (V24); a SID that only one side has shows in the comparison itself.
+  const models = (r: Execution) => (r.sidModels ?? []).slice(0, Math.min(reference.sidAddresses.length, candidate.sidAddresses.length)).join(",");
   const emulator = (r: Execution) => (callTimed(run) ? "" : JSON.stringify(r.environment.emulator));
   if (models(reference) !== models(candidate) || emulator(reference) !== emulator(candidate)) {
     return { pair: run, reason: "environment-mismatch", message: "SID models or emulators differ" };

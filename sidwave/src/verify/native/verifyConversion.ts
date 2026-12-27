@@ -84,6 +84,44 @@ function projectCheck(source: VerifyFile, output: VerifyFile): ProjectResult {
   return compareProject({ format: source.format as ProjectFormat, bytes: source.bytes }, { format: output.format as ProjectFormat, bytes: output.bytes });
 }
 
+type Models = readonly string[];
+const DEFAULT_MODEL = "6581";
+
+/** The models that a subtune stores, or nothing when its file does not define them. */
+const storedModels = (project: Loaded, subtune: Subtune | undefined): Models | undefined =>
+  (project.assumptions.some((a) => a.field === "sidModel") || !subtune ? undefined : machineOf(subtune).sidModels);
+
+/**
+ * One SID model for the two sides of a subtune where a file does not store it (V24): the model that the other file stores,
+ * else the model assumed for the reference. A side whose model was chosen here lists it in its assumptions.
+ */
+function withModels(project: Loaded, other: Loaded | undefined, side: "reference" | "candidate"): Loaded {
+  let chosen: { models: Models; reason: string } | undefined;
+  const subtunes = project.subtunes.map((subtune, i) => {
+    if (storedModels(project, subtune)) return subtune;
+    const machine = machineOf(subtune);
+    const partner = other?.subtunes[i] ?? other?.subtunes[0];
+    const theirs = other && storedModels(other, partner);
+    // The reference keeps its own assumption unless the candidate stores a model.
+    const assumed = !theirs && side === "candidate" && partner ? machineOf(partner).sidModels?.[0] ?? DEFAULT_MODEL : machine.sidModels?.[0] ?? DEFAULT_MODEL;
+    const models = machine.sidAddresses.map((_, chip) => theirs?.[chip] ?? theirs?.[0] ?? assumed);
+    chosen ??= {
+      models,
+      reason: theirs ? `${reasonValue}; taken from the ${side === "reference" ? "output" : "source"} file, which stores it`
+        : `${reasonValue}; both sides use the same assumed model`,
+    };
+    return "image" in subtune
+      ? { ...subtune, image: { ...subtune.image, sidModels: models } }
+      : { ...subtune, execution: { ...subtune.execution, sidModels: models } };
+  });
+  if (!chosen) return project;
+  const value = [...new Set(chosen.models)].length === 1 ? chosen.models[0]! : chosen.models.join(", ");
+  return {
+    ...project, subtunes,
+    assumptions: [...project.assumptions.filter((a) => a.field !== "sidModel"), { field: "sidModel", value, reason: chosen.reason }],
+  } as Loaded;
+}
+
 async function loadSide(side: string, file: VerifyFile, options: VerifyOptions, deadline: number): Promise<Loaded | NativeFailure> {
   const adapter = findAdapter(file.format, options.adapters ?? NATIVE_ADAPTERS);
   if (!adapter) return { reason: "no-adapter", message: `${side}: there is no native adapter for ${file.format}` };
@@ -234,8 +272,8 @@ function environment(reference: Loaded | NativeFailure | undefined, candidate: L
   const runs = captured?.pairs.flatMap((p) => [p.reference, p.candidate]).filter((r) => r !== undefined) ?? [];
   // The register comparison names the 6502 environment unless both sides come without one.
   const run = runs.find((r) => r.timing !== "call") ?? runs[0];
-  const assumptions = [...(loaded[0]?.assumptions ?? [])];
-  if (first && !first.sidModels && engine) assumptions.push({ field: "sidModel", value: "6581", reason: reasonValue });
+  const assumptions = ([["reference", reference], ["candidate", candidate]] as const)
+    .flatMap(([side, p]) => (p && !isFailure(p) ? p.assumptions.map((a) => ({ side, ...a })) : []));
   const players = {
     ...(reference && !isFailure(reference) ? { reference: reference.player } : {}),
     ...(candidate && !isFailure(candidate) ? { candidate: candidate.player } : {}),
@@ -303,10 +341,14 @@ export async function verifyConversion(source: VerifyFile, output: VerifyFile, o
     guarantees.binary = binary.message ? { ...binary, message: relative(binary.message) } : binary;
   }
 
-  const reference = await loadSide("reference", source, options, deadline);
+  const loadedReference = await loadSide("reference", source, options, deadline);
   options.signal?.throwIfAborted();
-  const candidate = await loadSide("candidate", output, options, deadline);
+  const loadedCandidate = await loadSide("candidate", output, options, deadline);
   options.signal?.throwIfAborted();
+  const reference = isFailure(loadedReference) ? loadedReference
+    : withModels(loadedReference, isFailure(loadedCandidate) ? undefined : loadedCandidate, "reference");
+  const candidate = isFailure(loadedCandidate) ? loadedCandidate
+    : withModels(loadedCandidate, isFailure(reference) ? undefined : loadedReference as Loaded, "candidate");
   const captured = await capture(reference, candidate, options, deadline);
   const limits = options.limitCalls === undefined ? {} : { limitCalls: options.limitCalls };
   const { subtunes: registerSubtunes, ...register } = compareRegister(captured.pairs, limits);

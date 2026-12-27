@@ -76,7 +76,7 @@ const reasons = [
   ["player-failed", { adapters: players({ play: "  .byte 2" }) }],
   ["unsupported-runtime", { adapters: players({ play: "  lda $d012\n  rts" }) }],
   ["timeout", { timeLimitMs: -1 }],
-  ["environment-mismatch", { adapters: players({ sidModels: ["6581"] }) }],
+  ["environment-mismatch", { adapters: [fakeAdapter("goattracker", (bytes) => ({ sidModels: [isOutput(bytes) ? "8580" : "6581"] }))] }],
   ["horizon-limited", { adapters: [fakeAdapter("goattracker", () => RAM_COUNTER)], limitCalls: 200 }],
   ["empty-comparison", { adapters: [fakeAdapter("goattracker", () => ({ play: note({ gate: 0x20 }) }))] }],
 ];
@@ -171,6 +171,43 @@ test("Furnace sides are compared over a limited horizon and have no audio", asyn
 test("the Furnace adapter is registered", async () => {
   const report = await verifyConversion(furnace(SONG), furnace(CHANGED), { env: {}, require: req("musical") });
   assert.deepEqual([report.guarantees.musical.reason, report.guarantees.musical.message], ["player-unavailable", "reference: FURNACE_REGDUMP is not set"]);
+});
+
+/** A player whose file stores `stored`, or that stores no model and assumes `assumed`. */
+const modelled = (pick) => [{
+  format: "goattracker",
+  async load(bytes) {
+    const { stored, assumed } = pick(bytes);
+    const project = await fakeAdapter("goattracker", () => (stored || assumed ? { sidModels: [stored ?? assumed] } : {})).load(bytes);
+    return { ...project, assumptions: assumed ? [{ field: "sidModel", value: assumed, reason: "r" }] : [] };
+  },
+}];
+const models = (report) => [report.environment.sids.map((s) => s.model), report.environment.assumptions.map((a) => [a.side, a.field, a.value])];
+
+test("V24: a side that assumes the SID model takes the stored one, on either side", async () => {
+  const bySide = (source, output) => modelled((bytes) => (isOutput(bytes) ? output : source));
+  for (const [source, output, side] of [
+    [{ stored: "8580" }, { assumed: "6581" }, "candidate"], [{ assumed: "6581" }, { stored: "8580" }, "reference"],
+    [{ stored: "8580" }, {}, "candidate"], [{}, { stored: "8580" }, "reference"],
+  ]) {
+    const report = await verify({ require: req("musical", "audio"), adapters: bySide(source, output) });
+    assert.equal(report.verdict, "PASS", JSON.stringify(report.guarantees));
+    assert.deepEqual(models(report), [["8580"], [[side, "sidModel", "8580"]]]);
+  }
+  const both = await verify({ require: req("musical", "audio"), adapters: bySide({ assumed: "8580" }, { assumed: "6581" }) });
+  assert.equal(both.verdict, "PASS", JSON.stringify(both.guarantees));
+  assert.deepEqual(models(both), [["8580"], [["reference", "sidModel", "8580"], ["candidate", "sidModel", "8580"]]]);
+  const stored = await verify({ require: req("musical"), adapters: bySide({ stored: "8580" }, { stored: "6581" }) });
+  assert.deepEqual([stored.verdict, stored.guarantees.musical.reason], ["INCONCLUSIVE", "environment-mismatch"]);
+});
+
+test("V74: the report lists the assumptions of both sides", async () => {
+  const assuming = [{
+    format: "goattracker",
+    load: async (bytes) => ({ ...(await fakeAdapter("goattracker", () => ({ sidModels: ["6581"] })).load(bytes)), assumptions: [{ field: "clock", value: "PAL", reason: isOutput(bytes) ? "o" : "s" }] }),
+  }];
+  const report = await verify({ adapters: assuming });
+  assert.deepEqual(report.environment.assumptions.map((a) => [a.side, a.reason]), [["reference", "s"], ["candidate", "o"]]);
 });
 
 // The command line.
