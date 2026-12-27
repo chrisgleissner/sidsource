@@ -169,8 +169,7 @@ test("differential: compensating the GoatTracker start-up latency reduces the A1
   if (aligned.ladder.levels.A1 === "not evaluated") return; // no pinned ROM images: nothing to compare
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gtalign-"));
   try {
-    fs.writeFileSync(path.join(dir, "song.sng"), VERSIONS.GTS5());
-    fs.writeFileSync(path.join(dir, "ref.sid"), gt2reloc(path.join(dir, "song.sng"), path.join(dir, "ref.sid")));
+    fs.writeFileSync(path.join(dir, "ref.sid"), await gt2reloc(VERSIONS.GTS5()));
     fs.writeFileSync(path.join(dir, "cand.sid"), compileScoreToSid(result.yaml));
     const unaligned = await ladder(dir, "ref.sid", "cand.sid", 6);
     assert.ok(aligned.ladder.a1.badWindows < unaligned.a1.badWindows, `${aligned.ladder.a1.badWindows} aligned, ${unaligned.a1.badWindows} not`);

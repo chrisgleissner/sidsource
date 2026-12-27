@@ -142,6 +142,8 @@ jobs:
             test/furnaceNative.test.mjs \
             test/interchangeJch.test.mjs \
             test/interchangeMus.test.mjs \
+            test/nativeAdapterGoatTracker.test.mjs \
+            test/nativeAdapterSidWizard.test.mjs \
             test/differentialTools.test.mjs 2>&1 | tee "$RUNNER_TEMP/differential.log"
           grep -q '^ℹ skipped 0$' "$RUNNER_TEMP/differential.log"
           grep -q '^ℹ fail 0$' "$RUNNER_TEMP/differential.log"
