@@ -162,7 +162,8 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const parseStart = now();
   // Export the same score a separate import would write. Approximate readers already
   // select and verify their output version during reconstruction.
-  const preferred = source.readIsApproximate ? { text: read.yaml } : preferredScoreVersion(read.yaml,
+  // An export does not change the version of the score it reads.
+  const preferred = source.readIsApproximate || (source.id === "sidwave" && target.id !== "sidwave") ? { text: read.yaml } : preferredScoreVersion(read.yaml,
     options.readOptions ? { readOptions: options.readOptions } : {});
   const yaml = preferred.text;
   let doc: ParsedSidwave;
