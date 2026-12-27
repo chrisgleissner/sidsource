@@ -55,3 +55,10 @@ test("a bend after a fast arpeggio keeps its register writes when the header can
   assert.equal(result, latest(score));
   assert.deepEqual(writes(result), writes(old));
 });
+
+test("convert keeps the version of a score that the user wrote", async () => {
+  const { convert } = await import("../src/interchange/convert.ts");
+  const text = "sidwave: 1.7\ntitle: Own\nvoices:\n  - { id: 1, waveform: triangle, patterns: { a: { groove: [C4, E4] } } }\ntimeline: [{ section: s, bars: 1, layers: { v1: a } }]\n";
+  const result = await convert(Buffer.from(text), { to: "midi", inputName: "own.yaml" });
+  assert.match(result.score, /^sidwave: "?1\.7"?$/m);
+});
