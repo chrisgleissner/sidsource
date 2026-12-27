@@ -14,3 +14,6 @@ artifacts/
 /site/dist/
 /test-results/
 /playwright-report/
+# Output and downloaded pandoc of the User's Guide (npm run guide)
+/guide/out/
+/guide/latex/bin/

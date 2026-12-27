@@ -1,0 +1,59 @@
+# Accepted lint: HR-GAP. The two SIDs start their notes together.
+# A second SID doubles the melody, slightly out of tune, and answers the bass.
+sidwave: 1.8
+title: "Mirror Lake"
+tempo: 93.98
+#[show sids
+sids:
+  - { id: left,  address: "$D400", model: "8580", pan: Left 3 }
+  - { id: right, address: "$D420", model: "8580", pan: Right 3 }
+#]
+instruments:
+  glass: { waveform: pulse, pulse_width: 0.2, adsr: [4, 9, 8, 9],
+           vibrato: { depth: 0.2, rate: 4.5, delay: 30, fade: 40 } }
+  deep:  { waveform: tri, adsr: [2, 9, 10, 7] }
+  haze:  { waveform: saw, adsr: [11, 9, 7, 10] }
+voices:
+  - id: 1
+    instrument: glass
+    patterns:
+      tune:
+        length: 0.5
+        groove:
+          - "F#5 ~ ~ A5 ~ ~ E5 ~ |"
+          - "E5 ~ ~ ~ C#5 ~ ~ - |"
+          - "D5 ~ ~ F#5 ~ ~ B4 ~ |"
+          - "D5 ~ B4 ~ ~ ~ ~ - |"
+          - "A5 ~ ~ F#5 ~ ~ D5 ~ |"
+          - "G5 ~ ~ ~ B5 A5 G5 ~ |"
+          - "E5 ~ ~ ~ ~ ~ F#5 G5 |"
+          - "F#5 ~ ~ ~ ~ ~ ~ - |"
+  - id: 2
+    echo: { voice: 1, delay_beats: 0.75, volume: 0.45 }
+  - id: 3
+    instrument: deep
+    patterns:
+      water:
+        length: 0.5
+        groove:
+          - "D2 ~ A2 ~ D3 ~ A2 ~ |"
+          - "C#2 ~ A2 ~ E3 ~ A2 ~ |"
+          - "B1 ~ F#2 ~ B2 ~ F#2 ~ |"
+          - "G1 ~ D2 ~ G2 ~ D2 ~ |"
+          - "D2 ~ A2 ~ F#3 ~ A2 ~ |"
+          - "E2 ~ B2 ~ G3 ~ B2 ~ |"
+          - "A1 ~ E2 ~ A2 ~ C#3 ~ |"
+          - "D2 ~ A2 ~ D3 ~ ~ - |"
+#[show copies
+  - id: 4
+    unison: { voice: 1, detune: 9 }
+  - id: 5
+    follow: { voice: 3, delay_beats: 1, transpose: 24, level: 5,
+              instrument: glass }
+#]
+timeline:
+  - { bars: 8, levels: { v1: f }, layers: { v3: water } }
+  - { bars: 8, levels: { v1: f }, layers: { v1: tune, v3: water } }
+  - { bars: 8, levels: { v1: ff }, layers: { v1: "tune", v3: water } }
+  - { bars: 2, level: p, layers: { v3: water } }
+end: { hold_beats: 2 }

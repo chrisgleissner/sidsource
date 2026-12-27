@@ -1,0 +1,60 @@
+# A slash glides into a note; portamento says how long the glide takes.
+sidwave: 1.8
+title: "Harbour Lights"
+tempo: 107.4
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  lead: { waveform: pulse, pulse_width: 0.3, adsr: [3, 9, 10, 8],
+          vibrato: { depth: 0.3, rate: 5, delay: 20, fade: 30 } }
+  keys: { waveform: pulse, pulse_width: 0.35, adsr: [0, 8, 5, 6],
+          wavetable: [{ note: chord, frames: 2, octaves: 2, order: updown }] }
+  bass: { waveform: tri, adsr: [0, 8, 11, 4], gate_off: 2, portamento: 9 }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      tune:
+        length: 0.5
+        groove:
+          - "A4 ~ D5 ~ F5 E5 D5 ~ |"
+          - "F5 ~ ~ D5 /A#4 ~ ~ ~ |"
+          - "C5 ~ F5 ~ A5 G5 F5 ~ |"
+          - "G5 ~ ~ E5 /C5 ~ ~ - |"
+          - "D5 ~ G5 ~ A#5 A5 G5 ~ |"
+          - "F5 ~ ~ E5 /D5 ~ A4 ~ |"
+          - "G5 ~ ~ F5 E5 ~ D5 ~ |"
+          - "C#5 ~ ~ ~ E5 ~ A4 - |"
+  - id: 2
+    instrument: keys
+    patterns:
+      chords:
+        length: 0.5
+        groove:
+          - "D4:m ~ - D4:m - D4:m ~ - |"
+          - "A#3: ~ - A#3: - A#3: ~ - |"
+          - "F4: ~ - F4: - F4: ~ - |"
+          - "C4: ~ - C4: - C4: ~ - |"
+          - "G3:m ~ - G3:m - G3:m ~ - |"
+          - "D4:m ~ - D4:m - D4:m ~ - |"
+          - "E4:m7b5 ~ - E4:m7b5 - E4:m7b5 ~ - |"
+          - "A3:7 ~ - A3:7 - A3:7 ~ - |"
+  - id: 3
+    instrument: bass
+    patterns:
+#[show
+      walk:
+        length: 0.5
+        groove:
+          - "D2 ~ ~ D2 - D2 /A2 ~ |"
+          - "A#1 ~ ~ A#1 - A#1 /F2 ~ |"
+          - "F2 ~ ~ F2 - F2 /C3 ~ |"
+          - "C2 ~ ~ C2 - C2 /G2 ~ |"
+          - "G2 ~ ~ G2 - G2 /D3 ~ |"
+          - "D2 ~ ~ D2 - D2 /A2 ~ |"
+          - "E2 ~ ~ E2 - E2 /A#2 ~ |"
+          - "A1 ~ ~ A1 - A1 C#2 E2 |"
+#]
+timeline:
+  - { bars: 4, levels: { v2: mf, v3: mf }, layers: { v2: chords, v3: walk } }
+  - { bars: 8, levels: { v2: mf }, layers: { v1: tune, v2: chords, v3: walk } }
+  - { bars: 8, levels: { v2: f }, layers: { v1: tune, v2: chords, v3: walk } }
