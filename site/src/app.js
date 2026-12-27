@@ -471,13 +471,13 @@ function drawRaster() {
   g.textAlign = "center";
   g.font = '64px "IBM Plex Mono", monospace';
   g.fillText(`${share} %`, width / 2, height / 2 - 8);
-  g.font = '30px "IBM Plex Mono", monospace';
+  g.font = '36px "IBM Plex Mono", monospace';
   g.fillText(`${count} of 312 raster lines`, width / 2, height / 2 + 52);
   g.fillText(`music: ${song.title}`, width / 2, height / 2 + 102, (width * 5) / 6 - 24);
 }
 pick.addEventListener("change", drawRaster);
 drawRaster();
-document.fonts.load('30px "IBM Plex Mono"').then(drawRaster, () => {});
+document.fonts.load('36px "IBM Plex Mono"').then(drawRaster, () => {});
 
 // ---- your own SID file ------------------------------------------------------------------
 

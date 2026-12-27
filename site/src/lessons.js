@@ -13,11 +13,11 @@ export const LESSONS = [
     change: "Turn C4 into G4, or pulse into triangle.",
     score: `${head("One note", 93.98)}voices:
   - id: 1
-    # pulse, saw, triangle or noise
+    # or saw, triangle, noise
     waveform: pulse
     # 0.5 is a square wave
     pulse_width: 0.4
-    # attack, decay, sustain, release
+    # attack decay sustain release
     adsr: [1, 9, 8, 9]
     patterns:
       tune: { length: 4, groove: "C4" }
