@@ -10,7 +10,7 @@ import type { ParsedSidwave } from "../sidwave.js";
 import { InterchangeLimitError } from "./errors.js";
 import { exportEvents, type ExportedInstrument, type ExportedScore, type ExportedWaveStep } from "./events.js";
 import { trackerVoices } from "./trackerVoices.js";
-import { firstFrameProgram, filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { firstFrameProgram, restartEnvelope, filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { LossCode, loss } from "./loss.js";
 import { planRowGrid } from "./rowGrid.js";
 import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
@@ -233,6 +233,9 @@ export function swmInstrumentFor(inst: ExportedInstrument, name: string, options
   const ft = ftRows.length ? flat(ftRows) : [];
   const data = new Uint8Array(16 + wf.length + pw.length + ft.length);
   data.set([0x1a, 0x0f, 0x00, (program.adsr[0] << 4) | program.adsr[1], (program.adsr[2] << 4) | program.adsr[3], vib.control, vib.delay, 0, 1, 0, 16 + wf.length, 16 + wf.length + pw.length, 0, 0, 0, 0x09], 0);
+  // The restart envelope of the editor's default unless the score has one that is not zero.
+  const [restartAd, restartSr] = restartEnvelope(program);
+  if (restartAd || restartSr) data.set([restartAd, restartSr], 1);
   data.set(wf, 16);
   data.set(pw, 16 + wf.length);
   data.set(ft, 16 + wf.length + pw.length);

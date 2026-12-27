@@ -506,7 +506,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",

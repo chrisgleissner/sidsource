@@ -380,3 +380,14 @@ test("export does not pad a song to the pattern length, so it loops where the sc
   assert.ok(result.report.rows < 32, String(result.report.rows));
   for (const pattern of parseSwm(result.bytes).patterns) assert.equal(pattern.length, result.report.rows);
 });
+
+test("export writes the hard restart envelope of the score, and the editor's default when it is zero", () => {
+  const registers = (adsr) => {
+    const score = { sidwave: 1.7, title: "Restart", tempo: 125.3114, instruments: { a: { waveform: "saw", adsr: [0, 4, 8, 3], ...(adsr ? { hard_restart: { adsr } } : {}) } },
+      voices: [{ id: 1, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: "C4 C4 C4 C4" } } }],
+      timeline: [{ section: "one", bars: 1, layers: { v1: "p" } }] };
+    return [...parseSwm(exportSwm(parseSidwave(yaml.stringify(score))).bytes).instruments[0].data.slice(1, 3)];
+  };
+  assert.deepEqual(registers([1, 2, 3, 4]), [0x12, 0x34]);
+  assert.deepEqual(registers(), [0x0f, 0x00]);
+});

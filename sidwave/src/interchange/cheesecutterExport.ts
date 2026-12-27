@@ -11,7 +11,7 @@ import { exportEvents, type EventExportOptions, type ExportedInstrument, type Ex
 import { InterchangeLimitError } from "./errors.js";
 import { trackerVoices } from "./trackerVoices.js";
 import { LossCode, loss } from "./loss.js";
-import { firstFrameProgram, filterTable, perCall, programOf, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { firstFrameProgram, restartEnvelope, filterTable, perCall, programOf, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { gridFromFrames, planRowGrid } from "./rowGrid.js";
 import { REST_ROWS, packOrders, silentOrder, voiceOrder, type PackedList } from "./trackOrder.js";
 import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
@@ -368,6 +368,8 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
     return commandRow(2, 0, lo);
   };
   const names: string[] = [];
+  /** Hard restart envelope of each instrument written: the AD of the restart is one byte for the song, the SR one per instrument. */
+  const restarts = new Map<number, { ad: number; own: number }>();
   const instrumentFor = (note: ExportedNote): number => {
     const key = `${note.instrument}:${note.percussion ? note.drum ?? "" : ""}`;
     let id = instMap.get(key);
@@ -458,7 +460,9 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
     instTable[3 * CT.INSTRUMENTS + id] = testStart ? 0x09 : (wprogram?.restart ?? wave) | 1;
     instTable[4 * CT.INSTRUMENTS + id] = filterByte;
     instTable[5 * CT.INSTRUMENTS + id] = pulseByte;
-    instTable[6 * CT.INSTRUMENTS + id] = 0;
+    const [restartAd, restartSr] = restartEnvelope(program);
+    restarts.set(id, { ad: restartAd, own: ad });
+    instTable[6 * CT.INSTRUMENTS + id] = restartSr;
     instTable[7 * CT.INSTRUMENTS + id] = start;
     names[id] = (inst?.name ?? `inst ${note.instrument}`).replace(/^lib:/, "").slice(0, 31);
     if (program && slideCommand(program) !== undefined) { /* written on the rows of its notes */ } else if (program?.slide && !(flatWave?.slide && wprogram && !flatWave.steps.some((step) => (step.offset ?? 0) < 0))) usedSlide++;
@@ -535,7 +539,18 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
   if (pulseDropped) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${pulseDropped} pulse table(s) do not fit the 63 entries of the pulse program; those instruments keep their fixed pulse width.`, { count: pulseDropped }));
   if (approximatedSteps) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${approximatedSteps} pulse or filter step(s) are rounded: an add per call is a whole number up to 255 (pulse) or an even number up to 254 (filter), a cadence is averaged, and a filter step of one call sets its cutoff.`, { count: approximatedSteps }));
   if (droppedJumps) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${droppedJumps} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: droppedJumps }));
-  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."));
+  // The restart AD of most instruments is the song's (first hi byte of the command table); bit 5 of an instrument's restart type
+  // makes it restart with its own AD instead.
+  const restartAds = [...restarts.values()].map((r) => r.ad);
+  const songAd = restartAds.reduce((best, ad) => (restartAds.filter((x) => x === ad).length > restartAds.filter((x) => x === best).length ? ad : best), restartAds[0] ?? 0);
+  im[p[O.commandTable]! + 0x40] = songAd;
+  let restartDropped = 0;
+  for (const [id, { ad, own }] of restarts) {
+    if (ad === songAd) continue;
+    if (ad === own) instTable[2 * CT.INSTRUMENTS + id]! |= 0x20; else restartDropped++;
+  }
+  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."));
+  if (restartDropped) losses.push(loss(LossCode.HARD_RESTART_APPROXIMATED, "approx", `${restartDropped} instrument(s) restart with another attack and decay: CheeseCutter has one for the whole song.`, { count: restartDropped }));
   losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
   const offGrid = ownOrders?.filter((order) => order.error > 0) ?? [];
   if (offGrid.length) losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", `The length or the loop point of ${offGrid.length} voice(s) is not on a row line; they are moved by up to ${Math.max(...offGrid.map((order) => order.error))} frame(s), so these voices drift against the others at every repeat.`, { count: offGrid.length }));

@@ -537,3 +537,13 @@ test("restart waveform $09 of an imported song is exported as $09 alone, in Chee
   const swm = parseSwm(exportSwm(doc).bytes);
   for (const instrument of swm.instruments) assert.ok(!instrumentTables(instrument.data, "i").wf.some((row) => row.a === 0x09));
 });
+
+test("export writes the hard restart envelope of the score: one attack and decay per song, sustain and release per instrument", () => {
+  const instrument = (adsr) => ({ waveform: "saw", adsr: [0, 4, 8, 3], hard_restart: { adsr } });
+  const score = { sidwave: 1.7, title: "Restart", tempo: 125.3114, instruments: { a: instrument([0, 15, 1, 1]), b: instrument([0, 4, 2, 2]) },
+    voices: [{ id: 1, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: ["C4", "C4", { note: "C4", inst: "b" }, "C4"] } } }],
+    timeline: [{ section: "one", bars: 1, layers: { v1: "p" } }] };
+  const result = exportCheeseCutter(parseSidwave(yaml.stringify(score)), { driver: ctFile(smallSong()) });
+  const restarts = Object.values(yaml.parse(importCheeseCutter(result.bytes).yaml).instruments).map((i) => i.hard_restart.adsr);
+  assert.deepEqual(restarts, [[0, 15, 1, 1], [0, 4, 2, 2]]);
+});

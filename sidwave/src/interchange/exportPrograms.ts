@@ -43,6 +43,14 @@ export function firstFrameProgram(program: InstrumentProgram, always = false): I
   };
 }
 
+/** The hard-restart envelope of an instrument as the AD and SR registers; zero, the SIDWave default, when its notes only close the gate. */
+export function restartEnvelope(program: InstrumentProgram | undefined): [number, number] {
+  const restart = program?.hardRestart;
+  if (!restart || restart === "none") return [0, 0];
+  const [a, d, s, r] = restart.adsr;
+  return [(a << 4) | d, (s << 4) | r];
+}
+
 /** A table without jump steps: playback continues at step `loop` after the last step, or stays on it. */
 export interface FlatTable<S> {
   steps: S[];

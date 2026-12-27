@@ -623,3 +623,14 @@ test("hard_restart.test is the oscillator reset flag in both directions, without
   const rows = (song) => Array.from({ length: 3 }, (_, r) => [song.image[L.wave + r], song.image[L.wave + 256 + r]]);
   assert.deepEqual(rows(again), rows(parseSf2(result.bytes)));
 });
+
+test("export writes the hard restart envelope of each instrument to a row of the hard restart table", () => {
+  const instrument = (v) => ({ waveform: "saw", adsr: [0, 4, 8, 3], hard_restart: { adsr: [v, v, v, v] } });
+  const score = { sidwave: 1.7, title: "Restart", tempo: 125.3114, instruments: { a: instrument(1), b: instrument(2) },
+    voices: [{ id: 1, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: ["C4", "C4", { note: "C4", inst: "b" }, "C4"] } } }],
+    timeline: [{ section: "one", bars: 1, layers: { v1: "p" } }] };
+  const result = exportSf2(parseSidwave(yaml.stringify(score)), { driver: smallSf2() });
+  // The reader turns the rows that the flags select into the envelopes of the imported instruments.
+  const restarts = Object.values(yaml.parse(importSf2(result.bytes).yaml).instruments).map((i) => i.hard_restart.adsr);
+  assert.deepEqual(restarts, [[1, 1, 1, 1], [2, 2, 2, 2]]);
+});
