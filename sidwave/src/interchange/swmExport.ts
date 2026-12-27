@@ -461,7 +461,7 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
   for (let t = 0; t < channels; t++) {
     const order: number[] = [];
     for (let c = 0; c < chunks; c++) {
-      const from = cuts[c]!, to = changes.length ? cuts[c + 1] ?? rowCount : from + P;
+      const from = cuts[c]!, to = changes.length ? cuts[c + 1] ?? rowCount : Math.min(from + P, rowCount);
       const rows = trackRows[t]!.slice(from, to);
       while (rows.length < to - from) rows.push({ note: 0 });
       const change = changes.find((segment) => segment.startRow === from);

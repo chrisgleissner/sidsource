@@ -368,3 +368,15 @@ test("hard_restart.test is read from a first-frame waveform with TEST, not from 
   assert.equal(restart(0x09).test, true);
   assert.equal(restart(0x01).test, undefined);
 });
+
+test("export does not pad a song to the pattern length, so it loops where the score loops", () => {
+  const doc = parseSidwave(yaml.stringify({
+    sidwave: 1.7, title: "Short", tempo: 125.3114,
+    instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
+    voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C4 E4 G4 E4" } } }],
+    timeline: [{ section: "one", bars: 1, layers: { v1: "a" } }],
+  }));
+  const result = exportSwm(doc);
+  assert.ok(result.report.rows < 32, String(result.report.rows));
+  for (const pattern of parseSwm(result.bytes).patterns) assert.equal(pattern.length, result.report.rows);
+});
