@@ -105,17 +105,16 @@ async function prepare(request) {
   const key = keyOf(request);
   if (warm?.key === key) return;
   warm?.tune.then(drop);
-  const mine = { key };
-  mine.tune = load(request).then(async (tune) => {
-    // Gives way to a tune that is asked for meanwhile.
-    for (let i = 0; i < AHEAD_SECONDS * 10 && warm === mine && tune.alive; i++) {
-      advance(tune, FRAMES_PER_CHUNK);
-      await nextTask();
-    }
-    return tune;
-  });
+  // play() takes the engines as soon as they are loaded, whatever has been rendered ahead by then.
+  const mine = { key, tune: load(request) };
   warm = mine;
-  await mine.tune;
+  const tune = await mine.tune;
+  // Gives way to a tune that is asked for meanwhile.
+  for (let i = 0; i < AHEAD_SECONDS * 10 && warm === mine && tune.alive; i++) {
+    advance(tune, FRAMES_PER_CHUNK);
+    await nextTask();
+  }
+  if (warm === mine) self.postMessage({ type: "warmed" });
 }
 
 // ---- loops that can take each other's place ---------------------------------------------

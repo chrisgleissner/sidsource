@@ -39,7 +39,6 @@
   <div class="pitch">
     <!-- 1982: the Commodore 64 with its SID 6581 went on sale that year. Source: https://en.wikipedia.org/wiki/Commodore_64 -->
     <h1 id="h-hero">In 1982 a chip gave a home computer <em>three voices</em>.</h1>
-    <p class="lead">People are still finding out what they can say.</p>
     <p class="what"><!--BESIDE--></p>
     <p class="actions">
       <button type="button" class="main" id="hero-play" data-song="<!--HEADLINE-NAME-->">Play “<!--HEADLINE-->”</button>
@@ -76,7 +75,7 @@
 
 <section class="wrap" id="the-score" aria-labelledby="h-score">
   <h2 id="h-score">The score</h2>
-  <p class="intro">This is <!--HEADLINE--> as text: change it and listen.</p>
+  <p class="intro"><!--HEADLINE--> as text. Change it.</p>
 <!--FACTS-->
 <!--STEPS-->
   <div class="chips" role="group" aria-label="Go to">
@@ -87,8 +86,7 @@
     <button type="button" data-jump="pattern">Pattern</button>
     <button type="button" data-jump="order">Order</button>
   </div>
-  <label for="song-score" class="visually-hidden">The score of <!--HEADLINE--></label>
-  <textarea id="song-score" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="22"></textarea>
+  <textarea id="song-score" aria-label="The score" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="22"></textarea>
   <p class="actions">
     <button type="button" class="main" id="score-play">Play</button>
     <button type="button" id="score-prg">Download .prg</button>
@@ -116,8 +114,7 @@
       <ul id="loss-list"></ul>
       <button type="button" class="quiet" id="loss-all" hidden>Show all</button>
     </div>
-    <label for="brought-score" class="visually-hidden">The score of your song</label>
-    <textarea id="brought-score" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="16"></textarea>
+    <textarea id="brought-score" aria-label="Your score" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="16"></textarea>
     <p class="actions">
       <button type="button" class="main" id="brought-play">Play</button>
 <!--EXPORTS-->
@@ -127,9 +124,9 @@
   </div>
 <!--FLOW-->
   <ul class="why">
-    <li>See what changed: <code>sidwave diff old.yaml new.yaml</code></li>
-    <li>Keep it in git, build it into a game: <code>sidwave compile song.yaml --target game --origin 0x1000</code></li>
-    <li>Transpose it: <code>sidwave transform song.yaml --transpose 2 -o up.yaml</code></li>
+    <li>Compare: <code>sidwave diff old.yaml new.yaml</code></li>
+    <li>Build into a game: <code>sidwave compile song.yaml --target game --origin 0x1000</code></li>
+    <li>Transpose: <code>sidwave transform song.yaml --transpose 2 -o up.yaml</code></li>
   </ul>
   <p><a href="guide/03-from-your-tracker.html">From your tracker to a score</a> · <a href="guide/14-moving.html">All formats and limits</a></p>
 </section>
@@ -183,7 +180,7 @@
 
 <section class="wrap big" id="chord" aria-labelledby="h-chord">
   <h2 id="h-chord">One voice, a whole chord</h2>
-  <p class="intro">Speed up the notes until you hear a chord.</p>
+  <p class="intro">Faster, until it is a chord.</p>
   <div class="chord">
     <p class="notes" aria-label="The note the voice is playing now">
       <span data-note="4455">C</span><span data-note="5613">E</span><span data-note="6675">G</span>
@@ -231,13 +228,13 @@
 
 <section class="wrap big" id="start" aria-labelledby="h-start">
   <h2 id="h-start">Start</h2>
-  <p>Use Node.js 22.12 or later. On Linux, install <code>aplay</code> (<code>alsa-utils</code>) if you have no audio player.</p>
+  <p>Needs Node.js 22.12 or later.</p>
   <!-- first-path -->
   <div class="copy"><pre><code id="cmd">npm install sidwave
 npx sidwave examples chiptune_drive -o .
 npx sidwave play chiptune_drive.yaml</code></pre><button type="button" id="copy">Copy</button></div>
   <!-- /first-path -->
-  <p>Save a change while it plays. Press Ctrl-C to stop.</p>
+  <p>Hear each saved edit.</p>
   <!-- first-path -->
   <pre><code>npx sidwave watch chiptune_drive.yaml</code></pre>
   <!-- /first-path -->

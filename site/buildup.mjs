@@ -7,11 +7,11 @@ const BARS = 8;
 export const PASSAGE = "b";
 
 export const STEPS = [
-  { name: "Notes", line: "The lead alone, one plain waveform." },
-  { name: "Voices", line: "Bass and chords join, still plain." },
-  { name: "Envelopes and pulse tables", line: "Each instrument gets its envelope and pulse width." },
-  { name: "Wave tables and drums", line: "Arpeggios, attacks, and drums on the free rows." },
-  { name: "Filter and effects", line: "The passage exactly as it is in the song." },
+  { name: "Notes", line: "Lead only, plain." },
+  { name: "Voices", line: "Bass and chords, plain." },
+  { name: "Envelopes and pulse tables", line: "Envelopes and pulse widths." },
+  { name: "Wave tables and drums", line: "Arpeggios and drums." },
+  { name: "Filter and effects", line: "As in the song." },
 ];
 
 /** The step from which a field of an instrument, a voice or a section is there. */

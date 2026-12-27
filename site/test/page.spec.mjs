@@ -89,12 +89,10 @@ test.describe("sound and picture", () => {
     await page.addInitScript({ path: probe });
     await page.goto("./");
     await page.waitForLoadState("load");
-    const engine = page.waitForResponse((response) => response.url().endsWith(".wasm"), { timeout: 30_000 });
     await page.mouse.move(100, 100);
     await page.mouse.move(300, 300, { steps: 4 });
-    await engine;
-    // The engine renders the start of the tune.
-    await page.waitForTimeout(3000);
+    // The engine is loaded and the start of the tune rendered: how long that takes depends on the machine.
+    await expect.poll(() => page.evaluate(() => window.sidwavePlayer.warmed)).toBe(true);
     await page.locator("#hero-play").click();
     await expect.poll(() => page.evaluate(() => window.__probe.frames.filter((f) => f.moving).length)).toBeGreaterThan(5);
     const { sound, trace } = await page.evaluate(() => window.__probe.report());
@@ -235,6 +233,7 @@ test.describe("without JavaScript", () => {
   });
 });
 
+// Words a visitor reads: code, register values and the options of a list are not counted.
 test("the front page stays short and links to the longer guide", async ({ page }) => {
   await page.goto("./");
   await expect(page.locator("#faq details")).toHaveCount(8);
@@ -248,8 +247,9 @@ test("the front page stays short and links to the longer guide", async ({ page }
   await expect(page.locator("#step-tabs li")).toHaveCount(3);
   expect(await page.locator("#credits").evaluate((node) => node.innerText.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length)).toBeLessThanOrEqual(90);
   const words = await page.evaluate(() => {
-    for (const node of document.querySelectorAll(".editor, #faq, #tips, #credits")) node.hidden = true;
+    for (const node of document.querySelectorAll(".editor, #faq, #tips, #credits, pre, code, select, .live-values")) node.hidden = true;
     for (const node of document.querySelectorAll("#songs details, #one-note details")) node.open = true;
+    document.querySelector("#songs").style.contentVisibility = "visible";
     return document.body.innerText.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
   });
   expect(words).toBeLessThanOrEqual(450);

@@ -163,8 +163,8 @@ const stepsHtml = `  <ol class="build" id="build" aria-label="Eight bars, built 
 writeFileSync(join(out, "score.json"), JSON.stringify({ title: whole.meta.title, source: example(HEADLINE.name), steps }));
 const count = (n) => n.toLocaleString("en-US");
 const FACTS = [
-  ["PRG size", `${count(whole.result.prg.length)} bytes`],
-  ["Player calls", `${Math.round(whole.result.framesPerSecond)} a second`],
+  ["PRG", `${count(whole.result.prg.length)} bytes`],
+  ["Calls", `${Math.round(whole.result.framesPerSecond)} a second`],
   ["Peak raster lines", `${Math.ceil((whole.meta.cycles * whole.meta.calls) / 63)} of 312`],
   ["Instruments", Object.keys(parseSidwave(example(HEADLINE.name)).instruments).length],
 ];

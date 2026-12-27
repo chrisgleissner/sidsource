@@ -24,6 +24,7 @@ export function createPlayer() {
     engine: "sidlite",
     soloVoice: -1,
     loudest: 0, // highest output peak since the page was loaded
+    warmed: false, // whether the start of the prepared tune is rendered
     onChange(listener) { listeners.add(listener); },
   };
   const emit = (kind) => listeners.forEach((listener) => listener(kind, player));
@@ -87,7 +88,8 @@ export function createPlayer() {
       if (data.type === "rendered") {
         waiting.get(data.id)?.(data.chunk);
         waiting.delete(data.id);
-      } else if (data.type === "started" && data.id === id && player.state === "loading") setState("playing");
+      } else if (data.type === "warmed") player.warmed = true;
+      else if (data.type === "started" && data.id === id && player.state === "loading") setState("playing");
       else if (data.type === "switched" && data.id === id && pending?.track.loop.key === data.key) {
         player.current = pending.track;
         const { resolve } = pending;
