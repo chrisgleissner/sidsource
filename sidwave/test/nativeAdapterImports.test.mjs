@@ -1,5 +1,5 @@
 // V51: a native adapter imports no SIDWave importer, exporter or tracker parser, directly or through another module.
-import { test } from "node:test";
+import test from "#test/runner";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";

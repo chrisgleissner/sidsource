@@ -1,5 +1,5 @@
 // The native adapter of SID Factory II: original songs, saved with the drivers of the pinned upstream sources.
-import { test } from "node:test";
+import test from "#test/runner";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";

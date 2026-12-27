@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { test } from "node:test";
+import test from "#test/runner";
 import { secondSidAddress, sidWizardAdapter } from "../src/verify/native/adapters/sidwizard.ts";
 import { readSidWizard } from "../src/verify/native/adapters/sidwizardContainer.ts";
 import { buildSwm, instrumentBytes, P1, P2, HAND, HAND_SWS } from "./helpers/swmKit.mjs";

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import test from "#test/runner";
 import { goatTrackerAdapter, GOATTRACKER_EDITOR, gtCyclesPerCall, gtDefaultTempo } from "../src/verify/native/adapters/goattracker.ts";
 import { readGoatTracker } from "../src/verify/native/adapters/goattrackerContainer.ts";
 import { gts, VERSIONS } from "./helpers/gtFixtures.mjs";
