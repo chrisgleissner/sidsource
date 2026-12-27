@@ -3,13 +3,17 @@ import test from "#test/runner";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
+import { assemblyToPrg } from "6502-toolkit/assembler";
 import { parseSidwave } from "../src/sidwave.js";
 import { exportCheeseCutter } from "../src/interchange/cheesecutterExport.ts";
 import { parseCheeseCutter, writeCheeseCutter } from "../src/interchange/cheesecutter.ts";
 import { cheeseCutterAdapter, loadCheeseCutter } from "../src/verify/native/adapters/cheesecutter.ts";
+import { CHEESECUTTER_PLAYERS } from "../src/verify/native/adapters/driverHashes.ts";
+import { captureExecution, callWrites } from "../src/verify/native/execution.ts";
 import { buildCtPlayer } from "./helpers/ctPlayerBuild.mjs";
 import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
-import { ctFile, ctInflated, orderList } from "./helpers/ctFixtures.mjs";
+import { A, ctFile, ctInflated, orderList } from "./helpers/ctFixtures.mjs";
 import { NOTES, assertBar, assertRepeatable, midiOf, score } from "./helpers/nativeAdapterSongs.mjs";
 
 const player = buildCtPlayer();
@@ -91,4 +95,96 @@ test("the restart window of a CheeseCutter instrument follows its restart type",
   const [{ restartWindow }] = load(bytes).subtunes;
   const window = (attackDecay, sustainRelease) => restartWindow({ sid: 0, voice: 0, call: 8, attackDecay, sustainRelease }, 1);
   assert.deepEqual([window(0x12, 0x34), window(0x56, 0x78), window(0xfe, 0xdc)], [2, 0, 0]);
+});
+
+// The tests below need no CheeseCutter: a player of a few instructions is added to the pins for one test.
+const STAND_IN = assemblyToPrg(`
+* = $1000
+  jmp init
+  jmp frame
+  jmp extra
+init:
+  rts
+frame:
+  lda #1
+  sta $d418
+  rts
+extra:
+  lda #2
+  sta $d418
+  rts
+`).subarray(2);
+const VOICE_FLAGS = 0x1900, TRANSPOSE = 0x1944;
+const HASHED = [[0x0fa0, 0x0ff6], [0x1000, 0x1000 + STAND_IN.length]];
+
+/** A song file with the stand-in player; `slots[n]` are the three order lists of slot n. */
+function standIn({ slots, multiplier = 1, clock = 0, version, instruments = {} }) {
+  const data = ctInflated({ subtunes: slots, multiplier, clock, instruments, speed: 7, ...(version ? { version } : {}) });
+  data.set(STAND_IN, 0x1000);
+  data[TRANSPOSE] = 5;
+  return ctFile(data);
+}
+
+function withStandIn(voices, use) {
+  const data = ctInflated({ orders: [orderList([]), orderList([]), orderList([])] });
+  data.set(STAND_IN, 0x1000);
+  const hash = createHash("sha256");
+  for (const [from, to] of HASHED) hash.update(data.subarray(from, to));
+  const pins = CHEESECUTTER_PLAYERS.length;
+  CHEESECUTTER_PLAYERS.push({ voices, sha256: hash.digest("hex"), voiceFlags: VOICE_FLAGS, hashed: HASHED, transposeShadow: [TRANSPOSE, TRANSPOSE + 1] });
+  try { return use(); } finally { CHEESECUTTER_PLAYERS.length = pins; }
+}
+
+/** Order lists that are different for every `n`. */
+const slot = (n) => [0, 1, 2].map((voice) => orderList([[0, n * 3 + voice + 1]]));
+const bytesAt = (subtune, address, length) => [...subtune.image.memory[0].data.subarray(address, address + length)];
+
+test("stand-in player: every subtune is prepared with its order lists, its speed and the editor flag", () => {
+  withStandIn(3, () => {
+    const project = load(standIn({ slots: [slot(0), slot(1)] }));
+    assert.equal(project.subtunes.length, 2);
+    project.subtunes.forEach((subtune, i) => {
+      [A.track1, A.track2, A.track3].forEach((at, voice) => assert.deepEqual(bytesAt(subtune, at, 1024), [...slot(i)[voice]], `subtune ${i}, voice ${voice}`));
+      assert.deepEqual(bytesAt(subtune, A.songsets, 8), [A.track1, A.track2, A.track3].flatMap((at) => [at & 255, at >> 8]).concat(7, 7));
+      assert.deepEqual([bytesAt(subtune, VOICE_FLAGS + 3, 1)[0], bytesAt(subtune, TRANSPOSE, 1)[0]], [1, 0]);
+      const { initAddress, playAddress, clock, cyclesPerCall, sidAddresses, bankRegister } = subtune.image;
+      assert.deepEqual([initAddress, playAddress, clock, cyclesPerCall, sidAddresses, bankRegister, subtune.startupCalls], [0x1000, 0x1003, "PAL", 19656, [0xd400], 0x35, 4]);
+    });
+  });
+});
+
+test("stand-in player: a multiplier calls the frame routine once per frame and the extra routine otherwise", () => {
+  withStandIn(3, () => {
+    const [subtune] = load(standIn({ slots: [slot(0)], multiplier: 3, clock: 1 })).subtunes;
+    assert.deepEqual([subtune.image.clock, subtune.image.cyclesPerCall, subtune.startupCalls], ["NTSC", 5698, 12]);
+    const run = captureExecution(subtune.image, { maxCalls: 12 });
+    const values = Array.from({ length: 6 }, (_, call) => run.value[callWrites(run, call + 1).from]);
+    assert.deepEqual(values, [1, 2, 2, 1, 2, 2]);
+  });
+});
+
+test("stand-in player: a stereo subtune takes two slots and plays on two SIDs", () => {
+  withStandIn(6, () => {
+    const project = load(standIn({ slots: [slot(0), slot(1), slot(2), slot(3)], version: 129 }));
+    assert.equal(project.subtunes.length, 2);
+    project.subtunes.forEach((subtune, i) => {
+      assert.deepEqual(subtune.image.sidAddresses, [0xd400, 0xd420]);
+      [A.track1, A.track2, A.track3, A.track4, A.track5, A.track6].forEach((at, voice) =>
+        assert.deepEqual(bytesAt(subtune, at, 1024), [...slot(2 * i + Math.floor(voice / 3))[voice % 3]], `subtune ${i}, voice ${voice}`));
+    });
+    // A mono file does not match a stereo player.
+    assert.equal(loadCheeseCutter(standIn({ slots: [slot(0)] })).reason, "player-unverified");
+  });
+});
+
+test("stand-in player: the restart window is two frames of calls for an instrument with a hard restart, at most 3", async () => {
+  await withStandIn(3, () => {
+    const windows = (multiplier) => {
+      const bytes = standIn({ slots: [slot(0)], multiplier, instruments: { 1: [0x12, 0x34, 0x80], 2: [0x56, 0x78, 0x00] } });
+      const [{ restartWindow }] = load(bytes).subtunes;
+      return [[0x12, 0x34], [0x56, 0x78]].map(([attackDecay, sustainRelease]) => restartWindow({ sid: 0, voice: 0, call: 8, attackDecay, sustainRelease }, 1));
+    };
+    assert.deepEqual([windows(1), windows(3)], [[2, 0], [3, 0]]);
+  });
+  assert.equal((await cheeseCutterAdapter.load(Buffer.alloc(8), { env: {}, signal: AbortSignal.abort() })).reason, "timeout");
 });

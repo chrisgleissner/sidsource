@@ -43,16 +43,11 @@ async function itself(bytes, format) {
 test("a GoatTracker song passes against itself, audio included", { skip: noGt }, () => itself(gts(), "goattracker"));
 test("a SID-Wizard module passes against itself, audio included", { skip: noSwm }, () => itself(HAND(), "sidwizard"));
 test("a stereo SID-Wizard module passes against itself, audio included", { skip: noSwm }, () => itself(HAND_SWS(), "sidwizard"));
-test("a SID-Wizard module at frame speed 2 loads a CIA timer and is INCONCLUSIVE", { skip: noSwm }, async () => {
-  const bytes = buildSwm({
+test("a SID-Wizard module at frame speed 2, called by its CIA timer, passes against itself, audio included", { skip: noSwm }, () =>
+  itself(buildSwm({
     speed: 2, seqs: [[1, 0xff, 0x00], [2, 0xff, 0x00], [0xfe]], patterns: [P1, P2],
     instruments: [instrumentBytes({ name: "LEAD" }), instrumentBytes({ name: "PULSE", pulse: 0x800 })],
-  });
-  const file = { bytes: Buffer.from(bytes), format: "sidwizard", name: "song.swm" };
-  const report = await verifyConversion(file, file, { env, require: [{ guarantee: "musical" }] });
-  assert.deepEqual([report.verdict, report.guarantees.musical.reason], ["INCONCLUSIVE", "unsupported-runtime"], JSON.stringify(report.guarantees.musical));
-  assert.match(report.guarantees.musical.message, /CIA timer at \$dc0/);
-});
+  }), "sidwizard"));
 test("a SID Factory II song passes against itself, audio included", { skip: noSf2 }, () =>
   itself(exportSf2(parseSidwave(score(1)), { driver: fs.readFileSync(DRIVER) }).bytes, "sf2"));
 test("a CheeseCutter song passes against itself, audio included", { skip: noCt }, () =>

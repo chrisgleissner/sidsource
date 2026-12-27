@@ -312,3 +312,66 @@ test("the restart window is that of the chip that plays the instrument", async (
     assert.deepEqual([0, 1].map((sid) => restartWindow({ sid, voice: 0, call: 4, attackDecay: 0, sustainRelease: 0xf0 }, 1)), [0, 2]);
   });
 });
+
+test("the build record must name the pinned source, this harness and this program", async () => {
+  await withDump({}, async (env) => {
+    const record = `${env.FURNACE_REGDUMP}.json`;
+    const good = JSON.parse(fs.readFileSync(record, "utf8"));
+    const refused = async () => (await capture(build([MELODY]), { env }));
+    for (const [key, message] of [["source", /pinned Furnace source/], ["harness", /this harness/], ["binary", /hash of its build record/]]) {
+      fs.writeFileSync(record, JSON.stringify({ ...good, [key]: "0".repeat(64) }));
+      const failure = await refused();
+      assert.equal(failure.reason, "player-unverified", key);
+      assert.match(failure.message, message);
+    }
+    fs.rmSync(record);
+    assert.equal((await refused()).reason, "player-unverified", "no build record");
+    assert.equal((await capture(build([MELODY]), { env: {} })).reason, "player-unavailable");
+    assert.equal((await capture(build([MELODY]), { env: { FURNACE_REGDUMP: `${env.FURNACE_REGDUMP}-missing` } })).reason, "player-unavailable");
+  });
+});
+
+test("a harness that crashes, hangs, is aborted or writes no readable log is a failure with its code", async () => {
+  const run = async (script, options = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-furnace-"));
+    try {
+      const program = path.join(dir, "furnace-regdump");
+      fs.writeFileSync(program, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+      const binary = crypto.createHash("sha256").update(fs.readFileSync(program)).digest("hex");
+      fs.writeFileSync(`${program}.json`, JSON.stringify({ source: FURNACE_SOURCE_SHA256, harness: FURNACE_HARNESS_SHA256, binary }));
+      return await capture(build([MELODY]), { env: { FURNACE_REGDUMP: program }, ...options });
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
+  const crashed = await run("echo 'cannot load the module' >&2; exit 3");
+  assert.deepEqual([crashed.reason, crashed.message], ["player-failed", "furnace-regdump ended with status 3: cannot load the module"]);
+  assert.match((await run("kill -9 $$")).message, /ended with SIGKILL/);
+  const hung = await run("exec sleep 30", { timeoutMs: 200 });
+  assert.deepEqual([hung.reason, hung.message], ["timeout", "furnace-regdump did not end within 200 ms"]);
+  const aborted = await run("exec sleep 30", { signal: AbortSignal.abort() });
+  assert.deepEqual([aborted.reason, aborted.message], ["timeout", "the run was aborted"]);
+  for (const script of [":", "echo '{' > \"$2\""]) {
+    const unread = await run(script);
+    assert.deepEqual([unread.reason, unread.message], ["player-failed", "furnace-regdump wrote no readable output"], script);
+  }
+});
+
+test("a log of another chip or clock, with samples or without a fixed tick rate is not supported", async () => {
+  const chip = { c64: true, model: "6581", chipClock: CLOCK, restartTicks: 0 };
+  const song = { rate: RATE, ticks: 1, ended: false, stopped: false, samples: false, rateChange: false, loops: [], counts: [0, 0], writes: [] };
+  const cases = [
+    [[], [song], /other than the SID/],
+    [[chip, { ...chip, c64: false }], [song], /other than the SID/],
+    [[{ ...chip, chipClock: 2_000_000 }], [song], /neither PAL nor NTSC/],
+    [[chip, { ...chip, chipClock: 985_248 }], [song], /differs between the chips/],
+    [[chip], [song, { ...song, samples: true }], /plays samples/],
+    [[chip], [{ ...song, rateChange: true }], /changes its tick rate/],
+    [[chip], [{ ...song, ticks: 0, counts: [0] }], /plays no tick/],
+  ];
+  for (const [systems, subsongs, message] of cases) {
+    await withDump({ systems, subsongs }, async (env) => {
+      const failure = await capture(build([MELODY]), { env });
+      assert.equal(failure.reason, "unsupported-runtime", String(message));
+      assert.match(failure.message, message);
+    });
+  }
+});

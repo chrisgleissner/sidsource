@@ -4,7 +4,8 @@
 /**
  * Runs a machine image on the 6502 interpreter and records the SID writes (section 5). The environment models the
  * processor port with its ROM, RAM and I/O banking and write access to the SIDs. It has no ROMs, no VIC, no CIA and no
- * interrupts: a read of any of these ends the run with `unsupported-runtime`.
+ * interrupts: a read of any of these ends the run with `unsupported-runtime`. Of the CIAs it follows only the writes with
+ * which an init routine sets the call rate by CIA 1 timer A.
  *
  * The run ends early when the machine state at the start of a call equals an earlier one (V41). A hash of the state
  * finds candidates and a journal of the changed bytes confirms them byte for byte.
@@ -17,6 +18,10 @@ export const DEFAULT_LIMIT_CALLS = 90_000;
 export const MAX_ALIGNMENT = 64;
 export const CLOCK_HZ = { PAL: 985_248, NTSC: 1_022_727 } as const;
 export const SID_REGISTERS = 25;
+/** Cycles of a video frame. An image with another call interval is called by CIA 1 timer A. */
+export const FRAME_CYCLES = { PAL: 63 * 312, NTSC: 65 * 263 } as const;
+/** The latch of CIA 1 timer A as the KERNAL leaves it (`IOINIT`), the value of a byte that a player does not write. */
+const KERNAL_LATCH = { PAL: 0x4025, NTSC: 0x4295 } as const;
 
 const RETURN_TRAP = 0xfff0;
 const INIT_BUDGET = 20_000_000;
@@ -92,6 +97,31 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
     hash ^= mix(cell * 256 + old) ^ mix(cell * 256 + next);
   };
 
+  // CIA 1 timer A (section 6): an init routine may load its latch and start it.
+  let inInit = true, latch: number = KERNAL_LATCH[image.clock], control: number | undefined, timerSet = false;
+  const framed = period === FRAME_CYCLES[image.clock];
+  /** Started, continuous and counting CPU cycles. */
+  const runs = (value: number) => (value & 0x29) === 0x01;
+  /** Whether the write is one that the init routine may make to set the call rate. */
+  const setsCallRate = (address: number, next: number): boolean => {
+    if (address >> 8 !== 0xdc) return false;
+    const register = address & 0x0f;
+    if (!inInit) {
+      if (register === 0x0e && (timerSet || !framed) && !runs(next)) {
+        throw new Stop("unsupported-runtime", `the player stops or changes the mode of the CIA timer that calls it at $${address.toString(16)}`);
+      }
+      return false;
+    }
+    if (register === 0x04) latch = (latch & 0xff00) | next;
+    else if (register === 0x05) latch = (latch & 0x00ff) | (next << 8);
+    else if (register === 0x0e) {
+      control = next;
+      if (!runs(next)) return false;
+    } else return false;
+    timerSet = true;
+    return true;
+  };
+
   const port = () => ((mem[1]! & mem[0]!) | (0x17 & ~mem[0]!)) & 0x3f;
   let entry = 0, cyclesAtEntry = 0;
   let restoreAddress = -1, restoreValue = 0;
@@ -119,7 +149,7 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
           // The write goes to I/O, so the RAM below keeps its value.
           restoreAddress = address;
           restoreValue = mem[address]!;
-          const request = interruptRequest(address, next);
+          const request = setsCallRate(address, next) ? undefined : interruptRequest(address, next);
           if (request) throw new Stop("unsupported-runtime", `the player ${request} at $${address.toString(16)}, which is not modelled`);
           const chip = sidOf(address);
           const reg = address & 0x1f;
@@ -199,6 +229,13 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
     cpu.x = image.x ?? 0;
     cpu.y = image.y ?? 0;
     const initCycles = run(image.initAddress, INIT_BUDGET);
+    inInit = false;
+    if (timerSet && latch + 1 !== period) {
+      throw new Stop("unsupported-runtime", `the init routine sets CIA 1 timer A to ${latch + 1} cycles, and the image declares ${period} cycles between calls`);
+    }
+    if ((timerSet || !framed) && control !== undefined && !runs(control)) {
+      throw new Stop("unsupported-runtime", "the init routine leaves the CIA timer that calls the player stopped, in one-shot mode or counting another source");
+    }
     firstSlot = Math.floor(initCycles / period) + 1;
     first.push(sid.length);
     const boundaries = new Map<number, number[]>();
@@ -238,6 +275,7 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
     clock: image.clock,
     frequency: CLOCK_HZ[image.clock],
     cyclesPerCall: period,
+    ...(timerSet ? { ciaTimer: true } : {}),
     sidAddresses: [...sids],
     ...(image.sidModels ? { sidModels: [...image.sidModels] } : {}),
     calls,

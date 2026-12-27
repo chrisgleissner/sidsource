@@ -9,13 +9,12 @@
 
 import type { SidEngine, TraceResult } from "../../engine/types.js";
 import { writeSidFile } from "../../sidFile.js";
-import { callEntry, callWrites, CLOCK_HZ } from "./execution.js";
+import { callEntry, callWrites, CLOCK_HZ, FRAME_CYCLES } from "./execution.js";
 import type { Execution, InconclusiveReason, MachineImage } from "./types.js";
 
 export const AUDIO_SAMPLE_RATE = 48_000;
 /** Seconds of the longest render: the default horizon of 30 minutes and a margin. */
 export const AUDIO_MAX_SECONDS = 2_000;
-const FRAME_CYCLES = { PAL: 63 * 312, NTSC: 65 * 263 };
 const TIMING_SLACK = 2_000;
 
 export class AudioFailure extends Error {

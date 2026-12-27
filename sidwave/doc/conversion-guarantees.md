@@ -105,10 +105,17 @@ Players start with different latency. Alignment is the number of calls by which 
 | `timeout` | The time limit was reached. |
 | `horizon-limited` | The horizon is not complete (V42). |
 | `empty-comparison` | Nothing was compared (V02, V44). |
-| `unsupported-runtime` | The player reads a source that the environment does not model, such as the raster position, a CIA timer or oscillator 3, or needs an interrupt that is not modelled: it enables an interrupt of the VIC (`$D01A`) or of a CIA, or it starts or loads a CIA timer. A write that only disables or acknowledges interrupts is allowed. A player that sets its call rate with a CIA timer in its init routine, such as SID-Wizard at a frame speed above 1, is `unsupported-runtime`. |
+| `unsupported-runtime` | The player reads a source that the environment does not model, such as the raster position, a CIA timer or oscillator 3, or needs an interrupt that is not modelled: it enables an interrupt of the VIC (`$D01A`) or of a CIA, or it starts or loads a CIA timer. A write that only disables or acknowledges interrupts is allowed. The one exception is the call rate set by CIA 1 timer A (see below). |
 | `unexplained-bytes` | V13. |
 | `unknown-element` | An element is `UNKNOWN` (V11). |
 | `environment-mismatch` | The two executions ran with different SID models or emulator versions. A different clock or call rate is a `FAIL` (V24). |
+
+**Call rate set by CIA 1 timer A.** A player may set its own call rate, as SID-Wizard does at a frame speed above 1.
+
+- During the init routine only, writes to the latch (`$DC04`, `$DC05`) and a start of the timer in `$DC0E` (continuous, counting CPU cycles) are allowed.
+- When the init routine wrote the latch or started the timer, the latch must afterwards hold exactly the call interval that the image declares: latch + 1 = cycles between player calls. A byte that was not written has the value that the KERNAL leaves (`$4025` for PAL, `$4295` for NTSC). Any other interval is `unsupported-runtime`.
+- When the timer calls the player (the latch was set, or the declared interval is not a video frame), the init routine must not leave it stopped, in one-shot mode or counting another source.
+- After the init routine, a write to the latch, a start of the timer and, when the timer calls the player, any write to `$DC0E` that stops it or changes its mode are `unsupported-runtime`.
 
 - **V50** An error that is not listed is an internal error. It ends the command with an error status and writes no output.
 
@@ -172,7 +179,7 @@ Players start with different latency. Alignment is the number of calls by which 
 
 | Field | Content |
 | --- | --- |
-| `clock` | `PAL` or `NTSC`, CPU frequency in Hz, cycles between player calls, call source (`frame` or `cia`) |
+| `clock` | `PAL` or `NTSC`, CPU frequency in Hz, cycles between player calls, call source: `cia` when the player sets CIA 1 timer A (section 6) or the interval is not a video frame, `frame` otherwise |
 | `sids` | address, model and placement of each SID |
 | `players` | for reference and candidate: name, version, SHA-256, build options such as relocation address |
 | `emulator` | for register capture and for audio: name, version, emulation; whether video DMA delays are modelled |
