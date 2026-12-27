@@ -1,25 +1,14 @@
-# Plan of the User's Guide
+# The parts of the User's Guide
 
-Written: Welcome and two routes; Setting up; From your tracker to a score; Your first tune; Shaping a sound; Drums.
+Chapters 1 to 17 are `src/NN-*.md`; appendices A to F are `src/aN-*.md`. The index is made by the build.
 
-To write, in this order. Chapters follow the shape of the written ones: what you will hear, a listing, how it works,
-one thing to change, In depth.
+Each chapter from the second on says what will be heard, shows a listing, explains it, names one thing to change and
+ends with "In depth". Listings are files in `scores/`. Chapter 14 describes only what is released.
 
-7. Patterns and songs
-8. Arpeggio, vibrato and slides
-9. Filter and pulse width
-10. Tables
-11. Echo, unison and several SIDs
-12. Samples
-13. Music for games and demos
-14. Moving music between editors (only what is released)
-15. Looking inside a SID file
-16. Tools for collections
-17. When something goes wrong
+Generated, never edited by hand: the command reference, the score reference, the instrument library and the note table
+(`reference.mjs`), the figures (`figures.mjs`) and the two scores that the tool writes, `scores/14-from-midi.yaml` and
+`scores/15-recovered.yaml`. A test fails when one of them no longer matches the tool.
 
-Appendices: command reference; score reference; instrument library; note and frequency table; SID registers;
-glossary; index.
-
-When chapters are added, extend the chapter colours and thumb tabs in `latex/preamble.tex`, which hold six.
+Not done: a play button for each listing in the web edition.
 
 Build: `guide/install-deps.sh`, `npm ci`, `npm run build`, `npm run guide`. Output is in `guide/out/`.
