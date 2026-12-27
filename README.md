@@ -35,10 +35,10 @@ SIDWave is for chip musicians who prefer a text editor and version control to a 
 
 ## A short score
 
-This is the opening of Beethoven's *Für Elise* for three triangle voices. It is a complete, valid SIDWave 1.7 score. It compiles to a 1.8 KB PRG and plays for about 11.5 seconds before it loops.
+This is the opening of Beethoven's *Für Elise* for three triangle voices. It is a complete, valid SIDWave 1.8 score. It compiles to a 1.8 KB PRG and plays for about 11.5 seconds before it loops.
 
 ```yaml
-sidwave: 1.7
+sidwave: 1.8
 title: "Für Elise (opening)"
 author: "Ludwig van Beethoven"
 tempo: 83.54

@@ -1,6 +1,6 @@
 // The five steps of "Your first tune in five minutes". A test compiles every score.
 
-const head = (title, tempo) => `sidwave: 1.7
+const head = (title, tempo) => `sidwave: 1.8
 title: ${title}
 tempo: ${tempo}
 `;

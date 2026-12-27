@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { parseSidwave } from "../../sidwave/dist/sidwave.js";
+import { SIDWAVE_LATEST_VERSION, parseSidwave } from "../../sidwave/dist/sidwave.js";
 import { compileSidwaveToPrg, compileSidwaveToSid } from "../../sidwave/dist/sidwaveCompiler.js";
 import { parseSidFile } from "../../sidwave/dist/sidFile.js";
 import { LESSONS } from "../src/lessons.js";
@@ -40,6 +40,15 @@ test("every score of the five steps compiles", () => {
     const { prg } = compileSidwaveToPrg(doc);
     expect(compileSidwaveToSid(doc, prg).sid.length, title).toBeGreaterThan(prg.length);
   }
+});
+
+test("every score on the page declares the latest language version", async ({ page, request }) => {
+  const header = `sidwave: ${SIDWAVE_LATEST_VERSION}\n`;
+  await page.goto("./");
+  expect(await page.locator("textarea").first().inputValue()).toContain(header);
+  const scores = await page.locator('a[href$=".yaml"]').evaluateAll((links) => links.map((a) => a.href));
+  expect(scores.length).toBeGreaterThan(10);
+  for (const url of scores) expect(await (await request.get(url)).text(), url).toMatch(new RegExp(`^${header}`, "m"));
 });
 
 test("plays a tune with three different voice traces", async ({ page }) => {
