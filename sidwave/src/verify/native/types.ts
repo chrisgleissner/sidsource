@@ -42,6 +42,8 @@ export type Execution = {
   /** Number of player calls captured. */
   calls: number;
   loop?: { start: number; period: number };
+  /** Set when the init routine set CIA 1 timer A, to `cyclesPerCall`. */
+  ciaTimer?: boolean;
   /** Player call `n` is entered at cycle `(firstSlot + n - 1) * cyclesPerCall`. */
   firstSlot: number;
   first: Uint32Array;

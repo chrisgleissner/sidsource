@@ -22,7 +22,7 @@ import { sha256 } from "./adapters/pinnedTool.js";
 import { AUDIO_SAMPLE_RATE, AudioFailure, renderExecution, renderSeconds } from "./audio.js";
 import { compareMusical } from "./compareMusical.js";
 import { compareRegister, REGISTER_LEVELS } from "./compareRegister.js";
-import { captureExecution, CLOCK_HZ, DEFAULT_LIMIT_CALLS, MAX_ALIGNMENT } from "./execution.js";
+import { captureExecution, CLOCK_HZ, DEFAULT_LIMIT_CALLS, FRAME_CYCLES, MAX_ALIGNMENT } from "./execution.js";
 import { findAdapter, NATIVE_ADAPTERS, type RegisteredAdapter } from "./adapters/registry.js";
 import { compareBinary, compareProject, PROJECT_READERS, type ProjectResult } from "./project/compare.js";
 import type { ProjectFormat } from "./project/model.js";
@@ -282,7 +282,7 @@ function environment(reference: Loaded | NativeFailure | undefined, candidate: L
     ...(first ? {
       clock: {
         clock: first.clock, frequency: CLOCK_HZ[first.clock], cyclesPerCall: first.cyclesPerCall,
-        callSource: run?.timing === "call" ? "engine-tick" : first.cyclesPerCall === (first.clock === "PAL" ? 63 * 312 : 65 * 263) ? "frame" : "cia",
+        callSource: run?.timing === "call" ? "engine-tick" : first.cyclesPerCall === FRAME_CYCLES[first.clock] && !runs.some((r) => r.ciaTimer) ? "frame" : "cia",
       },
       sids: first.sidAddresses.map((address, i) => ({ address, model: first.sidModels?.[i] ?? "6581", placement: "mono" })),
     } : {}),

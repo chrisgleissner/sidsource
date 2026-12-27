@@ -69,13 +69,23 @@ test("every subtune of a module is loaded with its own music", { skip }, async (
   assert.deepEqual([midiNote(one.registers[5], 0), midiNote(two.registers[5], 0)], [60, 64]);
 });
 
-test("at frame speed 2 the player is called twice per frame, and its CIA timer is not modelled", { skip }, async () => {
+test("at frame speed 2 the player is called twice per frame by its CIA timer and every second call advances the song", { skip }, async () => {
   const project = await load(song({ speed: 2 }));
   const [subtune] = project.subtunes;
   assert.equal(subtune.image.cyclesPerCall, 63 * 312 / 2);
   assert.equal(subtune.startupCalls, 5);
-  // The init routine loads the CIA timer that sets the call rate. The verifier models no timer (section 6).
-  assert.equal(captureExecution(subtune.image, { maxCalls: 2 }).failure?.reason, "unsupported-runtime");
+  assert.deepEqual(play(subtune, 110).gateOns[0].slice(0, 2), [6, 102]);
+  assert.equal(captureExecution(subtune.image, { maxCalls: 2 }).ciaTimer, true);
+  const result = compareSelf(project, await load(song({ speed: 2 })));
+  assert.deepEqual([result.register.status, result.register.level, result.musical.status], ["PASS", "cycle", "PASS"]);
+});
+
+test("the declared call interval is the one that the player writes into the CIA timer, at every frame speed", { skip }, async () => {
+  for (let speed = 3; speed <= 8; speed++) {
+    const [subtune] = (await load(song({ speed }))).subtunes;
+    const execution = captureExecution(subtune.image, { maxCalls: 2 });
+    assert.deepEqual([execution.failure, execution.ciaTimer], [undefined, true], `frame speed ${speed}`);
+  }
 });
 
 for (const [name, module, sids] of [["mono", HAND, [0xd400]], ["stereo", HAND_SWS, [0xd400, 0xd420]]]) {

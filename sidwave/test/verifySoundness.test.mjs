@@ -105,6 +105,43 @@ test("section 6: enabling interrupts and starting or loading a CIA timer are uns
   }
 });
 
+/** Stores into CIA 1, then returns. */
+const stores = (...writes) => `${writes.map(([address, value]) => `  lda #${value}\n  sta $${address}\n`).join("")}  rts`;
+/** A latch of 9827: two calls per PAL frame. */
+const HALF_FRAME = [["dc04", 0x63], ["dc05", 0x26]];
+const half = { cyclesPerCall: 9828 };
+
+test("section 6: an init routine may set the declared call interval with CIA 1 timer A", () => {
+  const reason = (writes, extra = half) => run(stores(...writes), "  rts", extra, { maxCalls: 2 }).failure?.reason;
+  assert.equal(reason(HALF_FRAME), undefined);
+  assert.equal(reason([["dc0e", 0], ...HALF_FRAME, ["dc0e", 0x11]]), undefined);
+  // One byte written: the other keeps the KERNAL value, $4025 for PAL.
+  assert.equal(reason([["dc04", 0]], { cyclesPerCall: 0x4001 }), undefined);
+  assert.equal(reason([["dc05", 0x26]], { cyclesPerCall: 0x2626 }), undefined);
+  assert.equal(reason([["dc04", 0x64], ["dc05", 0x26]]), "unsupported-runtime", "one cycle longer");
+  assert.equal(reason([["dc04", 0x62], ["dc05", 0x26]]), "unsupported-runtime", "one cycle shorter");
+  assert.equal(reason([["dc04", 0x63]]), "unsupported-runtime", "only the low byte");
+  assert.equal(reason([["dc0e", 1]]), "unsupported-runtime", "started with the KERNAL latch");
+  for (const value of [0, 0x09, 0x21]) assert.equal(reason([...HALF_FRAME, ["dc0e", value]]), "unsupported-runtime", `$DC0E left at ${value}`);
+});
+
+test("section 6: the CIA timer must not change after the init routine", () => {
+  for (const [address, value] of [["dc04", 0x63], ["dc05", 0x26], ["dc0e", 1], ["dc0e", 0]]) {
+    const execution = run(stores(...HALF_FRAME), `  inc $fb\n  lda $fb\n  cmp #2\n  bne done\n${stores([address, value])}\ndone:\n  rts`, half, { maxCalls: 4 });
+    assert.deepEqual([execution.failure?.reason, execution.failure?.call], ["unsupported-runtime", 2], `$${address} = ${value}`);
+  }
+});
+
+test("V74: the call source is cia when the player sets the timer, and a different interval fails", async () => {
+  const timed = { init: stores(...HALF_FRAME), play: note(), ...half };
+  const same = await verify(timed, timed, require("register"));
+  assert.deepEqual([same.guarantees.register.status, same.environment.clock.callSource], ["PASS", "cia"]);
+  const frame = { init: stores(["dc04", 0xc7], ["dc05", 0x4c]), play: note() };
+  assert.equal((await verify(frame, frame, require("register"))).environment.clock.callSource, "cia");
+  assert.equal((await verify({ play: note() }, { play: note() }, require("register"))).environment.clock.callSource, "frame");
+  assert.equal((await verify({ play: note() }, timed, require("register"))).guarantees.register.status, "FAIL");
+});
+
 test("V41: states with equal hashes are not a recurrence", () => {
   // The hash of the state is the XOR of one term for each changed byte. Among 40 bytes that change from 0 to 1 there is a set
   // whose terms cancel, so the state with these bytes set has the hash of the state without them.
