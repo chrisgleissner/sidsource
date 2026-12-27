@@ -17,7 +17,7 @@
     Object.defineProperty(contexts.prototype, "outputLatency", { configurable: true, get() { return (own?.get.call(this) ?? 0) + latency; } });
   }
 
-  // The tap's module is test/tap.js, which the test or the measurement serves at this address.
+  // The tap's module is test/tap.js, which serve.mjs has at this address.
   const module = new URL("probe-tap.js", document.baseURI).href;
   const add = AudioWorklet.prototype.addModule;
   AudioWorklet.prototype.addModule = async function (url, options) {

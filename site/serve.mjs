@@ -15,10 +15,13 @@ const TYPES = {
 const port = Number(process.env.PORT ?? 4173);
 createServer((request, response) => {
   const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-  const file = normalize(join(root, path.replace(/^\/sidwave\//, ""), path.endsWith("/") ? "index.html" : ""));
+  // The audio tap of the tests and of measure.mjs is not part of the page. It needs a real address: WebKit loads no
+  // worklet from a blob, and Chromium does not let Playwright answer for one.
+  const tap = path === "/sidwave/probe-tap.js";
+  const file = tap ? join(root, "../test/tap.js") : normalize(join(root, path.replace(/^\/sidwave\//, ""), path.endsWith("/") ? "index.html" : ""));
   let size;
   try {
-    if (!path.startsWith("/sidwave/") || !file.startsWith(root + sep)) throw new Error("outside");
+    if (!tap && (!path.startsWith("/sidwave/") || !file.startsWith(root + sep))) throw new Error("outside");
     const stat = statSync(file);
     if (!stat.isFile()) throw new Error("not a file");
     size = stat.size;

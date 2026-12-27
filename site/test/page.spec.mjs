@@ -82,8 +82,6 @@ test("the first view and every first command play the headline song", async ({ p
 // What reaches the audio output and what the first view draws, on the clock of the output device: see probe.js.
 test.describe("sound and picture", () => {
   const probe = fileURLToPath(new URL("probe.js", import.meta.url));
-  const tap = fileURLToPath(new URL("tap.js", import.meta.url));
-  test.beforeEach(({ page }) => page.route("**/probe-tap.js", (route) => route.fulfill({ path: tap, contentType: "text/javascript" })));
 
   test("the tune is ready at the click once the pointer has moved", async ({ page }) => {
     await page.addInitScript({ path: probe });

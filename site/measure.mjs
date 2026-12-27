@@ -26,7 +26,6 @@ try {
     const runs = [];
     for (let run = 0; run < RUNS; run++) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-      await page.route("**/probe-tap.js", (route) => route.fulfill({ path: join(site, "test/tap.js"), contentType: "text/javascript" }));
       const answers = [];
       page.on("response", (response) => answers.push(response));
       const session = await page.context().newCDPSession(page);
