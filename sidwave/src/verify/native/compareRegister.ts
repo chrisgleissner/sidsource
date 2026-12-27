@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2025-2026 Christian Gleissner
+
+/** The register comparison (section 5) and the parts of a comparison that the musical one shares. */
+
+import { callEntry, callWrites, SID_REGISTERS } from "./execution.js";
+import { decideHorizon } from "./horizon.js";
+import type {
+  CompareNativeOptions, Divergence, DivergenceKind, Execution, Horizon, InconclusiveReason, RegisterLevel, RegisterResult,
+  Status, SubtunePair, SubtuneSummary,
+} from "./types.js";
+
+export const CYCLE_TOLERANCE = 2_000;
+export const REGISTER_LEVELS: readonly RegisterLevel[] = ["cycle", "call", "tolerance"];
+
+export type RunPair = SubtunePair & { reference: Execution; candidate: Execution };
+
+/** The place of a difference; `register` is the SID register and `sid` counts from 0 here. */
+export function divergence(
+  pair: RunPair, call: number, kind: DivergenceKind,
+  at: { sid?: number; register?: number; expected?: number; observed?: number; reference?: number; candidate?: number } = {},
+): Divergence {
+  const candidateCall = call === 0 ? 0 : call + pair.alignment;
+  const reference = at.reference ?? (call >= 0 ? callEntry(pair.reference, call) : undefined);
+  const candidate = at.candidate ?? (candidateCall >= 0 ? callEntry(pair.candidate, candidateCall) : undefined);
+  return {
+    subtune: pair.index,
+    call,
+    cycle: { ...(reference !== undefined ? { reference } : {}), ...(candidate !== undefined ? { candidate } : {}) },
+    seconds: (reference ?? 0) / pair.reference.frequency,
+    ...(at.sid !== undefined ? { sid: at.sid + 1 } : {}),
+    ...(at.register !== undefined && at.register < 21 ? { voice: Math.floor(at.register / 7) + 1 } : {}),
+    ...(at.register !== undefined ? { register: at.register } : {}),
+    ...(at.expected !== undefined ? { expected: at.expected } : {}),
+    ...(at.observed !== undefined ? { observed: at.observed } : {}),
+    kind,
+  };
+}
+
+export const sidCount = (pair: RunPair): number => Math.max(pair.reference.sidAddresses.length, pair.candidate.sidAddresses.length);
+
+type Write = { key: number; value: number; cycle: number; distance: number };
+
+/** The writes of a call, keyed by `sid * 32 + register`; `state` receives their values. */
+function readCall(run: Execution, call: number, state: Uint8Array): Write[] {
+  const { from, to, shift } = callWrites(run, call);
+  const entry = callEntry(run, call);
+  const writes: Write[] = [];
+  for (let i = from; i < to; i++) {
+    const cycle = run.cycle[i]! + shift;
+    writes.push({ key: run.sid[i]! * 32 + run.register[i]!, value: run.value[i]!, cycle, distance: cycle - entry });
+    state[run.sid[i]! * SID_REGISTERS + run.register[i]!] = run.value[i]!;
+  }
+  return writes;
+}
+
+/** A gate bit that goes from 0 to 1 in the writes of a call, given the registers before the call. */
+function gateOnIn(writes: Write[], before: Uint8Array): Write | undefined {
+  const control = new Map<number, number>();
+  for (const w of writes) {
+    const reg = w.key & 31;
+    if (reg >= 21 || reg % 7 !== 4) continue;
+    const old = control.get(w.key) ?? before[(w.key >> 5) * SID_REGISTERS + reg]!;
+    if (w.value & 1 && !(old & 1)) return w;
+    control.set(w.key, w.value);
+  }
+  return undefined;
+}
+
+const place = (w: Write) => ({ sid: w.key >> 5, register: w.key & 31 });
+const isOrdered = (key: number) => { const reg = key & 31; return reg < 21 && reg % 7 >= 4; };
+
+export type SubtuneRegister = {
+  divergences: Partial<Record<RegisterLevel, Divergence>>;
+  compared: number;
+  removed: { reference: number; candidate: number };
+  maxDistance: number;
+  /** Whether either execution sets a gate bit (V44). */
+  gate: boolean;
+};
+
+export function compareSubtuneRegister(pair: RunPair, horizon: Horizon): SubtuneRegister {
+  const { reference, candidate, alignment } = pair;
+  const result: SubtuneRegister = { divergences: {}, compared: 0, removed: { reference: 0, candidate: 0 }, maxDistance: 0, gate: false };
+  const fail = (level: RegisterLevel, d: Divergence) => { result.divergences[level] ??= d; };
+  const failAll = (d: Divergence) => { for (const level of REGISTER_LEVELS) fail(level, d); };
+  const size = sidCount(pair) * SID_REGISTERS;
+  const a = new Uint8Array(size), b = new Uint8Array(size);
+  const read = (run: Execution, call: number, state: Uint8Array) => {
+    const writes = readCall(run, call, state);
+    if (!result.gate) result.gate = writes.some((w) => (w.key & 31) < 21 && (w.key & 31) % 7 === 4 && (w.value & 1) === 1);
+    return writes;
+  };
+
+  // Writes that repeat the current value are removed for the level `tolerance`.
+  const strip = (writes: Write[], before: Uint8Array, side: "reference" | "candidate") => {
+    const now = new Map<number, number>();
+    return writes.filter((w) => {
+      const old = now.get(w.key) ?? before[(w.key >> 5) * SID_REGISTERS + (w.key & 31)]!;
+      now.set(w.key, w.value);
+      if (old !== w.value) return true;
+      result.removed[side]++;
+      return false;
+    });
+  };
+
+  if (alignment !== 0) fail("cycle", divergence(pair, 0, "timing"));
+
+  // After the lead-in all SID registers agree.
+  const agree = (call: number) => {
+    for (let i = 0; i < size; i++) {
+      if (a[i] !== b[i]) {
+        failAll(divergence(pair, call, "value", { sid: Math.floor(i / SID_REGISTERS), register: i % SID_REGISTERS, expected: a[i]!, observed: b[i]! }));
+        break;
+      }
+    }
+  };
+
+  const compare = (call: number, x: Write[], y: Write[], beforeX: Uint8Array, beforeY: Uint8Array, registersAgree = true) => {
+    result.compared += x.length;
+    // cycle and call: the same list in the same order.
+    const n = Math.max(x.length, y.length);
+    for (let i = 0; i < n; i++) {
+      const p = x[i], q = y[i];
+      if (p && q && p.key === q.key && p.value === q.value) {
+        if (p.cycle !== q.cycle) fail("cycle", divergence(pair, call, "timing", { ...place(p), reference: p.cycle, candidate: q.cycle }));
+        continue;
+      }
+      const d = !p ? divergence(pair, call, "extra-write", { ...place(q!), observed: q!.value, candidate: q!.cycle })
+        : !q ? divergence(pair, call, "missing-write", { ...place(p), expected: p.value, reference: p.cycle })
+          : divergence(pair, call, p.key === q.key ? "value" : "order", { ...place(p), expected: p.value, observed: q.value, reference: p.cycle, candidate: q.cycle });
+      fail("cycle", d);
+      fail("call", d);
+      break;
+    }
+    // tolerance: values per register, order of control and envelope writes per voice, distance from the call start.
+    const s = strip(x, beforeX, "reference"), t = strip(y, beforeY, "candidate");
+    const bySlot = (p: Write, q: Write) => p.key - q.key;
+    const byVoice = (p: Write, q: Write) => Math.floor((p.key & 31) / 7) + (p.key >> 5) * 3 - Math.floor((q.key & 31) / 7) - (q.key >> 5) * 3;
+    const u = [...s].sort(bySlot), v = [...t].sort(bySlot);
+    for (let i = 0, j = 0; i < u.length || j < v.length;) {
+      const p = u[i], q = v[j];
+      if (!q || (p && p.key < q.key)) {
+        fail("tolerance", divergence(pair, call, "missing-write", { ...place(p!), expected: p!.value, reference: p!.cycle }));
+        i++;
+      } else if (!p || q.key < p.key) {
+        fail("tolerance", divergence(pair, call, "extra-write", { ...place(q), observed: q.value, candidate: q.cycle }));
+        j++;
+      } else {
+        const at = { ...place(p), expected: p.value, observed: q.value, reference: p.cycle, candidate: q.cycle };
+        const distance = Math.abs(p.distance - q.distance);
+        result.maxDistance = Math.max(result.maxDistance, distance);
+        if (p.value !== q.value) fail("tolerance", divergence(pair, call, "value", at));
+        else if (distance > CYCLE_TOLERANCE) fail("tolerance", divergence(pair, call, "timing", at));
+        i++;
+        j++;
+      }
+    }
+    const m = s.filter((w) => isOrdered(w.key)).sort(byVoice), o = t.filter((w) => isOrdered(w.key)).sort(byVoice);
+    for (let i = 0; i < Math.min(m.length, o.length); i++) {
+      if (m[i]!.key !== o[i]!.key) {
+        fail("tolerance", divergence(pair, call, "order", { ...place(m[i]!), expected: m[i]!.value, observed: o[i]!.value, reference: m[i]!.cycle, candidate: o[i]!.cycle }));
+        break;
+      }
+    }
+    if (registersAgree) agree(call);
+  };
+
+  // The init routines. With an alignment the registers only have to agree after the lead-in.
+  if (reference.failure?.call !== 0 && candidate.failure?.call !== 0) {
+    const beforeA = a.slice(), beforeB = b.slice();
+    compare(0, read(reference, 0, a), read(candidate, 0, b), beforeA, beforeB, alignment === 0);
+  }
+  // Lead-in: calls that only one side has. A gate-on there is a difference (V35).
+  for (let n = 1; n <= Math.abs(alignment); n++) {
+    const late = alignment > 0 ? candidate : reference;
+    if (n > late.calls && !late.loop) break;
+    const state = alignment > 0 ? b : a;
+    const before = state.slice();
+    const writes = read(late, n, state);
+    const on = gateOnIn(writes, before);
+    if (on) {
+      failAll(alignment > 0
+        ? divergence(pair, n - alignment, "extra-write", { ...place(on), observed: on.value, candidate: on.cycle })
+        : divergence(pair, n, "missing-write", { ...place(on), expected: on.value, reference: on.cycle }));
+    }
+  }
+  // Calls with the same writes at the same distances need no lists: they agree at the levels `call` and `tolerance`.
+  const identical = (call: number): boolean => {
+    const x = callWrites(reference, call), y = callWrites(candidate, call + alignment);
+    if (x.to - x.from !== y.to - y.from) return false;
+    const entryX = callEntry(reference, call), entryY = callEntry(candidate, call + alignment);
+    for (let i = x.from, j = y.from; i < x.to; i++, j++) {
+      if (reference.sid[i] !== candidate.sid[j] || reference.register[i] !== candidate.register[j] || reference.value[i] !== candidate.value[j]) return false;
+      if (reference.cycle[i]! + x.shift - entryX !== candidate.cycle[j]! + y.shift - entryY) return false;
+    }
+    for (let i = x.from; i < x.to; i++) {
+      const key = reference.sid[i]! * 32 + reference.register[i]!, value = reference.value[i]!;
+      const at = reference.sid[i]! * SID_REGISTERS + reference.register[i]!;
+      if (a[at] === value) result.removed.reference++;
+      if (b[at] === value) result.removed.candidate++;
+      a[at] = b[at] = value;
+      if (!result.gate) result.gate = isGate(reference, i);
+      if (entryX !== entryY) {
+        const cycle = reference.cycle[i]! + x.shift;
+        fail("cycle", divergence(pair, call, "timing", { sid: key >> 5, register: key & 31, reference: cycle, candidate: cycle - entryX + entryY }));
+      }
+    }
+    result.compared += x.to - x.from;
+    agree(call);
+    return true;
+  };
+  for (let call = Math.max(1, 1 - alignment); call <= horizon.calls; call++) {
+    if (identical(call)) continue;
+    const beforeA = a.slice(), beforeB = b.slice();
+    compare(call, read(reference, call, a), read(candidate, call + alignment, b), beforeA, beforeB);
+  }
+  return result;
+}
+
+const isGate = (run: Execution, i: number): boolean =>
+  run.register[i]! < 21 && run.register[i]! % 7 === 4 && (run.value[i]! & 1) === 1;
+
+/** Whether an execution sets a gate bit in the compared range (V44). */
+export function setsGate(pair: RunPair, horizon: Horizon): boolean {
+  const sets = (run: Execution, end: number) => {
+    for (let call = 0; call <= end; call++) {
+      const { from, to } = callWrites(run, call);
+      for (let i = from; i < to; i++) if (isGate(run, i)) return true;
+    }
+    return false;
+  };
+  return sets(pair.reference, horizon.calls) || sets(pair.candidate, horizon.calls + pair.alignment);
+}
+
+/** Verdict parts that hold for every comparison: subtunes that were not run, clock and environment (V04, V24, V40). */
+export type Gate = { pair?: RunPair; reason?: InconclusiveReason; message?: string; clockMismatch?: boolean };
+
+export function inspectPair(pair: SubtunePair): Gate {
+  const { reference, candidate } = pair;
+  if (!reference || !candidate) return { reason: pair.reason ?? "player-unavailable", message: `subtune ${pair.index} was not run` };
+  const run = pair as RunPair;
+  if (reference.clock !== candidate.clock || reference.cyclesPerCall !== candidate.cyclesPerCall) return { pair: run, clockMismatch: true };
+  const failure = reference.failure ?? candidate.failure;
+  if (failure) return { pair: run, reason: failure.reason, message: failure.message };
+  const models = (r: Execution) => (r.sidModels ?? []).join(",");
+  if (models(reference) !== models(candidate) || JSON.stringify(reference.environment.emulator) !== JSON.stringify(candidate.environment.emulator)) {
+    return { pair: run, reason: "environment-mismatch", message: "SID models or emulators differ" };
+  }
+  return { pair: run };
+}
+
+export const summary = (pair: SubtunePair, horizon?: Horizon, silent?: boolean): SubtuneSummary =>
+  ({ index: pair.index, alignment: pair.alignment, ...(horizon ? { horizon } : {}), ...(silent ? { silent } : {}) });
+
+export function compareRegister(pairs: readonly SubtunePair[], options: CompareNativeOptions = {}): RegisterResult {
+  const result: RegisterResult = {
+    status: "INCONCLUSIVE", compared: 0, level: "none", limits: { cycles: CYCLE_TOLERANCE },
+    removedRepeats: { reference: 0, candidate: 0 }, maxCycleDistance: 0, firstDivergence: {}, subtunes: [],
+  };
+  let reason: InconclusiveReason | undefined, message: string | undefined, clockMismatch = false;
+  for (const input of pairs) {
+    const gate = inspectPair(input);
+    if (gate.reason && !reason) ({ reason, message } = gate);
+    if (!gate.pair) {
+      result.subtunes.push(summary(input));
+      continue;
+    }
+    if (gate.clockMismatch) {
+      clockMismatch = true;
+      const d = divergence(gate.pair, 0, "timing");
+      for (const level of REGISTER_LEVELS) result.firstDivergence[level] ??= d;
+      result.subtunes.push(summary(input));
+      continue;
+    }
+    const horizon = decideHorizon(gate.pair.reference, gate.pair.candidate, input.alignment, options.limitCalls);
+    const sub = compareSubtuneRegister(gate.pair, horizon);
+    const silent = !sub.gate && !gate.reason && REGISTER_LEVELS.some((level) => !sub.divergences[level]);
+    result.subtunes.push(summary(input, horizon, silent));
+    if (silent) continue;
+    if (!sub.gate) reason ??= "empty-comparison";
+    for (const level of REGISTER_LEVELS) {
+      const d = sub.divergences[level];
+      if (d) result.firstDivergence[level] ??= d;
+    }
+    result.compared += sub.compared;
+    result.removedRepeats.reference += sub.removed.reference;
+    result.removedRepeats.candidate += sub.removed.candidate;
+    result.maxCycleDistance = Math.max(result.maxCycleDistance, sub.maxDistance);
+  }
+  const level = REGISTER_LEVELS.find((l) => !result.firstDivergence[l]);
+  let status: Status;
+  if (clockMismatch) {
+    status = "FAIL";
+    message = "clock or cycles per call differ";
+    reason = undefined;
+  } else if (!level) {
+    status = "FAIL";
+    reason = message = undefined;
+  } else if (reason || result.compared === 0) {
+    status = "INCONCLUSIVE";
+    reason ??= "empty-comparison";
+  } else {
+    status = "PASS";
+  }
+  result.status = status;
+  // A level counts as reached only when the whole comparison passed.
+  result.level = status === "PASS" ? level! : "none";
+  if (reason) result.reason = reason;
+  if (message) result.message = message;
+  return result;
+}
