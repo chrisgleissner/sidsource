@@ -130,7 +130,7 @@ const rasterHtml = `  <div class="screen">
   </div>
   <script type="application/json" id="raster-data">${JSON.stringify(costs).replace(/</g, "\\u003c")}</script>`;
 
-const guide = buildGuide(out);
+const guide = await buildGuide(out);
 const pdfLink = guide.hasPdf ? ' · <a href="guide/sidwave-users-guide.pdf">PDF</a>' : "";
 
 const index = readFileSync(join(site, "src/index.html"), "utf8")

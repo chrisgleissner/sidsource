@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { chapterNumbers, chapters, envelopeTable, expand, figuresIn, mentions, withIds } from "./source.mjs";
+import { buildGuideFonts } from "./web/fonts.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const OUT = join(HERE, "out");
@@ -66,8 +67,6 @@ function pandocRun(markdown, args) {
 // ---------------------------------------------------------------- web
 // One page for each chapter and appendix, a contents page and an index, all with relative links.
 
-mkdirSync(join(WEB, "fonts"), { recursive: true });
-cpSync(join(HERE, "latex", "fonts"), join(WEB, "fonts"), { recursive: true });
 cpSync(join(HERE, "scores"), join(WEB, "scores"), { recursive: true });
 cpSync(figureDir, join(WEB, "figures"), { recursive: true, filter: (from) => !from.endsWith(".tex") });
 cpSync(join(HERE, "web", "guide.css"), join(WEB, "guide.css"));
@@ -92,6 +91,7 @@ const anchor = (id) => `${pageOf.get(id)}#${id}`;
 const acrossPages = (markdown) => markdown.replace(/\]\(#([\w-]+)\)/g, (all, id) => (pageOf.has(id) ? `](${anchor(id)})` : all));
 const HUES = ["#2a6f97", "#1f7a6d", "#6d597a", "#8a6a3b", "#40655e", "#9c4722"];
 const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const pages = [];
 
 function page(part, markdown, extra = {}) {
   const at = parts.indexOf(part);
@@ -102,11 +102,13 @@ function page(part, markdown, extra = {}) {
   const hue = /^\d+$/.test(part?.number ?? "") ? HUES[(Number(part.number) - 1) % HUES.length] : part?.number ? HUES.at(-1) : HUES[0];
   writeFileSync(before, `<style>:root { --accent: ${hue}; }</style>\n${nav}`);
   writeFileSync(after, nav);
-  writeFileSync(join(WEB, extra.file ?? part.file), pandocRun(markdown, [
+  const html = pandocRun(markdown, [
     "--to", "html5", "--standalone", "--section-divs", "--no-highlight", "--metadata", "lang=en", "--css", "guide.css",
     "--metadata", `pagetitle=${extra.title ?? `${part.title} - ${TITLE}`}`, "--variable", "document-css=false",
     "--include-before-body", before, "--include-after-body", after,
-  ]));
+  ]);
+  pages.push(html);
+  writeFileSync(join(WEB, extra.file ?? part.file), html);
 }
 
 const expanded = expand(sources, "html", { figureDir, table, generated });
@@ -131,6 +133,7 @@ for (const [at, { file, text }] of sources.entries()) {
 }
 const index = [...entries].sort(([a], [b]) => a.localeCompare(b, "en", { sensitivity: "base" })).map(([term, links]) => `${term}\n:   ${links.join(", ")}`).join("\n\n");
 page(parts.at(-1), `# Index {#word-index}\n\n${index}\n`);
+await buildGuideFonts(pages, join(HERE, "latex", "fonts"), join(WEB, "fonts"));
 console.log(`web edition: ${join(WEB, "index.html")}`);
 
 // ---------------------------------------------------------------- print

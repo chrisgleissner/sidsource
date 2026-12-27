@@ -11,6 +11,7 @@ import test from "#test/runner";
 import { FIGURES } from "../../../guide/figures.mjs";
 import { commands, libraryDescriptions, noteRows, referenceTables, scoreReference } from "../../../guide/reference.mjs";
 import { INDEX_TERMS, chapters, envelopeTable, figuresIn, mentions, scoresIn, shownLines, withIds } from "../../../guide/source.mjs";
+import { listingPlayback } from "../../../site/guide.mjs";
 import { RELEASE_MS } from "../../dist/sidwaveLint.js";
 import {
   SIDWAVE_HARD_RESTART_FRAMES,
@@ -51,6 +52,22 @@ test("every listing shows at most 20 lines that fit the page, and every score is
     for (const line of lines) assert.ok(line.length <= 78, `${file}: ${line.length} columns: ${line}`);
   }
   assert.deepEqual([...new Set(listings.map((l) => l.file))].sort(), scores);
+});
+
+test("complete guide scores are playable from their listings, including excerpts", () => {
+  const labels = listings.map(({ file, region }) => {
+    const source = readFileSync(join(SCORES, file), "utf8");
+    const label = listingPlayback(source, shownLines(file, region).join("\n"));
+    assert.ok(label, `${file} ${region ?? ""}`);
+    return label;
+  });
+  assert.ok(labels.length >= 40);
+  assert.ok(labels.includes("Play"));
+  assert.ok(labels.includes("Play the whole tune"));
+  const complete = readFileSync(join(SCORES, "01-four-notes.yaml"), "utf8");
+  assert.equal(listingPlayback(complete, shownLines("01-four-notes.yaml").join("\n")), "Play");
+  assert.equal(listingPlayback(complete, "sidwave: 1.8"), "Play the whole tune");
+  assert.equal(listingPlayback("sidwave: 1.8", "sidwave: 1.8"), undefined);
 });
 
 test("the text avoids the words the guide does not use", () => {

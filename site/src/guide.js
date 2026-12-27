@@ -1,4 +1,4 @@
-// The play buttons of the guide. A listing that compiles as a score on its own is marked data-play by the build.
+// The build marks listings backed by playable scores with their button label.
 // The compiler and the SID engine are loaded by the first click.
 import { compilerCall, trackOf } from "./compiler-client.js";
 import { createPlayer } from "./player.js";
@@ -7,7 +7,7 @@ const player = createPlayer();
 // Read by the tests: they need to know that something audible left the output.
 window.sidwavePlayer = player;
 
-const entries = new Map(); // listing id → { button, status, name, score }
+const entries = new Map(); // listing id → { button, status, label, name, score }
 let wanted; // the listing clicked last; an earlier one that is still compiling is dropped
 
 const element = (tag, attributes = {}, text = "") => {
@@ -46,8 +46,9 @@ function say(entry, text, error = false) {
 function render() {
   for (const [id, entry] of entries) {
     const on = id === wanted;
-    entry.button.textContent = on ? "Stop" : "Play";
-    entry.button.setAttribute("aria-label", `${on ? "Stop" : "Play"} ${entry.name}`);
+    const label = on ? "Stop" : entry.label;
+    entry.button.textContent = label;
+    entry.button.setAttribute("aria-label", `${label} ${entry.name}`);
     entry.button.classList.toggle("playing", on);
     if (!on && !entry.status.classList.contains("error")) say(entry, "");
   }
@@ -97,12 +98,13 @@ async function play(id) {
 
 for (const figure of document.querySelectorAll("figure.listing[data-play]")) {
   const name = figure.dataset.score.split("/").pop();
-  const button = element("button", { type: "button", className: "play" }, "Play");
-  button.setAttribute("aria-label", `Play ${name}`);
+  const label = figure.dataset.play;
+  const button = element("button", { type: "button", className: "play" }, label);
+  button.setAttribute("aria-label", `${label} ${name}`);
   const status = element("p", { className: "play-status empty" });
   status.setAttribute("role", "status");
   figure.querySelector("figcaption").append(button);
   figure.append(status);
-  entries.set(figure.id, { button, status, name, score: figure.dataset.score });
+  entries.set(figure.id, { button, status, label, name, score: figure.dataset.score });
   button.addEventListener("click", () => play(figure.id));
 }

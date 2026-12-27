@@ -2,10 +2,13 @@
 import { expect, test } from "@playwright/test";
 import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { compileSidwaveBytes } from "../../sidwave/dist/sidwaveOps.js";
+import { parseSidwave } from "../../sidwave/dist/sidwave.js";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 const PAGES = readdirSync(`${DIST}guide`).filter((f) => f.endsWith(".html"));
 const HEAVY = /(compiler\.worker|render\.worker|worklet)\.js|\/engine\//;
+const SCORE = /\/scores\/[^/]+\.yaml$/;
 
 let problems;
 let requests;
@@ -31,6 +34,7 @@ const sounding = (page, key) => expect.poll(() => page.evaluate(() => {
 test("a listing plays and stops, and nothing of the engine is loaded before", async ({ page }) => {
   await page.goto("./guide/01-welcome.html", { waitUntil: "networkidle" });
   expect(requests.filter((url) => HEAVY.test(url))).toEqual([]);
+  expect(requests.filter((url) => SCORE.test(url))).toEqual([]);
   const button = page.getByRole("button", { name: "Play 01-four-notes.yaml" });
   await button.click();
   await sounding(page, "listing-1-1");
@@ -43,24 +47,22 @@ test("a listing plays and stops, and nothing of the engine is loaded before", as
 });
 
 test("a second listing replaces the first, and the fixed stop stops it", async ({ page }) => {
-  // The guide has one complete listing on a page, so the second one is made from the first.
-  await page.route("**/guide/01-welcome.html", async (route) => {
-    const response = await route.fetch();
-    const html = await response.text();
-    const figure = /<figure class="listing"[\s\S]*?<\/figure>/.exec(html)[0];
-    const second = figure.replace('id="listing-1-1"', 'id="listing-1-2"').replaceAll("01-four-notes.yaml", "02-first-sound.yaml");
-    await route.fulfill({ response, body: html.replace(figure, `${figure}\n${second}`) });
-  });
-  await page.goto("./guide/01-welcome.html");
-  await page.getByRole("button", { name: "Play 01-four-notes.yaml" }).click();
-  await sounding(page, "listing-1-1");
-  await page.getByRole("button", { name: "Play 02-first-sound.yaml" }).click();
-  await sounding(page, "listing-1-2");
-  await expect(page.getByRole("button", { name: "Play 01-four-notes.yaml" })).toBeVisible();
+  await page.goto("./guide/04-first-tune.html");
+  const melody = page.getByRole("button", { name: "Play 04-melody.yaml" });
+  const bass = page.getByRole("button", { name: "Play the whole tune 04-bass.yaml" }).first();
+  const bassId = await bass.evaluate((button) => button.closest("figure").id);
+  await melody.click();
+  await sounding(page, "listing-4-1");
+  await bass.click();
+  await sounding(page, bassId);
+  expect(requests.filter((url) => SCORE.test(url)).map((url) => new URL(url).pathname.split("/").at(-1)))
+    .toEqual(["04-melody.yaml", "04-bass.yaml"]);
+  await expect(melody).toBeVisible();
   await expect(page.locator(".play.playing")).toHaveCount(1);
   await page.locator(".now button").click();
   expect(await page.evaluate(() => window.sidwavePlayer.state)).toBe("stopped");
-  await expect(page.getByRole("button", { name: "Play 02-first-sound.yaml" })).toBeFocused();
+  await expect(bass).toBeFocused();
+  await expect(bass).toHaveText("Play the whole tune");
 });
 
 test("a listing that cannot be loaded says so", async ({ page }) => {
@@ -71,12 +73,56 @@ test("a listing that cannot be loaded says so", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Play 01-four-notes.yaml" })).toBeVisible();
 });
 
-test("a fragment has no button", async ({ page }) => {
-  await page.goto("./guide/04-first-tune.html");
-  await expect(page.locator('figure.listing[data-score="scores/04-melody.yaml"] button')).toHaveCount(1);
-  const fragment = page.locator('figure.listing[data-score="scores/04-bass.yaml"]').first();
-  await expect(fragment).toBeVisible();
-  await expect(fragment.locator("button")).toHaveCount(0);
+test("every playable listing links to a complete compilable score", async ({ page, request }) => {
+  const checked = new Set();
+  let playable = 0;
+  for (const file of PAGES) {
+    await page.goto(`./guide/${file}`);
+    const buttons = await page.locator("figure.listing button.play").evaluateAll((nodes) => nodes.map((button) => ({
+      score: button.closest("figure").dataset.score,
+      label: button.textContent,
+    })));
+    playable += buttons.length;
+    for (const { score, label } of buttons) {
+      expect(score).toMatch(/^scores\/[\w.-]+\.yaml$/);
+      expect(["Play", "Play the whole tune"]).toContain(label);
+      if (checked.has(score)) continue;
+      const response = await request.get(`./guide/${score}`);
+      expect(response.ok(), score).toBe(true);
+      const doc = parseSidwave(await response.text());
+      for (const format of ["prg", "sid"]) expect(compileSidwaveBytes(doc, { format }).bytes.length, score).toBeGreaterThan(0);
+      checked.add(score);
+    }
+  }
+  expect(playable).toBeGreaterThanOrEqual(40);
+});
+
+test("each guide page loads at most 300 KB before playback", async ({ browser, baseURL }) => {
+  let largest = { file: "", bytes: 0 };
+  for (const file of PAGES) {
+    const context = await browser.newContext({ baseURL });
+    try {
+      const page = await context.newPage();
+      const responses = [];
+      context.on("response", (response) => responses.push(response));
+      await page.goto(`./guide/${file}`, { waitUntil: "networkidle" });
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      const sizes = await Promise.all(responses.map(async (response) => {
+        const url = new URL(response.url());
+        expect(url.pathname, file).not.toMatch(HEAVY);
+        expect(url.pathname, file).not.toMatch(SCORE);
+        expect(response.ok(), url.pathname).toBe(true);
+        if (response.request().resourceType() === "font") expect(url.pathname).toMatch(/\.woff2$/);
+        return (await response.body()).length;
+      }));
+      const bytes = sizes.reduce((sum, size) => sum + size, 0);
+      expect(bytes, file).toBeLessThanOrEqual(300_000);
+      if (bytes > largest.bytes) largest = { file, bytes };
+    } finally {
+      await context.close();
+    }
+  }
+  console.log(`Largest initial guide page: ${largest.file} (${largest.bytes} bytes)`);
 });
 
 test("the guide reads without JavaScript and shows no dead button", async ({ browser, baseURL }) => {

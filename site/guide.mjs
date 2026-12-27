@@ -5,19 +5,23 @@ import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from "no
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../sidwave/dist/sidwave.js";
-import { compileSidwaveToPrg } from "../sidwave/dist/sidwaveCompiler.js";
+import { compileSidwaveToPrg, compileSidwaveToSid } from "../sidwave/dist/sidwaveCompiler.js";
+import { characterSet, writeWoff2 } from "../guide/web/fonts.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const PDF = "sidwave-users-guide.pdf";
 
-/** True when the text of a listing is a score by itself. A part of a score is not, and gets no play button. */
-export function isScore(text) {
+/** The button label for a listing backed by a complete, playable score. */
+export function listingPlayback(source, shown) {
   try {
-    compileSidwaveToPrg(parseSidwave(`${text}\n`));
-    return true;
+    const doc = parseSidwave(source);
+    compileSidwaveToSid(doc, compileSidwaveToPrg(doc).prg);
   } catch {
-    return false;
+    return undefined;
   }
+  const content = (text) => text.replace(/^(?:#[^\n]*\n)*/, "")
+    .replace(/^#(?:\[show(?: .*)?|\])\r?\n/gm, "").trimEnd();
+  return content(source) === content(shown) ? "Play" : "Play the whole tune";
 }
 
 const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -31,12 +35,17 @@ const header = `<a class="skip" href="#guide-text">Skip to the text</a>
 `;
 
 /** Builds site/dist/guide in `out` and says whether the PDF is there. */
-export function buildGuide(out) {
+export async function buildGuide(out) {
   const built = spawnSync(process.execPath, [join(root, "guide", "build.mjs"), "--web"], { stdio: ["ignore", "ignore", "inherit"] });
   if (built.status !== 0) throw new Error("The web edition of the guide did not build (it needs pandoc 3).");
   const target = join(out, "guide");
-  cpSync(join(root, "guide", "out", "web"), target, { recursive: true });
+  cpSync(join(root, "guide", "out", "web"), target, { recursive: true, filter: (file) => !file.endsWith(".ttf") });
   cpSync(join(root, "site", "src", "guide-site.css"), join(target, "site.css"));
+  const siteFonts = join(root, "site", "fonts");
+  const guideFonts = join(target, "fonts");
+  await writeWoff2(join(siteFonts, "fraunces-latin-600-normal.woff2"), join(guideFonts, "guide-mark.woff2"),
+    characterSet("SIDWave"), "SIDWave Guide Mark");
+  cpSync(join(siteFonts, "LICENSE-fraunces"), join(guideFonts, "LICENSE-fraunces"));
   const pdf = join(root, "guide", "out", PDF);
   const hasPdf = existsSync(pdf);
   if (hasPdf) cpSync(pdf, join(target, PDF));
@@ -48,10 +57,12 @@ export function buildGuide(out) {
       if (!html.includes(marker)) throw new Error(`${file}: no ${marker}`);
       html = html.replace(marker, () => (after ? marker + text : text + marker));
     };
-    html = html.replace(/(<figure class="listing"[^>]*)(>[\s\S]*?<pre><code>([\s\S]*?)<\/code><\/pre>)/g, (all, open, rest, code) => {
-      if (!isScore(unescape(code))) return all;
+    html = html.replace(/(<figure class="listing"[^>]* data-score="(scores\/[^"]+)"[^>]*)(>[\s\S]*?<pre><code>([\s\S]*?)<\/code><\/pre>)/g, (all, open, score, rest, code) => {
+      const path = join(target, score);
+      const label = existsSync(path) && listingPlayback(readFileSync(path, "utf8"), unescape(code));
+      if (!label) return all;
       playable++;
-      return `${open} data-play${rest}`;
+      return `${open} data-play="${label}"${rest}`;
     });
     put("<head>", `\n  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">\n  <meta name="referrer" content="no-referrer">\n  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">`, true);
     put("</head>", `  <link rel="stylesheet" href="site.css">\n  <script type="module" src="../guide-play.js"></script>\n`);
