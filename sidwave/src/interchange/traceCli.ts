@@ -12,6 +12,7 @@ import { parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes, confinedReadOptions } from "../sidwaveOps.js";
 import { withFile } from "../cliCore.js";
 import { InterchangeUsageError } from "./errors.js";
+import { exportLosses, lossLines } from "./lossLines.js";
 import { MAX_INPUT_BYTES, numberFlag, parseFlags, readBounded, registerAsyncExporter, writeOutput } from "./cli.js";
 import { exportViceDump, parseSiddump, parseViceDump, TRACE_CLOCK_HZ, type TraceClock } from "./traceInput.js";
 import { reconstructFromTrace } from "./traceReconstruct.js";
@@ -118,6 +119,7 @@ async function exportViceDumpCommand(file: string, a: ReturnType<typeof parseFla
   const written = writeOutput(io, path, output, text);
   const result = { file, format: "vice-dump", output: written, bytes: text.length, writes: kept.length / 4, seconds, clock: trace.clock, clockHz, losses: ["Cycle numbers are those of SIDWave's engine; a real VICE run of the same SID file starts with its own power-on delay."] };
   io.out(json ? `${JSON.stringify(envelope("export", true, { result }), null, 2)}\n` : `${written}: VICE dump, ${kept.length / 4} writes, ${text.length} bytes\n`);
+  if (!json) for (const line of lossLines(exportLosses(doc, "vice-dump", song, { losses: [] }))) io.out(`${line}\n`);
   return EXIT_OK;
 }
 

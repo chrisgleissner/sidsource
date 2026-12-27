@@ -32,8 +32,7 @@ test("convert detects the input by content and takes the target from the output 
   const result = await run(["convert", "fuer-elise.sng", "out.mid"], dir);
   assert.equal(result.code, 0, result.err);
   assert.equal(fs.readFileSync(path.join(dir, "out.mid")).subarray(0, 4).toString("latin1"), "MThd");
-  assert.match(result.out, /goattracker \(detected by magic, confidence 1\) -> midi/);
-  assert.match(result.out, /chain: read:goattracker > normalise > plan:midi > write:midi/);
+  assert.match(result.out, /goattracker -> midi/);
 });
 
 /** 600 bars of sixteenth notes: 150 patterns of 64 rows, more than the 124 that an SID-Wizard orderlist holds. */

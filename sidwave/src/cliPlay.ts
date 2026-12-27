@@ -5,18 +5,15 @@
 
 import { resolve } from "node:path";
 import { EXIT_CODES, EXIT_INPUT, EXIT_OK, SidwaveOperationError, UsageError, classifyError, envelope, type CliIo } from "./cliCore.js";
-import { last, parseFlags, parseInteger, parseNumber, splitList, type ParsedFlags } from "./cliAuthoring.js";
+import { last, parseFlags, parseInteger, parseNumber, plainMessage, fileMessage, usageHint, splitList, type ParsedFlags } from "./cliAuthoring.js";
 import { confinedReadOptions } from "./sidwaveOps.js";
+import { isAdvice } from "./sidwaveLint.js";
 import { readInput } from "./sidwaveTools.js";
 import { openPlayTarget, type PlayTargetHandle, type TargetOptions } from "./play/session.js";
 import { buildPlayTune, readPlaySource, type TuneOptions } from "./play/source.js";
 import { ULTIMATE_PASSWORD_VARIABLE } from "./play/ultimate.js";
 import { watchScore, type WatchEvent } from "./play/watch.js";
 import type { PlayTarget } from "./play/types.js";
-
-export const PLAY_USAGE = `  sidwave play     <file> [--target local|vice|u64] [--host <h>] [options]   (see "sidwave play --help")
-  sidwave watch    <score> [--loop-section <name>] [--no-play] [options]     (see "sidwave watch --help")
-`;
 
 const SHARED_OPTIONS = `Targets:
   --target local             (default) The libsidplayfp engine renders into an audio player of the system: paplay,
@@ -192,9 +189,9 @@ async function report(command: string, args: readonly string[], io: CliIo, body:
     const failure = classifyError(error);
     // The output of watch is one JSON object per line.
     if (args.includes("--json")) io.out(`${JSON.stringify(envelope(command, false, { error: failure }), null, command === "watch" ? undefined : 2)}\n`);
-    else if (failure.category === "usage") io.err(`sidwave: ${failure.message}\nRun "sidwave ${command} --help" for usage.\n`);
-    else if (failure.category === "validation" && typeof failure.details.file === "string") io.err(`${failure.details.file}: ${failure.message}\n`);
-    else io.err(`sidwave: ${failure.message}\n`);
+    else if (failure.category === "usage") io.err(`sidwave: ${failure.message}\n${usageHint(failure.message, command)}`);
+    else if (failure.category === "validation" && typeof failure.details.file === "string") io.err(`${fileMessage(failure.details.file, failure.message)}\n`);
+    else io.err(`sidwave: ${plainMessage(failure.message)}\n`);
     return EXIT_CODES[failure.category];
   }
 }
@@ -262,15 +259,19 @@ function watchLines(file: string, event: WatchEvent, playing: boolean): string {
   const place = (line?: number, column?: number) => (line === undefined ? file : `${file}:${line}:${column}`);
   switch (event.type) {
     case "ok": {
-      const actionable = event.findings.filter((f) => !f.info).length;
+      const shown = event.findings.filter((f) => !isAdvice(f.code));
       return [
         `[${clock()}] ok: ${event.title}, ${event.voices} voice${event.voices === 1 ? "" : "s"}, ${event.sids} SID${event.sids === 1 ? "" : "s"}${event.seconds ? `, ${event.seconds.toFixed(1)} s` : ""}`
-          + `, ${actionable === 0 ? "no lint findings" : `${actionable} lint finding${actionable === 1 ? "" : "s"}`} (${event.buildMs} ms)`,
-        ...event.findings.map((f) => `  ${place(f.line, f.column)}: ${f.code}: ${f.message} (${f.count > 1 ? `${f.count} times, first at ` : "at "}${f.first})`),
+          + `, ${shown.length === 0 ? "no warnings" : `${shown.length} warning${shown.length === 1 ? "" : "s"}`} (${event.buildMs} ms)`,
+        ...shown.map((f) => `  ${place(f.line, f.column)}: ${f.code}: ${f.message} (${f.count > 1 ? `${f.count} times, first at ` : "at "}${f.first})`),
         ...event.notes.map((note) => `  note: ${note}`),
       ].join("\n");
     }
-    case "error": return `[${clock()}] error ${place(event.line, event.column)}: ${event.message}${event.keptPlaying && playing ? " (the last valid version keeps playing)" : ""}`;
+    case "error": {
+      const text = plainMessage(event.message);
+      const at = /^(\d+):(\d+): /.exec(text);
+      return `[${clock()}] error ${at ? `${file}:${at[1]}:${at[2]}` : place(event.line, event.column)}: ${text.slice(at?.[0].length ?? 0)}${event.keptPlaying && playing ? " (the last valid version keeps playing)" : ""}`;
+    }
     case "playing": return `[${clock()}] playing on ${event.detail}${event.startBar > 1 ? ` from bar ${event.startBar}` : ""}${event.loop ? ", looping" : ""} (${(event.latencyMs / 1000).toFixed(2)} s after the change)`;
     case "finished": return `[${clock()}] finished; save the score to play it again`;
     case "playback-error": return `[${clock()}] playback failed: ${event.message}`;

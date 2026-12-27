@@ -2,6 +2,7 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
+import { plainMessage, fileMessage } from "./cliAuthoring.js";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import YAML from "yaml";
@@ -16,6 +17,10 @@ Usage:
   sidwave complete <score> --op harmonise    --voice <id> --target <id> [--style arp|line] [--instrument <inst>] [options]
   sidwave complete <score> --op accompany    [--bass <id>] [--drums <id>] [--instrument <inst>] [options]
   sidwave complete <score> --op fill-section --section <name> [--bars <n>] [--after <name> | --at <n>] [options]
+
+Examples:
+  sidwave complete song.yaml --op continue --bars 8
+  sidwave complete song.yaml --op harmonise --voice 1 --target 3
 
 Operations:
   continue      Append a section of <n> bars in the key, tempo and instruments of the score, with the motif of its last section.
@@ -132,8 +137,8 @@ export function runCompleteCli(args: string[], io: CliIo): number {
     const report = classifyError(error);
     if (json) io.out(`${JSON.stringify(envelope("complete", false, { error: report }), null, 2)}\n`);
     else if (report.category === "usage") io.err(`sidwave: ${report.message}\nRun "sidwave complete --help" for usage.\n`);
-    else if (report.category === "validation" && typeof report.details.file === "string") io.err(`${report.details.file}: ${report.message}\n`);
-    else io.err(`sidwave: ${report.message}\n`);
+    else if (report.category === "validation" && typeof report.details.file === "string") io.err(`${fileMessage(report.details.file, report.message)}\n`);
+    else io.err(`sidwave: ${plainMessage(report.message)}\n`);
     return EXIT_CODES[report.category];
   }
 }

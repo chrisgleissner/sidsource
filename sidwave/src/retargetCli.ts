@@ -25,6 +25,9 @@ export const RETARGET_HELP = `Usage:
              Exit codes: 0 success, 1 infeasible budget, 2 usage error, 3 unreadable or invalid input, or a score that does not compile.
              With --json the envelope has ok: false and a result (no error) for an infeasible budget.
   <score> may be a file or the name of a bundled example.
+
+Example:
+  sidwave retarget song.yaml --clock ntsc -o song-ntsc.yaml
 `;
 
 interface Parsed {

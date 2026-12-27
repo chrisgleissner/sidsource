@@ -2,6 +2,14 @@
 
 All notable changes to `sidwave` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
+## Unreleased
+
+- `play`, `render` and `reconstruct` work after `npm install sidwave`: libsidplayfp-wasm is now a dependency.
+- `sidwave --help` is one screen; every command has its own `--help`.
+- `export` lists losses and how to play the file; `import` prints a summary (`--report` keeps the JSON).
+- Errors name the file, line and fix; paths are shown relative to the current folder.
+- `compile`, `play` and `watch` leave timing and musical advice to `lint`.
+
 ## 0.15.0 - 2026-12-26
 
 ### Added

@@ -20,7 +20,7 @@ import { parseSidFile } from "./sidFile.js";
 import { confinedReadOptions } from "./sidwaveOps.js";
 import { defaultHorizon, loadRoms, loadTune, readInput, readSonglengths, type LoadedTune } from "./sidwaveTools.js";
 import { parseA1Rules } from "./verify/a1.js";
-import { REPLICA_HELP, REPLICA_USAGE, replicaCommand, type ReplicaFlags } from "./cliReplica.js";
+import { replicaCommand, type ReplicaFlags } from "./cliReplica.js";
 import type { RunFlags } from "./cliVerify.js";
 
 /** Flags of these commands. cli.ts hands every flag to takeAnalyzeFlag together with the command name. */
@@ -78,34 +78,6 @@ export function takeAnalyzeFlag(command: string, flags: AnalyzeFlags, arg: strin
   } else (flags as Record<string, unknown>)[spec.key] = text;
   return true;
 }
-
-export const ANALYZE_USAGE = `  sidwave analyze  <file.sid|score> [--song <n>] [--seconds <s>] [--songlengths <file>] [--json]
-  sidwave compare  <a> <b> [--song <n>] [--seconds <s>] [--level T0|T1|A0|A1] [--no-ladder] [--json]
-${REPLICA_USAGE}  sidwave isolate  <file.sid> --voice <n> [--mute] [-o <out.wav> [--force]] [--song <n>] [--seconds <s>] [--json]
-  sidwave preserve <file.sid> [--song <n>] [--seconds <s>] [-o <dir>] [--include-original --rights-permitted] [--stil <STIL.txt> --stil-path <path>] [--json]
-  sidwave preserve --verify <dir> [--json]
-  sidwave extract-instruments <file.sid|score> [-o <library.yaml> [--force]] [--name <n>] [--licence <spdx>] [--author <a>] [--song <n>] [--seconds <s>] [--json]
-`;
-
-export const ANALYZE_HELP = `  analyze    Structural analysis: key and mode, metre, form, motifs, voice use, techniques and resources. Every fact is
-             marked observed (read from the register trace or the score) or inferred (the method is named). A SID
-             tune is reconstructed first; the horizon is --seconds, else the Songlengths entry (--songlengths), else
-             30 s, and is always reported.
-  compare    Compare two scores or SID tunes: F-diff of the register traces (total, per class and per voice), the
-             verification ladder (A1 has the status "approximate"), and for two scores the semantic diff. Exit 0 when
-             the F-diff shows no difference, 1 otherwise.
-${REPLICA_HELP}  isolate    Write a WAV with one voice only (--voice n, global number 1-based), or all but that voice with --mute.
-             The method is reconstruct-and-recompile (the engine cannot replay a write list); the result states
-             whether filter routing, sync or ring couple the voices (non-additive) and whether the reconstruction is exact.
-  preserve   Write a preservation bundle into an empty directory: score, source checksums, configuration, tool
-             identities, horizon, verdict, ambiguities and rights in preservation.json with the SHA-256 of each
-             file. The original SID is stored only with --include-original --rights-permitted. --verify recompiles
-             the score offline and checks every hash and the verdict; exit 0 when all checks pass, 1 otherwise.
-             Exit 0 after writing when the strict verdict holds, 1 when it does not (the bundle is written either way).
-  extract-instruments
-             Write the instruments of a score, or of the reconstruction of a SID tune, as a SIDWave library (1.4, or 1.5
-             for a 1.5 source) with provenance (to -o or standard output).
-`;
 
 interface Options {
   positional: string[];

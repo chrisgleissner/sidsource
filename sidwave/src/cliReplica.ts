@@ -22,21 +22,6 @@ import { defaultHorizon, loadTune, readInput } from "./sidwaveTools.js";
 
 export interface ReplicaFlags { abx?: string; corpus?: string; ledger?: string; jobs?: number; registersOnly?: boolean; reconstruct?: boolean }
 
-export const REPLICA_USAGE = `  sidwave replica  <original.sid> <score> [--song <n>] [--seconds <s>] [--registers-only | --abx <test.html>] [--json]
-  sidwave replica  --corpus <tunes.json> [--reconstruct] [--ledger <results.jsonl>] [--jobs <n>] [--registers-only] [--json]
-`;
-export const REPLICA_HELP = `  replica    Judge whether the score, played as a SID program, can be told apart from the original tune. The verdict is
-             identical, transparent (every difference is below the hearing thresholds) or audible; the score is 100 when
-             nothing is audible. The differences are classified (note, timing, pitch, waveform, pulse width, level,
-             filter, samples), grouped by cause, ordered by how audible they are, and placed at section, bar and beat.
-             --abx writes a blind listening test of the worst moments (it contains excerpts of both tunes). --corpus
-             judges the tunes of a JSON list [{ "id", "sid", "score", "song"?, "seconds"? }], in --jobs processes, and
-             appends one line per tune to --ledger with the change since its last run. --reconstruct first writes each
-             "score" again with \`reconstruct --audible\`, which measures how much of the tunes the language and the
-             recovery can express. --registers-only skips the sound and is about three times faster. Exit 0 when nothing
-             is audible.
-`;
-
 interface Options { positional: string[]; json: boolean; force: boolean; allowDirs: string[]; run: { song?: number; seconds?: number }; analyze: ReplicaFlags }
 
 function read(io: CliIo, options: Options, file: string, song?: number): ReplicaInput {

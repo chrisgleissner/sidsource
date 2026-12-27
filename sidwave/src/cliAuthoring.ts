@@ -93,9 +93,9 @@ export function runAuthoring(
   } catch (error) {
     const report = classifyError(error);
     if (json) io.out(`${JSON.stringify(envelope(command, false, { error: report }), null, 2)}\n`);
-    else if (report.category === "usage") io.err(`sidwave: ${report.message}\nRun "sidwave ${command} --help" for usage.\n`);
-    else if (report.category === "validation" && typeof report.details.file === "string") io.err(`${report.details.file}: ${report.message}\n`);
-    else io.err(`sidwave: ${report.message}\n`);
+    else if (report.category === "usage") io.err(`sidwave: ${report.message}\n${usageHint(report.message, command)}`);
+    else if (report.category === "validation" && typeof report.details.file === "string") io.err(`${fileMessage(report.details.file, report.message)}\n`);
+    else io.err(`sidwave: ${plainMessage(report.message)}\n`);
     return EXIT_CODES[report.category];
   }
 }
@@ -205,6 +205,34 @@ function distance(a: string, b: string): number {
 }
 
 /** The message for an unknown command, with the closest known command when one is near enough ("did you mean transform?"). */
+const FILE_PROBLEMS: Record<string, string> = { ENOENT: "the file does not exist", EISDIR: "it is a directory, not a file", EACCES: "permission denied" };
+
+/**
+ * An error message as the text output prints it: without the error class, the "$." of the field path and system error
+ * codes, and with one suggestion instead of the list of all fields. --json keeps the message as it was thrown.
+ */
+export function plainMessage(message: string): string {
+  return message
+    .replace(/Invalid SIDWAVE at \$(?::\s*|\.)/, "")
+    .replace(/YAML\/JSON could not be parsed at line (\d+), column (\d+): /, "$1:$2: ")
+    .replace(/(^cannot read .*): (ENOENT|EISDIR|EACCES)$/, (_, text: string, code: string) => `${text}: ${FILE_PROBLEMS[code]}`)
+    .replace(/([A-Za-z_]+): unknown field; expected one of (.*)$/, (_, field: string, list: string) => {
+      const best = list.split(", ").map((name) => ({ name, d: distance(field.toLowerCase(), name) })).sort((x, y) => x.d - y.d)[0]!;
+      return `${field}: unknown field${best.d <= 3 ? `; did you mean ${best.name}?` : ""}`;
+    });
+}
+
+/** "file: message", or "file:line:column: message" for a syntax error. */
+export function fileMessage(file: string, message: string): string {
+  const plain = plainMessage(message);
+  return /^\d+:\d+: /.test(plain) ? `${file}:${plain}` : `${file}: ${plain}`;
+}
+
+/** The text after an error of the command line itself: where to read more, unless the message already names the way. */
+export function usageHint(message: string, command: string): string {
+  return message.includes("use --force") ? "" : `Run "sidwave ${command === "sidwave" ? "" : `${command} `}--help" for usage.\n`;
+}
+
 export function unknownCommandMessage(word: string, known: readonly string[]): string {
   const lower = word.toLowerCase();
   const prefixMatches = lower.length >= 2 ? known.filter((name) => name.startsWith(lower)).sort() : [];

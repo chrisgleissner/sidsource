@@ -27,6 +27,10 @@ Usage:
   sidwave sid player <file.sid|directory> --sidid <sidid.cfg> [--all] [--json]
   sidwave sid-info   <file.sid> [--songlengths <file>] [--json]     (the old name of "sid info")
 
+Examples:
+  sidwave sid info tune.sid
+  sidwave sid edit tune.sid --title "New title" -o new.sid
+
 Run "sidwave sid info --help", "sidwave sid edit --help" or "sidwave sid player --help" for the options and examples.
 The HVSC root defaults to the environment variable HVSC_ROOT. See doc/hvsc.md.
 `;

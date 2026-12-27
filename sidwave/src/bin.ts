@@ -4,7 +4,7 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
 import { readFileSync } from "node:fs";
-import type { CliIo } from "./cliCore.js";
+import { relativePaths, type CliIo } from "./cliCore.js";
 
 process.stdout.on("error", (error: NodeJS.ErrnoException) => { if (error.code === "EPIPE") process.exit(0); throw error; });
 
@@ -47,7 +47,7 @@ if (first === "--version" || first === "-V") {
   io.out(`${manifest.version}\n`);
   process.exitCode = 0;
 } else if (first !== undefined && Object.prototype.hasOwnProperty.call(FAST, first)) {
-  process.exitCode = await (await FAST[first]!())(args.slice(1), io);
+  process.exitCode = await (await FAST[first]!())(args.slice(1), relativePaths(io, args));
 } else {
   const { runCli } = await import("./cli.js");
   process.exitCode = await runCli(args, io);
