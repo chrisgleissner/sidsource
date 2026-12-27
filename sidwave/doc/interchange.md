@@ -583,6 +583,16 @@ The rules, the reasons for `INCONCLUSIVE`, the exit codes and the report are in
 
 CheeseCutter and SID Factory II files carry their player and need no tool.
 
+`gt2reloc` and `64tass` are built or installed locally, so their own hashes are not pinned. What they produce is:
+
+- Before the adapter uses a `gt2reloc` binary, the binary must build the pinned PSID files from two small songs, once
+  per process. A binary that does not is `player-unverified`.
+- The exporter that `64tass` assembles from the SID-Wizard sources must have the pinned SHA-256.
+
+A GoatTracker subtune with an empty voice is left out by `gt2reloc`. A song from which it would leave out a subtune is
+`player-failed`, and the message names the subtune. A plain GoatTracker song and a SID-Wizard module do not store a
+SID model; the 6581 is used and listed in `assumptions`.
+
 `audio` and `perceptual` render the same captured runs with `libsidplayfp`. A run counts only when the engine writes
 the same registers at the same times as the capture, otherwise the result is `INCONCLUSIVE` (`unsupported-runtime`).
 
