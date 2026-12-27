@@ -317,6 +317,8 @@ CPU time (`process.cpuUsage`): import of the largest allowed song (3 voices of 5
 
 `sidwave import song.sf2` finds the format by the `0x1337` id or the `.sf2` extension (a file is read as one song, so `--song` accepts only 1: of a file with several songs, the editor's order list pointers select the song that was current when it was saved, that song is imported, and the report says how many songs are not). `sidwave export score.yaml --driver sf2driver11_05.prg -o out.sf2` writes a song. `--driver` is required and names an `.sf2` file (its driver is reused, its song data cleared) or a driver 11 PRG from the SID Factory II distribution (`SIDFactoryII/drivers/sf2driver11_*.prg`). The output embeds the driver, so the driver's licence (GPL-2.0) applies to the file, as for every song the editor saves. Without `--driver` the command stops and says so.
 
+`sidwave convert song.sf2 out.sf2` of a driver 11 song does not go through a score. It passes the whole song to the writer as a tracker project (`doc/design/tracker-project.md`): sequences, order lists, instruments and their names, all tables and all songs of the file are kept, and the driver of the source is used, so `--driver` is not needed. With `--driver` that driver replaces it, which the report names as a loss; commands that it does not have are left out and reported. A song of drivers 12 to 16 still goes through the score and needs `--driver`.
+
 ### Drivers 12 to 16 (import only)
 
 Songs of drivers 12 to 16 import as well; the driver is read from the file. Export writes driver 11 only. NP20 and unknown drivers are refused with an `Sf2Error` whose `loss` has the code `driver.unsupported`; the message points to `sidwave reconstruct` on a `.sid` exported from the editor. The tables are read as the driver notes describe them (`dist/documentation/notes_driver12.txt` to `notes_driver16.txt`), and the timing was checked against the driver in each example song. The code is in `src/interchange/sf2Drivers/`, one module per driver.
@@ -802,7 +804,7 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | sf2 | furnace | 1.00 | 1.00 | 0.96 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, which the target writes as one row length, so note ends move by up to a frame |
 | sf2 | sidwizard | 1.00 | 1.00 | 0.96 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, which the target writes as one row length, so note ends move by up to a frame |
 | sf2 | cheesecutter | 1.00 | 1.00 | 0.96 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, which the target writes as one row length, so note ends move by up to a frame |
-| sf2 | sf2 | 1.00 | 1.00 | 1.00 | 1.00 | exact on the fixture; the fixture song has one tempo and plain instruments |
+| sf2 | sf2 | 1.00 | 1.00 | 1.00 | 1.00 | the tracker project is kept |
 <!-- quality:sf2:end -->
 
 <!-- quality:sid:start -->
