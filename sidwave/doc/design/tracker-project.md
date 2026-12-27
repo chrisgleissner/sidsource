@@ -15,49 +15,76 @@ The existing importers and exporters stay. A pair of formats uses the project pa
 2. **Nothing is dropped silently.** What the model has no field for goes to `extras` with the element it belongs to, and the planner classifies it.
 3. **Identity and sharing are kept.** Patterns, instruments and tables have an id, and everything refers to ids. Unused ones are included.
 4. **All subtunes are included.**
-5. **Times are player calls**, counted from the start of the row or note, and never seconds or beats. The number of calls per frame is a property of the project.
+5. **Times are numbers of player calls**, counted from the start of the row or note, never seconds, beats or compare values of a player.
 6. The model does not refer to a target format and holds no choice made for one.
 
 ## Model
 
-`TrackerProject`
-: `source` (format, version, driver), `texts` (title, author, copyright and others, with the raw bytes), `clock` and `sidModels` when the file stores them, `sids`, `callsPerFrame`, `subtunes`, `patterns`, `instruments`, `tables`, `extras`.
+A `TrackerProject` holds `source`, `texts` (with the raw bytes), `clock` and `sidModels` when the file stores them, `sids`, `callsPerFrame`, `advance`, `rules`, `subtunes`, `patterns`, `instruments`, `tables` and `extras` (each with its element and, where it has one, subtune and channel). Patterns, instruments and tables have ids, and everything refers to ids. A writer of the same format uses the bytes in `origin` for an unchanged element; a writer of another format must not read them.
 
-`Subtune`
-: start tempo and one `Channel` for each voice. A channel has its order list, its own loop position or an end, and the commands after the last entry. An order entry has the pattern id, the transposition in semitones that it sets (absent: the transposition stays), the number of times the pattern plays and commands. The loop position says whether all of the entry, its repeat count or only its pattern runs again, because a transposition that is not read again stays as the end of the list left it.
+Values are given for GoatTracker 2.77 (GT), SID-Wizard 1.97 (SW), CheeseCutter 2.10 (CC) and SID Factory II driver 11 (SF2). `-`: the player has no such thing. `?`: not yet read from the player. A call is one call of the play routine, and call 0 of a row or a note is the first one. The SF2 values are measured in driver 11.00.
 
-`Pattern`
-: id, name and rows. A row has `note` (`on` with a pitch in semitones, `tie`, `off`, `gate-on`, `rest`), the instrument id when the row names one, and a list of commands in the order in which the player executes them.
+| Field: unit, moment | GT | SW | CC | SF2 |
+| --- | --- | --- | --- | --- |
+| `callsPerFrame`: calls in a video frame | 1-16, not in the file | 1-8 | 1-15 | 1 |
+| `advance`: parts that run once a frame, not every call (`Instrument.advance` overrides) | none | all but wave; an instrument can add pulse and filter | row | all |
+| `rules.commandCall`: call of a row in which its commands act | 0 (slides from 1) | 2 | 2 (portamento 0) | 1 |
+| `rules.instrumentWithoutNote`: at once, or at the next note | vibrato | tables | next-note | next-note |
+| `Subtune.tempo`, `tempo` command: calls for each row, a cycle repeats | tempo, funk pair | tempo, program | speed + 1 | value + 1, chain |
+| `OrderEntry.transpose`: semitones, from this entry on | -16 to 14 | -16 to 15 | about -32 to 31 | -32 to 31 |
+| `Channel.loop`: where the list continues; `subtune`: in another one | entry | entry, subtune | entry | entry |
+| `Channel.end`: what the end of a list without loop stops | song | voice | ? | ? |
+| `Note.on.restart`: false keeps envelope and tables of the sounding note, from call 0 | portamento row | legato | tie | tie |
+| `gateLead`: calls before the next note, while this instrument sounds | 0-63 | per instrument | 2 | 2 |
+| `restart`: written in those calls, taken from the instrument of the next note | gate off, player's ADSR, each by flag | HR ADSR | gate off; ADSR by flag | gate off always; restart table ADSR by flag |
+| `start`: control and gate written in call 0 of a note | first waveform or gate switch | first waveform | waveform, unless soft restart | $01, or $09; frequency from call 1 |
+| `envelope`: ADSR, call 0 | yes | yes | yes | yes |
+| `vibrato.delay`: calls of effects before the instrument vibrato starts; null never | delay byte - 1 | delay byte | - | - |
+| `tables`: table and position an instrument starts at call 0 or 1 | wave, pulse, filter | own wave, pulse, filter; chord | wave, pulse, filter | wave, pulse, filter, restart |
+| `TableRef.reset`: returns at every note, or when a row names the instrument | note | per instrument (pulse, filter) | ? | note; 11.05 flag for pulse |
+| `gateOff`: position each table jumps to when the gate goes off | - | wave, pulse, filter | - | - |
+| `transpose`: semitones added to each note | - | octave shift | - | - |
+| `waveSpeed`: calls for each wave step | 1 | speed byte + 1 | speed + 1 | 1 |
 
-`Command`
-: a tagged union. Each kind states its unit. A `slide`, `portamento`, `vibrato` or `tempo` command can name the position of the speed table through which the source shares its value (`ref`). The value in the command is authoritative; a writer keeps `ref` only while the entry holds that value.
+Commands act from `rules.commandCall` of their row. `lasts` of `slide`, `portamento` and `vibrato` says when the effect ends: with the `row`, at the next `note`, or when `changed`.
 
-| Kind | Values |
-| --- | --- |
-| `slide` | direction; register units for each call, or a fraction of the semitone distance at the current note |
-| `portamento` | as `slide`, towards the note; or immediate (legato) |
-| `vibrato` | register units for each call, or a fraction of the semitone distance; calls until the direction changes; delay |
-| `envelope` | attack and decay, sustain and release, each optional |
-| `waveform` | raw control byte |
-| `table` | kind of table, table id and position |
-| `filter` | cutoff, resonance, routing or mode as register values |
-| `volume` | 0 to 15 |
-| `tempo` | calls for each row, one value or a cycle; for one voice or for all |
-| `delay` | calls before the note |
+| Command: unit | GT | SW | CC | SF2 |
+| --- | --- | --- | --- | --- |
+| `slide`: rate in each call | register or semitone; row | exponential; ? | register; note | register; note of a new pitch |
+| `portamento`: rate towards the note, or immediate | row | exponential; ? | register; changed | register; changed |
+| `vibrato.shape`: depth in each call, calls each way, first calls | compare + 2; half, rounded up; up | exponential | nibbles + 1; half; `growth` | XX + 1; half; semitone / 2^YY, up |
+| `envelope`, `waveform`: register nibbles or byte | yes | yes | envelope | envelope |
+| `table`: start, stop or (`relative`) move in a table | wave, pulse, filter | also chord, tempo; relative | pulse, filter, chord | wave, pulse, filter, tempo |
+| `filter`: cutoff in 1/16 of $D416, resonance, route, mode | cutoff; resonance and route | yes | through the table | through the table |
+| `volume`: 0-15 | yes | yes | yes | from 11.02 |
+| `delay`: calls before the note | - | yes | - | from 11.04 |
+| `detune`: register units added while the voice sounds | - | yes | - | - |
+| `chord`: chord table position, calls for each note | - | yes | yes | arpeggio, speed + 1 (the first note one call less) |
+| `pulse`: 12-bit width | - | high nibble | - | - |
+| `offset`: 16-bit frequency written | - | ? | yes | - |
 
-`Instrument`
-: id, name, envelope, `start` (what the player writes on the first call of a note: control byte, and whether the gate is on), `restart` (number of calls before the next note, whether the gate goes off, and the envelope and control byte written in these calls; the envelope can be the player's setting, which the file does not store), vibrato with delay, and for each kind of table the id and start position.
+A table entry acts in the call in which the player reaches it. Several instruments can start at different positions of one table. A `raw` entry keeps two bytes that the typed `meaning` would write differently, and a `raw` command says what it does.
 
-`Table`
-: kind, id and entries in the source order. An entry is a step or a jump to a position. Steps hold raw control bytes, relative or absolute pitch, register values, register deltas and the number of calls. Several instruments can start at different positions of one table. An entry or a command that the typed kinds would write differently is kept as raw bytes, so that the model can be written without the bytes of the source.
-
-Each element has an `origin`: its id in the file and its native bytes. A writer of the same format uses these bytes for an unchanged element, which preserves encodings that mean the same as another one (a repeated transposition, the unused bytes of an end row). A writer of another format must not read them.
+| Entry field: unit, moment | GT | SW | CC | SF2 |
+| --- | --- | --- | --- | --- |
+| wave `wait`: calls before the step acts | 0-15 | ? | 0 | 0 |
+| wave `hold`: further calls after it acted | 0 | ? | delay | 0 |
+| wave `control`, `pitch` (`chord`: the chord's note), `detune` | control, pitch | control, pitch, chord, detune | control, pitch, chord | control, pitch |
+| pulse, filter `set`: written in the first call | own step | own step | with the sweep | own step |
+| `add`, `calls`: change in each call, number of calls (0: stays) | from the first call | from the first call | from the first, with `set` | from the first |
+| `idle`: calls without change after the sweep | 0 | 1 | 0 | 0 |
+| `track`: keyboard tracking value | - | yes | - | - |
+| `next`: position that follows, null stops | jump entry | jump entry | in each step | jump entry |
+| filter `mode`, `resonance`, `route` (`voice`: the instrument's) | with the next cutoff | own voice | ? | with the cutoff |
+| `chord`: semitones; `tempo`: calls; `restart`: ADSR; `command` | command in wave table | chord, tempo | chord, command | chord, tempo, restart, command |
 
 ## Classification
 
-A writer returns one classification for each source element, with the classes of `conversion-guarantees.md` (`EXACT`, `EQUIVALENT`, `EXPANDED`, `APPROXIMATE`, `UNSUPPORTED`, `UNKNOWN`) and a sentence that names the musical effect. The capabilities of the target format and driver version are data, not code spread over the writer. The classification depends on the song: a feature that the song does not use is not listed. Losses for the existing reports are derived from the classification, so that both cannot disagree.
+A writer returns one classification for each source element, with the classes of `conversion-guarantees.md` and a sentence that names the musical effect. It does not assert them: it reads the written file with the reader of the target and compares each element with the source element, after moving table positions and split patterns to where it put them. A writer may therefore write the nearest form of the target, and the difference is reported. It refuses what has no near form, such as a command the target does not have. Losses for the reports are derived from the classification. The verifier does not use it: it reads both files with its own readers.
 
-The verifier does not use this classification as evidence. It reads both files with its own readers.
+## Targets and helpers
+
+`project/capabilities.ts` holds the limits, table kinds, commands, clocks and vibrato and slide forms of the four targets, with the source of each group. `tables.ts` places the tables of one kind into one table and moves every position, `patterns.ts` splits long patterns and their order lists, and `rates.ts` converts between register and semitone rates and gives the error at each pitch the song uses.
 
 ## Introduction
 
