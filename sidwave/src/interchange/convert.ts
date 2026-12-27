@@ -155,7 +155,7 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const done = { detection, viaFrom, detectMs, t0, notices };
 
   // A pair of tracker formats that both work on the tracker project keeps what a score cannot hold.
-  if (source.readProject && target.writeProject) {
+  if (source.id === target.id && source.readProject && target.writeProject) {
     const start = now();
     const project = source.readProject(bytes);
     if (options.voices === undefined || project.subtunes.every((s) => s.channels.length <= options.voices!)) return convertProject(project, now() - start, request, done);
@@ -243,7 +243,7 @@ async function convertProject(project: TrackerProject, projectMs: number, reques
   const written = target.writeProject!({
     ...selected,
     ...(options.title === undefined ? {} : { texts: { ...project.texts, title: { text: options.title } } }),
-  });
+  }, options.driver ? { driver: options.driver } : {});
   const writeMs = now() - writeStart;
   const losses = classificationLosses(written.classifications);
   if (dropped) losses.push({ stage: "write", code: LossCode.SONGS_DROPPED, severity: "lost", count: dropped, message: `--song ${songNumber}: the other ${dropped} song${dropped === 1 ? " is" : "s are"} not written.` });

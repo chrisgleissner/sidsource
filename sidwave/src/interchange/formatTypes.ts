@@ -109,7 +109,8 @@ export interface FormatDefinition {
   write?(ctx: WriteContext): WriteOutput | Promise<WriteOutput>;
   /** The file as a tracker project (doc/design/tracker-project.md). A pair uses it when the target has `writeProject`. */
   readProject?(bytes: Uint8Array): TrackerProject;
-  writeProject?(project: TrackerProject): { bytes: Uint8Array; classifications: Classified[] };
+  /** `driver` is `--driver`: the player of the target file in place of the one of the source. */
+  writeProject?(project: TrackerProject, options?: { driver?: Uint8Array }): { bytes: Uint8Array; classifications: Classified[] };
   /** Plain-language facts for `sidwave info`. Must not throw for valid files; may throw typed errors for broken ones. */
   describe?(bytes: Uint8Array): Record<string, unknown>;
 }

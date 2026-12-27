@@ -7,7 +7,7 @@ source file -> parser -> TrackerProject -> planner (classification) -> target wr
                       -> SIDWave score   -> all other formats
 ```
 
-The existing importers and exporters stay. A pair of formats uses the project path when both sides provide it: `readProject` and `writeProject` of `FormatDefinition`. A score as source uses the score path, as before. GoatTracker to GoatTracker is the one pair on the project path (`project/goattracker.ts`). A voice limit below the number of channels of the source uses the score path.
+The existing importers and exporters stay. A format on the project path provides `readProject` and `writeProject` of `FormatDefinition`, and a conversion within the format uses them: GoatTracker to GoatTracker (`project/goattracker.ts`) and CheeseCutter to CheeseCutter (`project/cheesecutter.ts`). A score as source uses the score path, as before. A voice limit below the number of channels of the source uses the score path.
 
 ## Rules
 
@@ -33,7 +33,7 @@ Values are given for GoatTracker 2.77 (GT), SID-Wizard 1.97 (SW), CheeseCutter 2
 | `Subtune.tempo`, `tempo` command: calls for each row, a cycle repeats | tempo, funk pair | tempo, program | speed + 1 | value + 1, chain |
 | `OrderEntry.transpose`: semitones, from this entry on | -16 to 14 | -16 to 15 | about -32 to 31 | -32 to 31 |
 | `Channel.loop`: where the list continues; `subtune`: in another one | entry | entry, subtune | entry | entry |
-| `Channel.end`: what the end of a list without loop stops | song | voice | ? | ? |
+| `Channel.end`: what the end of a list without loop stops | song | voice | - (every list goes on) | ? |
 | `Note.on.restart`: false keeps envelope and tables of the sounding note, from call 0 | portamento row | legato | tie | tie |
 | `gateLead`: calls before the next note, while this instrument sounds | 0-63 | per instrument | 2 | 2 |
 | `restart`: written in those calls, taken from the instrument of the next note | gate off, player's ADSR, each by flag | HR ADSR | gate off; ADSR by flag | gate off always; restart table ADSR by flag |
@@ -41,7 +41,7 @@ Values are given for GoatTracker 2.77 (GT), SID-Wizard 1.97 (SW), CheeseCutter 2
 | `envelope`: ADSR, call 0 | yes | yes | yes | yes |
 | `vibrato.delay`: calls of effects before the instrument vibrato starts; null never | delay byte - 1 | delay byte | - | - |
 | `tables`: table and position an instrument starts at call 0 or 1 | wave, pulse, filter | own wave, pulse, filter; chord | wave, pulse, filter | wave, pulse, filter, restart |
-| `TableRef.reset`: returns at every note, or when a row names the instrument | note | per instrument (pulse, filter) | ? | note; 11.05 flag for pulse |
+| `TableRef.reset`: returns at every note, or when a row names the instrument | note | per instrument (pulse, filter) | note (not at a tied note) | note; 11.05 flag for pulse |
 | `gateOff`: position each table jumps to when the gate goes off | - | wave, pulse, filter | - | - |
 | `transpose`: semitones added to each note | - | octave shift | - | - |
 | `waveSpeed`: calls for each wave step | 1 | speed byte + 1 | speed + 1 | 1 |
@@ -58,10 +58,10 @@ Commands act from `rules.commandCall` of their row. `lasts` of `slide`, `portame
 | `filter`: cutoff in 1/16 of $D416, resonance, route, mode | cutoff; resonance and route | yes | through the table | through the table |
 | `volume`: 0-15 | yes | yes | yes | from 11.02 |
 | `delay`: calls before the note | - | yes | - | from 11.04 |
-| `detune`: register units added while the voice sounds | - | yes | - | - |
+| `detune`: register units added while the voice sounds | - | yes | until the next note | - |
 | `chord`: chord table position, calls for each note | - | yes | yes | arpeggio, speed + 1 (the first note one call less) |
 | `pulse`: 12-bit width | - | high nibble | - | - |
-| `offset`: 16-bit frequency written | - | ? | yes | - |
+| `offset`: 16-bit frequency written | - | ? | - (its command 3 is `detune`) | - |
 
 A table entry acts in the call in which the player reaches it. Several instruments can start at different positions of one table. A `raw` entry keeps two bytes that the typed `meaning` would write differently, and a `raw` command says what it does.
 
@@ -71,12 +71,14 @@ A table entry acts in the call in which the player reaches it. Several instrumen
 | wave `hold`: further calls after it acted | 0 | ? | delay | 0 |
 | wave `control`, `pitch` (`chord`: the chord's note), `detune` | control, pitch | control, pitch, chord, detune | control, pitch, chord | control, pitch |
 | pulse, filter `set`: written in the first call | own step | own step | with the sweep | own step |
-| `add`, `calls`: change in each call, number of calls (0: stays) | from the first call | from the first call | from the first, with `set` | from the first |
+| `add`, `calls`: change in each call, number of calls (0: stays) | from the first call | from the first call | pulse from the first; filter from the second (`delay` 1) | from the first |
 | `idle`: calls without change after the sweep | 0 | 1 | 0 | 0 |
 | `track`: keyboard tracking value | - | yes | - | - |
 | `next`: position that follows, null stops | jump entry | jump entry | in each step | jump entry |
-| filter `mode`, `resonance`, `route` (`voice`: the instrument's) | with the next cutoff | own voice | ? | with the cutoff |
+| filter `mode`, `resonance`, `route` (`voice`: the instrument's) | with the next cutoff | own voice | a step of one call, with or without a cutoff | with the cutoff |
 | `chord`: semitones; `tempo`: calls; `restart`: ADSR; `command` | command in wave table | chord, tempo | chord, command | chord, tempo, restart, command |
+
+CheeseCutter counts `gateLead` and the tempo in calls of its sequencer, which runs once a frame. A wave entry with `hold` lasts so many calls more than one, in place of the speed of the instrument; the file stores it on the following row. A pulse or filter step that stops goes to row 0, and is read as `next` null when that row waits for ever. A row that takes its command from the command table names it in `Command.entry`; `Instrument.pulseWidth` is a width the instrument sets itself, and `restart.releaseOnly` a hard restart that writes sustain and release alone. The player of the song is an `extras` entry without the song data; `--driver` replaces it.
 
 ## Classification
 
