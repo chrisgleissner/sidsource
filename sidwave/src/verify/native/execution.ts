@@ -122,6 +122,8 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
     return true;
   };
 
+  const zeroPage = new Set<number>();
+  let peak = 0;
   const port = () => ((mem[1]! & mem[0]!) | (0x17 & ~mem[0]!)) & 0x3f;
   let entry = 0, cyclesAtEntry = 0;
   let restoreAddress = -1, restoreValue = 0;
@@ -166,6 +168,7 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
           return;
         }
       }
+      if (address > 1 && address < 0x100) zeroPage.add(address);
       // Page 1 is compared at the call boundaries, because pushes do not pass this hook.
       if (address >> 8 !== 1 && mem[address] !== next) change(address, mem[address]!, next);
     },
@@ -260,7 +263,7 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
         throw new Stop("timeout", "the time limit was reached");
       }
       entry = (firstSlot + boundary) * period;
-      run(image.playAddress, period);
+      peak = Math.max(peak, run(image.playAddress, period));
       calls = running;
       first.push(sid.length);
     }
@@ -287,6 +290,8 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
     register: register.take(writes),
     value: value.take(writes),
     ...(failure ? { failure } : {}),
+    ...(calls ? { peakCallCycles: peak } : {}),
+    zeroPageWritten: [...zeroPage].sort((a, b) => a - b),
     environment: {
       emulator: { name: "6502-toolkit Cpu6502", videoDma: false },
       startup: { ramFill: 0, bankRegister: image.bankRegister, sidRegisters: 0, powerOnDelay: 0 },

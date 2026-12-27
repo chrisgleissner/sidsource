@@ -54,6 +54,10 @@ export type Execution = {
   value: Uint8Array;
   /** Set when the run stopped early. Only complete calls are kept. */
   failure?: CaptureFailure;
+  /** Highest CPU cycle count of one player call among the captured calls, without the VIC's cycle stealing. */
+  peakCallCycles?: number;
+  /** Zero page addresses (above the processor port) that the init routine or the player wrote, ascending. */
+  zeroPageWritten?: readonly number[];
   environment: Record<string, unknown>;
   /**
    * Set when the writes have no time inside a player call. Every `cycle` is then the entry of its call, the level `cycle`

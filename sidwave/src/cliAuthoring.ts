@@ -91,13 +91,18 @@ export function runAuthoring(
     if (parsed.help) { io.out(help); return 0; }
     return body(parsed, { io, json: parsed.json });
   } catch (error) {
-    const report = classifyError(error);
-    if (json) io.out(`${JSON.stringify(envelope(command, false, { error: report }), null, 2)}\n`);
-    else if (report.category === "usage") io.err(`sidwave: ${report.message}\nRun "sidwave ${command} --help" for usage.\n`);
-    else if (report.category === "validation" && typeof report.details.file === "string") io.err(`${report.details.file}: ${report.message}\n`);
-    else io.err(`sidwave: ${report.message}\n`);
-    return EXIT_CODES[report.category];
+    return reportFailure(command, json, io, error);
   }
+}
+
+/** Prints a failure as `runAuthoring` does and returns its exit code; for a command that works asynchronously. */
+export function reportFailure(command: string, json: boolean, io: CliIo, error: unknown): number {
+  const report = classifyError(error);
+  if (json) io.out(`${JSON.stringify(envelope(command, false, { error: report }), null, 2)}\n`);
+  else if (report.category === "usage") io.err(`sidwave: ${report.message}\nRun "sidwave ${command} --help" for usage.\n`);
+  else if (report.category === "validation" && typeof report.details.file === "string") io.err(`${report.details.file}: ${report.message}\n`);
+  else io.err(`sidwave: ${report.message}\n`);
+  return EXIT_CODES[report.category];
 }
 
 /** Prints a result: the JSON envelope with --json, else the text. `ok` false is a failed verdict (exit 1). */
