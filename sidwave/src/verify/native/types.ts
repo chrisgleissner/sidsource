@@ -139,6 +139,8 @@ export type MusicalResult = {
   message?: string;
   compared: number;
   restartDifferences: number;
+  /** Differences of registers that cannot be heard yet (V26). */
+  idleDifferences: number;
   tolerances: { cents: number; frequencyUnits: number; pulse: number; cutoff: number; restartCalls: number };
   firstDivergence?: Divergence;
   subtunes: SubtuneSummary[];

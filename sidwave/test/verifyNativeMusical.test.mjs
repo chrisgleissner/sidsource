@@ -53,7 +53,7 @@ test("section 4: cutoff within 4 units, with a routed voice only", () => {
 });
 
 test("V20 and section 4: gate, waveform, envelope, resonance and volume are exact", () => {
-  for (const write of [[4, 0x40], [4, 0x21], [4, 0x45], [5, 0x23], [6, 0xa8], [23, 0x10], [24, 14], [24, 0x1f]]) {
+  for (const write of [[4, 0x40], [4, 0x21], [4, 0x45], [5, 0x23], [6, 0xa8], [23, 0x08], [24, 14], [24, 0x1f]]) {
     const result = compare(at2([write]), at2([]));
     assert.equal(result.status, "FAIL", String(write));
     assert.equal(result.firstDivergence.call, 2);
@@ -104,4 +104,105 @@ test("V24, V44 and V04: clock, empty comparisons and failed runs", () => {
   assert.deepEqual([empty.status, empty.reason, empty.compared], ["INCONCLUSIVE", "empty-comparison", 0]);
   const failed = compare(at2([]), script([[], NOTE], { failure: { reason: "unsupported-runtime", message: "m", call: 2 } }));
   assert.deepEqual([failed.status, failed.reason], ["INCONCLUSIVE", "unsupported-runtime"]);
+});
+
+// V26. `NOTE` gates voice 1 only, so voices 2 and 3 are idle. `first` writes in the calls before the first note.
+
+/** `first` in call 1, the note in call 3 and a call without writes after it. */
+const before = (first, note = NOTE) => script([[], first, [], note, []]);
+const idle = (a, b, note) => compare(before(a, note), before(b, note));
+const outcome = (result) => [result.status, result.idleDifferences];
+const at = (result) => [result.status, result.firstDivergence?.call, result.firstDivergence?.register];
+
+test("V26: the registers of a voice are not compared before its first gate-on", () => {
+  // Waveform, attack and decay, sustain and release in the calls 1 to 4; frequency and pulse width with a pulse waveform.
+  assert.deepEqual(outcome(idle([[11, 0x20], [12, 0x0f], [13, 1]], [])), ["PASS", 12]);
+  assert.deepEqual(outcome(idle([[11, 0x40], [7, 99], [9, 99]], [[11, 0x40]])), ["PASS", 8]);
+  for (const write of [[11, 0x08], [11, 0x04], [23, 0x02]]) assert.equal(idle([write], []).status, "PASS", String(write));
+  // A test bit raised and lowered in one call.
+  assert.deepEqual(outcome(idle([[11, 8], [11, 0]], [])), ["PASS", 1]);
+});
+
+test("V26: the gate bit of an idle voice is compared", () => {
+  // Raised and lowered within a call, so the voice is gated from that call on.
+  assert.deepEqual(at(idle([[11, 0x11], [11, 0x10], [11, 0]], [])), ["FAIL", 1, 11]);
+});
+
+test("V26: the first note of a voice is compared in its first call", () => {
+  const second = (writes) => script([[], NOTE, [], [...writes, [11, 0x21]], []]);
+  for (const [register, value] of [[7, 99], [12, 0x11], [13, 0x11]]) {
+    const result = compare(second([[register, value]]), second([]));
+    assert.deepEqual([result.status, result.firstDivergence.call, result.firstDivergence.voice], ["FAIL", 3, 2], String(register));
+  }
+  assert.deepEqual(at(compare(second([]), script([[], NOTE, [], [[11, 0x41]], []]))), ["FAIL", 3, 11]);
+});
+
+test("V26: a first gate-on that one side does not have is found", () => {
+  const gated = script([[], NOTE, [[11, 0x11]], []]);
+  const silent = script([[], NOTE, [[11, 0x10]], []]);
+  for (const [a, b] of [[gated, silent], [silent, gated]]) assert.deepEqual(at(compare(a, b)), ["FAIL", 2, 11]);
+  // The other registers are compared from the gate-on of either side.
+  const result = compare(script([[], NOTE, [[11, 0x11]], []]), script([[], NOTE, [[11, 0x11], [12, 5]], []]));
+  assert.deepEqual(at(result), ["FAIL", 2, 12]);
+});
+
+test("V26: a voice stays compared after its release", () => {
+  const release = (writes) => script([[], NOTE, [[4, 0x40]], writes, []]);
+  for (const write of [[0, 99], [5, 0], [4, 0x20]]) assert.deepEqual(at(compare(release([write]), release([]))), ["FAIL", 3, write[0]]);
+});
+
+test("V26: a voice that was gated in init is not idle", () => {
+  const raised = (writes) => script([[[11, 0x11], [11, 0x10]], NOTE, writes, []]);
+  assert.deepEqual(at(compare(raised([[12, 5]]), raised([]))), ["FAIL", 2, 12]);
+});
+
+test("V26 and V25: an idle voice that syncs or ring modulates a compared voice is compared", () => {
+  // Voice 3 is the source of voice 1.
+  for (const control of [0x43, 0x45]) assert.deepEqual(at(idle([[14, 9]], [], [...NOTE, [4, control]])), ["FAIL", 3, 14], String(control));
+  assert.equal(idle([[14, 9]], [], NOTE).status, "PASS");
+  // Voice 2 is the source of voice 1 only through voice 3, which it syncs.
+  const chain = (three) => idle([[7, 9]], [], [[18, three], [4, 0x43]]);
+  assert.deepEqual(at(chain(0x02)), ["FAIL", 3, 7]);
+  assert.equal(chain(0x00).status, "PASS");
+  // Voice 3 is the source of voice 2, which is idle and syncs nothing.
+  assert.equal(idle([[14, 9]], [], [...NOTE, [11, 0x02]]).status, "PASS");
+});
+
+test("V26: resonance counts with a routed voice only, routing with a compared voice", () => {
+  assert.deepEqual(outcome(compare(at2([[23, 0x10]]), at2([]))), ["PASS", 3]);
+  assert.equal(compare(at2([[23, 0x11]]), at2([[23, 0x01]])).status, "FAIL");
+  assert.equal(status([[23, 0x10]], [], [...NOTE, [23, 0x04]]), "FAIL");
+  // Routing of voice 1 after its note, and of the external input, which no gate-on makes audible.
+  assert.equal(status([[23, 0x01]], []), "FAIL");
+  assert.deepEqual(at(idle([[23, 0x08]], [])), ["FAIL", 1, 23]);
+});
+
+test("V26: volume and filter mode before the first gate-on of a SID, with at most one change on each side", () => {
+  for (const value of [15, 0x1f, 0x80]) assert.equal(idle([[24, value]], []).status, "PASS", String(value));
+  assert.deepEqual(outcome(idle([[24, 7]], [[24, 9]])), ["PASS", 2]);
+  // Repeating the value is no change.
+  assert.equal(idle([[24, 7], [24, 7]], []).status, "PASS");
+  // Two changes on either side, in one call or in two, are compared from the first of them.
+  assert.deepEqual(at(idle([[24, 7], [24, 9]], [])), ["FAIL", 1, 24]);
+  assert.deepEqual(at(idle([], [[24, 7], [24, 9]])), ["FAIL", 1, 24]);
+  const samples = (second) => script([[], [[24, 7]], [], [[24, second]], [], NOTE, []]);
+  assert.deepEqual(at(compare(samples(9), samples(10))), ["FAIL", 3, 24]);
+  assert.deepEqual(at(compare(samples(7), script([[], [[24, 8]], [], [], [], NOTE, []]))), ["PASS", undefined, undefined]);
+  // From the call of the gate-on the volume is compared.
+  const note = (volume) => script([[], [], [...NOTE.slice(1), [24, volume]], []]);
+  assert.deepEqual(at(compare(note(15), note(14))), ["FAIL", 2, 24]);
+  // A gate-on of voice 1 does not end the exemption of a second SID.
+  const two = { sidAddresses: [0xd400, 0xd420] };
+  const second = (volume, gate) => script([[], [[24, volume, 10, 1]], NOTE, gate, []], two);
+  assert.deepEqual(outcome(compare(second(15, []), second(14, []))), ["PASS", 4]);
+  const gate = [[4, 0x11, 10, 1]];
+  assert.deepEqual(at(compare(second(15, gate), second(14, gate))), ["FAIL", 3, 24]);
+});
+
+test("V26 and V41: the range reaches one period of both loops from a first gate-on inside the loop", () => {
+  // Voice 1 is first gated in call 2. Loops of 4 and 6 calls give a range of 12 calls, and of 13 from that gate-on.
+  const gate = [[4, 0x11], [4, 0x10]];
+  const song = (period) => script([[], ...Array.from({ length: period }, (_, n) => (n % 2 ? gate : []))], { loop: { start: 1, period } });
+  const result = compare(song(4), song(6));
+  assert.deepEqual([result.status, result.subtunes[0].horizon.calls, result.compared], ["PASS", 12, 39]);
 });
