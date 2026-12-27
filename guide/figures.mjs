@@ -632,6 +632,7 @@ export const FIGURES = {
   "wheel-steps": () => pitchSteps("10-wavetable.yaml", 2, { frames: 36 }), // ch10
   "echo-voices": () => stemTraces("11-echo.yaml", [{ id: 1, label: "Voice 1, the melody" }, { id: 2, label: "Voice 2, its echo" }], 8, 20.4), // ch11
   "sample-drums": () => soundTrace("12-drums.yaml", 4, "The samples alone", VOICE[1]), // ch12
+  "game-build": () => terminal([["13-cave-run.yaml", "cave.yaml"]], [["compile", "cave.yaml", "--target", "game", "--origin", "0x2000", "--symbols", "64tass", "-o", "cave"]]), // ch13
 };
 
 /** Writes <name>.svg and <name>.tex for each figure named. */
