@@ -165,20 +165,11 @@ const count = (n) => n.toLocaleString("en-US");
 const FACTS = [
   ["PRG", `${count(whole.result.prg.length)} bytes`],
   ["Calls", `${Math.round(whole.result.framesPerSecond)} a second`],
-  ["Peak raster lines", `${Math.ceil((whole.meta.cycles * whole.meta.calls) / 63)} of 312`],
   ["Instruments", Object.keys(parseSidwave(example(HEADLINE.name)).instruments).length],
 ];
 const factsHtml = `  <dl class="tune-facts">${FACTS.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
 
-const costs = songs.map(({ title, cycles, calls }) => ({ title, cycles, calls }));
-const rasterHtml = `  <div class="screen">
-    <canvas id="frame" width="768" height="544" role="img" aria-label="A PAL picture of a C64. The lines of the border that pass while the music player runs are yellow."></canvas>
-  </div>
-  <div class="raster-text">
-    <label>Song <select id="raster-song">${costs.map((c) => `<option>${html(c.title)}</option>`).join("")}</select></label>
-    <p id="raster-text" role="status">Yellow marks the player's longest frame, up to ${costs[0].cycles * costs[0].calls} cycles.</p>
-  </div>
-  <script type="application/json" id="raster-data">${JSON.stringify(costs).replace(/</g, "\\u003c")}</script>`;
+const lines = `${Math.ceil((whole.meta.cycles * whole.meta.calls) / 63)} of 312 raster lines`;
 
 const guide = await buildGuide(out);
 const pdfLink = guide.hasPdf ? ' · <a href="guide/sidwave-users-guide.pdf">PDF</a>' : "";
@@ -189,7 +180,7 @@ const index = readFileSync(join(site, "src/index.html"), "utf8")
   .replaceAll("<!--HEADLINE-NAME-->", HEADLINE.name)
   .replace("<!--FACTS-->", () => factsHtml)
   .replace("<!--SONGS-->", () => songsHtml)
-  .replace("<!--RASTER-->", () => rasterHtml)
+  .replace("<!--RASTER-->", lines)
   .replace("<!--STEPS-->", () => stepsHtml)
   .replace("<!--BESIDE-->", () => html(beside()))
   .replace("<!--ACCEPT-->", accept())

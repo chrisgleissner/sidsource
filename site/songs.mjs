@@ -5,15 +5,15 @@ export const HEADLINE = { name: "chiptune_drive", opensWith: "b" };
 
 // The example songs on the page.
 export const SONGS = [
-  { name: "arp_ballad" },
   { name: "chiptune_drive" },
+  { name: "funk_bass" },
   { name: "acid_line" },
   { name: "metal_sync" },
-  { name: "fuer_elise" },
+  { name: "drum_and_bass" },
+  { name: "arp_ballad" },
   { name: "ambient_filter" },
   { name: "chamber_waltz" },
-  { name: "funk_bass" },
-  { name: "drum_and_bass" },
+  { name: "fuer_elise" },
   { name: "stereo_echo" },
   { name: "title_fanfare" },
   { name: "game_songs" },

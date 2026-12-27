@@ -458,47 +458,6 @@ $("#speed").addEventListener("change", () => {
 chordValues();
 chordRegs();
 
-// ---- raster time ----------------------------------------------------------------------
-
-const costs = JSON.parse($("#raster-data").textContent);
-const pick = $("#raster-song");
-// The part of a PAL frame an emulator shows: raster lines 16 to 287, 384 pixels wide; the screen window is 320 x 200
-// pixels from line 51. Colours: VIC-II blue, light blue and yellow.
-const VIC = { blue: "#2e2c9b", lightBlue: "#706deb", yellow: "#edf171" };
-function drawRaster() {
-  const song = costs[pick.selectedIndex];
-  const perFrame = song.cycles * song.calls;
-  const lines = perFrame / 63;
-  const share = Math.round((perFrame / 19656) * 100);
-  const count = Math.ceil(lines);
-  $("#raster-text").textContent = lines > 312
-    ? `The player can exceed the 19,656 cycles in a PAL frame.`
-    : `Yellow marks the player's longest frame, up to ${perFrame.toLocaleString("en-US")} cycles.`;
-  const canvas = $("#frame");
-  const g = canvas.getContext("2d");
-  const { width, height } = canvas;
-  const line = height / 272;
-  g.fillStyle = VIC.lightBlue;
-  g.fillRect(0, 0, width, height);
-  g.fillStyle = VIC.yellow;
-  const whole = Math.min(272, Math.floor(lines));
-  g.fillRect(0, 0, width, whole * line);
-  // The call returns in the middle of a raster line.
-  if (whole < 272) g.fillRect(0, whole * line, width * (lines - Math.floor(lines)), line);
-  g.fillStyle = VIC.blue;
-  g.fillRect(width / 12, 35 * line, (width * 5) / 6, 200 * line);
-  g.fillStyle = "#ffffff";
-  g.textAlign = "center";
-  g.font = '64px "IBM Plex Mono", monospace';
-  g.fillText(`${share} %`, width / 2, height / 2 - 8);
-  g.font = '36px "IBM Plex Mono", monospace';
-  g.fillText(`${count} of 312 raster lines`, width / 2, height / 2 + 52);
-  g.fillText(`music: ${song.title}`, width / 2, height / 2 + 102, (width * 5) / 6 - 24);
-}
-pick.addEventListener("change", drawRaster);
-drawRaster();
-document.fonts.load('36px "IBM Plex Mono"').then(drawRaster, () => {});
-
 $("#copy").addEventListener("click", async (event) => {
   try {
     await navigator.clipboard.writeText($("#cmd").textContent);

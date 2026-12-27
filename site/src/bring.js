@@ -30,7 +30,7 @@ export function createBring({ player, fail, download }) {
     const list = $("#loss-list");
     const all = $("#loss-all");
     $("#losses").hidden = false;
-    $("#losses-title").textContent = losses.length ? title : "The converter listed nothing for this file.";
+    $("#losses-title").textContent = losses.length ? title : "The import reports no losses.";
     list.replaceChildren(...losses.map(({ severity, text }, i) => {
       const item = document.createElement("li");
       const word = document.createElement("b");

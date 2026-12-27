@@ -241,9 +241,9 @@ test("the front page stays short and links to the longer guide", async ({ page }
   await expect(page.locator("#tips a")).toHaveAttribute("href", "guide/17-trouble.html");
   await expect(page.locator('#bring a[href="guide/03-from-your-tracker.html"]')).toBeVisible();
   await expect(page.locator(".hero .actions a")).toHaveText(["See the score", "Write your first tune"]);
-  await expect(page.locator("main > section")).toHaveCount(12);
+  await expect(page.locator("main > section")).toHaveCount(11);
   expect(await page.locator("main > section").evaluateAll((all) => all.map((s) => s.id || "hero")))
-    .toEqual(["hero", "the-score", "bring", "songs", "raster", "one-note", "chord", "first-tune", "start", "faq", "tips", "credits"]);
+    .toEqual(["hero", "the-score", "bring", "songs", "one-note", "chord", "first-tune", "start", "faq", "tips", "credits"]);
   await expect(page.locator("#step-tabs li")).toHaveCount(3);
   expect(await page.locator("#credits").evaluate((node) => node.innerText.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length)).toBeLessThanOrEqual(90);
   const words = await page.evaluate(() => {

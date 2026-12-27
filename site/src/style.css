@@ -200,15 +200,6 @@ textarea { display: block; width: 100%; padding: 1rem 1.1rem; background: #070a1
   .songs li { grid-template-columns: auto 15rem minmax(0, 1fr) auto; grid-template-areas: "play title print print" ". . . get"; }
 }
 
-/* raster: a picture of the machine */
-.wide h2 { text-align: center; }
-.wide h2::before { margin-inline: auto; }
-.wide .intro { margin-inline: auto; text-align: center; }
-.screen { max-width: 54rem; margin: 2rem auto 1.5rem; }
-.screen canvas { display: block; width: 100%; height: auto; border-radius: 1.2rem; }
-.raster-text { max-width: 40rem; margin-inline: auto; }
-.raster-text select { max-width: 100%; }
-.wide > p { max-width: 40rem; margin-inline: auto; }
 
 /* file viewer, start */
 .terms { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: 0.3rem 1.2rem; max-width: 36rem; }
