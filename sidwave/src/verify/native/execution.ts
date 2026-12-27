@@ -51,10 +51,25 @@ const u8 = () => new Growable((n) => new Uint8Array(n));
 const u32 = () => new Growable((n) => new Uint32Array(n));
 const f64 = () => new Growable((n) => new Float64Array(n));
 
-function mix(key: number): number {
+export function mix(key: number): number {
   let h = Math.imul(key + 1, 0x9e3779b1);
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   return h ^ (h >>> 13);
+}
+
+/**
+ * Whether a write to the I/O area asks for an interrupt source that is not modelled (section 6): it enables an interrupt
+ * of the VIC or of a CIA, or it starts or reloads a CIA timer. Disabling and acknowledging are allowed, because players
+ * do that in their init routine.
+ */
+function interruptRequest(address: number, value: number): string | undefined {
+  // The VIC repeats every 64 bytes up to $D3FF. A write to $D019 can only acknowledge.
+  if (address < 0xd400) return (address & 0x3f) === 0x1a && value & 0x0f ? "enables a VIC interrupt" : undefined;
+  if (address < 0xdc00 || address > 0xddff) return undefined;
+  const register = address & 0x0f;
+  if (register >= 4 && register <= 7) return "loads a CIA timer";
+  if (register === 0x0d) return value & 0x80 && value & 0x1f ? "enables a CIA interrupt" : undefined;
+  return register >= 0x0e && value & 0x11 ? "starts or reloads a CIA timer" : undefined;
 }
 
 export function captureExecution(image: MachineImage, options: CaptureOptions = {}): Execution {
@@ -104,9 +119,8 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
           // The write goes to I/O, so the RAM below keeps its value.
           restoreAddress = address;
           restoreValue = mem[address]!;
-          if (address === 0xdd0d && (next & 0x80) !== 0 && (next & 0x1f) !== 0) {
-            throw new Stop("unsupported-runtime", "the player enables a CIA 2 interrupt, which is not modelled");
-          }
+          const request = interruptRequest(address, next);
+          if (request) throw new Stop("unsupported-runtime", `the player ${request} at $${address.toString(16)}, which is not modelled`);
           const chip = sidOf(address);
           const reg = address & 0x1f;
           if (chip < 0 || reg >= SID_REGISTERS) return;

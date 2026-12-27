@@ -92,15 +92,20 @@ test("V34: a drift is a difference", () => {
   assert.equal(compare(changed((c) => { c.splice(3, 0, []); })).status, "FAIL");
 });
 
-test("V44: an empty comparison is INCONCLUSIVE and a gate-on in one execution is a FAIL", () => {
-  const silent = () => script([[[24, 15]], [[0, 1]], [[0, 2]]]);
+test("V44: a subtune without a gate is compared; one without a write after init is silent", () => {
+  const gateless = (value = 2) => script([[[24, 15]], [[24, 1]], [[24, value]]]);
   const empty = compareRegister([pair(script([[], [], []]), script([[], [], []]))]);
-  assert.deepEqual([empty.status, empty.reason, empty.compared], ["INCONCLUSIVE", "empty-comparison", 0]);
-  const only = compareRegister([pair(silent(), silent())]);
-  assert.deepEqual([only.status, only.reason, only.subtunes[0].silent], ["INCONCLUSIVE", "empty-comparison", true]);
-  const beside = compareRegister([pair(script(song()), script(song())), pair(silent(), silent(), 0, 2)]);
-  assert.deepEqual([beside.status, beside.subtunes[1].silent, beside.compared], ["PASS", true, 13]);
-  assert.equal(compareRegister([pair(silent(), script([[[24, 15]], [[4, 0x21]], []]))]).status, "FAIL");
+  assert.deepEqual([empty.status, empty.reason, empty.compared, empty.subtunes[0].silent], ["INCONCLUSIVE", "empty-comparison", 0, true]);
+  const only = compareRegister([pair(gateless(), gateless())]);
+  assert.deepEqual([only.status, only.level, only.compared, only.subtunes[0].silent], ["PASS", "cycle", 3, undefined]);
+  const differs = compareRegister([pair(script(song()), script(song())), pair(gateless(), gateless(3), 0, 2)]);
+  assert.deepEqual([differs.status, differs.firstDivergence.call.subtune], ["FAIL", 2]);
+  const late = script([[[24, 15]], [[24, 1, 500]], [[24, 2]]]);
+  const level = compareRegister([pair(script(song()), script(song())), pair(gateless(), late, 0, 2)]);
+  assert.deepEqual([level.status, level.level], ["PASS", "call"]);
+  const quiet = () => script([[[24, 15]], [], []]);
+  assert.equal(compareRegister([pair(quiet(), quiet())]).subtunes[0].silent, true);
+  assert.equal(compareRegister([pair(gateless(), script([[[24, 15]], [[4, 0x21]], []]))]).status, "FAIL");
   assert.equal(compareRegister([]).status, "INCONCLUSIVE");
 });
 
