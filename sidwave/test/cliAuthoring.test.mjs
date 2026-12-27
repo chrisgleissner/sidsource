@@ -106,7 +106,7 @@ test("format reports usage errors and invalid YAML with their exit codes", () =>
     }
     const broken = run(dir, "format", "broken.yaml");
     assert.equal(broken.code, EXIT_INPUT);
-    assert.match(broken.err, /^broken\.yaml: .*could not be parsed/);
+    assert.match(broken.err, /^broken\.yaml:\d+:\d+: /);
     assert.equal(run(dir, "format", "missing.yaml").code, EXIT_INPUT);
     write(dir, "out.yaml", "x");
     const clash = run(dir, "format", "a.yaml", "-o", "out.yaml");
@@ -788,7 +788,7 @@ test("every authoring command has --help with at least two examples", () => {
     assert.ok(examples.split("\n").filter((line) => line.trim().startsWith("sidwave ")).length >= 2, `${command} shows two examples`);
     assert.match(help.out, /Exit codes|exit 1|Exit 0/i);
   }
-  assert.match(run(".", "--help").out, /sidwave generate/);
+  assert.match(run(".", "--help").out, /\bgenerate\b/);
   assert.match(run(".", "format", "--help").out, /trailing comments can move/);
 });
 

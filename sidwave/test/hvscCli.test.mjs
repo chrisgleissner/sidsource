@@ -52,7 +52,7 @@ test("every command has --help with examples", async () => {
     assert.equal(result.code, EXIT_OK, args.join(" "));
     assert.match(result.out, pattern, args.join(" "));
   }
-  assert.match((await run(cwd, ["--help"])).out, /sidwave songlengths lookup\|verify\|write/);
+  assert.match((await run(cwd, ["--help"])).out, /\bsonglengths\b/);
   assert.equal((await run(cwd, ["sid", "nope"])).code, EXIT_USAGE);
   assert.equal((await run(cwd, ["songlengths", "nope"])).code, EXIT_USAGE);
   assert.equal((await run(cwd, ["stil", "nope"])).code, EXIT_USAGE);

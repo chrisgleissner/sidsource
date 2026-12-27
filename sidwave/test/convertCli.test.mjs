@@ -155,7 +155,7 @@ test("--dry-run writes nothing; --strict exits 1 on a lost loss and writes nothi
   const strict = await run(["convert", "fanfare.yaml", "out.sng", "--voices", "3", "--strict"], dir);
   assert.equal(strict.code, 1);
   assert.equal(fs.existsSync(path.join(dir, "out.sng")), false);
-  assert.match(strict.out, /voices\.dropped/);
+  assert.match(strict.out, /lost +2 voices dropped/);
   assert.match(strict.out, /nothing was written/);
   const json = JSON.parse((await run(["convert", "fanfare.yaml", "out.sng", "--voices", "3", "--strict", "--json"], dir)).out);
   assert.equal(json.ok, false);
@@ -238,7 +238,7 @@ test("convert --help shows the examples; formats lists every format; info descri
   const help = await run(["convert", "--help"], dir);
   assert.equal(help.code, 0);
   for (const example of ["sidwave convert song.sng song.mid", "sidwave convert tune.mid tune.sid", "sidwave convert tune.sid tune.sng"]) assert.match(help.out, new RegExp(example));
-  assert.match((await run(["--help"], dir)).out, /sidwave convert <in>/);
+  assert.match((await run(["--help"], dir)).out, /\bconvert\b/);
   const formats = await run(["formats"], dir);
   assert.equal(formats.code, 0);
   for (const id of ["sidwave", "sid", "midi", "musicxml", "goattracker", "furnace", "wav", "prg", "events"]) assert.match(formats.out, new RegExp(`^${id} `, "m"));

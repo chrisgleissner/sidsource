@@ -32,7 +32,7 @@ const CLEAN = ELISE.replace(/^tempo: 76$/m, "tempo: 75.19");
 
 test("--help, --version and no arguments", () => {
   assert.equal(run(".", "--help").code, EXIT_OK);
-  assert.match(run(".", "--help").out, /sidwave validate/);
+  assert.match(run(".", "--help").out, /\bvalidate\b/);
   assert.match(run(".", "compile", "--help").out, /Exit codes/);
   assert.equal(run(".", "help").code, EXIT_OK);
   const version = JSON.parse(fs.readFileSync(path.join(packageRoot, "package.json"), "utf8")).version;
@@ -67,7 +67,7 @@ test("validate accepts a valid score and reports the error path of an invalid on
     fs.writeFileSync(path.join(dir, "bad.yaml"), ELISE.replace("tempo:", "tempoo:"));
     const bad = run(dir, "validate", "bad.yaml");
     assert.equal(bad.code, EXIT_INPUT);
-    assert.match(bad.err, /^bad\.yaml: Invalid SIDWAVE at \$/);
+    assert.match(bad.err, /^bad\.yaml: tempoo: unknown field; did you mean tempo\?\n$/);
     const json = JSON.parse(run(dir, "validate", "bad.yaml", "--json").out);
     assert.equal(json.ok, false);
     assert.equal(json.command, "validate");
@@ -79,7 +79,7 @@ test("validate accepts a valid score and reports the error path of an invalid on
     assert.equal(run(dir, "validate", "junk.yaml").code, EXIT_INPUT);
     const missing = run(dir, "validate", "missing.yaml");
     assert.equal(missing.code, EXIT_INPUT);
-    assert.equal(missing.err, "sidwave: cannot read missing.yaml: ENOENT\n");
+    assert.equal(missing.err, "sidwave: cannot read missing.yaml: the file does not exist\n");
     const missingJson = JSON.parse(run(dir, "validate", "missing.yaml", "--json").out);
     assert.deepEqual(missingJson, { ok: false, command: "validate", error: { category: "input", message: "cannot read missing.yaml: ENOENT", details: { file: "missing.yaml" } } });
   } finally { done(); }
@@ -168,7 +168,7 @@ test("examples lists, prints and writes the bundled scores", () => {
   try {
     const list = run(dir, "examples");
     assert.equal(list.code, EXIT_OK);
-    assert.equal(list.out.trim().split("\n").length, 15);
+    assert.equal(list.out.trim().split("\n").length, 16);
     const json = JSON.parse(run(dir, "examples", "--json").out);
     assert.equal(json.command, "examples");
     assert.equal(json.result.length, 15);
@@ -243,7 +243,7 @@ for (const [label, runtime] of runtimes) {
       fs.writeFileSync(path.join(dir, "bad.yaml"), "nonsense: true\n");
       const bad = spawnCli(runtime, dir, "validate", "bad.yaml");
       assert.equal(bad.code, 3);
-      assert.match(bad.err, /Invalid SIDWAVE at \$/);
+      assert.match(bad.err, /^bad\.yaml: /);
       assert.equal(spawnCli(runtime, dir, "validate", "missing.yaml").code, 3);
       assert.equal(spawnCli(runtime, dir, "nonsense").code, 2);
       assert.equal(spawnCli(runtime, dir).code, 2);

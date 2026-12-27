@@ -170,7 +170,7 @@ test("the command line imports by id or extension and exports with --driver", as
     const missing = await run("convert", "a.sf2", "x.mid", "--song", "4");
     assert.equal(missing.code, 3, missing.err);
     assert.match(missing.err, /song 4 does not exist/);
-    assert.match((await run("--help")).out, /SID Factory II/);
+    assert.match((await run("export", "--help")).out, /sf2/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
