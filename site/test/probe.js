@@ -17,24 +17,8 @@
     Object.defineProperty(contexts.prototype, "outputLatency", { configurable: true, get() { return (own?.get.call(this) ?? 0) + latency; } });
   }
 
-  // A pass-through node in front of the destination: the first sample that is not silence, and silent blocks after it.
-  const code = `registerProcessor("probe-tap", class extends AudioWorkletProcessor {
-    first = -1;
-    process([input], [output]) {
-      let at = -1;
-      for (let c = 0; c < output.length; c++) {
-        const samples = input[c] ?? input[0];
-        if (!samples) continue;
-        output[c].set(samples);
-        const i = samples.findIndex((s) => s !== 0);
-        if (i >= 0 && (at < 0 || i < at)) at = i;
-      }
-      if (this.first < 0 && at >= 0) this.port.postMessage({ first: (this.first = currentFrame + at) });
-      else if (this.first >= 0 && at < 0) this.port.postMessage({ gap: currentFrame });
-      return true;
-    }
-  });`;
-  const module = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  // The tap's module is test/tap.js, which the test or the measurement serves at this address.
+  const module = new URL("probe-tap.js", document.baseURI).href;
   const add = AudioWorklet.prototype.addModule;
   AudioWorklet.prototype.addModule = async function (url, options) {
     await add.call(this, module);
@@ -60,8 +44,9 @@
   /** The context time that leaves the loudspeaker at `now`. */
   const heard = (now) => {
     const at = probe.context.getOutputTimestamp?.();
-    if (at?.contextTime > 0 && at.performanceTime > 0) return at.contextTime + (now - at.performanceTime) / 1000;
-    // A browser that does not say what is leaving the device.
+    const age = now - at?.performanceTime;
+    if (at?.contextTime > 0 && age > -100 && age < 200) return at.contextTime + age / 1000;
+    // A browser that does not say what is leaving the device, or says it on another clock.
     return probe.context.currentTime - (probe.context.outputLatency || probe.context.baseLatency || 0);
   };
   probe.heard = heard;

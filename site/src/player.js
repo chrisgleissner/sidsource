@@ -46,8 +46,10 @@ export function createPlayer() {
   /** The context time that is leaving the loudspeaker about when the next picture appears. */
   function heard() {
     const stamp = context.getOutputTimestamp?.();
-    const at = stamp?.contextTime > 0 && stamp.performanceTime > 0
-      ? stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000
+    // Some WebKit builds give a performanceTime on another clock: only a stamp of the last moment is used.
+    const age = performance.now() - stamp?.performanceTime;
+    const at = stamp?.contextTime > 0 && age > -100 && age < 200
+      ? stamp.contextTime + age / 1000
       : context.currentTime - (context.outputLatency || context.baseLatency || 0);
     return Math.min(at + 0.008, context.currentTime);
   }

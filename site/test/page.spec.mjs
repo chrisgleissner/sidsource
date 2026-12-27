@@ -81,8 +81,9 @@ test("the first view and every first command play the headline song", async ({ p
 
 // What reaches the audio output and what the first view draws, on the clock of the output device: see probe.js.
 test.describe("sound and picture", () => {
-  test.use({ bypassCSP: true });
   const probe = fileURLToPath(new URL("probe.js", import.meta.url));
+  const tap = fileURLToPath(new URL("tap.js", import.meta.url));
+  test.beforeEach(({ page }) => page.route("**/probe-tap.js", (route) => route.fulfill({ path: tap, contentType: "text/javascript" })));
 
   test("the tune is ready at the click once the pointer has moved", async ({ page }) => {
     await page.addInitScript({ path: probe });
@@ -101,7 +102,8 @@ test.describe("sound and picture", () => {
     expect(trace).toBeLessThan(1000);
   });
 
-  test("the picture shows what is heard, 200 ms after it is written", async ({ page }) => {
+  test("the picture shows what is heard, 200 ms after it is written", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", "WebKit on Linux gives the output timestamp on another clock: there is nothing to compare with");
     await page.addInitScript("window.__latency = 0.2");
     await page.addInitScript({ path: probe });
     await page.goto("./");
