@@ -25,6 +25,7 @@ import { runSonglengthsCli } from "./cliSonglengths.js";
 import { runStilCli } from "./cliStil.js";
 import { isTraceInput, reconstructFromTraceCommand } from "./interchange/traceCli.js";
 import { AUTHORING_COMMANDS, AUTHORING_USAGE } from "./cliAuthoringCommands.js";
+import { runCheckCli } from "./cliCheck.js";
 import { unknownCommandMessage } from "./cliAuthoring.js";
 import { SID_PAN_LAYOUTS, SID_PAN_MODES, type SidExportOptions } from "./sidV5.js";
 import { PLAY_USAGE, runPlayCli, runWatchCli } from "./cliPlay.js";
@@ -54,7 +55,8 @@ Usage:
   sidwave sid info|edit|player <file.sid|dir> [options]   (SID headers, HVSC tools; see "sidwave sid --help"; "sid-info" is the old name of "sid info")
   sidwave songlengths lookup|verify|write ...             (see "sidwave songlengths --help")
   sidwave stil parse|query ...                            (see "sidwave stil --help")
-${AUTHORING_USAGE}${INTERCHANGE_HELP}${CONVERT_HELP}${RUN_HELP.usage}${PLAY_USAGE}${RECONSTRUCT_USAGE}${ANALYZE_USAGE}  sidwave --help | --version
+${AUTHORING_USAGE}  sidwave check    <file> [--max-bytes <n>] [--max-cycles <n>] [--json]  (scores and tracker files; see "sidwave check --help")
+${INTERCHANGE_HELP}${CONVERT_HELP}${RUN_HELP.usage}${PLAY_USAGE}${RECONSTRUCT_USAGE}${ANALYZE_USAGE}  sidwave --help | --version
 
 Commands:
   validate   Parse a score. Exit 0 when it is valid, 3 with the path of the first error otherwise.
@@ -495,6 +497,7 @@ export function runCli(args: string[], io: CliIo): number | Promise<number> {
     if (first === "-h" || first === "--help" || first === "help") { io.out(HELP); return EXIT_OK; }
     if (first === "-V" || first === "--version") { io.out(`${packageVersion()}\n`); return EXIT_OK; }
     if (first === "retarget") return runRetarget(io, rest);
+    if (first === "check") return runCheckCli(rest, io);
     if (interchange) { const outcome = interchange(rest, io); return outcome instanceof Promise ? outcome.catch((error: unknown) => fail(io, json, name, error)) : outcome; }
     if (first === "complete") return runCompleteCli(rest, io);
     if (first === "sid") return runSidCli(rest, io);
@@ -506,7 +509,7 @@ export function runCli(args: string[], io: CliIo): number | Promise<number> {
     if (first === "play") return runPlayCli(rest, io);
     if (first === "watch") return runWatchCli(rest, io);
     const command = name === "sidwave" ? undefined : COMMANDS[name];
-    if (!command) throw new UsageError(unknownCommandMessage(first, [...Object.keys(COMMANDS), ...Object.keys(INTERCHANGE_COMMANDS), ...Object.keys(AUTHORING_COMMANDS), "retarget", "complete", "sid", "songlengths", "stil", "play", "watch"]));
+    if (!command) throw new UsageError(unknownCommandMessage(first, [...Object.keys(COMMANDS), ...Object.keys(INTERCHANGE_COMMANDS), ...Object.keys(AUTHORING_COMMANDS), "retarget", "check", "complete", "sid", "songlengths", "stil", "play", "watch"]));
     const options = parseArgs(rest, name);
     if (options.help) { io.out(HELP); return EXIT_OK; }
     if (options.version) { io.out(`${packageVersion()}\n`); return EXIT_OK; }
