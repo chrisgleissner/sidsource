@@ -624,6 +624,7 @@ export const FIGURES = {
   "drum-grid": drumGrid,
   "drum-voices": () => voiceTraces("06-band.yaml", [{ id: 1, label: "Voice 1, melody" }, { id: 2, label: "Voice 2, bass" }, { id: 3, label: "Voice 3, drums" }], 8),
   "lint-finding": () => terminal([["06-lantern-road.yaml", "lantern-road.yaml"]], [["lint", "lantern-road.yaml"]]),
+  "song-map": () => arrangement("07-sequences.yaml"), // ch07
 };
 
 /** Writes <name>.svg and <name>.tex for each figure named. */
