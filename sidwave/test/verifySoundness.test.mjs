@@ -162,3 +162,14 @@ test("V41: states with equal hashes are not a recurrence", () => {
   const execution = run("  ldx #1\n  lda #0\n  rts", `  ldx #1\n${stores}\n  lda #0\n  rts`, {}, { maxCalls: 8 });
   assert.deepEqual(execution.loop, { start: 2, period: 1 });
 });
+
+test("a subtune that only one side has, and startups that no alignment covers, are not compared", async () => {
+  const fewer = await verify({ plays: [note(), note()] }, {}, require("musical", "register"));
+  assert.deepEqual([fewer.verdict, fewer.guarantees.register.status, fewer.guarantees.register.reason], ["INCONCLUSIVE", "INCONCLUSIVE", "empty-comparison"]);
+  assert.match(fewer.guarantees.register.message, /subtune 2 exists only in the source/);
+  const added = await verify({}, { plays: [note(), note()] }, require("musical"));
+  assert.match(added.guarantees.musical.message, /subtune 2 exists only in the output/);
+  const late = await verify({ startupCalls: 2 }, { startupCalls: 500 }, require("register"));
+  assert.deepEqual([late.verdict, late.guarantees.register.reason], ["INCONCLUSIVE", "no-adapter"]);
+  assert.match(late.guarantees.register.message, /alignment of 498 calls/);
+});

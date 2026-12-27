@@ -5,10 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import test from "#test/runner";
-import { goatTrackerAdapter, GOATTRACKER_EDITOR, gtCyclesPerCall, gtDefaultTempo } from "../src/verify/native/adapters/goattracker.ts";
+import { goatTrackerAdapter, GOATTRACKER_EDITOR, GTULTRA_EDITOR, gtCyclesPerCall, gtDefaultTempo } from "../src/verify/native/adapters/goattracker.ts";
 import { readGoatTracker } from "../src/verify/native/adapters/goattrackerContainer.ts";
 import { captureExecution } from "../src/verify/native/execution.ts";
+import { KNOWN_ANSWERS } from "../src/verify/native/adapters/goattrackerKnownAnswer.ts";
+import { hashFiles, sha256 } from "../src/verify/native/adapters/pinnedTool.ts";
+import { INIT, note } from "./helpers/fakeNative.mjs";
+import { image } from "./helpers/verifyNativeKit.mjs";
 import { compareRegister } from "../src/verify/native/compareRegister.ts";
 import { gts, VERSIONS } from "./helpers/gtFixtures.mjs";
 import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
@@ -174,4 +179,138 @@ test("a plain song states that its SID model is assumed", { skip: noGt }, async 
   const project = await load(gts());
   assert.deepEqual(project.subtunes[0].image.sidModels, ["6581"]);
   assert.equal(project.assumptions.find((a) => a.field === "sidModel")?.value, "6581");
+});
+
+// The tests below need no GoatTracker: a shell script stands for gt2reloc, and its stand-in sources and known answers
+// are added to the pins for the duration of one test.
+
+/** A PSID of the version 3 that `player` of fakeNative plays, with a second SID at $D420. */
+function psidOf(songs) {
+  const code = image(INIT, note()).memory[0].data;
+  const header = Buffer.alloc(0x7c);
+  header.write("PSID", "latin1");
+  [[4, 3], [6, 0x7c], [8, 0x1000], [10, 0x1000], [12, 0x1003], [14, songs]].forEach(([at, value]) => header.writeUInt16BE(value, at));
+  header[0x7a] = 0x42;
+  return Buffer.concat([header, code]);
+}
+
+/**
+ * Runs `use` with a relocator that copies `out.sid` to its output, or does what the file `mode` names. `knownAnswers`
+ * makes that PSID the pinned answer of every known-answer song.
+ */
+async function withRelocator(editor, { songs = 1, knownAnswers = true }, use) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-adapter-test-"));
+  const pins = editor.pins.length;
+  const answers = KNOWN_ANSWERS[editor.name].map((answer) => answer.psid);
+  try {
+    fs.mkdirSync(path.join(dir, "linux"));
+    fs.mkdirSync(path.join(dir, "src"));
+    for (const file of editor.sources) fs.writeFileSync(path.join(dir, "src", file), `stand-in ${file}\n`);
+    editor.pins.push(await hashFiles(path.join(dir, "src"), editor.sources));
+    const psid = psidOf(songs);
+    fs.writeFileSync(path.join(dir, "out.sid"), psid);
+    fs.writeFileSync(path.join(dir, "mode"), "copy");
+    const binary = path.join(dir, "linux", "gt2reloc");
+    // The directory is part of the script, so that every test has a binary of its own hash.
+    fs.writeFileSync(binary, `#!/bin/sh
+cd_=${dir}
+input="$1"; output="$2"; shift 2
+echo "$@" >> $cd_/args
+cp "$input" $cd_/input
+case "$(cat $cd_/mode)" in
+  copy) cp $cd_/out.sid "$output" ;;
+  crash) echo "relocation address is invalid" >&2; exit 3 ;;
+  silent) : ;;
+  junk) echo "not a PSID" > "$output" ;;
+  hang) exec sleep 30 ;;
+esac
+`, { mode: 0o755 });
+    if (knownAnswers) for (const answer of KNOWN_ANSWERS[editor.name]) answer.psid = sha256(psid);
+    return await use({
+      env: { [editor.variable]: binary },
+      mode: (mode) => fs.writeFileSync(path.join(dir, "mode"), mode),
+      lastArguments: () => fs.readFileSync(path.join(dir, "args"), "utf8").trim().split("\n").at(-1),
+      lastInput: () => fs.readFileSync(path.join(dir, "input")),
+    });
+  } finally {
+    editor.pins.length = pins;
+    KNOWN_ANSWERS[editor.name].forEach((answer, i) => { answer.psid = answers[i]; });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("stand-in relocator: a binary that does not give the known PSID files is refused", async () => {
+  await withRelocator(GOATTRACKER_EDITOR, { knownAnswers: false }, async ({ env: over }) => {
+    const failure = await goatTrackerAdapter.load(gts(), { env: over });
+    assert.equal(failure.reason, "player-unverified");
+    assert.match(failure.message, /known PSID files of GoatTracker 2\.77/);
+  });
+});
+
+test("stand-in relocator: the image, the call timing and the assumptions of a plain song come from the PSID and the defaults", async () => {
+  await withRelocator(GOATTRACKER_EDITOR, {}, async ({ env: over, lastArguments }) => {
+    const project = await load(gts(), over);
+    assert.equal(lastArguments(), "-S1 -A0f00 -P");
+    const [{ image: machine, startupCalls }] = project.subtunes;
+    assert.deepEqual([machine.initAddress, machine.playAddress, machine.clock, machine.cyclesPerCall, machine.bankRegister, startupCalls], [0x1000, 0x1003, "PAL", 19656, 0x37, 7]);
+    assert.deepEqual([machine.sidAddresses, machine.sidModels], [[0xd400, 0xd420], ["6581", "6581"]]);
+    assert.deepEqual(project.assumptions.map((a) => a.field), ["clock", "callRate", "speedMultiplier", "hardRestartAdsr", "sidModel"]);
+    assert.ok(play(project.subtunes[0], 16).gateOns[0].length > 0, "the player of the PSID runs");
+  });
+});
+
+test("stand-in relocator: a crash, a missing or foreign output, a hang and a lost subtune are failures with their codes", async () => {
+  await withRelocator(GOATTRACKER_EDITOR, {}, async ({ env: over, mode }) => {
+    await load(gts(), over);
+    const failureOf = async (name, signal) => {
+      mode(name);
+      return goatTrackerAdapter.load(gts(), { env: over, ...(signal ? { signal } : {}) });
+    };
+    const expected = { crash: /gt2reloc failed: relocation address is invalid/, silent: /wrote no file/, junk: /wrote no PSID/ };
+    for (const [name, message] of Object.entries(expected)) {
+      const failure = await failureOf(name);
+      assert.equal(failure.reason, "player-failed", name);
+      assert.match(failure.message, message);
+    }
+    const hung = await failureOf("hang", AbortSignal.timeout(200));
+    assert.deepEqual([hung.reason, hung.message], ["timeout", "gt2reloc did not finish"]);
+    mode("copy");
+    const lost = await goatTrackerAdapter.load(gts("GTS5", { songs: [[0, 1, 2], [1, 0, 2]] }), { env: over });
+    assert.deepEqual([lost.reason, lost.message], ["player-failed", "the relocator exports 1 of 2 subtunes"]);
+  });
+});
+
+test("stand-in relocator: GTUltra gets the channel count, and a plain song the default settings", async () => {
+  await withRelocator(GTULTRA_EDITOR, {}, async ({ env: over, lastArguments, lastInput }) => {
+    const stereo = gts("GTS5", { songs: [[0, 1, 2, 0, 1, 2]] });
+    const project = await load(stereo, over);
+    assert.equal(lastArguments(), "-U6 -B1");
+    assert.deepEqual(readGoatTracker(lastInput()).settings, { ntsc: false, sidModel: "6581", adParam: 0x0f00, multiplier: 1, channels: 6 });
+    assert.deepEqual([project.player.name, project.player.options.buffered], ["GTUltra", true]);
+
+    // Stored settings: NTSC, 8580, speed multiplier 2 and three channels. They are used and not assumed.
+    const stored = (multiplier, channels = 3) => Buffer.concat([gts(), Buffer.from([0x1f, 1, 1, 1, 1, 1, 0x00, 0x0f, 0, 0, multiplier, 0, 0, 0, channels, 0, 0, 0, 1])]);
+    const own = await load(stored(2), over);
+    assert.equal(lastArguments(), "-U3");
+    assert.deepEqual(lastInput(), stored(2));
+    const [{ image: machine }] = own.subtunes;
+    assert.deepEqual([machine.clock, machine.sidModels, machine.cyclesPerCall], ["NTSC", ["8580", "8580"], gtCyclesPerCall("NTSC", 2)]);
+    assert.deepEqual(own.assumptions, []);
+
+    const refusal = async (song) => (await goatTrackerAdapter.load(song, { env: over })).message;
+    assert.match(await refusal(stored(17)), /multiplier 17 is out of range/);
+    assert.match(await refusal(stored(1, 4)), /4 channels has no PSID/);
+  });
+});
+
+test("stand-in relocator: a start tempo below 2 from instrument 63 is refused", async () => {
+  await withRelocator(GOATTRACKER_EDITOR, {}, async ({ env: over }) => {
+    const plain = gts();
+    const countAt = 100 + 1 + 3 * 4;
+    const extra = Array.from({ length: 61 }, (_, i) => [i === 60 ? 2 : 0, ...new Array(24).fill(0)]).flat();
+    const afterTwo = countAt + 1 + 2 * 25;
+    const song = Buffer.concat([plain.subarray(0, countAt), Buffer.from([63]), plain.subarray(countAt + 1, afterTwo), Buffer.from(extra), plain.subarray(afterTwo)]);
+    const failure = await goatTrackerAdapter.load(song, { env: over });
+    assert.deepEqual([failure.reason, failure.message], ["no-adapter", "the song starts with a funk tempo set by instrument 63"]);
+  });
 });

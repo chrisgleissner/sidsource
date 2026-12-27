@@ -3,6 +3,7 @@ import test from "#test/runner";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { parseSidwave } from "../src/sidwave.js";
 import { exportSf2 } from "../src/interchange/sf2Export.ts";
 import { parseSf2, SF2, setCell, tableOf, writeSf2 } from "../src/interchange/sf2.ts";
@@ -10,6 +11,8 @@ import { loadSf2, sf2Adapter } from "../src/verify/native/adapters/sf2.ts";
 import { SF2_DRIVERS } from "../src/verify/native/adapters/driverHashes.ts";
 import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 import { sf2File } from "./helpers/sf2Fixtures.mjs";
+import { driverFile } from "./helpers/sf2DriverFixtures.mjs";
+import { readSf2File } from "../src/verify/native/adapters/sf2File.ts";
 import { NOTES, assertBar, assertRepeatable, midiOf, score } from "./helpers/nativeAdapterSongs.mjs";
 
 const DRIVERS = path.join(toolPath("SIDWAVE_SF2_DIR"), "SIDFactoryII/drivers");
@@ -121,4 +124,88 @@ test("the restart window of a driver 11 instrument follows its hard restart flag
 test("drivers that restart every instrument have the window for any envelope; an unknown layout has none", { skip }, () => {
   const window = (name) => load(driver(name)).subtunes[0].restartWindow({ sid: 0, voice: 0, call: 8, attackDecay: 0x12, sustainRelease: 0x34 }, 1);
   assert.deepEqual(["12_00", "13_00", "15_00", "16_00", "_np20_00"].map(window), [2, 2, 2, 2, 0]);
+});
+
+// The tests below need no SID Factory II: a stand-in for the driver code is added to the pins for one test.
+const CODE = Array.from({ length: 0x40 }, (_, i) => (i * 7 + 1) & 255);
+const PATCHED = 0x10;
+
+/** The offset of a memory address in a file of `driverFile`, which loads at $0C00. */
+const offset = (address) => 2 + address - 0x0c00;
+
+/** A file of driver `major` with the stand-in code and, with `aux`, the auxiliary data of the editor at $1080. */
+function standIn(major, options = {}, aux) {
+  const bytes = driverFile(major, options);
+  bytes.set(CODE, offset(0x1000));
+  if (aux) {
+    bytes.set([0x80, 0x10], offset(0x0ffb));
+    bytes.set(aux, offset(0x1080));
+  }
+  return bytes;
+}
+
+async function withStandIn(use) {
+  const code = Uint8Array.from(CODE);
+  code[PATCHED] = 0;
+  const sha256 = createHash("sha256").update(code).digest("hex");
+  const pins = SF2_DRIVERS.length;
+  // The order list pointers lie behind the tables, whose sizes differ between the drivers.
+  for (const [major, columns] of [[12], [13], [14], [14, { 1: 2 }], [15], [16], [20]]) {
+    const { orderPointersLow, orderPointersHigh } = readSf2File(standIn(major, { columns }));
+    SF2_DRIVERS.push({ version: "stand-in", tracks: 3, length: CODE.length, patched: [PATCHED], orderPointersLow, orderPointersHigh, sha256 });
+  }
+  try { return await use(); } finally { SF2_DRIVERS.length = pins; }
+}
+
+test("stand-in driver: changed code is refused, a rewritten operand is not", async () => {
+  await withStandIn(() => {
+    const flip = (address) => { const bytes = standIn(12); bytes[offset(address)] ^= 1; return bytes; };
+    assert.equal(load(flip(0x1000 + PATCHED)).subtunes.length, 1);
+    for (const address of [0x1000, 0x1000 + CODE.length - 1]) assert.equal(loadSf2(flip(address)).reason, "player-unverified", address.toString(16));
+  });
+});
+
+test("stand-in driver: every song gets its own order lists, and the hardware preferences set clock and SID model", async () => {
+  await withStandIn(async () => {
+    const plain = load(standIn(12));
+    assert.deepEqual([plain.subtunes[0].image.clock, plain.subtunes[0].image.sidModels, plain.subtunes[0].image.cyclesPerCall, plain.subtunes[0].startupCalls], ["PAL", ["8580"], 19656, 4]);
+    assert.deepEqual(plain.assumptions.map((a) => a.field), ["clock", "sidModel"]);
+    // Hardware preferences (6581, NTSC), a song list of two songs and the end entry.
+    const bytes = standIn(12, {}, [2, 1, 0, 2, 0, 0, 1, 5, 1, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0]);
+    const project = load(bytes);
+    assert.deepEqual(project.assumptions, []);
+    assert.equal(project.subtunes.length, 2);
+    const { orderPointersLow, orderPointersHigh, orderList1 } = readSf2File(bytes);
+    project.subtunes.forEach(({ image }, song) => {
+      assert.deepEqual([image.a, image.clock, image.sidModels, image.cyclesPerCall], [song, "NTSC", ["6581"], 17095]);
+      const memory = image.memory[0].data;
+      assert.deepEqual([0, 1, 2].map((track) => memory[orderPointersLow + track] | (memory[orderPointersHigh + track] << 8)),
+        [0, 1, 2].map((track) => orderList1 + (song * 3 + track) * 256), `song ${song}`);
+    });
+    assert.equal((await sf2Adapter.load(bytes, { env: {}, signal: AbortSignal.abort() })).reason, "timeout");
+  });
+});
+
+test("stand-in driver: the restart window follows the driver version and, in drivers 11 and 14, the instrument flag", async () => {
+  await withStandIn(() => {
+    const window = (bytes, attackDecay = 0x12, sustainRelease = 0x34) =>
+      load(bytes).subtunes[0].restartWindow({ sid: 0, voice: 0, call: 8, attackDecay, sustainRelease }, 1);
+    const tables = { 1: { 1: [0x12, 0x34, 0x80], 2: [0x56, 0x78, 0x00] } };
+    assert.deepEqual([12, 13, 15, 16].map((major) => window(standIn(major))), [2, 2, 2, 2]);
+    assert.deepEqual([window(standIn(14, { tables })), window(standIn(14, { tables }), 0x56, 0x78)], [2, 0]);
+    assert.equal(window(standIn(14, { tables, columns: { 1: 2 } })), 0, "a table without a flags column");
+    assert.equal(window(standIn(20)), 0, "a driver without a known flag");
+  });
+});
+
+test("damaged auxiliary data is reported before the driver is looked at", () => {
+  const message = (aux, options) => {
+    const failure = loadSf2(standIn(12, options, aux));
+    assert.equal(failure.reason, "no-adapter");
+    return failure.message;
+  };
+  assert.match(message([2, 1, 0, 0xff, 0xff]), /runs past the end of the file/);
+  // Seventeen empty entries and no end entry.
+  assert.match(message(Array.from({ length: 18 }, () => [3, 1, 0, 0, 0]).flat()), /has no end/);
+  assert.match(message([5, 1, 0, 2, 0, 200, 0, 0, 0, 0, 0, 0]), /do not fit in memory/);
 });
