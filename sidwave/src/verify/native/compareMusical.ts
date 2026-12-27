@@ -5,7 +5,7 @@
 
 import { callEntry, callWrites, SID_REGISTERS } from "./execution.js";
 import { decideHorizon } from "./horizon.js";
-import { compareSubtuneRegister, divergence, inspectPair, REGISTER_LEVELS, setsGate, sidCount, summary, type RunPair } from "./compareRegister.js";
+import { divergence, inspectPair, isSilent, leadInGate, setsGate, sidCount, summary, type RunPair } from "./compareRegister.js";
 import type {
   Divergence, Execution, Horizon, InconclusiveReason, MusicalOptions, MusicalResult, RestartWindow, SubtunePair,
 } from "./types.js";
@@ -84,6 +84,8 @@ function compareSubtune(pair: RunPair, horizon: Horizon, options: MusicalOptions
   const windowB = restartCalls(candidate, sids, horizon.calls + alignment, options.restartWindows?.candidate, pair.index);
   play(reference, 0, a);
   play(candidate, 0, b);
+  result.divergence = leadInGate(pair, "reference", 0, a) ?? leadInGate(pair, "candidate", 0, b);
+  if (result.divergence) return result;
 
   for (let n = 1; n <= Math.abs(alignment); n++) {
     const late = alignment > 0 ? candidate : reference;
@@ -98,6 +100,8 @@ function compareSubtune(pair: RunPair, horizon: Horizon, options: MusicalOptions
         : divergence(pair, n, "missing-write", { sid, register, reference: cycle });
       return result;
     }
+    result.divergence = leadInGate(pair, alignment > 0 ? "candidate" : "reference", n, alignment > 0 ? b : a);
+    if (result.divergence) return result;
   }
 
   for (let call = Math.max(1, 1 - alignment); call <= horizon.calls; call++) {
@@ -167,13 +171,10 @@ export function compareMusical(pairs: readonly SubtunePair[], options: MusicalOp
       continue;
     }
     const horizon = decideHorizon(gate.pair.reference, gate.pair.candidate, input.alignment, options.limitCalls);
-    const gated = setsGate(gate.pair, horizon);
-    // Only a subtune without a gate needs the register comparison, to tell whether it is silent (V44).
-    const silent = !gated && !gate.reason && ((run) => REGISTER_LEVELS.some((level) => !run.divergences[level]))(compareSubtuneRegister(gate.pair, horizon));
-    result.subtunes.push(summary(input, horizon, silent));
-    if (silent) continue;
+    result.subtunes.push(summary(input, horizon, !gate.reason && isSilent(gate.pair, horizon)));
+    // A subtune without a gate in both executions is left out of this check; `register` and `audio` compare it (V44).
+    if (!setsGate(gate.pair, horizon)) continue;
     const sub = compareSubtune(gate.pair, horizon, options);
-    if (!gated) reason ??= "empty-comparison";
     result.compared += sub.compared;
     result.restartDifferences += sub.restartDifferences;
     result.firstDivergence ??= sub.divergence;

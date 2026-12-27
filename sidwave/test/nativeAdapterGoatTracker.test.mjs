@@ -4,9 +4,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import test from "#test/runner";
 import { goatTrackerAdapter, GOATTRACKER_EDITOR, gtCyclesPerCall, gtDefaultTempo } from "../src/verify/native/adapters/goattracker.ts";
 import { readGoatTracker } from "../src/verify/native/adapters/goattrackerContainer.ts";
+import { captureExecution } from "../src/verify/native/execution.ts";
+import { compareRegister } from "../src/verify/native/compareRegister.ts";
 import { gts, VERSIONS } from "./helpers/gtFixtures.mjs";
 import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 import { importGraph, FORBIDDEN_FOR_ADAPTERS } from "./helpers/importGraph.mjs";
@@ -40,7 +43,7 @@ test("the container reader takes restart settings, the default tempo and GTUltra
   // Settings block: multiplier 2, NTSC, six channels; 63 instruments are not needed to read it.
   const block = [0x1f, 0, 1, 1, 1, 0, 0x00, 0x0f, 0, 0, 2, 0, 0, 0, 6, 0, 0, 0, 0];
   const song = readGoatTracker(Buffer.concat([gts("GTS5", { songs: [[0, 1, 2, 0, 1, 2]] }), Buffer.from(block)]));
-  assert.deepEqual([song.channels, song.settings], [6, { ntsc: true, adParam: 0x0f00, multiplier: 2, channels: 6 }]);
+  assert.deepEqual([song.channels, song.settings], [6, { ntsc: true, sidModel: "6581", adParam: 0x0f00, multiplier: 2, channels: 6 }]);
 });
 
 for (const [magic, fixture] of Object.entries(VERSIONS)) {
@@ -61,7 +64,7 @@ test("a project compared with itself passes over the complete horizon; player, a
   const [first, second] = [await load(gts()), await load(gts())];
   assert.deepEqual([first.player.name, first.player.version, first.player.options.buffered], ["GoatTracker", "2.77", false]);
   assert.match(first.player.options.binarySha256, /^[0-9a-f]{64}$/);
-  assert.deepEqual(first.assumptions.map((a) => a.field), ["clock", "callRate", "speedMultiplier", "hardRestartAdsr"]);
+  assert.deepEqual(first.assumptions.map((a) => a.field), ["clock", "callRate", "speedMultiplier", "hardRestartAdsr", "sidModel"]);
   const window = first.subtunes[0].restartWindow;
   assert.equal(window({ sid: 1, voice: 1, call: 8, attackDecay: 0x09, sustainRelease: 0xa4 }, 1), 2);
   assert.equal(window({ sid: 1, voice: 1, call: 8, attackDecay: 0x12, sustainRelease: 0x34 }, 1), 0);
@@ -123,4 +126,52 @@ test("failures: missing tool, unknown sources, failing relocator, wrong file", a
       assert.equal(await reasonOf(gts(), { GT2RELOC: binary }), "player-unverified");
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+/** The editor settings that GTUltra appends: PAL, single speed, three channels, and the SID model. */
+const ultraSong = (model) => Buffer.concat([gts(), Buffer.from([0x1f, 1, 1, 1, 0, model, 0x00, 0x0f, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 1])]);
+
+test("the container reader counts the subtunes that the editor stores and reads GTUltra's SID model", () => {
+  const stored = (songs) => readGoatTracker(gts("GTS5", { songs })).subtunes;
+  assert.deepEqual(stored([[0, 1, 2], [0, null, 2], [1, 0, 2]]), [true, false, true]);
+  assert.deepEqual(stored([[0, 1, 2], [null, null, null], [0, null, 2]]), [true]);
+  assert.deepEqual([0, 1].map((model) => readGoatTracker(ultraSong(model)).settings.sidModel), ["6581", "8580"]);
+});
+
+test("a subtune that the relocator leaves out is a failure that names it; an empty one behind the last is none", { skip: noGt }, async () => {
+  const failed = await goatTrackerAdapter.load(gts("GTS5", { songs: [[0, 1, 2], [0, null, 2], [1, 0, 2]] }), { env });
+  assert.equal(failed.reason, "player-failed");
+  assert.match(failed.message, /2 of 3 subtunes; subtune 2 of the file has an empty voice/);
+  const project = await load(gts("GTS5", { songs: [[0, 1, 2], [null, null, null]] }));
+  assert.equal(project.subtunes.length, 1);
+});
+
+test("a relocator that copies one PSID for every song is refused", { skip: noGt }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-adapter-test-"));
+  try {
+    const src = path.join(path.dirname(GT2RELOC), "..", "src");
+    fs.cpSync(src, path.join(dir, "src"), { recursive: true, filter: (f) => fs.statSync(f).isDirectory() || GOATTRACKER_EDITOR.sources.includes(path.basename(f)) });
+    const psid = path.join(dir, "fixed.sid");
+    fs.writeFileSync(path.join(dir, "fixed.sng"), gts());
+    execFileSync(GT2RELOC, [path.join(dir, "fixed.sng"), psid], { env: { HOME: dir, SDL_VIDEODRIVER: "dummy", SDL_AUDIODRIVER: "dummy" }, stdio: "ignore" });
+    const binary = path.join(dir, "linux", "gt2reloc");
+    fs.mkdirSync(path.dirname(binary));
+    fs.writeFileSync(binary, `#!/bin/sh\ncp '${psid}' "$2"\n`, { mode: 0o755 });
+    for (const song of [gts(), gts("GTS5", { songs: [[1, 0, 2]] })]) {
+      assert.equal((await goatTrackerAdapter.load(song, { env: { ...env, GT2RELOC: binary } })).reason, "player-unverified");
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a GTUltra song plays on the SID model that it stores, and songs for different models are not compared as equal", { skip: noUltra }, async () => {
+  const [old, young] = [await load(ultraSong(0)), await load(ultraSong(1))];
+  assert.deepEqual([old, young].map((p) => [p.subtunes[0].image.sidModels, p.assumptions]), [[["6581"], []], [["8580"], []]]);
+  const run = (p) => captureExecution(p.subtunes[0].image);
+  assert.equal(compareRegister([{ index: 1, alignment: 0, reference: run(old), candidate: run(young) }]).reason, "environment-mismatch");
+});
+
+test("a plain song states that its SID model is assumed", { skip: noGt }, async () => {
+  const project = await load(gts());
+  assert.deepEqual(project.subtunes[0].image.sidModels, ["6581"]);
+  assert.equal(project.assumptions.find((a) => a.field === "sidModel")?.value, "6581");
 });

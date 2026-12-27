@@ -16,13 +16,14 @@ import type { Loss } from "../../interchange/loss.js";
 import { createLibsidplayfpEngine } from "../../engine/libsidplayfp.js";
 import { SidEngineError, type SidEmulation, type SidEngine } from "../../engine/types.js";
 import { compareAudioA1, loadA1Rules } from "../a1.js";
-import type { NativeAdapter, NativeProject, NativeSubtune, NativeFailure } from "./adapters/adapter.js";
+import type { NativeProject, NativeSubtune, NativeFailure } from "./adapters/adapter.js";
+import type { FurnaceProject, FurnaceSubtune } from "./adapters/furnace.js";
 import { sha256 } from "./adapters/pinnedTool.js";
 import { AUDIO_SAMPLE_RATE, AudioFailure, renderExecution, renderSeconds } from "./audio.js";
 import { compareMusical } from "./compareMusical.js";
 import { compareRegister, REGISTER_LEVELS } from "./compareRegister.js";
 import { captureExecution, CLOCK_HZ, DEFAULT_LIMIT_CALLS, MAX_ALIGNMENT } from "./execution.js";
-import { findAdapter, NATIVE_ADAPTERS } from "./adapters/registry.js";
+import { findAdapter, NATIVE_ADAPTERS, type RegisteredAdapter } from "./adapters/registry.js";
 import { compareBinary, compareProject, PROJECT_READERS, type ProjectResult } from "./project/compare.js";
 import type { ProjectFormat } from "./project/model.js";
 import {
@@ -48,7 +49,7 @@ export type VerifyOptions = {
   limitCalls?: number;
   timeLimitMs?: number;
   signal?: AbortSignal;
-  adapters?: readonly NativeAdapter[];
+  adapters?: readonly RegisteredAdapter[];
   createEngine?: (emulation: SidEmulation) => SidEngine;
 };
 
@@ -68,7 +69,12 @@ const emptyGuarantees = (): Guarantees =>
 
 const version = (): string => (JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { version: string }).version;
 
-const isFailure = (loaded: NativeProject | NativeFailure): loaded is NativeFailure => "reason" in loaded;
+type Loaded = NativeProject | FurnaceProject;
+type Subtune = NativeSubtune | FurnaceSubtune;
+
+const isFailure = (loaded: Loaded | NativeFailure): loaded is NativeFailure => "reason" in loaded;
+/** Clock and SIDs of a subtune, from its machine image or, without one, from its execution. */
+const machineOf = (subtune: Subtune) => ("image" in subtune ? subtune.image : subtune.execution);
 
 function projectCheck(source: VerifyFile, output: VerifyFile): ProjectResult {
   if (!(source.format in PROJECT_READERS) || !(output.format in PROJECT_READERS)) {
@@ -78,21 +84,64 @@ function projectCheck(source: VerifyFile, output: VerifyFile): ProjectResult {
   return compareProject({ format: source.format as ProjectFormat, bytes: source.bytes }, { format: output.format as ProjectFormat, bytes: output.bytes });
 }
 
-async function loadSide(side: string, file: VerifyFile, options: VerifyOptions): Promise<NativeProject | NativeFailure> {
+type Models = readonly string[];
+const DEFAULT_MODEL = "6581";
+
+/** The models that a subtune stores, or nothing when its file does not define them. */
+const storedModels = (project: Loaded, subtune: Subtune | undefined): Models | undefined =>
+  (project.assumptions.some((a) => a.field === "sidModel") || !subtune ? undefined : machineOf(subtune).sidModels);
+
+/**
+ * One SID model for the two sides of a subtune where a file does not store it (V24): the model that the other file stores,
+ * else the model assumed for the reference. A side whose model was chosen here lists it in its assumptions.
+ */
+function withModels(project: Loaded, other: Loaded | undefined, side: "reference" | "candidate"): Loaded {
+  let chosen: { models: Models; reason: string } | undefined;
+  const subtunes = project.subtunes.map((subtune, i) => {
+    if (storedModels(project, subtune)) return subtune;
+    const machine = machineOf(subtune);
+    const partner = other?.subtunes[i] ?? other?.subtunes[0];
+    const theirs = other && storedModels(other, partner);
+    // The reference keeps its own assumption unless the candidate stores a model.
+    const assumed = !theirs && side === "candidate" && partner ? machineOf(partner).sidModels?.[0] ?? DEFAULT_MODEL : machine.sidModels?.[0] ?? DEFAULT_MODEL;
+    const models = machine.sidAddresses.map((_, chip) => theirs?.[chip] ?? theirs?.[0] ?? assumed);
+    chosen ??= {
+      models,
+      reason: theirs ? `${reasonValue}; taken from the ${side === "reference" ? "output" : "source"} file, which stores it`
+        : `${reasonValue}; both sides use the same assumed model`,
+    };
+    return "image" in subtune
+      ? { ...subtune, image: { ...subtune.image, sidModels: models } }
+      : { ...subtune, execution: { ...subtune.execution, sidModels: models } };
+  });
+  if (!chosen) return project;
+  const value = [...new Set(chosen.models)].length === 1 ? chosen.models[0]! : chosen.models.join(", ");
+  return {
+    ...project, subtunes,
+    assumptions: [...project.assumptions.filter((a) => a.field !== "sidModel"), { field: "sidModel", value, reason: chosen.reason }],
+  } as Loaded;
+}
+
+async function loadSide(side: string, file: VerifyFile, options: VerifyOptions, deadline: number): Promise<Loaded | NativeFailure> {
   const adapter = findAdapter(file.format, options.adapters ?? NATIVE_ADAPTERS);
   if (!adapter) return { reason: "no-adapter", message: `${side}: there is no native adapter for ${file.format}` };
-  const loaded = await adapter.load(file.bytes, { env: options.env, ...(options.signal ? { signal: options.signal } : {}) });
+  const common = { env: options.env, ...(options.signal ? { signal: options.signal } : {}) };
+  const loaded = "capture" in adapter
+    ? await adapter.capture(file.bytes, { ...common, maxCalls: maxCalls(options), timeoutMs: Math.max(1, Math.min(120_000, deadline - Date.now())) })
+    : await adapter.load(file.bytes, common);
   return isFailure(loaded) ? { reason: loaded.reason, message: `${side}: ${loaded.message}` } : loaded;
 }
 
-type Captured = { pairs: SubtunePair[]; subtunes: { reference?: NativeSubtune; candidate?: NativeSubtune }[]; failure?: string };
+const maxCalls = (options: VerifyOptions): number => (options.limitCalls ?? DEFAULT_LIMIT_CALLS) + MAX_ALIGNMENT;
+
+type Captured = { pairs: SubtunePair[]; subtunes: { reference?: Subtune; candidate?: Subtune }[]; failure?: string };
 
 /** One pair for every subtune that either side has (V40). */
-async function capture(reference: NativeProject | NativeFailure, candidate: NativeProject | NativeFailure, options: VerifyOptions, deadline: number): Promise<Captured> {
+async function capture(reference: Loaded | NativeFailure, candidate: Loaded | NativeFailure, options: VerifyOptions, deadline: number): Promise<Captured> {
   const a = isFailure(reference) ? [] : reference.subtunes, b = isFailure(candidate) ? [] : candidate.subtunes;
   const count = Math.max(a.length, b.length, 1);
   const result: Captured = { pairs: [], subtunes: [] };
-  const maxCalls = (options.limitCalls ?? DEFAULT_LIMIT_CALLS) + MAX_ALIGNMENT;
+  const run = (subtune: Subtune) => ("image" in subtune ? captureExecution(subtune.image, { maxCalls: maxCalls(options), deadline }) : subtune.execution);
   for (let i = 0; i < count; i++) {
     // Lets an interrupt arrive between two captures.
     await yieldToEvents();
@@ -110,14 +159,14 @@ async function capture(reference: NativeProject | NativeFailure, candidate: Nati
     if (Math.abs(alignment) > MAX_ALIGNMENT) { unrun("no-adapter", `subtune ${i + 1} would need an alignment of ${alignment} calls; at most ${MAX_ALIGNMENT} are allowed`); continue; }
     result.pairs.push({
       index: i + 1, alignment,
-      reference: captureExecution(x.image, { maxCalls, deadline }),
-      candidate: captureExecution(y.image, { maxCalls, deadline }),
+      reference: run(x),
+      candidate: run(y),
     });
   }
   return result;
 }
 
-/** Audio and perceptual share the two renders of each subtune that is not silent. */
+/** Audio and perceptual share the two renders of each subtune; perceptual leaves silent subtunes out. */
 async function audioChecks(captured: Captured, subtunes: readonly SubtuneSummary[], wanted: ReadonlySet<Guarantee>, options: VerifyOptions, deadline: number) {
   const audio: AudioResult = { status: "NOT_RUN" };
   const perceptual: PerceptualResult = { status: "NOT_RUN", approximate: true };
@@ -136,19 +185,25 @@ async function audioChecks(captured: Captured, subtunes: readonly SubtuneSummary
       message ??= captured.failure ?? `subtune ${pair.index} was not run`;
       continue;
     }
-    if (summary.silent) continue;
+    if (summary.silent && !wanted.has("audio")) continue;
+    const x6502 = run.reference!, y6502 = run.candidate!;
+    if (!("image" in x6502) || !("image" in y6502)) {
+      reason ??= "no-adapter";
+      message ??= "there is no audio renderer for a Furnace side";
+      continue;
+    }
     const calls = summary.horizon.calls;
     const seconds = Math.max(renderSeconds(pair.reference, calls), renderSeconds(pair.candidate, calls + pair.alignment));
     const signal = AbortSignal.any([...(options.signal ? [options.signal] : []), AbortSignal.timeout(Math.max(0, deadline - Date.now()))]);
     try {
       engine ??= options.createEngine ? options.createEngine("residfp") : createLibsidplayfpEngine({ emulation: "residfp" });
-      const x = await renderExecution(engine, run.reference!.image, pair.reference, calls, seconds, signal);
-      const y = await renderExecution(engine, run.candidate!.image, pair.candidate, calls + pair.alignment, seconds, signal);
+      const x = await renderExecution(engine, x6502.image, pair.reference, calls, seconds, signal);
+      const y = await renderExecution(engine, y6502.image, pair.candidate, calls + pair.alignment, seconds, signal);
       samples += x.length;
       for (let n = 0; wanted.has("audio") && !difference && n < Math.max(x.length, y.length); n++) {
         if (x[n] !== y[n]) difference = { subtune: pair.index, sample: n, seconds: n / AUDIO_SAMPLE_RATE, ...(n < x.length ? { expected: x[n]! } : {}), ...(n < y.length ? { observed: y[n]! } : {}) };
       }
-      if (wanted.has("perceptual")) {
+      if (wanted.has("perceptual") && !summary.silent) {
         const rules = loadA1Rules();
         const a1 = compareAudioA1(x, y, rules);
         windows += a1.windows;
@@ -210,13 +265,15 @@ function applyRequirements(guarantees: Guarantees, required: readonly Requiremen
 
 const reasonValue = "the source file does not define it";
 
-function environment(reference: NativeProject | NativeFailure | undefined, candidate: NativeProject | NativeFailure | undefined,
+function environment(reference: Loaded | NativeFailure | undefined, candidate: Loaded | NativeFailure | undefined,
   captured: Captured | undefined, engine: SidEngine | undefined, options: VerifyOptions): Record<string, unknown> {
-  const loaded = [reference, candidate].filter((p): p is NativeProject => p !== undefined && !isFailure(p));
-  const first = loaded[0]?.subtunes[0]?.image;
-  const run = captured?.pairs.find((p) => p.reference)?.reference ?? captured?.pairs.find((p) => p.candidate)?.candidate;
-  const assumptions = [...(loaded[0]?.assumptions ?? [])];
-  if (first && !first.sidModels && engine) assumptions.push({ field: "sidModel", value: "6581", reason: reasonValue });
+  const loaded = [reference, candidate].filter((p): p is Loaded => p !== undefined && !isFailure(p));
+  const first = loaded[0]?.subtunes[0] ? machineOf(loaded[0].subtunes[0]) : undefined;
+  const runs = captured?.pairs.flatMap((p) => [p.reference, p.candidate]).filter((r) => r !== undefined) ?? [];
+  // The register comparison names the 6502 environment unless both sides come without one.
+  const run = runs.find((r) => r.timing !== "call") ?? runs[0];
+  const assumptions = ([["reference", reference], ["candidate", candidate]] as const)
+    .flatMap(([side, p]) => (p && !isFailure(p) ? p.assumptions.map((a) => ({ side, ...a })) : []));
   const players = {
     ...(reference && !isFailure(reference) ? { reference: reference.player } : {}),
     ...(candidate && !isFailure(candidate) ? { candidate: candidate.player } : {}),
@@ -225,17 +282,20 @@ function environment(reference: NativeProject | NativeFailure | undefined, candi
     ...(first ? {
       clock: {
         clock: first.clock, frequency: CLOCK_HZ[first.clock], cyclesPerCall: first.cyclesPerCall,
-        callSource: first.cyclesPerCall === (first.clock === "PAL" ? 63 * 312 : 65 * 263) ? "frame" : "cia",
+        callSource: run?.timing === "call" ? "engine-tick" : first.cyclesPerCall === (first.clock === "PAL" ? 63 * 312 : 65 * 263) ? "frame" : "cia",
       },
       sids: first.sidAddresses.map((address, i) => ({ address, model: first.sidModels?.[i] ?? "6581", placement: "mono" })),
     } : {}),
     players,
     emulator: {
-      ...(run ? { register: { ...(run.environment.emulator as object), version: version(), emulation: "6502 with banking, no VIC, CIA or interrupts" } } : {}),
+      ...(run ? {
+        register: run.timing === "call" ? run.environment.emulator
+          : { ...(run.environment.emulator as object), version: version(), emulation: "6502 with banking, no VIC, CIA or interrupts" },
+      } : {}),
       ...(engine ? { audio: { name: engine.id, version: engine.version, emulation: "residfp", videoDma: true } } : {}),
     },
     ...(engine ? { audio: { sampleRate: AUDIO_SAMPLE_RATE, bitDepth: 16, channels: 1, filterModel: "engine default", resampling: "engine default" } } : {}),
-    ...(run ? { startup: run.environment.startup } : {}),
+    ...(run?.environment.startup ? { startup: run.environment.startup } : {}),
     limits: { calls: options.limitCalls ?? DEFAULT_LIMIT_CALLS, timeMs: options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS },
     sidwave: version(),
     assumptions,
@@ -281,14 +341,18 @@ export async function verifyConversion(source: VerifyFile, output: VerifyFile, o
     guarantees.binary = binary.message ? { ...binary, message: relative(binary.message) } : binary;
   }
 
-  const reference = await loadSide("reference", source, options);
+  const loadedReference = await loadSide("reference", source, options, deadline);
   options.signal?.throwIfAborted();
-  const candidate = await loadSide("candidate", output, options);
+  const loadedCandidate = await loadSide("candidate", output, options, deadline);
   options.signal?.throwIfAborted();
+  const reference = isFailure(loadedReference) ? loadedReference
+    : withModels(loadedReference, isFailure(loadedCandidate) ? undefined : loadedCandidate, "reference");
+  const candidate = isFailure(loadedCandidate) ? loadedCandidate
+    : withModels(loadedCandidate, isFailure(reference) ? undefined : loadedReference as Loaded, "candidate");
   const captured = await capture(reference, candidate, options, deadline);
   const limits = options.limitCalls === undefined ? {} : { limitCalls: options.limitCalls };
   const { subtunes: registerSubtunes, ...register } = compareRegister(captured.pairs, limits);
-  const windows = (side: "reference" | "candidate") => (call: Parameters<NativeSubtune["restartWindow"]>[0], subtune: number) =>
+  const windows = (side: "reference" | "candidate") => (call: Parameters<Subtune["restartWindow"]>[0], subtune: number) =>
     captured.subtunes[subtune - 1]![side]!.restartWindow(call, subtune);
   const { subtunes, ...musical } = compareMusical(captured.pairs, { ...limits, restartWindows: { reference: windows("reference"), candidate: windows("candidate") } });
   // The failure of an adapter says more than the comparison's "was not run".

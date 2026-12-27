@@ -5,7 +5,8 @@
  * Native adapter of SID-Wizard modules. `SIDWAVE_SIDWIZARD_DIR` names a SID-Wizard source tree. The exporter program
  * (`native/sources/exporter.asm`) is assembled from the pinned sources with 64tass in a temporary directory. Its
  * routines that copy the player variant of the module, prepare the loaded module and point the player at it run in a
- * 6502 interpreter, and the prepared memory is the machine image.
+ * 6502 interpreter, and the prepared memory is the machine image. The assembler is not pinned; the program that it writes
+ * is, for one and for two SIDs.
  *
  * The values below are read from the sources, never from captured output.
  *
@@ -16,10 +17,12 @@
  * Startup (`include/player.asm`, `SPDCNT`, `TICK_0`, `TICK_2`): init zeroes the tick counter. Player call 1 is tick 0 and
  * reads the first row, call 2 is tick 1, and call 3 is tick 2, which starts the note. With a tempo below 3 there is no
  * tick 2 and call 2 starts it. So 2 (or 1) player calls come before the first row, and `(k + 1) * n - 1` calls of frame
- * speed n for k such player calls.
+ * speed n for k such player calls. Each subtune has its own tempo.
  *
  * Restart window (`include/player.asm`, `HARDRST`, `ISHARDR`): bit 1 of the instrument's control byte performs the hard
  * restart two player calls before the note, at tick 0; otherwise bit 0 performs it one call before, at tick 1.
+ *
+ * SID model: a module does not store it. The 6581 is assumed, as for the other formats without a stored model.
  */
 
 import fs from "node:fs/promises";
@@ -30,10 +33,16 @@ import { CLOCK_HZ } from "../execution.js";
 import type { RestartWindow } from "../types.js";
 import type { NativeAdapter, NativeFailure, NativeOptions, NativeProject } from "./adapter.js";
 import { AdapterError, failureOf, hashFiles, readToolFile, runTool, sha256, withTempDir } from "./pinnedTool.js";
+import { restartWindowByEnvelope } from "./restartWindow.js";
 import { readSidWizard, type SwmContainer } from "./sidwizardContainer.js";
 
 export const SIDWIZARD_VERSION = "1.9.7";
 const PINS = ["4f529be450ae9b5ba7694818b9b34ffbef3299175966fe45564a286e1ba94f05"];
+/** SHA-256 of the assembled exporter for one and for two SIDs. */
+const EXPORTER_PINS: Readonly<Record<number, string>> = {
+  1: "31b05ebd6ae4a9e123da0d113b6fe6d7f3100201e75ea389aa151eff2a2d28ea",
+  2: "65ffe6ae45bd43b09ea117bf761dbe330883fad85fa662d97b5dbf0dddd8c43d",
+};
 const FRAME_CYCLES = 63 * 312;
 
 /** The assembler inputs of the source tree, relative to `native/sources`, sorted. */
@@ -81,7 +90,9 @@ async function assemble(sids: number, options: NativeOptions) {
       const m = /^\S+:\d+:\d+: (\S+)\s*=\s*(\$[0-9a-f]+|\d+)$/i.exec(line.trim());
       if (m) labels.set(m[1]!, m[2]!.startsWith("$") ? parseInt(m[2]!.slice(1), 16) : Number(m[2]));
     }
-    return { prg: await fs.readFile(path.join(dir, "exporter.prg")), labels, sourceHash, assemblerHash: sha256(await readToolFile(assembler)) };
+    const prg = await fs.readFile(path.join(dir, "exporter.prg"));
+    if (sha256(prg) !== EXPORTER_PINS[sids]) throw new AdapterError("player-unverified", `${assembler} does not assemble the pinned SID-Wizard exporter`);
+    return { prg, labels, sourceHash, assemblerHash: sha256(await readToolFile(assembler)) };
   });
 }
 
@@ -96,11 +107,7 @@ export function secondSidAddress(id: number): number {
 
 function restartWindowOf(song: SwmContainer): RestartWindow {
   const calls = (control: number) => Math.min(3, (control & 2 ? 2 : control & 1) * song.frameSpeed);
-  // A gate-on is identified by its envelope; of several instruments with that envelope the shortest window applies.
-  return (gateOn) => {
-    const matching = song.instruments.filter((i) => i.ad === gateOn.attackDecay && i.sr === gateOn.sustainRelease);
-    return matching.length ? Math.min(...matching.map((i) => calls(i.control))) : 0;
-  };
+  return restartWindowByEnvelope(song.instruments.map((i) => ({ ad: i.ad, sr: i.sr, calls: calls(i.control) })));
 }
 
 /** `project` is an .swm or .sws file. */
@@ -156,11 +163,15 @@ async function load(project: Uint8Array, options: NativeOptions): Promise<Native
     clock: "PAL" as const,
     cyclesPerCall,
     sidAddresses,
+    sidModels: sidAddresses.map(() => "6581"),
     bankRegister: last <= 0xa000 ? 0x37 : 0x35,
   };
   // The player calls before the note: tick 2 starts it, or tick 1 when the tempo has no tick 2.
-  const ticks = Math.min(...song.startTempos.map((tempo) => (tempo >= 3 ? 2 : 1)), 2);
-  const startupCalls = speed === 1 ? ticks : (ticks + 1) * speed - 1;
+  const startupCalls = (subtune: number) => {
+    const tempos = song.startTempos.slice(subtune * 3 * song.sids, (subtune + 1) * 3 * song.sids);
+    const ticks = Math.min(...tempos.map((tempo) => (tempo >= 3 ? 2 : 1)), 2);
+    return speed === 1 ? ticks : (ticks + 1) * speed - 1;
+  };
   const restartWindow = restartWindowOf(song);
   const reason = "the module does not store it";
   return {
@@ -168,9 +179,10 @@ async function load(project: Uint8Array, options: NativeOptions): Promise<Native
       name: "SID-Wizard", version: SIDWIZARD_VERSION, sha256: exporter.sourceHash,
       options: { exporterSha256: sha256(exporter.prg), assemblerSha256: exporter.assemblerHash, sids: song.sids, driverType: song.driverType, frameSpeed: speed, playerAddress: player },
     },
-    subtunes: Array.from({ length: song.subtunes }, (_, a) => ({ image: { ...image, a }, startupCalls, restartWindow })),
+    subtunes: Array.from({ length: song.subtunes }, (_, a) => ({ image: { ...image, a }, startupCalls: startupCalls(a), restartWindow })),
     assumptions: [
       { field: "clock", value: "PAL", reason },
+      { field: "sidModel", value: "6581", reason },
       { field: "callRate", value: CLOCK_HZ.PAL / cyclesPerCall, reason: `${reason}; it follows from the frame speed and the assumed clock` },
     ],
   };

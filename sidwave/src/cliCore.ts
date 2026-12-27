@@ -15,7 +15,7 @@ import { VerifyError } from "./verify/index.js";
 import { RetargetError } from "./retarget/types.js";
 import { SidEngineError } from "./engine/types.js";
 import type { SidEmulation, SidEngine } from "./engine/types.js";
-import type { NativeAdapter } from "./verify/native/adapters/adapter.js";
+import type { RegisteredAdapter } from "./verify/native/adapters/registry.js";
 
 /**
  * Error categories of the command line and of the operation functions behind it. The category decides the exit
@@ -116,7 +116,7 @@ export interface CliIo {
   /** Where the native adapters of `convert` find third-party tools; `process.env` when absent. */
   env?: Readonly<Record<string, string | undefined>>;
   /** Replaces the native adapters of `convert`; used by tests and embedders. */
-  nativeAdapters?: readonly NativeAdapter[];
+  nativeAdapters?: readonly RegisteredAdapter[];
 }
 
 export interface JsonEnvelope {

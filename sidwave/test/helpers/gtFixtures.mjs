@@ -26,12 +26,12 @@ const flat = (rows) => rows.flatMap((r) => r);
 
 /**
  * GTS3, GTS4 and GTS5 share one layout. `songs` lists for each subtune the pattern of each channel; six patterns make a
- * stereo song. `melody` replaces the first pattern.
+ * stereo song; a channel of `null` has an empty order list. `melody` replaces the first pattern.
  */
 export function gts(magic = "GTS5", { songs = [[0, 1, 2]], melody = MELODY } = {}) {
   const out = [...Buffer.from(magic, "latin1"), ...pad("Fixture", 32), ...pad("Tester", 32), ...pad("none", 32)];
   out.push(songs.length);
-  for (const pattern of songs.flat()) out.push(1 + 1, pattern, 0xff, 0x00); // length byte = entries + 1, entry, LOOPSONG, position
+  for (const pattern of songs.flat()) out.push(...(pattern === null ? [1, 0xff, 0x00] : [1 + 1, pattern, 0xff, 0x00])); // length byte = entries + 1, entry, LOOPSONG, position
   out.push(2);
   // wave table: lead (2 entries), bass (2 entries); pulse table: set 0x0800, then jump to 0 (stop)
   const wave = [[0x11, 0x00], [0xff, 0x00], [0x41, 0x00], [0xff, 0x00]];

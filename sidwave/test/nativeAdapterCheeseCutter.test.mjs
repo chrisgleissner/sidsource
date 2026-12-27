@@ -81,3 +81,14 @@ test("CheeseCutter adapter reports damaged files and files without a pinned play
   assert.equal(loadCheeseCutter(bytes.subarray(0, 100)).reason, "no-adapter");
   assert.equal(loadCheeseCutter(Buffer.from("not a song")).reason, "no-adapter");
 });
+
+test("the restart window of a CheeseCutter instrument follows its restart type", { skip: noMono }, () => {
+  const bytes = changed(song(player), (parsed) => {
+    const table = parsed.image[0x0fc4] | (parsed.image[0x0fc5] << 8);
+    // Instruments 1 and 2: envelope, then a hard restart and a three-frame restart without one.
+    for (const [n, [ad, sr, type]] of [[0x12, 0x34, 0x80], [0x56, 0x78, 0x00]].entries()) [ad, sr, type].forEach((v, column) => { parsed.image[table + column * 48 + n] = v; });
+  });
+  const [{ restartWindow }] = load(bytes).subtunes;
+  const window = (attackDecay, sustainRelease) => restartWindow({ sid: 0, voice: 0, call: 8, attackDecay, sustainRelease }, 1);
+  assert.deepEqual([window(0x12, 0x34), window(0x56, 0x78), window(0xfe, 0xdc)], [2, 0, 0]);
+});

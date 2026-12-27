@@ -172,7 +172,9 @@ async function capture(project: Uint8Array, options: FurnaceOptions): Promise<Fu
   if (dump.subsongs.some((song) => song.samples)) return failure("unsupported-runtime", "the module plays samples, whose writes are not logged");
   if (dump.subsongs.some((song) => song.rateChange || song.ticks === 0)) return failure("unsupported-runtime", "a subsong changes its tick rate or plays no tick");
   const sidModels = chips.map((chip) => chip.model!);
-  const restart = Math.min(3, Math.max(0, ...chips.map((chip) => chip.restartTicks!)));
+  // Furnace's hard restart is a setting of the chip and applies to every instrument that plays on it; an instrument
+  // has none of its own.
+  const restartWindow: RestartWindow = (gateOn) => Math.min(3, Math.max(0, chips[gateOn.sid]?.restartTicks ?? 0));
   return {
     player: {
       name: "Furnace engine (furnace-regdump)",
@@ -180,7 +182,7 @@ async function capture(project: Uint8Array, options: FurnaceOptions): Promise<Fu
       sha256: hash,
       options: { sourceSha256: FURNACE_SOURCE_SHA256, harnessSha256: FURNACE_HARNESS_SHA256, passes: PASSES },
     },
-    subtunes: dump.subsongs.map((song) => ({ execution: toExecution(song, clock, sidModels), startupCalls: 0, restartWindow: () => restart })),
+    subtunes: dump.subsongs.map((song) => ({ execution: toExecution(song, clock, sidModels), startupCalls: 0, restartWindow })),
     assumptions: [{ field: "sidAddresses", value: "$D400 upwards in steps of $20", reason: "a Furnace module names chips, not addresses; comparisons use the chip number" }],
   };
 }

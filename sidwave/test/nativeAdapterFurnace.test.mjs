@@ -288,3 +288,27 @@ test("the Furnace adapter imports no SIDWave importer, exporter or tracker parse
   assert.ok(seen.size > 1);
   for (const file of seen) assert.match(path.relative(src, file), /^(verify\/native\/|sidwaveEmulator\.ts$)/);
 });
+
+/** A stand-in for furnace-regdump that writes `dump`, with the build record that the adapter checks. */
+async function withDump(dump, use) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-furnace-"));
+  try {
+    const program = path.join(dir, "furnace-regdump");
+    fs.writeFileSync(path.join(dir, "dump.json"), JSON.stringify(dump));
+    fs.writeFileSync(program, `#!/bin/sh\ncp '${path.join(dir, "dump.json")}' "$2"\n`, { mode: 0o755 });
+    const binary = crypto.createHash("sha256").update(fs.readFileSync(program)).digest("hex");
+    fs.writeFileSync(`${program}.json`, JSON.stringify({ source: FURNACE_SOURCE_SHA256, harness: FURNACE_HARNESS_SHA256, binary }));
+    return await use({ FURNACE_REGDUMP: program });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+test("the restart window is that of the chip that plays the instrument", async () => {
+  const dump = {
+    systems: [0, 2].map((restartTicks) => ({ c64: true, model: "6581", chipClock: CLOCK, restartTicks })),
+    subsongs: [{ rate: RATE, ticks: 1, ended: false, stopped: false, samples: false, rateChange: false, loops: [], counts: [0, 0], writes: [] }],
+  };
+  await withDump(dump, async (env) => {
+    const [{ restartWindow }] = (await captured(build([MELODY]), { env })).subtunes;
+    assert.deepEqual([0, 1].map((sid) => restartWindow({ sid, voice: 0, call: 4, attackDecay: 0, sustainRelease: 0xf0 }, 1)), [0, 2]);
+  });
+});

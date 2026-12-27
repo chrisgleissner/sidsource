@@ -54,7 +54,7 @@ The musical state is the state of the SID registers at the end of each player ca
 | Resonance, routing, filter mode, voice 3 off, volume | exactly |
 
 - **V20** One item outside these limits in one call is a `FAIL`. There is no score, average or permitted number of errors.
-- **V24** Clock and cycles between player calls must be equal in both executions for `musical`, `register` and `audio`; otherwise the result is `FAIL`. When the source format does not store the call rate, both executions use the same assumed rate and the report lists it in `assumptions`.
+- **V24** Clock and cycles between player calls must be equal in both executions for `musical`, `register` and `audio`; otherwise the result is `FAIL`. When the source format does not store the call rate, both executions use the same assumed rate and the report lists it in `assumptions`. When one file stores the SID model and the other does not, both executions use the stored model, and the report lists it as an assumption of the side that does not store it. When neither file stores it, both executions use the model assumed for the reference. Different SID models are `environment-mismatch` only when both files store a model. The models are compared for the SIDs that both sides have.
 - **V25** The frequency of a voice that is the sync or ring source of another voice is always compared, also when the voice itself is silent.
 - **V21** Before a gate-on, players prepare the next note in different ways. Each adapter declares the number of calls of its player's hard restart for the instrument, at most 3. In the calls that lie inside the windows of both players, and only while the gate is off, differences of waveform, sync, ring, test, envelope, frequency and pulse width do not fail the check. They are counted in `restartDifferences`. The gate bit is always compared. A player without a declared window has none.
 - **V22** Writes that change a register more than once within a call are compared by `register`, not by `musical`. When a call contains two or more changes of the same gate bit, of the same test bit or of the volume register, the call's sequence of changed values is also compared, exactly.
@@ -76,7 +76,7 @@ An execution is a list of `{cycle, sid, register, value}` in the order of the wr
 
 - **V36** An adapter whose player is not run on an emulated CPU reports its writes by player call only (`timing: "call"`). The level `cycle` is then not reachable, the distance limit of the level `tolerance` is one call, which `limits.cycles` reports, and the emulators of the two sides are not compared (`environment-mismatch` then concerns the SID models only). The Furnace adapter is of this kind: its unit is the engine tick.
 
-- **V36** Furnace has no C64 player, and its writes carry only the number of the call. When one side is timed like this, `cycle` cannot be reached, `limits.cycles` is the length of one call, so `tolerance` and `call` say nothing about the time inside a call, and the emulator versions are not compared. The report marks such an execution with `timing: "call"`. Its horizon is always `limited`, because there is no machine state that could recur.
+- **V36** Furnace has no C64 player, and its writes carry only the number of the call. When one side is timed like this, `cycle` cannot be reached, `limits.cycles` is the length of one call, so `tolerance` and `call` say nothing about the time inside a call, and the emulator versions are not compared. The report marks such an execution with `timing: "call"`. Its horizon is always `limited`, because there is no machine state that could recur, so a required check on a Furnace side is at best `INCONCLUSIVE`. No renderer for a Furnace side is connected, so `audio` and `perceptual` are `INCONCLUSIVE` (`no-adapter`) when either side is a Furnace module.
 
 ### Alignment
 
@@ -84,7 +84,7 @@ Players start with different latency. Alignment is the number of calls by which 
 
 - **V33** Alignment comes from the two adapters, which derive it from the player version and the start tempo of the subtune. It is not searched for and not derived from the compared data. Its magnitude is at most 64 calls. The report shows it for each subtune.
 - **V34** One alignment holds for the whole subtune. A drift is a difference.
-- **V35** The calls that only one side has because of the alignment (the lead-in) are examined: a gate-on in the lead-in is a `FAIL`. After the lead-in all SID registers must agree within the rules of the check that runs.
+- **V35** The calls that only one side has because of the alignment (the lead-in) are examined: a gate-on in the lead-in is a `FAIL`. With an alignment other than 0, a gate that is set at the end of the init routine of either side, or at the end of a lead-in call, is a `FAIL`. After the lead-in all SID registers must agree within the rules of the check that runs.
 
 ### Horizon
 
@@ -92,7 +92,7 @@ Players start with different latency. Alignment is the number of calls by which 
 - **V41** The horizon of a subtune is `complete` only by `recurrence`: at the start of a call, the complete machine state of an execution (RAM, CPU registers and flags, SID registers, bank register) equals an earlier one. With loop start *s* and period *p* for each side and alignment *k*, the compared range starts at the first call, reaches at least max(*s* of the reference, *s* of the candidate - *k*) + lcm(*p*) in calls of the reference, and contains two passes of each loop. Equal output over this range proves equal output for all later calls.
 - **V42** Otherwise the horizon is `limited`, with the basis `two-passes` when it covers the introduction and two passes of a loop common to all voices, and else `limit`. Slowly drifting state can differ after two passes, so `two-passes` proves nothing about later calls. The report gives the verified number of calls and seconds. A single check may be `PASS` for a limited horizon, but a required check then counts as inconclusive (`horizon-limited`).
 - **V43** The default limit is 90,000 calls for each subtune (30 minutes at 50 Hz). A limit is never applied silently.
-- **V44** The comparison of a subtune is empty when neither execution sets a gate bit. A subtune that is silent in both, without a gate and with equal register writes at some level, is reported as `silent` and left out; at least one subtune must not be silent. A gate-on in only one execution is a `FAIL`.
+- **V44** A subtune in which neither execution sets a gate bit is left out of `musical`. `register` and `audio` compare it like any other subtune, and the level of `register` follows from all subtunes. When no subtune sets a gate bit, `musical` is `empty-comparison`. A subtune in which neither side writes to a SID after the init routine is reported as `silent`. A gate-on in only one execution is a `FAIL`.
 
 ## 6. Reasons for `INCONCLUSIVE`
 
@@ -105,7 +105,7 @@ Players start with different latency. Alignment is the number of calls by which 
 | `timeout` | The time limit was reached. |
 | `horizon-limited` | The horizon is not complete (V42). |
 | `empty-comparison` | Nothing was compared (V02, V44). |
-| `unsupported-runtime` | The player reads a source that the environment does not model, such as the raster position, a CIA timer or oscillator 3, or needs an interrupt that is not modelled. |
+| `unsupported-runtime` | The player reads a source that the environment does not model, such as the raster position, a CIA timer or oscillator 3, or needs an interrupt that is not modelled: it enables an interrupt of the VIC (`$D01A`) or of a CIA, or it starts or loads a CIA timer. A write that only disables or acknowledges interrupts is allowed. A player that sets its call rate with a CIA timer in its init routine, such as SID-Wizard at a frame speed above 1, is `unsupported-runtime`. |
 | `unexplained-bytes` | V13. |
 | `unknown-element` | An element is `UNKNOWN` (V11). |
 | `environment-mismatch` | The two executions ran with different SID models or emulator versions. A different clock or call rate is a `FAIL` (V24). |
@@ -128,8 +128,8 @@ Players start with different latency. Alignment is the number of calls by which 
 | `--explain` | Prints the classification of each source feature for the target. With `--dry-run` nothing is written. |
 
 - **V60** `--lossless` does not require `register`, because different drivers rarely write in the same order. The register level reached is always part of the report and of the one-line summary.
-- **V61** All required checks must be `PASS` with a complete horizon. Otherwise no output file is created or changed, including the file of `--keep-score`. The report is still written.
-- **V62** The output goes to a temporary file in the target directory and is renamed after the last check. An interrupted run leaves an existing output file unchanged and no temporary file.
+- **V61** All required checks must be `PASS` with a complete horizon. Otherwise no output file is created or changed, including the file of `--keep-score`. The report is still written. Before anything runs, the command refuses an output, `--keep-score` or `--report` target that is a directory, the input or the driver, the same file as another target or inside it, or in a folder that cannot be written.
+- **V62** Each file goes to a temporary file in its target directory. The files are renamed after the last check and after everything that can fail, the converted file last. An interrupted run leaves an existing output file unchanged and no temporary file. A device or a pipe is written in place.
 - **V63** Exit status: 0 for the verdict `PASS`, or `NOT_RUN` when nothing is required; 1 for `FAIL`; 6 for `INCONCLUSIVE`.
 - **V64** `--lossless` fails at once, without running the players, when the plan already contains a loss of severity `approx` or `lost`. The verdict is `FAIL`, the exit status is 1, and the report lists the checks as `NOT_RUN` and the losses in `losses`.
 - **V65** `--strict` keeps its meaning: it only refuses losses of severity `lost`. It says nothing about native playback.
@@ -180,6 +180,6 @@ Players start with different latency. Alignment is the number of calls by which 
 | `startup` | initial RAM fill, bank register, SID register state, power-on delay |
 | `limits` | calls for each subtune and time limit |
 | `sidwave` | version of SIDWave |
-| `assumptions` | list of `{field, value, reason}` |
+| `assumptions` | list of `{side, field, value, reason}`; `side` is `reference` or `candidate` |
 
 - **V75** Initial memory is filled with a fixed pattern that is the same for both executions, and no random source is used.
