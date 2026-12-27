@@ -4,12 +4,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { createLibsidplayfpEngine } from "../../src/engine/libsidplayfp.ts";
 import { buildIr, fdiff } from "../../src/reconstruct/index.ts";
 import { parseSidwave } from "../../src/sidwave.ts";
 import { compileSidwaveToPrg, compileSidwaveToSid } from "../../src/sidwaveCompiler.ts";
 import { runCli } from "../../src/cli.ts";
+import { relocate, gtStartupCalls as adapterStartupCalls } from "../../src/verify/native/adapters/goattracker.ts";
 import { toolPath } from "./differentialTools.mjs";
 
 export const GT2RELOC = toolPath("GT2RELOC");
@@ -17,10 +17,8 @@ export const ROMS = process.env.SIDWAVE_ROMS ?? path.join(os.homedir(), ".c64bri
 export const haveGt2reloc = () => fs.existsSync(GT2RELOC);
 export const haveEngine = async () => { try { await import("libsidplayfp-wasm"); return true; } catch { return false; } };
 
-export function gt2reloc(sngPath, outPath, extra = []) {
-  execFileSync(GT2RELOC, [sngPath, outPath, ...extra], { stdio: "ignore" });
-  return fs.readFileSync(outPath);
-}
+/** The PSID that the GoatTracker adapter's relocator run makes of a song file. */
+export const gt2reloc = (sng, extra = []) => relocate(GT2RELOC, sng, extra, { env: process.env });
 
 export function compileScoreToSid(yamlText) {
   const doc = parseSidwave(yamlText);
@@ -31,14 +29,11 @@ export function compileScoreToSid(yamlText) {
 const semitone = (reg) => (reg > 0 ? 12 * Math.log2(reg * 985248 / 16777216 / 440) + 69 : -1);
 
 /**
- * Startup offset, in player calls, between the GoatTracker player and the SIDWave player. GoatTracker starts every
- * channel with a call counter of one row (mt_initchn sets mt_chncounter to 1; the default tempo value is 5, so a row is
- * tempo + 1 = 6 calls), so the first row is processed one row late, and the wavetable sets the pitch one call after the
- * note starts. The SIDWave player plays its first note on call 0. A reference made by gt2reloc therefore lags the SIDWave
- * PSID by `ticksPerRow + 1` calls (7 calls, 143 ms, for the default tempo 6). The expected shift is derived from the
- * song's initial ticks per row; a search over -12..12 is only used to check it.
+ * Startup offset, in player calls, between the GoatTracker player and the SIDWave player, which plays its first note on
+ * call 0. The adapter (src/verify/native/adapters/goattracker.ts) derives it from the player source; its default tempo is
+ * the ticks per row minus 1. A search over -12..12 is only used to check it.
  */
-export const gtStartupCalls = (ticksPerRow) => ticksPerRow + 1;
+export const gtStartupCalls = (ticksPerRow) => adapterStartupCalls(ticksPerRow - 1);
 export const GT_STARTUP_CALLS = gtStartupCalls(6);
 
 function agreementAt(ref, cand, shift) {
@@ -100,20 +95,10 @@ export async function compareSids(ref, cand, seconds = 6, shift = 0, { alignA1 =
 
 /** Import direction: gt2reloc of the song file against the compiled imported score. */
 export async function differential({ sng, yamlText, seconds = 6 }) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gtdiff-"));
-  try {
-    fs.writeFileSync(path.join(dir, "song.sng"), sng);
-    const ref = gt2reloc(path.join(dir, "song.sng"), path.join(dir, "ref.sid"));
-    return await compareSids(ref, compileScoreToSid(yamlText), seconds, -GT_STARTUP_CALLS, { alignA1: true });
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  return compareSids(await gt2reloc(sng), compileScoreToSid(yamlText), seconds, -GT_STARTUP_CALLS, { alignA1: true });
 }
 
 /** Export direction: the compiled score against gt2reloc of the exported song file. */
 export async function differentialExport({ sng, yamlText, seconds = 6 }) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gtdiff-"));
-  try {
-    fs.writeFileSync(path.join(dir, "song.sng"), sng);
-    const cand = gt2reloc(path.join(dir, "song.sng"), path.join(dir, "cand.sid"));
-    return await compareSids(compileScoreToSid(yamlText), cand, seconds, GT_STARTUP_CALLS, { alignA1: true });
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  return compareSids(compileScoreToSid(yamlText), await gt2reloc(sng), seconds, GT_STARTUP_CALLS, { alignA1: true });
 }

@@ -300,24 +300,20 @@ const reason = skipUnless("GT2RELOC", haveGt2reloc(), `gt2reloc not found at ${G
 for (const [name, text] of [["video score", VIDEO], ["timbre fixture", TIMBRE], ["constant tempo", song16(125.3112)], ["funk tempo", song16(115.672)], ["speed 2", song16(140, { speed: 2 })]]) {
   test(`differential: gt2reloc of the exported ${name} against the compiled score`, { skip: reason }, async () => {
     const result = exportGoatTracker(parseSidwave(text));
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gtx-"));
-    try {
-      fs.writeFileSync(path.join(dir, "s.sng"), result.bytes);
-      const cand = gt2reloc(path.join(dir, "s.sng"), path.join(dir, "c.sid"), [`-S${result.multiplier}`, `-A${result.hardRestartAdsr.toString(16).padStart(4, "0")}`]);
-      const [ref, out] = [await irOf(compileScoreToSid(text), 8), await irOf(cand, 8)];
-      const shift = 6 * result.multiplier + 1;
-      const gate = agreement(ref, out, shift).gate, note = agreement(ref, out, shift + 1).pitch;
-      const voices = exportEvents(parseSidwave(text)).voices.filter((v) => v.notes.length).length;
-      for (let v = 0; v < voices; v++) {
-        assert.ok(gate[v] >= 0.95, `${name} voice ${v + 1}: gate ${gate[v]}`);
-        assert.ok(note[v] >= 0.9, `${name} voice ${v + 1}: note ${note[v]}`);
-      }
-      if (name === "timbre fixture") {
-        let same = 0, total = 0;
-        for (let i = 14; i < 230; i++) { total++; if (Math.abs(ref.calls[i].sids[0].regs[22] - out.calls[i + shift + 2].sids[0].regs[22]) <= 8) same++; }
-        assert.ok(same / total >= 0.85, `cutoff agreement ${same / total}`);
-      }
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    const cand = await gt2reloc(result.bytes, [`-S${result.multiplier}`, `-A${result.hardRestartAdsr.toString(16).padStart(4, "0")}`]);
+    const [ref, out] = [await irOf(compileScoreToSid(text), 8), await irOf(cand, 8)];
+    const shift = 6 * result.multiplier + 1;
+    const gate = agreement(ref, out, shift).gate, note = agreement(ref, out, shift + 1).pitch;
+    const voices = exportEvents(parseSidwave(text)).voices.filter((v) => v.notes.length).length;
+    for (let v = 0; v < voices; v++) {
+      assert.ok(gate[v] >= 0.95, `${name} voice ${v + 1}: gate ${gate[v]}`);
+      assert.ok(note[v] >= 0.9, `${name} voice ${v + 1}: note ${note[v]}`);
+    }
+    if (name === "timbre fixture") {
+      let same = 0, total = 0;
+      for (let i = 14; i < 230; i++) { total++; if (Math.abs(ref.calls[i].sids[0].regs[22] - out.calls[i + shift + 2].sids[0].regs[22]) <= 8) same++; }
+      assert.ok(same / total >= 0.85, `cutoff agreement ${same / total}`);
+    }
   });
 }
 
