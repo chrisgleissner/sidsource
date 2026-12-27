@@ -11,9 +11,11 @@ import { SidwaveOperationError, UsageError } from "../cliCore.js";
 import { InterchangeUsageError } from "./errors.js";
 import { exportEvents, type ExportedScore } from "./events.js";
 import { detectFormat, formatDefinitions, getFormat, resolveTarget, type Detection, type FormatDefinition } from "./registry.js";
-import { groupLosses, maxSeverity, type Loss, type LossSeverity } from "./loss.js";
+import { groupLosses, LossCode, maxSeverity, type Loss, type LossSeverity } from "./loss.js";
 import { planScore, type ScorePlanResult } from "./scorePlan.js";
 import { verifyOutput, type ConvertMetrics } from "./convertMetrics.js";
+import { classificationLosses } from "./project/classification.js";
+import type { TrackerProject } from "./project/model.js";
 export type { ConvertMetrics } from "./convertMetrics.js";
 
 export interface ConvertOptions {
@@ -37,6 +39,8 @@ export interface ConvertOptions {
   model?: "6581" | "8580";
   /** Driver file for a target that embeds one (CheeseCutter, SID Factory II): an existing song of that format or a driver binary. */
   driver?: Uint8Array;
+  /** The caller needs `ConvertResult.score`. A conversion through the tracker project works without one. */
+  keepScore?: boolean;
   /** Re-import the output and compare it with the input score. */
   verify?: boolean;
   /**
@@ -64,7 +68,10 @@ export interface ConvertResult {
   chain: string[];
   /** The output file content. */
   output: Uint8Array;
-  /** The intermediate score as SIDWave text. */
+  /**
+   * The intermediate score as SIDWave text. A conversion through the tracker project does not write its output from it, and
+   * leaves it empty when the input cannot be expressed as a score and neither `keepScore` nor `verify` asks for one.
+   */
   score: string;
   /** Losses grouped by stage and code. */
   losses: Loss[];
@@ -144,9 +151,43 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   if (songNumber !== undefined && (!Number.isInteger(songNumber) || songNumber < 1)) throw new UsageError(`--song is 1-based; ${songNumber} is not a song number`);
   if (songNumber !== undefined && songNumber > 1 && !source.songs) throw new UsageError(`--song ${songNumber}: ${source.name} holds one song; --song is 1-based`);
 
+  const request: Request = { bytes, options, source, target, songNumber, notice };
+  const done = { detection, viaFrom, detectMs, t0, notices };
+
+  // A pair of tracker formats that both work on the tracker project keeps what a score cannot hold.
+  if (source.readProject && target.writeProject) {
+    const start = now();
+    const project = source.readProject(bytes);
+    if (options.voices === undefined || project.subtunes.every((s) => s.channels.length <= options.voices!)) return convertProject(project, now() - start, request, done);
+    notice("--voices: converted through the SIDWave score, which keeps the voices with the most notes; a conversion of the whole project keeps every voice");
+  }
+
+  const stage = await scoreStage(request);
+  const { read, doc, events, plan, song0 } = stage;
+
+  // Write.
+  const writeStart = now();
+  const written = await target.write!({
+    doc, yaml: read.yaml, plan, song: song0,
+    ...(options.seconds === undefined ? {} : { seconds: options.seconds }), ...(options.model ? { model: options.model } : {}), ...(options.driver ? { driver: options.driver } : {}),
+    ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}),
+  });
+  const writeMs = now() - writeStart;
+  const output = typeof written.bytes === "string" ? new Uint8Array(Buffer.from(written.bytes, "utf8")) : written.bytes;
+
+  const all: Loss[] = [...read.losses, ...plan.losses, ...written.losses];
+  const chain = [`read:${source.id}`, "normalise", `plan:${target.id}`, `write:${target.id}`];
+  return finish(request, done, { stage, output, losses: all, chain, writeReport: written.report, writeMs });
+}
+
+interface Request { bytes: Uint8Array; options: ConvertOptions; source: FormatDefinition; target: FormatDefinition; songNumber: number | undefined; notice: (message: string) => void }
+interface Done { detection: Detection; viaFrom: boolean; detectMs: number; t0: number; notices: string[] }
+
+/** The source as a score: read, parsed, exported as events and planned for the target. */
+async function scoreStage({ bytes, options, source, target, songNumber, notice }: Request) {
   // Read.
   const readStart = now();
-  const read = await source.read(bytes, {
+  const read = await source.read!(bytes, {
     name: options.inputName ?? "input",
     ...(songNumber === undefined ? {} : { song: songNumber }),
     ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.voices === undefined ? {} : { voices: options.voices }), ...(options.sids === undefined ? {} : { sids: options.sids }),
@@ -184,39 +225,67 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const plan = planScore(doc, caps, { song: song0, ...(options.voices === undefined ? {} : { voices: options.voices }) }, events);
   const planMs = now() - planStart;
 
-  // Write.
+  return { read, doc, events, plan, song0, readMs, parseMs, eventsMs, planMs };
+}
+
+/** Writes from the tracker project. The score is extra information here: for --keep-score and --verify. */
+async function convertProject(project: TrackerProject, projectMs: number, request: Request, done: Done): Promise<ConvertResult> {
+  const { options, source, target, songNumber, notice } = request;
+  if (songNumber !== undefined && songNumber > project.subtunes.length) throw new InterchangeUsageError(`--song ${songNumber} does not exist; ${options.inputName ?? "the input"} has ${project.subtunes.length} song${project.subtunes.length === 1 ? "" : "s"}`);
+  let stage: Awaited<ReturnType<typeof scoreStage>> | undefined;
+  try { stage = await scoreStage(request); } catch (error) {
+    if (options.verify || options.keepScore) throw error;
+    notice(`the input has no SIDWave score: ${(error as Error).message}`);
+  }
   const writeStart = now();
-  const written = await target.write!({
-    doc, yaml: read.yaml, plan, song: song0,
-    ...(options.seconds === undefined ? {} : { seconds: options.seconds }), ...(options.model ? { model: options.model } : {}), ...(options.driver ? { driver: options.driver } : {}),
-    ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}),
+  const dropped = songNumber === undefined ? 0 : project.subtunes.length - 1;
+  const written = target.writeProject!({
+    ...project,
+    ...(songNumber === undefined ? {} : { subtunes: [project.subtunes[songNumber - 1]!] }),
+    ...(options.title === undefined ? {} : { texts: { ...project.texts, title: { text: options.title } } }),
   });
   const writeMs = now() - writeStart;
-  const output = typeof written.bytes === "string" ? new Uint8Array(Buffer.from(written.bytes, "utf8")) : written.bytes;
+  const losses = classificationLosses(written.classifications);
+  if (dropped) losses.push({ stage: "write", code: LossCode.SONGS_DROPPED, severity: "lost", count: dropped, message: `--song ${songNumber}: the other ${dropped} song${dropped === 1 ? " is" : "s are"} not written.` });
+  if (stage) stage.readMs += projectMs;
+  return finish(request, done, { stage, output: written.bytes, losses, chain: [`read:${source.id}`, "project", `write:${target.id}`], writeReport: { classification: written.classifications }, writeMs, readMs: projectMs });
+}
 
-  const all: Loss[] = [...read.losses, ...plan.losses, ...written.losses];
-  const chain = [`read:${source.id}`, "normalise", `plan:${target.id}`, `write:${target.id}`];
+interface Written {
+  stage: Awaited<ReturnType<typeof scoreStage>> | undefined;
+  output: Uint8Array; losses: Loss[]; chain: string[]; writeReport: unknown; writeMs: number; readMs?: number;
+}
+
+/** Verifies on request and builds the result. */
+async function finish(request: Request, done: Done, written: Written): Promise<ConvertResult> {
+  const { bytes, options, source, target } = request;
+  const { stage, output, chain } = written;
+  const { detection, viaFrom, detectMs, t0, notices } = done;
+  const read = stage?.read;
+  const plan = stage?.plan;
+  const readMs = stage?.readMs ?? written.readMs ?? 0, parseMs = stage?.parseMs ?? 0, eventsMs = stage?.eventsMs ?? 0, planMs = stage?.planMs ?? 0, writeMs = written.writeMs;
   let metrics: ConvertMetrics | undefined;
   let verifyMs = 0;
-  if (options.verify) {
+  if (options.verify && stage) {
     const verifyStart = now();
-    metrics = await verifyOutput({ target, source, sourceBytes: bytes, output, reference: events, ...(options.timbre ? { referenceDoc: doc } : {}), song: song0, plan, options: { ...(options.mode ? { mode: options.mode } : {}), ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.onsetToleranceSeconds === undefined ? {} : { onsetToleranceSeconds: options.onsetToleranceSeconds }) }, parse: (yaml) => parseScore(yaml, options), writeReport: written.report });
-    if (read.fdiff) metrics.fdiff = read.fdiff;
+    metrics = await verifyOutput({ target, source, sourceBytes: bytes, output, reference: stage.events, ...(options.timbre ? { referenceDoc: stage.doc } : {}), song: stage.song0, plan: stage.plan, options: { ...(options.mode ? { mode: options.mode } : {}), ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.onsetToleranceSeconds === undefined ? {} : { onsetToleranceSeconds: options.onsetToleranceSeconds }) }, parse: (yaml) => parseScore(yaml, options), writeReport: written.writeReport });
+    if (stage.read.fdiff) metrics.fdiff = stage.read.fdiff;
     verifyMs = now() - verifyStart;
     chain.push(`verify:${target.id}`);
   }
   const totalMs = now() - t0;
-  const grouped = groupLosses(all);
+  const grouped = groupLosses(written.losses);
   return {
     from: source.id, to: target.id,
     detected: {
       format: source.id, confidence: viaFrom ? 1 : detection.best?.confidence ?? 0, by: viaFrom ? "--from" : detection.best?.by ?? "magic",
       candidates: detection.candidates, warnings: detection.warnings, viaFrom,
     },
-    chain, output, score: read.yaml, losses: grouped, severity: maxSeverity(grouped),
+    chain, output, score: read?.yaml ?? "", losses: grouped, severity: maxSeverity(grouped),
     ...(metrics ? { metrics } : {}), notices,
-    plan: { voices: plan.voices, dropped: plan.dropped, summary: plan.summary },
-    reports: { ...(read.report === undefined ? {} : { read: read.report }), ...(written.report === undefined ? {} : { write: written.report }) },
+    plan: plan ? { voices: plan.voices, dropped: plan.dropped, summary: plan.summary }
+      : { voices: [], dropped: [], summary: { song: 0, voicesWithNotes: 0, sids: 0, tempoEntries: 0, tempoRamps: false, instruments: 0, loop: false, durationSeconds: 0 } },
+    reports: { ...(read?.report === undefined ? {} : { read: read.report }), ...(written.writeReport === undefined ? {} : { write: written.writeReport }) },
     timings: {
       detectMs: round(detectMs), readMs: round(readMs), parseMs: round(parseMs), eventsMs: round(eventsMs), planMs: round(planMs), writeMs: round(writeMs), verifyMs: round(verifyMs), totalMs: round(totalMs),
       overheadMs: round(totalMs - readMs - parseMs - eventsMs - writeMs - verifyMs),

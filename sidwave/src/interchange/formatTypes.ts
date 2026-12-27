@@ -6,6 +6,8 @@
 import type { SidEmulation, SidEngine } from "../engine/types.js";
 import type { ParsedSidwave } from "../sidwave.js";
 import type { Loss } from "./loss.js";
+import type { Classified } from "./project/classification.js";
+import type { TrackerProject } from "./project/model.js";
 import type { ScorePlanResult, TargetCaps } from "./scorePlan.js";
 
 /** Options for reading a file into a score. `song` is 1-based, as in the PSID header and in GoatTracker. */
@@ -105,6 +107,9 @@ export interface FormatDefinition {
   /** The writer renders audio or traces with the engine. */
   writeNeedsEngine?: boolean;
   write?(ctx: WriteContext): WriteOutput | Promise<WriteOutput>;
+  /** The file as a tracker project (doc/design/tracker-project.md). A pair uses it when the target has `writeProject`. */
+  readProject?(bytes: Uint8Array): TrackerProject;
+  writeProject?(project: TrackerProject): { bytes: Uint8Array; classifications: Classified[] };
   /** Plain-language facts for `sidwave info`. Must not throw for valid files; may throw typed errors for broken ones. */
   describe?(bytes: Uint8Array): Record<string, unknown>;
 }
