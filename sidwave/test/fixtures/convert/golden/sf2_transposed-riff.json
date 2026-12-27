@@ -209,7 +209,7 @@
     "code": "glide.dropped",
     "severity": "lost",
     "count": 32,
-    "message": "32 glides and portamento notes are exported as plain notes."
+    "message": "32 glides and portamento notes are exported in part or as plain notes: a glide of a note with an attack of its own, or rows that hold a tempo command."
    },
    {
     "stage": "write",

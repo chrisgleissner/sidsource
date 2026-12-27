@@ -370,3 +370,21 @@ test("wavetables that do not fit the 255 rows are simplified, longest first, wit
   const song = parseGoatTracker(result.bytes);
   assert.ok(song.ltable[0].some((v) => v !== 0));
 });
+
+test("pitch slides and portamento are exported as portamento commands, not as plain notes", () => {
+  const score = { sidwave: 1.7, title: "Slide", tempo: 125.3114, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
+    voices: [
+      { id: 1, instrument: "lead", patterns: { a: { length: 0.25, bars: 1, groove: ["C4", { note: "~", set: { slide: { add: 64 } } }, ...Array(12).fill("~"), { note: "~", set: { slide: false } }, "~"] } } },
+      { id: 2, instrument: "lead", patterns: { b: { length: 1, bars: 1, groove: ["C3", { note: "C4", legato: true, portamento: 24 }, "-", "-"] } } }],
+    timeline: [{ section: "one", bars: 1, layers: { v1: "a", v2: "b" } }] };
+  const song = parseGoatTracker(exportGoatTracker(parseSidwave(yaml.stringify(score))).bytes);
+  const commands = (channel) => {
+    const rows = song.patterns[song.songs[0][channel].find((entry) => entry < 0xd0)];
+    return Array.from({ length: rows.length / 4 }, (_, r) => [rows[r * 4 + 2], rows[r * 4 + 3]]).filter(([command]) => command >= 1 && command <= 3);
+  };
+  const speed = (index) => (song.ltable[3][index - 1] << 8) | song.rtable[3][index - 1];
+  const up = commands(1);
+  assert.ok(up.length > 0 && up.every(([command, index]) => command === 3 && speed(index) > 0), JSON.stringify(up));
+  const slide = commands(0).filter(([command]) => command === 1);
+  assert.ok(slide.length > 0 && slide.every(([, index]) => speed(index) === 64), JSON.stringify(commands(0)));
+});

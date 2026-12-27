@@ -449,6 +449,8 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
   const exported = new Map(score.instruments.map((i) => [i.index, i]));
   const restartAdsr = new Map<string, number>();
   let staticFilter = false;
+  /** Instruments with a portamento that no exported note glides with. */
+  const unglided = new Set<number>();
   const instrumentFor = (note: ExportedNote, channel: number): number => {
     const inst = exported.get(note.instrument);
     let program = inst?.program;
@@ -503,13 +505,25 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
       restartAdsr.set(String(adsr), (restartAdsr.get(String(adsr)) ?? 0) + 1);
     }
     if (p.legato) { out.gatetimer |= 0x40; out.firstwave = 0xff; lose(LossCode.WAVETABLE_APPROXIMATED, "approx", "A legato instrument restarts its tables on every GoatTracker note; the gate stays on."); }
-    if (p.portamento) lose(LossCode.GLIDE_DROPPED, "lost", "Instrument portamento is not exported (GoatTracker glides with pattern commands).");
+    if (p.portamento) unglided.add(note.instrument);
     return id;
   };
 
   // Rows per voice.
   const maxMidi = GT.LASTNOTE - GT.FIRSTNOTE + 12;
-  let shifted = 0, glides = 0, dropped = 0, maxError = 0;
+  let shifted = 0, glides = 0, slid = 0, dropped = 0, maxError = 0;
+  const registerOf = (midi: number): number => Math.min(0xffff, Math.round(440 * 2 ** ((midi - 69) / 12) * 16777216 / CLOCK[score.mode]));
+  /** Portamento commands of `add` register units per call on rows `from` to `to`; false when a tempo command has the column. */
+  const slideRows = (data: Uint8Array, channel: number, from: number, to: number, command: number, add: number): boolean => {
+    const value = Math.max(1, Math.min(0x7fff, Math.round(add)));
+    const index = speedTable.add([[value >> 8, value & 255]]);
+    let complete = true;
+    for (let r = from; r < to; r++) {
+      if (channel === 0 && commands.has(r)) { complete = false; continue; }
+      data[r * 4 + 2] = command; data[r * 4 + 3] = index;
+    }
+    return complete;
+  };
   const channelRows: Uint8Array[] = [];
   const emptyRows = () => { const d = new Uint8Array(rows * 4); for (let r = 0; r < rows; r++) d[r * 4] = GT.REST; return d; };
   for (const [index, voice] of voices.entries()) {
@@ -524,7 +538,6 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
       while (pitch < 12) pitch += 12;
       while (pitch > maxMidi) pitch -= 12;
       if (pitch !== original) shifted++;
-      if (note.effects?.bend) glides++;
       if (data[row * 4] !== GT.REST) { dropped++; warnings.push(`Voice ${channel + 1}: two notes fall on row ${row}; the later one is dropped.`); continue; }
       data[row * 4] = pitch - 12 + GT.FIRSTNOTE;
       data[row * 4 + 1] = instrumentFor(note, channel);
@@ -533,6 +546,28 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
       const nextRow = next ? rowOf(callOf(next.on.time)) : rows;
       maxError = Math.max(maxError, Math.abs(starts[row]! - onCall), Math.abs(starts[offRow]! - offCall));
       if (offRow < nextRow && offRow < rows && data[offRow * 4] === GT.REST) data[offRow * 4] = GT.KEYOFF;
+      const end = Math.min(nextRow, rows);
+      const bend = note.effects?.bend;
+      if (bend && bend.from !== bend.to) {
+        // A legato glide from the sounding note is a tone portamento. A note with an attack of its own keeps its row: a glide of
+        // that kind has no exact GoatTracker form.
+        const tied = note.effects?.legato === true && notes[ni - 1]?.pitch === bend.from;
+        const calls = Math.max(1, Math.round(bend.seconds * callRate));
+        const until = Math.min(end, Math.max(row + 1, rowOf(onCall + calls, rows)));
+        // GoatTracker moves the frequency on every call of a row except the first.
+        let moving = 0;
+        for (let r = row; r < until; r++) moving += Math.max(0, (starts[r + 1] ?? starts[r]! + minRow) - starts[r]! - 1);
+        const distance = Math.abs(registerOf(bend.to - original + pitch) - registerOf(bend.from - original + pitch));
+        if (tied && moving > 0 && slideRows(data, channel, row, until, GT.CMD_TONEPORTA, Math.ceil(distance / moving))) { slid++; unglided.delete(note.instrument); } else glides++;
+      }
+      const slides = note.effects?.slides ?? [];
+      for (const [k, slide] of slides.entries()) {
+        if (slide.add === 0) continue;
+        const from = rowOf(onCall + Math.round(slide.seconds * callRate), rows);
+        const after = slides[k + 1];
+        const until = after ? Math.min(end, rowOf(onCall + Math.round(after.seconds * callRate), rows)) : Math.min(end, offRow);
+        if (slideRows(data, channel, from, until, slide.add > 0 ? GT.CMD_PORTAUP : GT.CMD_PORTADOWN, Math.abs(slide.add))) slid++; else glides++;
+      }
     }
     channelRows[channel] = data;
   }
@@ -541,7 +576,9 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
   if (maxError > 1) warnings.push(`Some note starts or ends are up to ${maxError} calls away from their row.`);
   if (dropped) losses.push(loss(LossCode.NOTES_DROPPED, "lost", `${dropped} notes share a row with an earlier note of the same voice and are dropped.`, { count: dropped }));
   if (shifted) losses.push(`${shifted} notes are outside the GoatTracker range C0 to G#7 and were moved by octaves.`);
-  if (glides) losses.push(`${glides} glides and portamento notes are exported as plain notes.`);
+  if (unglided.size) lose(LossCode.GLIDE_DROPPED, "lost", "Instrument portamento without a note to glide from is not exported (GoatTracker glides with pattern commands).");
+  if (slid) lose(LossCode.BEND_APPROXIMATED, "approx", "Glides, portamento and pitch slides are exported as portamento commands over whole rows.");
+  if (glides) losses.push(`${glides} glides and portamento notes are exported in part or as plain notes: a glide of a note with an attack of its own, or rows that hold a tempo command.`);
   if (staticFilter) lose(LossCode.FILTER_DROPPED, "lost", "The static filter of the score (filter owner, global or section filter settings) is not exported; GoatTracker filters only through instrument filter tables, which keep their routing until another one runs.");
 
   // The global hard-restart ADSR: the one most instruments use.

@@ -283,18 +283,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.645,
-    "compared": 307
+    "agreement": 0.647,
+    "compared": 309
    },
    "pulse": {
-    "agreement": 0.65,
-    "compared": 163
+    "agreement": 0.642,
+    "compared": 165
    },
    "cutoff": {
     "agreement": null,
     "compared": 0
    },
-   "calls": 307,
+   "calls": 309,
    "notes": {
     "matched": 19,
     "referenceUnmatched": 5,
@@ -339,13 +339,6 @@
    },
    {
     "stage": "write",
-    "code": "glide.dropped",
-    "severity": "lost",
-    "count": 2,
-    "message": "2 glides and portamento notes are exported as plain notes."
-   },
-   {
-    "stage": "write",
     "code": "timing.row-grid",
     "severity": "approx",
     "count": 1,
@@ -357,6 +350,13 @@
     "severity": "approx",
     "count": 1,
     "message": "A vibrato of ±0.601053 semitones at 3.328583 Hz plays as ±0.5 semitones at 3.13 Hz (GoatTracker vibrato turns after a whole number of calls and moves by a power-of-two fraction of a semitone)."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Glides, portamento and pitch slides are exported as portamento commands over whole rows."
    },
    {
     "stage": "write",
