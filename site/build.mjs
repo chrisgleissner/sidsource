@@ -26,11 +26,33 @@ const options = {
 await build({ ...options, entryPoints: ["app.js", "render.worker.js", "worklet.js"].map((f) => join(site, "src", f)) });
 // At the root, beside the workers it starts, and not in guide/.
 await build({ ...options, entryPoints: { "guide-play": join(site, "src/guide.js") } });
+// The converters register three formats by reading a directory, which a browser cannot: the bundle names them.
+const EXTRA = { sidwizard: "SID_WIZARD", cheesecutter: "CHEESECUTTER", sf2: "SID_FACTORY_II" };
+const registry = {
+  name: "registry",
+  setup(bundle) {
+    bundle.onLoad({ filter: /[\\/]interchange[\\/]registry\.js$/ }, ({ path }) => {
+      const source = readFileSync(path, "utf8");
+      const contents = source.replace("await loadExtraFormats()", `[${Object.values(EXTRA).join(", ")}]`);
+      if (contents === source) throw new Error("the format registry has changed: the page cannot name its formats");
+      const imports = Object.entries(EXTRA).map(([file, name]) => `import { ${name} } from "./formats/${file}.js";`);
+      return { contents: `${imports.join("\n")}\n${contents}`, loader: "js" };
+    });
+  },
+};
+const shim = (name) => join(site, "shim", `${name}.js`);
 await build({
   ...options,
   entryPoints: [join(site, "src/compiler.worker.js")],
-  alias: { "node:buffer": "buffer", "node:path": join(site, "shim/path.js"), "node:crypto": join(site, "shim/crypto.js") },
-  inject: [join(site, "shim/inject.js")],
+  // The converters are a chunk of their own, loaded at the first file.
+  splitting: true,
+  chunkNames: "chunks/[name]-[hash]",
+  plugins: [registry],
+  alias: {
+    "node:buffer": "buffer", "node:path": shim("path"), "node:crypto": shim("crypto"), "node:zlib": shim("zlib"),
+    "node:fs": shim("fs"), "node:perf_hooks": shim("perf_hooks"), "node:url": shim("url"), "node:module": shim("module"),
+  },
+  inject: [shim("inject")],
   nodePaths: [join(root, "node_modules")],
 });
 
@@ -58,6 +80,7 @@ writeFileSync(join(out, "THIRD-PARTY.txt"), [
   notice("buffer", packageFile("buffer", "LICENSE")),
   notice("base64-js", packageFile("base64-js", "LICENSE")),
   notice("ieee754", packageFile("ieee754", "LICENSE")),
+  notice("fflate", packageFile("fflate", "LICENSE")),
   notice("Fraunces", join(site, "fonts/LICENSE-fraunces")),
   notice("Atkinson Hyperlegible", join(site, "fonts/LICENSE-atkinson-hyperlegible")),
   notice("IBM Plex Mono", join(site, "fonts/LICENSE-ibm-plex-mono")),

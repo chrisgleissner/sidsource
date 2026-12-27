@@ -36,7 +36,19 @@ class SidPlayer extends AudioWorkletProcessor {
     if (data.id !== this.id) return;
     if (data.type === "begin") this.reset(data.offset);
     else if (data.type === "chunk") this.chunks.push(data);
+    else if (data.type === "cut") this.cut(data.at);
     else if (data.type === "end") this.ending = true;
+  }
+
+  /** Drops what waits from position `at` on: something else is heard from there. */
+  cut(at) {
+    let start = this.offset + this.played - this.at;
+    this.chunks = this.chunks.filter((chunk) => {
+      const keep = start < at;
+      start += chunk.frames;
+      if (keep && start > at) chunk.frames -= start - at;
+      return keep;
+    });
   }
 
   report() {

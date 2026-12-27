@@ -34,10 +34,14 @@ function build(source) {
   };
 }
 
-self.onmessage = ({ data: { id, op, source, bytes } }) => {
+self.onmessage = async ({ data: { id, op, source, bytes, name, format } }) => {
   try {
     let result;
     if (op === "build") result = build(source);
+    else if (op === "import") {
+      const imported = await (await import("./convert.js")).importSong(bytes, name, format);
+      result = { ...build(imported.source), source: imported.source, losses: imported.losses };
+    } else if (op === "export") result = await (await import("./convert.js")).exportSong(source, format);
     else if (op === "header") {
       const sid = parseSidFile(bytes);
       result = {

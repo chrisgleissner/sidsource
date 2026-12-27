@@ -13,6 +13,7 @@ export function createPlayer() {
   let renders = 0;
   let history = createHistory();
   let drawing;
+  let pending; // the loop that waits for its bar line
   const waiting = new Map();
   const listeners = new Set();
   const player = {
@@ -87,6 +88,13 @@ export function createPlayer() {
         waiting.get(data.id)?.(data.chunk);
         waiting.delete(data.id);
       } else if (data.type === "started" && data.id === id && player.state === "loading") setState("playing");
+      else if (data.type === "switched" && data.id === id && pending?.track.loop.key === data.key) {
+        player.current = pending.track;
+        const { resolve } = pending;
+        pending = undefined;
+        resolve(data.at);
+        emit("state");
+      }
       else if (data.type === "error") {
         player.stop();
         player.error = data.message;
@@ -96,7 +104,7 @@ export function createPlayer() {
   }
 
   const request = (track, from) => ({
-    sid: track.sid, rate: context.sampleRate, engine: player.engine, start: from,
+    loop: track.loop, sid: track.sid, rate: context.sampleRate, engine: player.engine, start: from,
     stopAt: track.loops ? undefined : track.duration + 1.5,
   });
 
@@ -114,6 +122,8 @@ export function createPlayer() {
   player.play = async (track, { start: from = 0 } = {}) => {
     unlock();
     const mine = ++id;
+    pending?.resolve();
+    pending = undefined;
     player.current = track;
     player.seconds = from;
     player.error = undefined;
@@ -130,6 +140,25 @@ export function createPlayer() {
     follow();
   };
 
+  const loopRequest = (track) => ({ ...track.loop, sid: track.sid, rate: context.sampleRate, engine: player.engine });
+
+  /** Renders loops ahead, the first one first, so that switch() of one of them is heard at the next bar line. */
+  player.keep = async (tracks) => {
+    create();
+    await ready;
+    worker.postMessage({ type: "loops", loops: tracks.map(loopRequest) });
+  };
+
+  /**
+   * Lets the loop of `track` take over from the loop that plays, at the next bar line and the same position. Resolves
+   * with that position in seconds, or undefined when another request came first.
+   */
+  player.switch = (track) => new Promise((resolve) => {
+    pending?.resolve();
+    pending = { track, resolve };
+    worker.postMessage({ type: "switch", id, loop: loopRequest(track) });
+  });
+
   player.pause = () => {
     if (player.state !== "playing") return;
     setState("paused");
@@ -143,6 +172,8 @@ export function createPlayer() {
   };
 
   player.stop = () => {
+    pending?.resolve();
+    pending = undefined;
     id++;
     cancelAnimationFrame(drawing);
     worker?.postMessage({ type: "stop" });
