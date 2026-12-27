@@ -9,3 +9,7 @@ artifacts/
 
 # Built example game programs (npm run examples:game in sidwave/)
 /sidwave/examples/game/out/
+
+# Output and downloaded pandoc of the User's Guide (npm run guide)
+/guide/out/
+/guide/latex/bin/

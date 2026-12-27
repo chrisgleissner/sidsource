@@ -1,0 +1,17 @@
+# Chapter 4: the first four bars of the melody.
+sidwave: 1.8
+title: "Lantern Road"
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+voices:
+  - id: 1
+    patterns:
+      first:
+        length: 0.5
+        groove:
+          - "E5 ~ ~ A4 C5 ~ B4 A4 |"
+          - "A4 ~ F4 ~ C5 ~ ~ ~ |"
+          - "G4 ~ ~ C5 E5 ~ D5 C5 |"
+          - "D5 ~ B4 ~ G4 ~ ~ -"
+timeline:
+  - { bars: 4, layers: { v1: first } }
