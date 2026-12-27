@@ -1,5 +1,6 @@
 // The native adapter of SID-Wizard modules. Needs the SID-Wizard sources (SIDWAVE_SIDWIZARD_DIR) and 64tass. The modules
 // are assembled for these tests from the layout in SWM-spec.src.
+import { captureExecution } from "../src/verify/native/execution.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -68,12 +69,13 @@ test("every subtune of a module is loaded with its own music", { skip }, async (
   assert.deepEqual([midiNote(one.registers[5], 0), midiNote(two.registers[5], 0)], [60, 64]);
 });
 
-test("at frame speed 2 the player is called twice per frame and every second call advances the song", { skip }, async () => {
+test("at frame speed 2 the player is called twice per frame, and its CIA timer is not modelled", { skip }, async () => {
   const project = await load(song({ speed: 2 }));
   const [subtune] = project.subtunes;
   assert.equal(subtune.image.cyclesPerCall, 63 * 312 / 2);
   assert.equal(subtune.startupCalls, 5);
-  assert.deepEqual(play(subtune, 110).gateOns[0].slice(0, 2), [6, 102]);
+  // The init routine loads the CIA timer that sets the call rate. The verifier models no timer (section 6).
+  assert.equal(captureExecution(subtune.image, { maxCalls: 2 }).failure?.reason, "unsupported-runtime");
 });
 
 for (const [name, module, sids] of [["mono", HAND, [0xd400]], ["stereo", HAND_SWS, [0xd400, 0xd420]]]) {
