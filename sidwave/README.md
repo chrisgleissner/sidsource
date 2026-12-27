@@ -13,7 +13,7 @@ npx sidwave examples chiptune_drive -o .              # write an example score
 npx sidwave compile chiptune_drive.yaml               # compile it to chiptune_drive.prg
 ```
 
-Requires Node.js 22.12 or later. Runtime dependencies: `yaml` and `6502-toolkit`. The optional peer dependency `libsidplayfp-wasm` is needed to render, trace, verify or reconstruct SID tunes and for local playback (see [Engine](#engine)); with npx, run `npx -p sidwave -p libsidplayfp-wasm sidwave <command>`.
+Without Node.js, use a [standalone archive](doc/standalone.md) (not published yet). The npm package requires Node.js 22.12 or later. Runtime dependencies: `yaml` and `6502-toolkit`. The optional peer dependency `libsidplayfp-wasm` is needed to render, trace, verify or reconstruct SID tunes and for local playback (see [Engine](#engine)); with npx, run `npx -p sidwave -p libsidplayfp-wasm sidwave <command>`.
 
 Version 0.9.0 is the first release. Before 1.0.0, a minor version may contain breaking changes. The main limitations are listed under [Status and limitations](https://github.com/chrisgleissner/sidwave#status-and-limitations).
 
