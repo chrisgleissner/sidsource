@@ -17,6 +17,15 @@ Library entry point: `sidwave/export` (`exportEvents`, `exportMidi`, `importMidi
 
 Speed: every importer and exporter is linear in the input (maps, sorted arrays and one forward pass; no repeated scans). `test/interchangePerformance.test.mjs` bounds the CPU time (`process.cpuUsage`) on large allowed inputs. Measured on a loaded machine: MusicXML export of 1500 bars 0.41 s, MusicXML import of 2.1 MB 0.63 s without validation, a 56 KB file 0.19 s with SIDWave validation; GoatTracker import of 16,256 rows by 3 channels 0.13 s, small song 0.05 s with validation; Furnace import of 16,384 rows by 3 channels 0.11 s, export of 300 bars 0.16 s. Validation (compiling the result) is the largest part of the import time of a very large score; `--no-validate` skips it.
 
+## Formats
+
+| Direction | Formats |
+| --- | --- |
+| Read and write | SIDWave score, MIDI, MusicXML (also compressed `.mxl` input), GoatTracker, Furnace, CheeseCutter 2.x, SID Factory II (import: drivers 11 to 16; export: driver 11), SID-Wizard |
+| Read only | ABC, ProTracker MOD, Compute! Sidplayer (MUS, STR), JCH NewPlayer 20.G, siddump table |
+| Write only | PRG, WAV, event list (JSON), Commodore BASIC V2 program |
+| PSID or RSID tune, VICE register dump | Read through reconstruction (approximate). A score can be written as PSID or as a VICE dump. |
+
 ## Structured event export
 
 `sidwave export score.yaml` (or `--format events`) writes JSON with the schema `sidwave.events/1`.
