@@ -14,9 +14,9 @@ const entry = (bytes, extra = {}) => ({ name: "Tool", version: "1.0", url: "http
 
 test("the lock pins every entry by https URL, SHA-256, version and licence on an official host", () => {
   const lock = loadLock();
-  const hosts = new Set(["sourceforge.net", "codeload.github.com", "hvsc.c64.org", "ftp.acc.umu.se"]);
+  const hosts = new Set(["github.com", "sourceforge.net", "codeload.github.com", "hvsc.c64.org", "ftp.acc.umu.se"]);
   const ids = Object.keys(lock.entries);
-  for (const id of ["goattracker", "sidfactory2", "cheesecutter", "cheesecutter-stereo", "sid-wizard", "cgsc"]) assert.ok(ids.includes(id), id);
+  for (const id of ["goattracker", "gtultra", "furnace", "sidfactory2", "cheesecutter", "cheesecutter-stereo", "sid-wizard", "cgsc"]) assert.ok(ids.includes(id), id);
   assert.equal(ids.filter((id) => id.startsWith("hvsc-")).length, 3);
   for (const [id, e] of Object.entries(lock.entries)) {
     const url = new URL(e.url);
@@ -31,7 +31,7 @@ test("the lock pins every entry by https URL, SHA-256, version and licence on an
     assert.ok(Array.isArray(e.provides) && e.provides.length > 0, id);
   }
   // Branches and floating tags are not allowed: a GitHub archive is a commit SHA or a version tag.
-  for (const id of ["sidfactory2", "cheesecutter", "cheesecutter-stereo", "sid-wizard"]) assert.match(lock.entries[id].url, /\/tar\.gz\/(refs\/tags\/v[\d.]+|[0-9a-f]{40})$/, id);
+  for (const id of ["gtultra", "sidfactory2", "cheesecutter", "cheesecutter-stereo", "sid-wizard"]) assert.match(lock.entries[id].url, /\/tar\.gz\/(refs\/tags\/v[\d.]+|[0-9a-f]{40})$/, id);
 });
 
 test("an unsupported lock schema is refused", () => {
@@ -237,6 +237,29 @@ test("gt2reloc is built from the archive's makefile after stale object files are
     const broken = make("gt-bad", "@true");
     const lockBroken = { schema: 1, entries: { goattracker: entry(broken, { archive: "tar.gz", build: "gt2reloc" }) } };
     await assert.rejects(fetchAll({ lock: lockBroken, cacheDir: path.join(dir, "bad"), download: async () => broken }), /gt2reloc was not built/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("gtultra: the data tools are compiled, only gt2reloc is built, and its variable is reported; furnace is only unpacked", async () => {
+  const dir = tmp();
+  try {
+    const tool = "int main(void) { return 0; }\n";
+    const make = (name, recipe) => tarGz(dir, name, {
+      "src/bme/SDL/SDL.h": "", "src/bme/bme_end.c": "int unused;\n", "src/bme/datafile.c": tool, "src/bme/dat2inc.c": tool,
+      "src/makefile": `../linux/gt2reloc:\n\t@test -x bme/datafile && test -x bme/dat2inc\n\t${recipe}\n\nall:\n\t@false\n`,
+    });
+    const built = make("gtu-ok", "@echo built > ../linux/gt2reloc");
+    const furnace = tarGz(dir, "fur", { furnace: "binary" });
+    const lock = { schema: 1, entries: {
+      gtultra: entry(built, { archive: "tar.gz", build: "gtultra-reloc", url: "https://example.invalid/gtu.tar.gz" }),
+      furnace: entry(furnace, { archive: "tar.gz", url: "https://example.invalid/fur.tar.gz" }),
+    } };
+    const env = await fetchAll({ lock, cacheDir: path.join(dir, "ok"), download: async (url) => (url.endsWith("gtu.tar.gz") ? built : furnace) });
+    assert.equal(fs.readFileSync(env.GTULTRA_RELOC, "utf8"), "built\n");
+    assert.equal(fs.readFileSync(env.FURNACE_BIN, "utf8"), "binary");
+    const broken = make("gtu-bad", "@true");
+    const lockBroken = { schema: 1, entries: { gtultra: entry(broken, { archive: "tar.gz", build: "gtultra-reloc" }) } };
+    await assert.rejects(fetchAll({ lock: lockBroken, cacheDir: path.join(dir, "bad"), download: async () => broken }), /GTUltra's gt2reloc was not built/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

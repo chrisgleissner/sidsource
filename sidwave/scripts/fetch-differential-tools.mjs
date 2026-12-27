@@ -7,7 +7,9 @@
 // Every download is verified against the SHA-256 of the lock file before it is stored or extracted. A mismatch stops the
 // script with a message that names the entry, the URL and both checksums. Archives that are already in the cache are
 // verified again and reused; nothing is written into the repository. GoatTracker's gt2reloc is built from the source
-// archive (needs gcc, g++, make, unzip and the SDL 1.2 development files for sdl-config).
+// archive (needs gcc, g++, make, unzip and the SDL 1.2 development files for sdl-config). GTUltra's gt2reloc is also
+// built from source (needs gcc, g++, make, pkg-config and the SDL 2 and ALSA development files). Furnace is its official
+// Linux x86_64 release binary (needs libGL and ALSA at run time, no display).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -105,7 +107,22 @@ function buildGt2reloc(root) {
 }
 
 /**
- * Fetches, verifies, unpacks and (for GoatTracker) builds every entry. Returns the environment variables for the tests.
+ * Builds only gt2reloc of GTUltra. Its makefile reads goatdata.c, which the two data tools of the archive generate;
+ * they are compiled here as the `build-tools` target of the archive's root makefile does.
+ */
+function buildGtultraReloc(root) {
+  const src = path.join(root, "src"), bme = path.join(src, "bme"), include = `-I${path.join(bme, "SDL")}`;
+  const end = path.join(bme, "bme_end.o");
+  run("cc", [`-I${bme}`, include, "-c", "-o", end, path.join(bme, "bme_end.c")]);
+  for (const tool of ["datafile", "dat2inc"]) run("cc", [include, "-o", path.join(bme, tool), path.join(bme, `${tool}.c`), end]);
+  fs.mkdirSync(path.join(root, "linux"), { recursive: true });
+  run("make", ["-j", String(Math.max(1, Math.min(4, os.availableParallelism()))), "../linux/gt2reloc"], { cwd: src });
+  const binary = path.join(root, "linux", "gt2reloc");
+  if (!fs.existsSync(binary)) throw new DifferentialToolError(`GTUltra's gt2reloc was not built at ${binary}`);
+}
+
+/**
+ * Fetches, verifies, unpacks and (for GoatTracker and GTUltra) builds every entry. Returns the environment variables for the tests.
  * `download` replaces the HTTP client in tests.
  */
 export async function fetchAll({ lock = loadLock(), cacheDir, only, download = httpDownload, log = () => {} } = {}) {
@@ -142,7 +159,10 @@ export async function fetchAll({ lock = loadLock(), cacheDir, only, download = h
     // Unpacked and built on every run from the verified archive; only downloads are ever reused.
     extract(entry, file, root);
     if (entry.build === "gt2reloc") buildGt2reloc(root);
+    else if (entry.build === "gtultra-reloc") buildGtultraReloc(root);
     if (id === "goattracker") { env.GT2RELOC = path.join(root, "linux", "gt2reloc"); env.SIDWAVE_GT_EXAMPLES = path.join(root, "examples"); }
+    else if (id === "gtultra") env.GTULTRA_RELOC = path.join(root, "linux", "gt2reloc");
+    else if (id === "furnace") env.FURNACE_BIN = path.join(root, "furnace");
     else if (id === "sidfactory2") env.SIDWAVE_SF2_DIR = root;
     else if (id === "cheesecutter") env.SIDWAVE_CHEESECUTTER_DIR = root;
     else if (id === "cheesecutter-stereo") env.SIDWAVE_CHEESECUTTER_STEREO_DIR = root;
