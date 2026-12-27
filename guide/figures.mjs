@@ -631,6 +631,7 @@ export const FIGURES = {
   "filter-pluck": () => cutoff("09-pluck.yaml", 1.12), // ch09
   "wheel-steps": () => pitchSteps("10-wavetable.yaml", 2, { frames: 36 }), // ch10
   "echo-voices": () => stemTraces("11-echo.yaml", [{ id: 1, label: "Voice 1, the melody" }, { id: 2, label: "Voice 2, its echo" }], 8, 20.4), // ch11
+  "sample-drums": () => soundTrace("12-drums.yaml", 4, "The samples alone", VOICE[1]), // ch12
 };
 
 /** Writes <name>.svg and <name>.tex for each figure named. */
