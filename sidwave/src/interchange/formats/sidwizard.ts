@@ -8,6 +8,7 @@ import { InterchangeUsageError } from "../errors.js";
 import type { FormatDefinition } from "../formatTypes.js";
 import { lossesFromText } from "../loss.js";
 import { parseSwm } from "../swm.js";
+import { readSidWizardProject, writeSidWizardProject } from "../project/sidwizard.js";
 import { importSwm } from "../swmImport.js";
 import { exportSwm } from "../swmExport.js";
 import { warningLosses } from "../builtinFormats.js";
@@ -28,6 +29,8 @@ export const SID_WIZARD: FormatDefinition = {
     const result = exportSwm(doc, { song, ...(plan.exportOptions.voiceIds ? { voiceIds: plan.exportOptions.voiceIds } : {}), ...(plan.exportOptions.source ? { source: plan.exportOptions.source } : {}) });
     return { bytes: result.bytes, losses: lossesFromText("write", result.report.losses), report: { ...result.report, rowSeconds: result.report.callsPerRow / (result.report.speed * sidwaveFrameRate(doc.song.mode)) } };
   },
+  readProject: (bytes) => readSidWizardProject(bytes),
+  writeProject: writeSidWizardProject,
   describe: (bytes) => {
     try { const m = parseSwm(bytes); return { kind: m.kind, patterns: m.patterns.length, instruments: m.instruments.length }; } catch (error) {
       throw new InterchangeUsageError(`not a valid SID-Wizard module: ${(error as Error).message}`);

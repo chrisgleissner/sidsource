@@ -414,18 +414,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.647,
-    "compared": 272
+    "agreement": 1,
+    "compared": 176
    },
    "pulse": {
-    "agreement": 0.654,
-    "compared": 272
+    "agreement": 1,
+    "compared": 176
    },
    "cutoff": {
     "agreement": null,
     "compared": 0
    },
-   "calls": 272,
+   "calls": 176,
    "notes": {
     "matched": 4,
     "referenceUnmatched": 0,

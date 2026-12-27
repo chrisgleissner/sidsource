@@ -84,7 +84,11 @@ export type Note =
   | { kind: "rest" }
   | { kind: "raw"; value: number };
 
-export interface Row { note: Note; instrument?: number; commands: Command[] }
+/**
+ * `columns` names, for each command, the column of the source row that holds it, for a source whose columns differ in what
+ * they can hold; absent: all in the effect column.
+ */
+export interface Row { note: Note; instrument?: number; commands: Command[]; columns?: Array<"note" | "instrument" | "effect"> }
 
 export interface Pattern {
   id: number;
@@ -180,6 +184,8 @@ export interface PlayerRules {
   commandCall: number;
   /** A row that names an instrument without a note: it changes only the vibrato, starts its tables, or waits for the next note. */
   instrumentWithoutNote: "vibrato" | "tables" | "next-note";
+  /** The instrument whose `gateLead` applies before a note; absent: the sounding one, `next`: that of the coming note. */
+  gateLeadFrom?: "next";
 }
 
 export interface Instrument {

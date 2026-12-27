@@ -154,7 +154,8 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const request: Request = { bytes, options, source, target, songNumber, notice };
   const done = { detection, viaFrom, detectMs, t0, notices };
 
-  // A pair of tracker formats that both work on the tracker project keeps what a score cannot hold.
+  // A tracker format that works on the tracker project keeps what a score cannot hold when it is converted to itself. A
+  // pair of different formats takes this path once their writers translate the other's project.
   if (source.id === target.id && source.readProject && target.writeProject) {
     const start = now();
     const project = source.readProject(bytes);

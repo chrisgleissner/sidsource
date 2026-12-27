@@ -55,12 +55,13 @@ export const TARGET_CAPABILITIES: Record<string, TargetCapabilities> = {
     format: "sidwizard", version: "1.97",
     sids: 2, subtunes: 8, patterns: { count: 100, rows: 248 }, orderList: { entries: 126, transpose: [-16, 15], repeat: 1 },
     instruments: 36, pitches: [0, 94],
-    // The three tables of an instrument share the 112 bytes after its 16 fixed bytes, three bytes a row.
-    tables: { wave: { entries: 37, scope: "instrument" }, pulse: { entries: 37, scope: "instrument" }, filter: { entries: 37, scope: "instrument" }, chord: { entries: 256, scope: "song" }, tempo: { entries: 128, scope: "song" } },
+    // The three tables of an instrument share the 112 bytes after its 16 fixed bytes, three bytes a row. The tempo programs
+    // hold 128 bytes; the model adds a jump entry to each.
+    tables: { wave: { entries: 37, scope: "instrument" }, pulse: { entries: 37, scope: "instrument" }, filter: { entries: 37, scope: "instrument" }, chord: { entries: 256, scope: "song" }, tempo: { entries: 256, scope: "song" } },
     commandsPerRow: 2,
     commands: ["slide", "portamento", "vibrato", "envelope", "waveform", "table", "filter", "volume", "tempo", "delay", "detune", "chord", "pulse"],
     commandTables: ["wave", "pulse", "filter", "chord", "tempo"],
-    clocks: { callsPerFrame: [1, 8], tempo: [1, 127], advance: { row: "frame", motion: "frame", wave: "call", pulse: "frame", filter: "frame" }, rules: { commandCall: 2, instrumentWithoutNote: "tables" } },
+    clocks: { callsPerFrame: [1, 8], tempo: [1, 127], advance: { row: "frame", motion: "frame", wave: "call", pulse: "frame", filter: "frame" }, rules: { commandCall: 2, instrumentWithoutNote: "tables", gateLeadFrom: "next" } },
     slide: { rates: ["exponential"] },
     vibrato: { depths: ["exponential"], shape: "an even number of calls for each period, 2 to 30; the start and the direction follow the vibrato type of the instrument" },
     sources: {
