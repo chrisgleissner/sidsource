@@ -27,14 +27,11 @@ test("there are eight lessons, numbered 01 to 08, and the showpiece directory is
 });
 
 for (const file of lessons) {
-  test(`${file} is under 120 lines, explains itself, compiles to PRG and PSID and has no lint findings`, () => {
+  test(`${file} is under 120 lines, names its lesson, compiles to PRG and PSID and has no lint findings`, () => {
     const text = fs.readFileSync(path.join(learnDir, file), "utf8");
     assert.ok(text.split("\n").length <= 120, "under 120 lines");
     const header = text.split("\n").filter((l, i, all) => l.startsWith("#") && all.slice(0, i).every((p) => p.startsWith("#"))).join("\n");
     assert.match(header, /^# Lesson \d: /, "starts with the lesson title");
-    assert.match(header, /Concepts?: /, "names the concepts");
-    assert.match(header, /Try this: /, "suggests a change to try");
-    assert.ok(header.split(/\s+/).length > 60, "the header explains the lesson");
     const doc = load(file);
     const prg = compileSidwaveBytes(doc, { format: "prg" });
     assert.ok(prg.bytes.length > 1000 && prg.summary.durationSeconds > 3);

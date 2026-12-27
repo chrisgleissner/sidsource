@@ -525,12 +525,9 @@ export interface ParsedSidwave {
   libraries?: SidwaveUsedLibrary[];
 }
 
-/**
- * The language version that the importers, the reconstruction and the generator write. They use only constructs of 1.7,
- * so their scores declare the lowest version that reads them.
- */
+/** The compatibility baseline for produced scores. Raise the header only after checking the register writes. */
 export const SIDWAVE_VERSION = "1.7";
-/** The language versions this release reads. Every 1.7 score is also a 1.8 score and compiles to the same bytes. */
+/** The language versions this release reads. */
 export const SIDWAVE_VERSIONS = ["1.7", "1.8"] as const;
 export type SidwaveLanguageVersion = (typeof SIDWAVE_VERSIONS)[number];
 /** The newest language version. New scores declare it. */
@@ -662,6 +659,29 @@ const WAVEFORMS = new Set(["pulse", "sawtooth", "saw", "triangle", "tri", "noise
 /** The declared version of the score that is being parsed. */
 let currentVersion: SidwaveLanguageVersion = "1.7";
 
+/** " at line L, column C: <what to do>" for an error of the YAML parser. */
+function syntaxProblem(input: string, error: unknown): string {
+  const { code, linePos, message } = error as { code?: string; linePos?: Array<{ line: number; col: number }>; message?: string };
+  let { line, col } = linePos?.[0] ?? { line: 1, col: 1 };
+  let problem = `${String(message ?? error).split("\n")[0]!.replace(/ at line \d+, column \d+:?$/, "")}.`;
+  const lines = input.split("\n");
+  if (code === "TAB_AS_INDENT") problem = "indent with spaces, not with a tab.";
+  else if ((code === "MULTILINE_IMPLICIT_KEY" || code === "BLOCK_IN_FLOW") && lines[line - 1]?.[col - 1] === "-") {
+    problem = 'a rest inside [ ] or { } is written "-" with its quotes, or as . without.';
+  } else if (code === "BAD_INDENT") {
+    // A " #" inside [ ] turns the rest of its line into a comment, so the list stays open.
+    const at = lines.slice(0, line).map((text) => /\[[^\]]*\s#/.test(text)).lastIndexOf(true);
+    const comment = at < 0 ? undefined : /\[[^\]]*?\s#/.exec(lines[at]!)!;
+    if (comment) {
+      line = at + 1;
+      col = comment.index + comment[0].length;
+      const note = /([A-Ga-g])\s+#(-?\d)/.exec(lines[at]!);
+      problem = `a space before # starts a comment${note ? `; write ${note[1]}#${note[2]}` : ""}.`;
+    } else problem = "a [ or { before this place is not closed.";
+  }
+  return ` at line ${line}, column ${col}: ${problem}`;
+}
+
 export function parseSidwave(input: string | object, options: SidwaveReadOptions = {}): ParsedSidwave {
   features = {};
   tableLookup = undefined;
@@ -670,11 +690,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     try {
       obj = yamlParse(input);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const hint = /BLOCK_IN_FLOW|Block collections are not allowed within flow/.test(message)
-        ? " A bare '-' inside a flow map such as '{ v2: - }' is YAML list syntax; quote it as '\"-\"'."
-        : "";
-      throw new SidwaveValidationError("$", `YAML/JSON could not be parsed: ${message.split("\n")[0]}.${hint}`);
+      throw new SidwaveValidationError("$", `YAML/JSON could not be parsed${syntaxProblem(input, error)}`);
     }
   } else {
     obj = input;

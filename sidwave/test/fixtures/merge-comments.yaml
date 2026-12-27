@@ -1,0 +1,17 @@
+# Comments about both independent parts
+sidwave: 1.7
+title: Two parts
+tempo: 120
+voices:
+  # The opening phrase
+  - id: 1
+    waveform: triangle
+    patterns:
+      part: { length: 1, bars: 1, groove: "C4 D4 E4 F4" }
+  # The lower reply
+  - id: 2
+    waveform: triangle
+    patterns:
+      part: { length: 1, bars: 1, groove: "C3 B2 A2 G2" }
+timeline:
+  - { section: One, bars: 1, layers: { v1: part, v2: part } }

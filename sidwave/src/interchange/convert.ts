@@ -6,6 +6,7 @@
 import { performance } from "node:perf_hooks";
 import type { SidEmulation, SidEngine } from "../engine/types.js";
 import { parseSidwave, SidwaveValidationError, type ParsedSidwave } from "../sidwave.js";
+import { preferredScoreVersion } from "../scoreVersion.js";
 import type { SidwaveReadOptions } from "../sidwavePcm.js";
 import { SidwaveOperationError, UsageError } from "../cliCore.js";
 import { InterchangeUsageError } from "./errors.js";
@@ -159,8 +160,14 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
 
   // Normalise: the score must parse as SIDWave.
   const parseStart = now();
+  // Export the same score a separate import would write. Approximate readers already
+  // select and verify their output version during reconstruction.
+  // An export does not change the version of the score it reads.
+  const preferred = source.readIsApproximate || (source.id === "sidwave" && target.id !== "sidwave") ? { text: read.yaml } : preferredScoreVersion(read.yaml,
+    options.readOptions ? { readOptions: options.readOptions } : {});
+  const yaml = preferred.text;
   let doc: ParsedSidwave;
-  try { doc = parseScore(read.yaml, options); } catch (error) {
+  try { doc = preferred.doc ?? parseScore(yaml, options); } catch (error) {
     // A score recovered from a tune or trace is produced by the tool, not by the user: an invalid one is a defect.
     if (source.readIsApproximate && error instanceof SidwaveValidationError) {
       throw new SidwaveOperationError("internal", `reconstruction produced an invalid score (internal): ${error.message}`, { path: error.path }, { cause: error });
@@ -187,7 +194,8 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   // Write.
   const writeStart = now();
   const written = await target.write!({
-    doc, yaml: read.yaml, plan, song: song0,
+    doc, yaml, plan, song: song0,
+    ...(options.readOptions ? { readOptions: options.readOptions } : {}),
     ...(options.seconds === undefined ? {} : { seconds: options.seconds }), ...(options.model ? { model: options.model } : {}), ...(options.driver ? { driver: options.driver } : {}),
     ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}),
   });
@@ -213,7 +221,7 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
       format: source.id, confidence: viaFrom ? 1 : detection.best?.confidence ?? 0, by: viaFrom ? "--from" : detection.best?.by ?? "magic",
       candidates: detection.candidates, warnings: detection.warnings, viaFrom,
     },
-    chain, output, score: read.yaml, losses: grouped, severity: maxSeverity(grouped),
+    chain, output, score: yaml, losses: grouped, severity: maxSeverity(grouped),
     ...(metrics ? { metrics } : {}), notices,
     plan: { voices: plan.voices, dropped: plan.dropped, summary: plan.summary },
     reports: { ...(read.report === undefined ? {} : { read: read.report }), ...(written.report === undefined ? {} : { write: written.report }) },

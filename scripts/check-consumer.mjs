@@ -94,6 +94,10 @@ console.log(JSON.stringify(out));
     if (JSON.stringify(node[key]) !== JSON.stringify(bun[key])) throw new Error(`Node and Bun differ for ${key}`);
   }
   result.checks.push({ nodeEqualsBun: true });
+  // The sound engine is installed with the package: a render needs nothing else.
+  run("node", [path.join(consumer, "node_modules", "sidwave", "dist", "bin.js"), "render", scoreFile, "--seconds", "1", "-o", "check.wav"], { cwd: consumer });
+  if (fs.statSync(path.join(consumer, "check.wav")).size <= 44) throw new Error("the installed sidwave command rendered no audio");
+  result.checks.push({ render: "without further installs" });
   if (baselinePath) {
     const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8")).scores[`data/sound/examples/${example}.yaml`]?.prg;
     if (!baseline) throw new Error(`no baseline for ${example}`);

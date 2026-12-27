@@ -2,6 +2,21 @@
 
 All notable changes to `sidwave` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
+## Unreleased
+
+## 0.16.0 - 2026-12-27
+
+### Changed
+
+- Bundled examples declare SIDWave 1.8 and have short headers; `arp_ballad`, `chiptune_drive`, `digi_groove` and `funk_bass` sound different where vibrato or slides now move arpeggio steps.
+- `play`, `render` and `reconstruct` work after `npm install sidwave`: libsidplayfp-wasm is now a dependency.
+- `sidwave --help` is one screen; every command has its own `--help`.
+- `export` lists losses and how to play the file; `import` prints a summary (`--report` keeps the JSON).
+- Errors name the file, line and fix; paths are shown relative to the current folder.
+- `play` uses `afplay` on macOS and Windows PowerShell on Windows when no other audio program is installed.
+- Imports, reconstructions and `generate` write language version 1.8 when it plays the same as 1.7.
+- `compile`, `play` and `watch` leave timing and musical advice to `lint`.
+
 ## 0.15.0 - 2026-12-26
 
 ### Added

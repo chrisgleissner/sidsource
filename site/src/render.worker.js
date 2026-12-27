@@ -82,11 +82,176 @@ function chunk(queues, regs) {
 
 const buffers = (c) => [c.mix.buffer, ...c.voices.map((v) => v.buffer)];
 
-async function play({ id, sid, rate, engine, start, stopAt }) {
-  const mine = ++job;
+/** Engines for a tune and what they have rendered of it so far. */
+async function load({ sid, rate, engine, start }) {
   const engines = await openAll(sid, rate, engine, start);
-  if (mine !== job) return engines.forEach((e) => e.dispose());
-  const queues = engines.map(fifo);
+  return { engines, queues: engines.map(fifo), rendered: [], alive: true };
+}
+
+/** Renders `frames` more video frames into one chunk. */
+function advance(tune, frames) {
+  const regs = [];
+  for (let f = 0; f < frames && tune.alive; f++) tune.alive = step(tune.engines, tune.queues, regs);
+  tune.rendered.push(chunk(tune.queues, regs));
+}
+
+const drop = (tune) => tune?.engines.forEach((e) => e.dispose());
+const keyOf = ({ sid, rate, engine, start }) => [rate, engine, start, sid.length, sid.reduce((a, b) => (a * 31 + b) | 0, 0)].join();
+
+// The tune the visitor is likely to ask for, loaded and rendered a moment ahead before the click.
+let warm;
+
+async function prepare(request) {
+  const key = keyOf(request);
+  if (warm?.key === key) return;
+  warm?.tune.then(drop);
+  // play() takes the engines as soon as they are loaded, whatever has been rendered ahead by then.
+  const mine = { key, tune: load(request) };
+  warm = mine;
+  const tune = await mine.tune;
+  // Gives way to a tune that is asked for meanwhile.
+  for (let i = 0; i < AHEAD_SECONDS * 10 && warm === mine && tune.alive; i++) {
+    advance(tune, FRAMES_PER_CHUNK);
+    await nextTask();
+  }
+  if (warm === mine) self.postMessage({ type: "warmed" });
+}
+
+// ---- loops that can take each other's place ---------------------------------------------
+//
+// A loop is a tune that repeats after `seconds`. One pass of it is rendered once and kept, with a moment of the second
+// pass for the join, so that another loop can take over at any position without rendering up to there.
+
+const loops = new Map(); // key → cache
+const TAIL_SECONDS = 0.6;
+let wanted = []; // keys to render in the background, the most urgent first
+let filling = false;
+let next; // { id, key }: the loop that takes over at the next bar line
+let sounding; // the loop that is being sent
+
+function loopOf({ key, sid, rate, engine, seconds, bar }) {
+  const tag = keyOf({ sid, rate, engine, start: 0 });
+  const found = loops.get(key);
+  if (found?.tag === tag) return found;
+  // One that is being sent is rendered on until another has taken over.
+  if (found && found !== sounding) found.free();
+  const length = Math.round(seconds * rate);
+  const size = length + Math.round(TAIL_SECONDS * rate);
+  const cache = {
+    tag, rate, length, tail: size - length, size, bar: Math.round(bar * rate), filled: 0,
+    mix: new Float32Array(size * 2), voices: [0, 1, 2].map(() => new Float32Array(size)), regs: [],
+    free() { this.freed = true; this.opened?.then(drop); },
+  };
+  cache.open = () => (cache.opened ??= load({ sid, rate, engine, start: 0 }));
+  loops.set(key, cache);
+  return cache;
+}
+
+/** Renders one more video frame of a loop. */
+async function fill(cache) {
+  const tune = await cache.open();
+  // Another caller may have finished it meanwhile.
+  if (cache.freed || cache.filled >= cache.size) return;
+  const ok = step(tune.engines, tune.queues, cache.regs);
+  const count = Math.min(Math.floor(Math.min(...tune.queues.map((q) => q.length)) / 2), cache.size - cache.filled);
+  cache.mix.set(floats(tune.queues[0], count, false), cache.filled * 2);
+  cache.voices.forEach((samples, v) => samples.set(floats(tune.queues[v + 1], count, true), cache.filled));
+  cache.filled = ok ? cache.filled + count : cache.size;
+  if (cache.filled >= cache.size) drop(tune);
+}
+
+async function fillAll() {
+  if (filling) return;
+  filling = true;
+  for (;;) {
+    const cache = wanted.map((key) => loops.get(key)).find((c) => c && c.filled < c.size);
+    if (!cache) break;
+    await fill(cache);
+    await nextTask();
+  }
+  filling = false;
+}
+
+/** Where the sample of a position of the endless loop is kept. */
+function indexOf({ length, tail }, position) {
+  if (position < length) return position;
+  const at = position % length;
+  return at < tail ? length + at : at;
+}
+
+/** Up to `count` samples from `position`, as far as they are kept in one piece. */
+function slice(cache, position, count) {
+  const from = indexOf(cache, position);
+  const at = position % cache.length;
+  const end = position < cache.length ? cache.length : at < cache.tail ? cache.length + cache.tail : cache.length;
+  const frames = Math.min(count, end - from);
+  const perFrame = (cache.rate * FRAME_CYCLES) / 985248;
+  const first = Math.floor(from / perFrame);
+  return {
+    type: "chunk", frames, mix: cache.mix.slice(from * 2, (from + frames) * 2),
+    voices: cache.voices.map((v) => v.slice(from, from + frames)),
+    regs: cache.regs.slice(first, Math.max(first + 1, Math.round((from + frames) / perFrame))),
+  };
+}
+
+const ready = (cache, position, count) => cache.filled >= Math.min(cache.size, indexOf(cache, position) + count);
+
+async function playLoop(request, mine) {
+  const { id, rate, start } = request;
+  let cache = loopOf({ ...request.loop, sid: request.sid, rate, engine: request.engine });
+  let position = Math.round(start * rate);
+  const offset = position;
+  const count = Math.round(rate / 10);
+  next = undefined;
+  sounding = cache;
+  played = 0;
+  port.postMessage({ type: "begin", id, offset });
+  self.postMessage({ type: "started", id });
+  while (mine === job) {
+    if (next) {
+      const other = loops.get(next.key);
+      // The first bar line that has not been heard yet, with a moment to spare for the message to arrive.
+      const heard = offset + played + Math.round(rate * 0.15);
+      const at = Math.ceil(heard / other.bar) * other.bar;
+      if (ready(other, at, count * 3)) {
+        if (at < position) {
+          port.postMessage({ type: "cut", id, at });
+          position = at;
+        }
+        if (at === position) {
+          if (cache !== loops.get(next.key) && ![...loops.values()].includes(cache)) cache.free();
+          cache = sounding = other;
+          self.postMessage({ type: "switched", id, key: next.key, at: at / rate });
+          next = undefined;
+        }
+      } else await fill(other);
+    }
+    if (position - offset - played > rate * AHEAD_SECONDS) {
+      if (next) await nextTask();
+      else await new Promise((resolve) => { wake = resolve; });
+      continue;
+    }
+    // Stop at the bar line where another loop is due, so that it starts exactly there.
+    let want = position - offset < rate / 10 ? Math.round(rate / 50) : count;
+    if (next) want = Math.min(want, (Math.floor(position / cache.bar) + 1) * cache.bar - position);
+    while (mine === job && !ready(cache, position, want)) await fill(cache);
+    if (mine !== job) break;
+    const chunk = slice(cache, position, want);
+    position += chunk.frames;
+    port.postMessage({ ...chunk, id }, buffers(chunk));
+    await nextTask();
+  }
+}
+
+async function play(request) {
+  const { id, rate, start, stopAt } = request;
+  const mine = ++job;
+  wake?.();
+  if (request.loop) return playLoop(request, mine);
+  const kept = warm?.key === keyOf(request) ? warm.tune : undefined;
+  if (kept) warm = undefined;
+  const tune = await (kept ?? load(request));
+  if (mine !== job) return drop(tune);
   let sent = 0;
   played = 0;
   port.postMessage({ type: "begin", id, offset: Math.round(start * rate) });
@@ -96,19 +261,18 @@ async function play({ id, sid, rate, engine, start, stopAt }) {
       await new Promise((resolve) => { wake = resolve; });
       continue;
     }
-    const regs = [];
-    let alive = true;
-    for (let f = 0; f < FRAMES_PER_CHUNK && alive; f++) alive = step(engines, queues, regs);
-    const next = chunk(queues, regs);
+    // Short chunks at first, so that the sound does not wait for more of the tune than it needs.
+    if (!tune.rendered.length) advance(tune, sent < rate / 10 ? 1 : FRAMES_PER_CHUNK);
+    const next = tune.rendered.shift();
     sent += next.frames;
     port.postMessage({ ...next, id }, buffers(next));
-    if (!alive || (stopAt !== undefined && start + sent / rate >= stopAt)) {
+    if (!tune.rendered.length && (!tune.alive || (stopAt !== undefined && start + sent / rate >= stopAt))) {
       port.postMessage({ type: "end", id });
       break;
     }
     await nextTask();
   }
-  engines.forEach((e) => e.dispose());
+  drop(tune);
 }
 
 /** A short tune rendered completely, for the single note of the page. */
@@ -131,6 +295,16 @@ self.onmessage = async ({ data }) => {
         wake?.();
       };
     } else if (data.type === "play") await play(data);
+    else if (data.type === "warm") await prepare(data);
+    else if (data.type === "loops") {
+      for (const loop of data.loops) loopOf(loop);
+      wanted = data.loops.map((loop) => loop.key);
+      await fillAll();
+    } else if (data.type === "switch") {
+      loopOf(data.loop);
+      next = { id: data.id, key: data.loop.key };
+      wake?.();
+    }
     else if (data.type === "stop") { job++; wake?.(); }
     else if (data.type === "render") await render(data);
   } catch (error) {

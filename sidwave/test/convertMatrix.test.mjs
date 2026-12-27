@@ -278,8 +278,13 @@ test("a chain gives the same bytes as the two-step import then export", { timeou
   let compared = 0;
   for (const input of inputs().filter((i) => !i.engine && !/chamber-waltz|digi-groove/.test(i.id))) {
     const toScore = await convert(input.bytes, { to: "sidwave", inputName: input.name });
+    // Writing a score as a score raises its language version when the register writes stay the same. The newer
+    // version builds a different player, so the two paths then differ in the bytes of a program, but not in any other format.
+    const version = (bytes) => /^sidwave:\s*(\S+)/m.exec(Buffer.from(bytes).toString("utf8"))?.[1];
+    const raised = input.format === "sidwave" && version(input.bytes) !== version(toScore.output);
     for (const target of WRITABLE_FORMATS) {
       if (target === "sid" && input.format === "sid") continue;
+      if (raised && (target === "sid" || target === "prg")) continue;
       if (ENGINE_TARGETS.includes(target) || !results.has(caseKey(input, target))) continue; // engine targets are not part of the identity check
       const direct = results.get(caseKey(input, target)).result?.output;
       const ok = direct !== undefined;

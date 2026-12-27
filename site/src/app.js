@@ -1,5 +1,8 @@
+import { createBring } from "./bring.js";
+import { compilerCall, trackOf } from "./compiler-client.js";
 import { LESSONS } from "./lessons.js";
 import { createPlayer } from "./player.js";
+import { createScorebook } from "./scorebook.js";
 import { createFrameStrip, createScopes, createScore, drawWave, filterReading, fit } from "./views.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -8,35 +11,6 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 const player = createPlayer();
 // Read by the tests: they need to know that something audible left the output.
 window.sidwavePlayer = player;
-
-// ---- compiler, loaded on first use -------------------------------------------------
-
-let compiler;
-let asked = 0;
-const pending = new Map();
-function compilerCall(op, payload) {
-  if (!compiler) {
-    compiler = new Worker("compiler.worker.js", { type: "module" });
-    compiler.onmessage = ({ data }) => {
-      const [resolve, reject] = pending.get(data.id);
-      pending.delete(data.id);
-      if (data.ok) resolve(data.result); else reject(Object.assign(new Error(data.error.message), data.error));
-    };
-    compiler.onerror = () => {
-      for (const [, reject] of pending.values()) reject(new Error("The compiler could not be loaded. Check the connection and reload the page."));
-      pending.clear();
-      compiler = undefined;
-    };
-  }
-  return new Promise((resolve, reject) => {
-    pending.set(++asked, [resolve, reject]);
-    compiler.postMessage({ id: asked, op, ...payload });
-  });
-}
-
-const trackOf = (key, built) => ({
-  key, sid: built.sid, title: built.title, duration: built.duration, loops: built.loops, loopSeconds: built.loopSeconds, meta: built,
-});
 
 // ---- the stage in the first view ------------------------------------------------------
 
@@ -91,14 +65,38 @@ function fail(message) {
   $("#status").textContent = message;
 }
 
-async function playSong(name, key = `song-${name}`) {
+async function fetchSong(name, key = `song-${name}`) {
   const [meta, sid] = await Promise.all([
     fetch(`songs/${name}.json`).then((r) => r.json()),
     fetch(`songs/${name}.sid`).then((r) => r.arrayBuffer()),
   ]);
-  await player.play(trackOf(key, { ...meta, sid: new Uint8Array(sid) }));
+  return trackOf(key, { ...meta, sid: new Uint8Array(sid) });
 }
-toggle("hero", $("#hero-play"), () => playSong("hero", "hero"));
+const playSong = async (name) => player.play(await fetchSong(name));
+
+// The tune of the first view is made ready at the first sign of a visitor, so that it sounds at the click. Not before:
+// the engine is larger than the rest of the first view.
+let heroTrack;
+const hero = () => (heroTrack ??= fetchSong("hero", "hero").catch((error) => { heroTrack = undefined; throw error; }));
+const signs = ["pointerdown", "touchstart", "keydown"];
+let pointer;
+function prepare(event) {
+  // A press on a link to another page is no sign: the engine would still be loading when the browser leaves, which
+  // Firefox reports as an error.
+  if (event?.target.closest?.('a[href]:not([href^="#"])')) return;
+  for (const sign of signs) removeEventListener(sign, prepare);
+  removeEventListener("pointermove", moved);
+  // A click reports what goes wrong.
+  hero().then((track) => player.prepare(track)).catch(() => {});
+}
+/** A browser may report a pointer that rests over the page as it loads: only a second place is a movement. */
+function moved({ clientX, clientY }) {
+  if (pointer && pointer !== `${clientX},${clientY}`) prepare();
+  pointer = `${clientX},${clientY}`;
+}
+for (const sign of signs) addEventListener(sign, prepare, { passive: true });
+addEventListener("pointermove", moved, { passive: true });
+toggle("hero", $("#hero-play"), async () => player.play(await hero()));
 for (const button of $$("[data-listen]")) toggle(`song-${button.dataset.listen}`, button, () => playSong(button.dataset.listen));
 
 const mini = $("#player");
@@ -123,30 +121,24 @@ player.onChange((kind) => {
   } else {
     // Every report carries the frames since the one before, so none is lost to the drawing rate.
     if (player.current?.key === "chord") strip.add(player.frame.frames);
-    schedule();
+    // The player calls this from an animation frame, so what is drawn here appears with that frame.
+    draw();
   }
 });
 
-let scheduled = false;
 let lastDraw = 0;
-function schedule() {
-  // With reduced motion the displays change twice a second instead of following the signal.
-  if (scheduled || (still.matches && performance.now() - lastDraw < 500)) return;
-  scheduled = true;
-  requestAnimationFrame(draw);
-}
-
 function draw() {
-  scheduled = false;
+  // With reduced motion the displays change twice a second instead of following the signal.
+  if (still.matches && performance.now() - lastDraw < 500) return;
   lastDraw = performance.now();
   const frame = player.frame;
   const meta = player.current?.meta;
   // The first view shows tunes only, and only once their signal arrives, so that it is never a set of flat lines:
   // before that it holds the recording, and after Stop the last picture.
   const key = player.current?.key;
-  if (frame?.peak > 0.001 && (key === "hero" || key === "own" || key?.startsWith("song-"))) {
+  if (frame?.peak > 0.001 && (["hero", "own", "whole", "build", "brought"].includes(key) || key?.startsWith("song-"))) {
     goLive();
-    scopes(frame.voices);
+    scopes(frame.voices, frame.regs, player.sampleRate());
     score(meta?.map, player.seconds);
     const reading = filterReading(frame?.regs);
     filterText.textContent = reading.text + (meta?.sids > 1 ? ` · the traces show SID 1 of ${meta.sids}` : "");
@@ -157,10 +149,12 @@ function draw() {
     frame.voices.forEach((samples, v) => {
       let low = 1;
       let high = -1;
-      for (const s of samples) { low = Math.min(low, s); high = Math.max(high, s); }
+      for (const s of samples.subarray(-1024)) { low = Math.min(low, s); high = Math.max(high, s); }
       meters[v].style.height = `${Math.min(100, Math.max(0, high - low) * 220 + 4)}%`;
     });
     lightChord(frame.regs);
+    if (key === "note" && frame.regs) { noteRegs = frame.regs; noteFields(); }
+    if (key === "chord") chordRegs(frame.regs);
   } else lightChord();
 }
 
@@ -170,8 +164,6 @@ $("#engine").addEventListener("change", (event) => player.setEngine(event.target
 
 // The small player is fixed to the bottom: the page keeps that much room free below its end.
 new ResizeObserver(() => document.documentElement.style.setProperty("--player", `${mini.offsetHeight}px`)).observe(mini);
-$("#to-trackers").addEventListener("click", () => { $("#trackers").open = true; });
-if (location.hash === "#trackers") $("#trackers").open = true;
 
 // ---- your first tune ----------------------------------------------------------------
 
@@ -241,7 +233,6 @@ async function compileEditor() {
     status.textContent = `Compiled: ${built.prg.length} bytes of C64 program.${built.lint.length ? ` Lint: ${built.lint[0].message}.` : ""}`;
     const sounds = built.voices.filter((v) => v.adsr);
     $("#lesson-values").textContent = sounds.length ? `Voice 1: ${envelopeText(sounds[0].adsr)}` : "";
-    $("#take-sys").textContent = `SYS ${built.entry}`;
     return built;
   } catch (error) {
     if (mine !== step || source !== editor.value) return undefined;
@@ -306,10 +297,34 @@ for (const format of ["prg", "sid"]) {
 }
 showStep(0);
 
+createScorebook({ player, fail, download, fetchSong, headline: $("#hero-play").dataset.song });
+createBring({ player, fail, download });
+
 // ---- one note -----------------------------------------------------------------------
 
 const slider = (id) => Number($(`#${id}`).value);
 const noteAdsr = () => [slider("attack"), slider("decay"), slider("sustain"), slider("release")];
+
+const hex = (value) => value.toString(16).toUpperCase().padStart(2, "0");
+/** "$D405 = $09  $D406 = $86" for the registers from `first`, from a video frame of the SID. */
+const registers = (regs, first, count = 1) => Array.from({ length: count }, (_, i) =>
+  `$D4${hex(first + i)}\u00a0=\u00a0${regs ? `$${hex(regs[first + i])}` : "$--"}`).join("  ");
+
+let noteRegs; // the newest frame of the note that was played or rendered
+function noteFields() {
+  const wave = $("[name=wave]:checked").value;
+  const fields = {
+    wave: [`waveform: ${wave}`, registers(noteRegs, 4)],
+    adsr: [`adsr: [${noteAdsr().join(", ")}]`, registers(noteRegs, 5, 2)],
+    width: [wave === "pulse" ? `pulse_width: ${slider("width") / 100}` : "", registers(noteRegs, 2, 2)],
+    cutoff: [`cutoff: ${slider("cutoff")}Hz`, registers(noteRegs, 21, 2)],
+  };
+  for (const node of $$("[data-values]")) {
+    const [field, register] = fields[node.dataset.values];
+    node.replaceChildren(Object.assign(document.createElement("code"), { textContent: field }), " ", register);
+  }
+}
+const chordRegs = (regs) => { $("#chord-regs").textContent = registers(regs, 0, 2); };
 
 function noteValues() {
   const [a, d, s, r] = noteAdsr();
@@ -320,6 +335,7 @@ function noteValues() {
   $("#o-width").textContent = `${slider("width")} %`;
   $("#o-cutoff").textContent = `${slider("cutoff")} Hz`;
   $("#width").disabled = $("[name=wave]:checked").value !== "pulse";
+  noteFields();
 }
 
 const noteScore = () => `sidwave: 1.8
@@ -350,6 +366,9 @@ async function playNote() {
   const rendered = await player.render(built.sid, 4);
   if (turn !== noteTurn) return;
   drawnNote = { samples: rendered.voices[0], adsr: noteAdsr(), rate: player.sampleRate() };
+  // Some way into the note, with its gate still on.
+  noteRegs = rendered.regs[Math.min(10, rendered.regs.length - 1)];
+  noteFields();
   drawNote();
 }
 
@@ -437,94 +456,7 @@ $("#speed").addEventListener("change", () => {
   if (player.current?.key === "chord" && player.state === "playing") playChord().catch((error) => fail(error.message));
 });
 chordValues();
-
-// ---- raster time ----------------------------------------------------------------------
-
-const costs = JSON.parse($("#raster-data").textContent);
-const pick = $("#raster-song");
-// The part of a PAL frame an emulator shows: raster lines 16 to 287, 384 pixels wide; the screen window is 320 x 200
-// pixels from line 51. Colours: VIC-II blue, light blue and yellow.
-const VIC = { blue: "#2e2c9b", lightBlue: "#706deb", yellow: "#edf171" };
-function drawRaster() {
-  const song = costs[pick.selectedIndex];
-  const perFrame = song.cycles * song.calls;
-  const lines = perFrame / 63;
-  const share = Math.round((perFrame / 19656) * 100);
-  const count = Math.ceil(lines);
-  $("#raster-text").textContent = lines > 312
-    ? `${song.title} needs up to ${perFrame.toLocaleString("en-US")} cycles a frame, more than the 19,656 a PAL frame has. It needs a faster machine, such as an Ultimate 64 or a C64 Ultimate.`
-    : `${song.title}: at most ${perFrame.toLocaleString("en-US")} of 19,656 cycles, ${count} of 312 raster lines, ${share} % of the frame.`;
-  const canvas = $("#frame");
-  const g = canvas.getContext("2d");
-  const { width, height } = canvas;
-  const line = height / 272;
-  g.fillStyle = VIC.lightBlue;
-  g.fillRect(0, 0, width, height);
-  g.fillStyle = VIC.yellow;
-  const whole = Math.min(272, Math.floor(lines));
-  g.fillRect(0, 0, width, whole * line);
-  // The call returns in the middle of a raster line.
-  if (whole < 272) g.fillRect(0, whole * line, width * (lines - Math.floor(lines)), line);
-  g.fillStyle = VIC.blue;
-  g.fillRect(width / 12, 35 * line, (width * 5) / 6, 200 * line);
-  g.fillStyle = "#ffffff";
-  g.textAlign = "center";
-  g.font = '64px "IBM Plex Mono", monospace';
-  g.fillText(`${share} %`, width / 2, height / 2 - 8);
-  g.font = '36px "IBM Plex Mono", monospace';
-  g.fillText(`${count} of 312 raster lines`, width / 2, height / 2 + 52);
-  g.fillText(`music: ${song.title}`, width / 2, height / 2 + 102, (width * 5) / 6 - 24);
-}
-pick.addEventListener("change", drawRaster);
-drawRaster();
-document.fonts.load('36px "IBM Plex Mono"').then(drawRaster, () => {});
-
-// ---- your own SID file ------------------------------------------------------------------
-
-let ownSid;
-toggles.set("own", { button: $("#sid-play"), label: "Play it" });
-$("#sid-file").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
-  const list = $("#sid-fields");
-  $("#sid-info").hidden = false;
-  list.replaceChildren();
-  const row = (name, value) => {
-    const term = document.createElement("dt");
-    const data = document.createElement("dd");
-    term.textContent = name;
-    data.textContent = value;
-    list.append(term, data);
-  };
-  try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const info = await compilerCall("header", { bytes });
-    const hex = (n) => `$${n.toString(16).toUpperCase().padStart(4, "0")}`;
-    row("Format", `${info.type} version ${info.version}`);
-    row("Name", info.name || "(empty)");
-    row("Author", info.author || "(empty)");
-    row("Released", info.released || "(empty)");
-    row("Songs", `${info.songs}, starting with ${info.startSong}`);
-    row("Clock and SID", `${info.clock}, ${info.model}`);
-    row("Load, init, play", `${hex(info.loadAddress)}, ${hex(info.initAddress)}, ${hex(info.playAddress)}`);
-    if (info.warnings.length) row("Warnings", info.warnings.join("; "));
-    ownSid = { key: "own", sid: bytes, title: info.name || file.name, duration: 600, loops: false, loopSeconds: 0, meta: {} };
-    $("#sid-play").hidden = false;
-  } catch (error) {
-    ownSid = undefined;
-    $("#sid-play").hidden = true;
-    row("Not a SID file", error.message);
-  }
-});
-$("#sid-play").addEventListener("click", async () => {
-  if (player.current?.key === "own" && player.state !== "stopped") return player.stop();
-  try {
-    player.unlock();
-    await player.play(ownSid);
-  } catch (error) {
-    fail(error.message);
-  }
-});
+chordRegs();
 
 $("#copy").addEventListener("click", async (event) => {
   try {

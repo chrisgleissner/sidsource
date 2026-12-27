@@ -27,7 +27,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Install the toolchain of the guide
+        run: guide/install-deps.sh
       - run: npm ci
+      # The PDF of the guide, which build:site copies into the page. The web edition alone needs only pandoc.
+      - run: npm run build
+      - run: npm run guide
       - run: npm run build:site
       - name: Install the browsers
         run: npx playwright install --with-deps chromium firefox webkit

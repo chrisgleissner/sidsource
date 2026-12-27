@@ -6,7 +6,7 @@ import os from "node:os";
 import { isRequired, skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 import path from "node:path";
 import { deflateSync } from "node:zlib";
-import { parseSidwave } from "../src/sidwave.js";
+import { parseSidwave, SIDWAVE_LATEST_VERSION } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
 import { CT, CheeseCutterError, parseCheeseCutter, writeCheeseCutter } from "../src/interchange/cheesecutter.js";
@@ -200,7 +200,7 @@ test("the command line imports by magic or extension and exports with --driver",
     assert.equal((await run("import", "bad.ct", "--json")).code, 3);
     const wrong = await run("export", "a.ct.yaml", "--format", "midi", "--driver", "a.ct");
     assert.match(wrong.err, /--driver applies to/);
-    assert.match((await run("--help")).out + (await run("help")).out, /cheesecutter/);
+    assert.match((await run("import", "--help")).out, /cheesecutter/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -466,7 +466,7 @@ test("the restart call of a note keeps the previous pitch (note: hold) and the p
   assert.equal(table.D4, 5001 + 7);
   const doc = yaml.parse(importCheeseCutter(ctFile(image)).yaml);
   assert.equal(doc.tuning.registers.D4, 5001 + 7);
-  assert.equal(doc.sidwave, "1.7");
+  assert.equal(doc.sidwave, SIDWAVE_LATEST_VERSION);
   const inst = Object.values(doc.instruments)[0];
   assert.equal(inst.wavetable[0].note, "hold");
   // A slide on the instrument keeps it free of pitch steps, because SIDWave refuses a bend on a wavetable with them.

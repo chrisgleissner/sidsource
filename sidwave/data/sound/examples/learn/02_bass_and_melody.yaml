@@ -1,16 +1,7 @@
-# Lesson 2: two voices and named instruments
-#
-# Concepts: an instrument is a named sound (waveform, envelope, pulse width) that voices and notes can share;
-# two voices play at once, a bass below and a melody above.
-#
-# `instruments` defines "lead" and "bass" once. A voice picks its default with `instrument:`. A single note may pick
-# another one with "@name", as the last note of the bass does. The melody is the first line of Beethoven's Ode to Joy,
-# which is in the public domain.
-#
-# A section `level` sets how loud the section is (here mf, then ff), so the second half is stronger.
-#
-# Try this: give "lead" the waveform triangle, or write C2@lead in the bass to hear that note with the lead sound.
-sidwave: 1.7
+# Lesson 2: two voices and named instruments.
+# C major, 107.41 BPM.
+# Look at C2@pluck: one note picks another instrument.
+sidwave: 1.8
 title: Lesson 2 - Ode to Joy
 tempo: 107.41
 mode: PAL

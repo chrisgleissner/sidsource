@@ -11,12 +11,12 @@ import { SIDWAVE_SYMBOL_FORMATS, compileSidwave, sidwaveGamePsid, type SidwaveSy
 import { SIDWAVE_ASSEMBLERS, renderSidwaveGameInclude, sidwaveRelocationTable, type SidwaveAssembler, type SidwaveRelocationTable } from "./sidwaveGameDeveloper.js";
 import {
   classifyError, envelope, EXIT_CODES, EXIT_FAILED, EXIT_OK, EXIT_USAGE, SidwaveOperationError, UsageError, withFile,
-  type CliIo,
+  relativePaths, type CliIo,
 } from "./cliCore.js";
-import { ANALYZE_COMMANDS, ANALYZE_HELP, ANALYZE_USAGE, takeAnalyzeFlag, type AnalyzeFlags } from "./cliAnalyze.js";
-import { RECONSTRUCT_COMMAND_HELP, RECONSTRUCT_USAGE, reconstructCommand } from "./cliReconstruct.js";
-import { INTERCHANGE_COMMANDS as BASE_INTERCHANGE_COMMANDS, INTERCHANGE_HELP } from "./interchange/cli.js";
-import { CONVERT_HELP, HUB_COMMANDS } from "./interchange/convertCli.js";
+import { ANALYZE_COMMANDS, takeAnalyzeFlag, type AnalyzeFlags } from "./cliAnalyze.js";
+import { reconstructCommand } from "./cliReconstruct.js";
+import { INTERCHANGE_COMMANDS as BASE_INTERCHANGE_COMMANDS } from "./interchange/cli.js";
+import { HUB_COMMANDS } from "./interchange/convertCli.js";
 
 const INTERCHANGE_COMMANDS = { ...BASE_INTERCHANGE_COMMANDS, ...HUB_COMMANDS };
 import { runCompleteCli } from "./cliComplete.js";
@@ -24,91 +24,21 @@ import { runSidCli, sidInfoCommand } from "./cliSid.js";
 import { runSonglengthsCli } from "./cliSonglengths.js";
 import { runStilCli } from "./cliStil.js";
 import { isTraceInput, reconstructFromTraceCommand } from "./interchange/traceCli.js";
-import { AUTHORING_COMMANDS, AUTHORING_USAGE } from "./cliAuthoringCommands.js";
-import { unknownCommandMessage } from "./cliAuthoring.js";
+import { AUTHORING_COMMANDS } from "./cliAuthoringCommands.js";
+import { isAdvice } from "./sidwaveLint.js";
+import { fileMessage, plainMessage, unknownCommandMessage, usageHint } from "./cliAuthoring.js";
 import { SID_PAN_LAYOUTS, SID_PAN_MODES, type SidExportOptions } from "./sidV5.js";
-import { PLAY_USAGE, runPlayCli, runWatchCli } from "./cliPlay.js";
-import { RUN_COMMANDS, RUN_HELP, flagName, takeRunFlag, type RunFlags } from "./cliVerify.js";
+import { runPlayCli, runWatchCli } from "./cliPlay.js";
+import { RUN_COMMANDS, flagName, takeRunFlag, type RunFlags } from "./cliVerify.js";
 import {
   compileSidwaveBytes, confinedReadOptions, describeSidwave, isExampleName, lintSidwave, listSidwaveExamples,
   readExampleScore, type SidwaveOutputFormat,
 } from "./sidwaveOps.js";
 
+import { COMMAND_HELP, HELP } from "./cliHelp.js";
+
 export * from "./cliCore.js";
-
-export const HELP = `sidwave: compile SIDWave scores to C64 programs and SID files
-
-Usage:
-  sidwave validate <file> [--json] [--allow-dir <dir>]
-  sidwave compile  <file> [-o <out>] [--format prg|sid] [--loop|--no-loop] [--song <n>] [--no-sampler] [--json] [--allow-dir <dir>]
-  sidwave compile  <file> --target game --origin <addr> [--data-origin <addr>] [--zp <addr>] [--symbols <list>]
-                          [--symbols-all] [--no-measure] [--max-cycles <n>] [--reloc] [--format bin|sid|asm]
-                          [--asm 64tass|acme|kickass|ca65] [-o <out>] [--loop|--no-loop] [--json]
-  sidwave lint     <file> [--loop|--no-loop] [--strict] [--json] [--allow-dir <dir>]
-  sidwave lock     <score> [-o <out>] [--json] [--allow-dir <dir>]
-  sidwave bundle   <score> -o <dir> [--force] [--json] [--allow-dir <dir>]
-  sidwave examples [<name>] [-o <dir>] [--force] [--json]
-  sidwave retarget <file> [--clock pal|ntsc] [--model 6581|8580] [--sids <n>] [--budget-cycles <n>] [--budget-bytes <n>]
-                          [--allow-changes] [-o <out>] [--force] [--json]   (see "sidwave retarget --help")
-  sidwave complete <score> --op continue|harmonise|accompany|fill-section [options]   (see "sidwave complete --help")
-  sidwave sid info|edit|player <file.sid|dir> [options]   (SID headers, HVSC tools; see "sidwave sid --help"; "sid-info" is the old name of "sid info")
-  sidwave songlengths lookup|verify|write ...             (see "sidwave songlengths --help")
-  sidwave stil parse|query ...                            (see "sidwave stil --help")
-${AUTHORING_USAGE}${INTERCHANGE_HELP}${CONVERT_HELP}${RUN_HELP.usage}${PLAY_USAGE}${RECONSTRUCT_USAGE}${ANALYZE_USAGE}  sidwave --help | --version
-
-Commands:
-  validate   Parse a score. Exit 0 when it is valid, 3 with the path of the first error otherwise.
-  compile    Write a PRG (default) or PSID file. The output defaults to the input name with .prg or .sid in the
-             current directory; "-o -" writes the bytes to standard output. With --format omitted, a -o name
-             ending in .sid selects PSID. --json prints the format, sizes, addresses, SID count and duration.
-  compile --target game
-             Build the player for use inside a game or demo: assembled at --origin with no BASIC stub, IRQ or
-             KERNAL use. Writes <out>.bin (player and data, or the player alone with --data-origin) and
-             <out>.data.bin, plus one symbol file per --symbols format (64tass, acme, kickass, ca65, vice, json) next to it:
-             <out>.64tass, .acme, .kickass, .ca65, .vice, .symbols.json. Addresses are 0x1000, $1000 or decimal. --zp moves
-             the zero page pointers (default $FB). The build runs the score on the bundled emulator to measure the
-             cycles per play call; --no-measure skips that. --format sid writes a PSID instead. --json prints the
-             register contract, the cycles and the exported labels.
-             --format asm writes one assembler include instead of the binaries: <out>.inc (or the -o name ending in
-             .inc, .asm, .a or .s) with a header describing the call API, the symbols and the bytes at their
-             addresses, in the syntax of --asm (64tass by default, acme, kickass or ca65). --max-cycles <n> writes
-             nothing and exits 5 when the worst measured play call (with --no-measure the upper bound) takes more
-             than n cycles. --reloc also writes <out>.reloc.json, the byte offsets that change when the build moves
-             by whole pages (not with --format sid).
-  lint       Print the lint findings. Exit 0 unless the score is invalid; with --strict, exit 1 when there is a
-             finding that is not an informational note.
-  lock       Libraries: write the sha256 of each library the score imports into its imports (in place
-             unless -o names another file; "-o -" prints the score). The version range of each import is checked.
-  bundle     Write the score and every library it depends on into the directory -o (libs/ plus bundle.json with
-             hashes, licences and provenance), with the import paths rewritten to relative ones. The bundle compiles
-             offline to the same bytes. Without --force the directory must be empty. "file:" samples are copied to
-             samples/ (read relative to the current directory); compile the bundle from inside its directory.
-  examples   Without a name, list the bundled example scores. With a name, print the score, or write
-             <name>.yaml into the directory given by -o (it is not overwritten without --force).
-${RUN_HELP.commands}${RECONSTRUCT_COMMAND_HELP}${ANALYZE_HELP}
-Options:
-  --allow-dir <dir>   Allow "file:" sample sources below <dir>, and library files of "imports" (the library search
-                      path). Without it samples must lie below the current
-                      directory. May be repeated. The sidwave command never uses the network.
-  --song <n>          Score with songs: the song the PRG plays and the PSID starts with, 0-based (default 0).
-  --sid-version <v>   SID output: 4 (versions 2 to 4, up to 3 SIDs), 5 (up to 10 SIDs, with their sides) or auto, which
-                      takes version 5 only when the score needs it. A warning names what the file cannot hold.
-  --sid-model <m>     SID output, version 5: 6581 or 8580 for all SIDs, for a score that mixes them.
-  --sid-pan <layout>[/<mode>]  SID output, version 5: the stereo placement to write (standard, lcr, center-first or
-                      centered; direct, reverse, group or spread). Default: the closest one to the score.
-  --sid-layout <0-6>  SID output, version 5: the address layout to move the SIDs to.
-  --strict            SID output: fail instead of leaving out something that the score asks for.
-  --symbols-all       With --target game: also export every internal label as sidwave_int_<label>.
-  --json              Machine-readable output on standard output.
-${RUN_HELP.options}  -h, --help          Show this text.
-  -V, --version       Show the package version.
-
-Exit codes: 0 success; 1 failed verdict (verify below the requested level, lint --strict findings); 2 usage;
-3 input or validation error; 4 engine unavailable; 5 limit exceeded or aborted; 70 internal error.
-With --json every command prints { "ok", "command", "result" } or { "ok": false, "command", "error": { "category",
-"message", "details" } } on standard output. Error categories: usage, input, validation, engine_unavailable,
-limit_exceeded, aborted, internal.
-`;
+export { HELP };
 
 interface Options {
   positional: string[];
@@ -327,7 +257,7 @@ function compile(io: CliIo, options: Options): number {
   const report = options.json ? `${JSON.stringify(envelope("compile", true, { result: { file, output: outPath ?? null, ...summary } }), null, 2)}\n` : `${line}\n`;
   // With bytes on standard output the summary goes to standard error so the two never mix.
   if (toStdout) io.err(report); else io.out(report);
-  for (const warning of summary.warnings) io.err(`warning: ${warning}\n`);
+  for (const warning of summary.warnings) if (!isAdvice(warning)) io.err(`warning: ${warning}\n`);
   for (const lib of summary.libraries ?? []) io.err(`library ${lib.namespace}: ${lib.name} ${lib.version}, ${lib.licence}, sha256 ${lib.sha256}\n`);
   return EXIT_OK;
 }
@@ -414,7 +344,7 @@ function compileGame(io: CliIo, options: Options, file: string): number {
     } }), null, 2)}\n`
     : `${line}\n`;
   io.out(report);
-  for (const warning of build.warnings) io.err(`warning: ${warning}\n`);
+  for (const warning of build.warnings) if (!isAdvice(warning)) io.err(`warning: ${warning}\n`);
   return EXIT_OK;
 }
 
@@ -436,7 +366,7 @@ function examples(io: CliIo, options: Options): number {
   if (name === undefined) {
     rejectOptions(options, "examples without a name", [["output", "-o"], ["force", "--force"]]);
     const list = listSidwaveExamples();
-    emit(io, options, "examples", list, list.map((e) => `${e.name.padEnd(18)} ${e.title}: ${e.style}`).join("\n"));
+    emit(io, options, "examples", list, [...list.map((e) => `${e.name.padEnd(18)} ${e.title}: ${e.style}`), "Write and play one: sidwave examples arp_ballad -o . && sidwave play arp_ballad.yaml"].join("\n"));
     return EXIT_OK;
   }
   if (!isExampleName(name)) throw new UsageError(`unknown example "${name}"; run "sidwave examples" for the list`);
@@ -470,11 +400,11 @@ function fail(io: CliIo, json: boolean, command: string, error: unknown): number
   if (json) {
     io.out(`${JSON.stringify(envelope(command, false, { error: report }), null, 2)}\n`);
   } else if (report.category === "usage") {
-    io.err(`sidwave: ${report.message}\nRun "sidwave --help" for usage.\n`);
+    io.err(`sidwave: ${report.message}\n${usageHint(report.message, command)}`);
   } else if (report.category === "validation" && typeof report.details.file === "string") {
-    io.err(`${report.details.file}: ${report.message}\n`);
+    io.err(`${fileMessage(report.details.file, report.message)}\n`);
   } else {
-    io.err(`sidwave: ${report.message}\n`);
+    io.err(`sidwave: ${plainMessage(report.message)}\n`);
   }
   return EXIT_CODES[report.category];
 }
@@ -483,7 +413,8 @@ function fail(io: CliIo, json: boolean, command: string, error: unknown): number
  * Runs the command line. `args` excludes the node binary and script path. The commands validate, compile, lint,
  * examples, sid, songlengths and stil finish synchronously; verify, render and trace return a promise.
  */
-export function runCli(args: string[], io: CliIo): number | Promise<number> {
+export function runCli(args: string[], caller: CliIo): number | Promise<number> {
+  const io = relativePaths(caller, args);
   const json = args.includes("--json");
   const [first, ...rest] = args;
   const interchange = first !== undefined && Object.prototype.hasOwnProperty.call(INTERCHANGE_COMMANDS, first) ? INTERCHANGE_COMMANDS[first] : undefined;
@@ -492,7 +423,11 @@ export function runCli(args: string[], io: CliIo): number | Promise<number> {
   const name = first !== undefined && (first === "retarget" || hvsc || interchange || authoring || Object.prototype.hasOwnProperty.call(COMMANDS, first)) ? first : "sidwave";
   try {
     if (first === undefined) { io.err(HELP); return EXIT_USAGE; }
+    if (first === "help" && rest[0] !== undefined && !rest[0].startsWith("-")) return runCli([rest[0], "--help"], io);
     if (first === "-h" || first === "--help" || first === "help") { io.out(HELP); return EXIT_OK; }
+    const separator = rest.indexOf("--");
+    const own = Object.prototype.hasOwnProperty.call(COMMAND_HELP, first) ? COMMAND_HELP[first] : undefined;
+    if (own !== undefined && (separator < 0 ? rest : rest.slice(0, separator)).some((arg) => arg === "-h" || arg === "--help")) { io.out(own); return EXIT_OK; }
     if (first === "-V" || first === "--version") { io.out(`${packageVersion()}\n`); return EXIT_OK; }
     if (first === "retarget") return runRetarget(io, rest);
     if (interchange) { const outcome = interchange(rest, io); return outcome instanceof Promise ? outcome.catch((error: unknown) => fail(io, json, name, error)) : outcome; }

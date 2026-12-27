@@ -1,0 +1,61 @@
+name: User's Guide
+
+# Builds both editions of guide/ and keeps them as an artifact. Nothing is released or deployed here.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "guide/**"
+      - "sidwave/src/**"
+      - "sidwave/package.json"
+      - "package-lock.json"
+      - ".github/workflows/guide.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "guide/**"
+      - "sidwave/src/**"
+      - "sidwave/package.json"
+      - "package-lock.json"
+      - ".github/workflows/guide.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guide-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guide:
+    name: Build the PDF and web editions
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the toolchain of the guide
+        run: guide/install-deps.sh
+      - run: npm ci
+      - run: npm run build
+      - run: npm run guide
+      - name: Check the PDF
+        run: |
+          set -euo pipefail
+          pdf=guide/out/sidwave-users-guide.pdf
+          pdfinfo "$pdf" | grep -E '^Pages'
+          pdffonts "$pdf" | grep -q IBMPlex
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sidwave-users-guide
+          path: guide/out/sidwave-users-guide.pdf
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sidwave-users-guide-web
+          path: guide/out/web
+          if-no-files-found: error

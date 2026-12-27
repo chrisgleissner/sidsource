@@ -17,6 +17,15 @@ Library entry point: `sidwave/export` (`exportEvents`, `exportMidi`, `importMidi
 
 Speed: every importer and exporter is linear in the input (maps, sorted arrays and one forward pass; no repeated scans). `test/interchangePerformance.test.mjs` bounds the CPU time (`process.cpuUsage`) on large allowed inputs. Measured on a loaded machine: MusicXML export of 1500 bars 0.41 s, MusicXML import of 2.1 MB 0.63 s without validation, a 56 KB file 0.19 s with SIDWave validation; GoatTracker import of 16,256 rows by 3 channels 0.13 s, small song 0.05 s with validation; Furnace import of 16,384 rows by 3 channels 0.11 s, export of 300 bars 0.16 s. Validation (compiling the result) is the largest part of the import time of a very large score; `--no-validate` skips it.
 
+## Formats
+
+| Direction | Formats |
+| --- | --- |
+| Read and write | SIDWave score, MIDI, MusicXML (also compressed `.mxl` input), GoatTracker, Furnace, CheeseCutter 2.x, SID Factory II (import: drivers 11 to 16; export: driver 11), SID-Wizard |
+| Read only | ABC, ProTracker MOD, Compute! Sidplayer (MUS, STR), JCH NewPlayer 20.G, siddump table |
+| Write only | PRG, WAV, event list (JSON), Commodore BASIC V2 program |
+| PSID or RSID tune, VICE register dump | Read through reconstruction (approximate). A score can be written as PSID or as a VICE dump. |
+
 ## Structured event export
 
 `sidwave export score.yaml` (or `--format events`) writes JSON with the schema `sidwave.events/1`.
@@ -400,7 +409,7 @@ Both importers hand the song to `trackerSongToScore` (`src/interchange/trackerSc
 
 ## WAV and stems
 
-`sidwave render` renders the mix through the libsidplayfp engine (the optional `libsidplayfp-wasm` package) as a 16-bit mono WAV. `--engine sidlite` selects the fast SIDLite model (default `residfp`; `--emulation` is an alias), `--model` forces the SID model, `--seconds` and `--rate` set the length and rate (default 48000 Hz; `--sample-rate` is an alias). `--song` is 1-based like the other run commands.
+`sidwave render` renders the mix through the libsidplayfp engine (the `libsidplayfp-wasm` package) as a 16-bit mono WAV. `--engine sidlite` selects the fast SIDLite model (default `residfp`; `--emulation` is an alias), `--model` forces the SID model, `--seconds` and `--rate` set the length and rate (default 48000 Hz; `--sample-rate` is an alias). `--song` is 1-based like the other run commands.
 
 `sidwave render score.yaml --stems -o dir` (`-o -` is refused; the default directory is `<name>-stems`) writes `<name>.mix.wav`, one `<name>.v<id>.wav` per voice and `<name>.stems.json`. Each stem is a compile of the score in which the layers of all other voices are rests, rendered through the same player. The idle SID is not silent in the emulation (a constant offset for each voice and the master volume), so a score with every voice muted is rendered as well and subtracted from the stems; a stem holds only what its voice adds. A voice that echoes, follows or doubles another voice cannot be separated from its source and is rendered together with it (`voices` in the manifest lists both).
 

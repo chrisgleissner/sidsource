@@ -1,29 +1,45 @@
-// The formats section comes from the converter's own registry, so that it lists what this version reads and writes.
+// What the page says about formats follows the list in offered.mjs, checked against the converter's own registry.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { EXPORT, LABELS, OPEN } from "./offered.mjs";
 
 const cli = fileURLToPath(new URL("../sidwave/bin/sidwave.js", import.meta.url));
 const html = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const MAIN = ["goattracker", "sidwizard", "cheesecutter", "sf2", "furnace", "midi", "musicxml"];
 
 export function formats() {
   return JSON.parse(execFileSync(process.execPath, [cli, "formats", "--json"], { encoding: "utf8" }));
 }
 
-export function formatsTable() {
-  const data = formats();
-  const all = data.result.formats;
-  const word = (value) => (value === true || value === "yes" ? "yes" : value === "approx" || value === "approximate" ? "approximately" : "no");
-  const main = MAIN.map((id) => all.find((f) => f.id === id));
-  if (main.some((f) => word(f.read) !== "yes" || word(f.write) !== "yes")) throw new Error("a format named as read and written is not");
-  const names = (f) => f.name.replace(/ (2\.x )?(song|module|File)$/i, "").replace("Standard MIDI", "MIDI");
-  return `  <p>Read and written:</p>
-  <ul class="formats">${main.map((f) => `<li>${html(names(f))}</li>`).join("")}</ul>
-  <details>
-    <summary>Show all ${all.length} formats</summary>
-    <div class="table"><table>
-      <thead><tr><th scope="col">Format</th><th scope="col">Read</th><th scope="col">Write</th></tr></thead>
-      <tbody>${all.map((f) => `<tr><th scope="row">${html(f.name)}</th><td>${word(f.read)}</td><td>${word(f.write)}</td></tr>`).join("")}</tbody>
-    </table></div>
-  </details>`;
+/** The trackers named in one sentence: "GoatTracker, SID-Wizard or SID Factory II". */
+const either = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : names[0]);
+
+export function beside() {
+  const trackers = OPEN.filter((id) => id !== "midi").map((id) => LABELS[id].name);
+  if (!trackers.length) return "Write SID music as text. Hear it here, then take it to your C64.";
+  return `Works beside your tracker: open a ${either(trackers)} song, hear it, change it as text.`;
+}
+
+export const accept = () => [...OPEN.map((id) => LABELS[id].extension), ".sid"].join(",");
+
+export const exportButtons = () => EXPORT
+  .map((id) => `      <button type="button" data-export="${id}">Export ${LABELS[id].extension}</button>`).join("\n");
+
+/** What goes in, the score, and what comes out. Throws where the converter cannot go the way the picture shows. */
+export function flow() {
+  if (!OPEN.length) return "";
+  const all = formats().result.formats;
+  const check = (id, way) => {
+    const found = all.find((f) => f.id === id);
+    if (!found?.[way]) throw new Error(`the page offers to ${way} ${id}, which this version cannot`);
+  };
+  OPEN.forEach((id) => check(id, "read"));
+  [...EXPORT, "sid", "prg"].forEach((id) => check(id, "write"));
+  const item = (id) => `<li>${html(LABELS[id].name)} <code>${LABELS[id].extension}</code></li>`;
+  return `  <div class="flow">
+    <div><h3 id="h-in">In</h3><ul aria-labelledby="h-in">${OPEN.map(item).join("")}</ul></div>
+    <p class="arrow" aria-hidden="true">→</p>
+    <p class="hub">Score<code>.yaml</code></p>
+    <p class="arrow" aria-hidden="true">→</p>
+    <div><h3 id="h-out">Out</h3><ul aria-labelledby="h-out">${EXPORT.map(item).join("")}<li>SID <code>.sid</code></li><li>C64 program <code>.prg</code></li><li>Player for a game</li></ul></div>
+  </div>`;
 }

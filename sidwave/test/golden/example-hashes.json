@@ -1,102 +1,102 @@
 {
  "data/sound/examples/acid_line.yaml": {
-  "prg": "309a9e9414a1e075a19be4380353cdc4fc61ac189d46a877cb893d7d62130c7b",
-  "psid": "09c37b3d5fae4e7445d964d50be64623be3a196686a202a5b6a3f059560b996c"
+  "prg": "bfbe8c32ae961bd16262adb58db608e60be67f63db32a42fcc33d16accb9956c",
+  "psid": "9cbffde8227604250924c2e7b2f0f640dbb671adbb6d7383f6ae21f9d4cb8102"
  },
  "data/sound/examples/ambient_filter.yaml": {
-  "prg": "78f7dbb655a23bbda5761d74c91755946d41212fa6d0b93c5e1605eaded56002",
-  "psid": "ba02d27c37b12b902a5fbb5a4111365c230cd198a9a26f80cbb537da86cf2448"
+  "prg": "57840e7307f2860c466c27873956090ddda3a89e26f8e233fa1298ff2f9dbe1f",
+  "psid": "09c03f9a93a047482df5a031e1195ee879fbf7b1ac98d08aecbd1f27cddb1c80"
  },
  "data/sound/examples/arp_ballad.yaml": {
-  "prg": "10720e9814e438589598131aad7f40f8f14c867857ae9ab7a4ccde7f572ecb47",
-  "psid": "d3304c62b276d18c275952349bc6595f5d22dd6cb2ece517608dbb960ef6ac2d"
+  "prg": "b96d8edfc31f3e35d29a0272886862136ea7c9255267777a12f583d4202b1bbc",
+  "psid": "05215c261b7afb2d8f3f652bc58efb540c0e6d9aabc9addd32dfd4e221f74084"
  },
  "data/sound/examples/chamber_waltz.yaml": {
-  "prg": "c914b9489c9ac7cdc2e0ec74cb46fdfb4a11f366f8ea04b65047cb97984f7dae",
-  "psid": "216c54068e8edfb69bdf163685b0aeace46b93a8b3c19f7eb517c23dbc39612d"
+  "prg": "9e33bfd397e47da3038ed06ddb2585d7ce9494faca2bc412b7fad3b9d08e2404",
+  "psid": "3f82f14bf0313e31eff10902bc6c617d1516a7e48b41f6afa571fbf51c27190f"
  },
  "data/sound/examples/chiptune_drive.yaml": {
-  "prg": "b03bab7576b687f5ab66d40a7464c9ab7b4d5022e758860e960620b83bbece66",
-  "psid": "2ff6695f3b52cdd5ea3e215d47de69995a94f9c85b9481eb363d2fd6f58e504e"
+  "prg": "50bcec491af2d06c7ca4f2473d6fe359f2dd291a72b4f098cf3b8a57413e940a",
+  "psid": "abe923adb69ed8bd97d3796757e8b697d1fbe86e448c9c66d65d2729899b7f1b"
  },
  "data/sound/examples/digi_groove.yaml": {
-  "prg": "7b40ad8d474b1ccb9842a7d93ebe62cb53767419db01a559eeca744584d9b1a8",
-  "psid": "848fa16a2317930e96671e70d4b57b9ff9a4bc1a698d6816796f0189e0087775"
+  "prg": "4cd630fe6dbb5e9b799be9ce7776001a182498cfb78e7e82c61268f7fd6e9f67",
+  "psid": "5186a7e835c710df7459ff1dc7b1e4563351823827c0740f61e3845c00f48533"
  },
  "data/sound/examples/drum_and_bass.yaml": {
-  "prg": "f331825ae3f3befbff4b8fb5e7c28dd51a5569b0241e1cd41191cf79bd93c3da",
-  "psid": "0a373ea7a84ca7f2fe9b1b70af3fe4384c9e2961dff4401f2d974d6289f48878"
+  "prg": "c345d11d6b1b7a8341e2a0fd61e46fe9bf612f85d1b575c13be5be1600f173de",
+  "psid": "5db81b3c4a2015f3cf643e88b849521d0f1896c7c7d69f9514a11fbb78258720"
  },
  "data/sound/examples/fuer_elise.yaml": {
-  "prg": "96c15f0878e8797d0e35321dc2ce5cca7b85748128b1b7cb13bc9e134b06368d",
-  "psid": "c8b3e9e009a129aa3161053acd8cf408439579c33dbfbaa1dc63c7305647a12e"
+  "prg": "029a516838a3963131a05728b41d77b8fb40479aefb20bd9c820a7a3b40e4e1f",
+  "psid": "fb11347b5b9ff63e42abc09bf0345fc03b66397abb8390e724bbd7cb553d2c7e"
  },
  "data/sound/examples/funk_bass.yaml": {
-  "prg": "3bec6212702105a526ff1d030715617445095dafa336a2bc9c9862c330aa21b5",
-  "psid": "1dbb0b9e48d0c8c520d6c5821336179604c1033e7cb3f8314975735521cabea9"
+  "prg": "a37cfd5fcdf76c28fc0b71669d9fd08a34e800084c50edbd37995806b3a86569",
+  "psid": "80f4152ac9f277b723bedfa034108f30cbd7b5ef10d7f1718f1b3df9662007ee"
  },
  "data/sound/examples/game_songs.yaml": {
-  "prg": "a6aa7182b685ea9e78cd8ddf8a19a76abf78b21fbdd110b732b7071e735cc02d",
-  "psid": "244c0962924def305ef896d9d1e78718b09cc6b25319ca3db209f623f7c02738"
+  "prg": "286968ba880d4cb4ea1253ddfbd4a94310d147113dd43526f24ef2039585af4e",
+  "psid": "0bf1c4c793b9893ed1d3a41042c9c549d6bb2b6437703985aa4fef9e0ca2cf00"
  },
  "data/sound/examples/learn/01_one_voice.yaml": {
-  "prg": "ade378a4da9112a5078718bc76a5f47dbde84bee4d3f073ea025f68ddb2a5ea2",
-  "psid": "6dd708ccff15be51446f5aebfe750f293b07b4fcce346567c53cc969d482b106"
+  "prg": "f627a6f9721653b8819e99b7ed9666706a77e70f6f66db235473dfc43451f580",
+  "psid": "c70fdc9905862c3e8f66aa104008b67e5ef6e7d18cc53f6f1c61301096c2936a"
  },
  "data/sound/examples/learn/02_bass_and_melody.yaml": {
-  "prg": "b5d6917e5be98dca041545c9a363a261dae81581723415bcd4fbff1b7e8cf145",
-  "psid": "e7d4118712ec5b9d4e9add93e13ee8a225a9d7c2ebd097070407de768c8b4e28"
+  "prg": "b57e20c53100a27d1b113f84496af3f3d37229cf6f5fbd1e9337b74c2e364131",
+  "psid": "a713334343b9e9441d5f7f18977fd932c9ce1746e4d23333ad8b5248b1c95301"
  },
  "data/sound/examples/learn/03_drums_from_a_library.yaml": {
-  "prg": "9b40fd73f539ff38ca004adda8d3a19e20dac45d7924b84ab97b3feb7c5d223e",
-  "psid": "36f75020655e1056ae1e873e48ba7cf967ab133655064ca848411a781432e253"
+  "prg": "8abcd5e469f684cc042f45a25e4473e911d5e91a029d88512f2f446f1e894232",
+  "psid": "cabbaed104acf8739174af09f872a391e3ffe66c9451052929b554cdab4eefae"
  },
  "data/sound/examples/learn/04_patterns_and_sections.yaml": {
-  "prg": "bbd44f54954774d3b0b3725334a721ff140db6053265ab80b755df1352030d10",
-  "psid": "59e711df7165e48db95acce6e8939686f8acc51bbc20f098419d0a9933cc4d25"
+  "prg": "bc5dca7814ff8fe3ce8f29dc15853b0f7e5b68bb4d484867fc8d8ebda556f135",
+  "psid": "41361c5d04a5bd026e15fb0b575b9b7f8418eb829ff06be80f8037188fcf15f2"
  },
  "data/sound/examples/learn/05_arpeggios_and_vibrato.yaml": {
-  "prg": "52fe01d42717be3e11e03b90112613fe86b644e492627649a749b584f5d9cf24",
-  "psid": "b905a1e1ef5373d17d65db7ab8fee0fb857baddf8519e8339db00fc55964dd51"
+  "prg": "b4cf863af727c1106eef0c445bc4614a04a86ac04a6c5d9cc7956c04bbe1630b",
+  "psid": "fbc083c8b20eb20be6396417d4c19458fdadcd49d1b63b0241599f604d31a145"
  },
  "data/sound/examples/learn/06_filter_and_pwm.yaml": {
-  "prg": "3e64d7beacea8379b9295d98ca52d6e3a270bfb424da118966a05f9845b7b200",
-  "psid": "ae34939c3acc2d49edf570a35ef1a328472f0f06e2093d51b65ddfe7ebf40523"
+  "prg": "27421444bcb4b07ab16036ec5f23e3a4bc2be84127e1e03266e91b565d6742f2",
+  "psid": "01b158f3427631b5f85835d321daf7c9a9217c4940f869a918edb3a259e0c458"
  },
  "data/sound/examples/learn/07_songs_and_effects.yaml": {
-  "prg": "3aad1b620a3277b09f5ada435f1730d3a6e566d26668f9f2e244587ef662c10d",
-  "psid": "bd2ad4c49f74af402f7a4704d8f7505919ce3a5aa1784f48725bc4fdaffaa7fa"
+  "prg": "a9cc9033d23f6b3b5bd9713858d36a6d120a64ef8bd0094b5ff94bff71fe4c96",
+  "psid": "afda4adcb7587f5b2c66b3e12c777531e11ee071937e02fb6f38d35d0f409622"
  },
  "data/sound/examples/learn/08_two_sids_and_echo.yaml": {
-  "prg": "ca1f278726e52e8efa5b54e76b4fc688498b30ce5369359f3a972bc1047a7205",
-  "psid": "e9bc6d3556fbca706f517d7f197ff8a4cd63919ceffc45f78c26ae57b55d7781"
+  "prg": "04c7f5eee84cf8f35f4d946be715b1418a060a8ac95594738d05fb3bab18fb06",
+  "psid": "6b4bce53d9dce3d03e0d70465ffc9cfe17bf02e6aae6c1a45b93438c296d779c"
  },
  "data/sound/examples/metal_sync.yaml": {
-  "prg": "a4facd1999f476326a9284f75eb1510d2346e1f7f9e86d55c3f6bc7375b3a110",
-  "psid": "12afb9c30e86604f71a057932cf7c76919c1b8744b7565ed4b9d890d841d6e61"
+  "prg": "b6ac1b5e35489225a9087af6bc7e17bf8334941c3c4df0a35c2b943a5fe6d961",
+  "psid": "8a7d9e43b6ead2ec0eaf59f15ebed85cccab3a836c313683bb531044a938f98f"
  },
  "data/sound/examples/stereo_echo.yaml": {
-  "prg": "c06ac544d44aa7e003a0f87fb7d2e7da8be75cb1e2499f6a28a4c14fb828bd0f",
-  "psid": "f95e488471c3c28c8ee5746134b30617d321c21cbebebd26e3fc6fef26318343"
+  "prg": "98681f071dc39188ac6e5ee76f21774b32c3923b1aa021f43de3e77da6c5e88d",
+  "psid": "28663e40873f683a64229f47fcf5895a291094a054393a6a76b0eb7d507e9d1f"
  },
  "data/sound/examples/title_fanfare.yaml": {
-  "prg": "f36053f3347f32e9253d4161ff4c895ad9c926ee9ba5ffad68c3f95345e3093b",
-  "psid": "038f7893619b4b9c828aab877590af115d0a0baa4e4ab5fe60ec388fa016d8e7"
+  "prg": "d9f5c429b23decb41649b06879a05e8164ed7001aebbc4dfeb7e017d46102585",
+  "psid": "8dc066828fafe32662a0bd6dc7d0bdb45bf62f1af203e86dcd2e5e8b86eb40e4"
  },
  "data/sound/examples/ultisid_orchestra.yaml": {
-  "prg": "a13ef8a48611d6f01a3706e2d8fb760ba6d655379812e62141efdf181b845dac",
-  "psid": "07c3bf6e0d3f5f7cb97585c5f2682d6c4f88ae8def1f67d1283e027bf20ee1b6"
+  "prg": "6f44dce89e07cc59409c2288d95dee509a75b75605c4044dfaa0387990114a99",
+  "psid": "698a8fda60373f48985898a2f1653a36a9aa14cda8833117f0230826ceff6754"
  },
  "data/sound/examples/wall_of_sid.yaml": {
-  "prg": "ab5d495f32e0e69d5106e45284a10eea5edf0be6348e8e4d3201e9853b666dc4",
-  "psid": "c74c2464f2468414f5096ef68a4e61fed3825c6b74ca64c18c669094a521537e"
+  "prg": "8842429486d23246e7c4c2dd5a8706c01a6a773e45951d24a889b94c43addcd6",
+  "psid": "7c7496fcf06c41dc46352441c05c76d121911f29a8df81b1fd3244ae7bef5242"
  },
  "examples/game/raster_bars.yaml": {
-  "prg": "daec26d66f310b29405b39b64d8137458c3553d8fe944419996bee5397573cd9",
-  "psid": "63c1374c9751e13e46560108f3d757ba38948cf981a6b0feeab3dcf231deefd0"
+  "prg": "6ed26970feda37789e60074f276edd8be789c17d04f0c8b6469ca714d1f19620",
+  "psid": "d4b44bea4ef47c2ac063d05298e037bdf95ccb6b56f5be0c5e5083bb109fe9db"
  },
  "examples/game/sprite_bounce.yaml": {
-  "prg": "11b59ba6f79c79ac12cfdbb8419912bc4d996777071dbc6273f7562d203dd063",
-  "psid": "8b364f9a1b80da14bd53df8490467b898baaad13301b3993eb98fd5390e12379"
+  "prg": "eb6d4063ed86a21bde592fc8192fd1972b281c29af07aa7e674b34c376b0987d",
+  "psid": "8246c7f47390ad7b9010ccc5bf3c179c7360fd217a0a5f3d5186c5053c79c03d"
  }
 }

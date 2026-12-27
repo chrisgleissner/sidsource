@@ -23,6 +23,11 @@ const SEVERITY = [
   "DUP", "ONE-SIDE", "RINGSYNC-SRC", "DIGI-SHARED", "FILTER-MODEL", "TEMPO-GRID", "TRACK-DRIFT",
 ];
 const INFO = new Set(["TEMPO-GRID", "TRACK-DRIFT"]);
+/** Findings that compile, play and watch leave to lint: timing precision and musical advice. Everything else means that
+ * something written is not heard as written. */
+const ADVICE = new Set([...INFO, "FLAT", "REPEAT", "NO-BASS", "DUP", "CLASH", "ONE-SIDE", "HR-GAP", "LEVEL-NOOP"]);
+/** True for a lint code, or a formatted finding or warning that starts with it, that is shown by lint only. */
+export const isAdvice = (finding: string): boolean => ADVICE.has(finding.split(":", 1)[0]!);
 /** Every lint code that the compiler reports, most severe first. */
 export const SIDWAVE_LINT_CODES: readonly string[] = SEVERITY;
 export const MAX_FINDINGS = 12;

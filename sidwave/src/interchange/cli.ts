@@ -25,6 +25,10 @@ import { looksLikeJch } from "./jch.js";
 import { importJch } from "./jchImport.js";
 import { importMidi } from "./midiImport.js";
 import { exportMusicXml } from "./musicxmlExport.js";
+import { exportLosses, lossLines } from "./lossLines.js";
+import { lossesFromText } from "./loss.js";
+import { warningLosses, type ReportedLoss } from "./builtinFormats.js";
+import { findFormat } from "./registry.js";
 import { importMusicXml } from "./musicxmlImport.js";
 import { importSwi, importSwm } from "./swmImport.js";
 import { exportSwi, exportSwm } from "./swmExport.js";
@@ -131,18 +135,23 @@ function swmExportCommand(format: "swm" | "swi", file: string, a: InterchangeArg
     } else {
       const patternRows = numberFlag(a, "--pattern-rows");
       const r = exportSwm(doc, { ...common, ...(patternRows === undefined ? {} : { patternRows }) });
-      for (const loss of r.report.losses) io.err(`note: ${loss}\n`);
       out = r.bytes; result = { ...r.report };
     }
-    if (output === "-") { io.outBytes(out); return 0; }
+    const lines = json ? [] : lossLines(exportLosses(doc, format, song, { losses: result.losses as ReportedLoss[] }));
+    if (output === "-") { io.outBytes(out); printLines(io, lines, "err"); return 0; }
     const written = writeOutput(io, path, output, out);
     const full = { file, format, output: written, bytes: out.length, ...result };
     io.out(json ? `${JSON.stringify(envelope("export", true, { result: full }), null, 2)}\n` : `${written}: SID-Wizard ${format === "swi" ? "instrument" : "module"}, ${out.length} bytes\n`);
+    printLines(io, lines);
     return 0;
   } catch (error) {
     if (error instanceof RangeError) throw new UsageError(error.message);
     throw error;
   }
+}
+
+function printLines(io: CliIo, lines: readonly string[], stream: "out" | "err" = "out"): void {
+  if (lines.length) io[stream](`${lines.join("\n")}\n`);
 }
 
 /** Exporters that need the engine and are therefore asynchronous (see traceCli.ts). */
@@ -169,13 +178,20 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
   const song = numberFlag(a, "--song");
   const ppq = numberFlag(a, "--ppq");
   const json = a.flags.has("--json");
-  const done = (result: unknown, text: string): number => { io.out(json ? `${JSON.stringify(envelope("export", true, { result }), null, 2)}\n` : `${text}\n`); return 0; };
+  let lines: string[] = [];
+  const done = (result: unknown, text: string): number => {
+    io.out(json ? `${JSON.stringify(envelope("export", true, { result }), null, 2)}\n` : `${text}\n`);
+    if (!json) printLines(io, lines);
+    return 0;
+  };
   try {
     const doc = withFile(file, () => parseSidwave(bytes.toString("utf8"), confinedReadOptions(io.cwd, a.allowDirs)));
     const common = { ...(song === undefined ? {} : { song }), ...(ppq === undefined ? {} : { ppq }) };
     if (format === "events") {
       const events = exportEvents(doc, common);
+      lines = lossLines(exportLosses(doc, "events", song, { losses: events.losses }));
       if (output === undefined || output === "-") {
+        if (!json) printLines(io, lines, "err");
         io.out(json ? `${JSON.stringify(envelope("export", true, { result: events }), null, 2)}\n` : `${JSON.stringify(events, null, 2)}\n`);
         return 0;
       }
@@ -186,8 +202,8 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
     if (format === "midi") {
       const result = exportMidi(doc, { ...common, bend: a.flags.has("--bend") });
       const target = output ?? `${stem(file)}.mid`;
-      for (const warning of result.warnings) io.err(`warning: ${warning}\n`);
-      if (target === "-") { io.outBytes(result.bytes); return 0; }
+      lines = lossLines(exportLosses(doc, "midi", song, result, a.flags.has("--bend")));
+      if (target === "-") { io.outBytes(result.bytes); printLines(io, lines, "err"); return 0; }
       const written = writeOutput(io, path, target, result.bytes);
       return done({ file, format, output: written, bytes: result.bytes.length, ppq: result.ppq, tracks: result.tracks, losses: result.losses, warnings: result.warnings },
         `${written}: MIDI, ${result.tracks.length} voice tracks, ${result.bytes.length} bytes`);
@@ -195,11 +211,11 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
     if (format === "goattracker") {
       const result = exportGoatTracker(doc, common);
       const target = output ?? `${stem(file)}.sng`;
-      for (const warning of result.warnings) io.err(`warning: ${warning}\n`);
-      if (target === "-") { io.outBytes(result.bytes); return 0; }
+      lines = lossLines(exportLosses(doc, "goattracker", song, result));
+      if (target === "-") { io.outBytes(result.bytes); printLines(io, lines, "err"); return 0; }
       const written = writeOutput(io, path, target, result.bytes);
       const { bytes: _bytes, ...info } = result;
-      return done({ file, format, output: written, bytes: result.bytes.length, ...info }, `${written}: GoatTracker GTS5, ${result.voices} channels, ${result.rows} rows, ${result.ticksPerRow} calls per row`);
+      return done({ file, format, output: written, bytes: result.bytes.length, ...info }, `${written}: GoatTracker GTS5, ${result.voices} channel${result.voices === 1 ? "" : "s"}, ${result.rows} rows, ${result.ticksPerRow} calls per row`);
     }
     if (format === "cheesecutter") {
       const driverFile = a.flags.get("--driver");
@@ -207,8 +223,8 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
       const driver = readBounded(io, driverFile).bytes;
       const result = exportCheeseCutter(doc, { ...common, driver });
       const target = output ?? `${stem(file)}.ct`;
-      for (const warning of result.warnings) io.err(`warning: ${warning}\n`);
-      if (target === "-") { io.outBytes(result.bytes); return 0; }
+      lines = lossLines(exportLosses(doc, "cheesecutter", song, result));
+      if (target === "-") { io.outBytes(result.bytes); printLines(io, lines, "err"); return 0; }
       refuseDriverAsOutput(io, driverFile, target);
       const written = writeOutput(io, path, target, result.bytes);
       const { bytes: _bytes, ...info } = result;
@@ -220,8 +236,8 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
       const driver = readBounded(io, driverFile).bytes;
       const result = exportSf2(doc, { ...common, driver });
       const target = output ?? `${stem(file)}.sf2`;
-      for (const warning of result.warnings) io.err(`warning: ${warning}\n`);
-      if (target === "-") { io.outBytes(result.bytes); return 0; }
+      lines = lossLines(exportLosses(doc, "sf2", song, result));
+      if (target === "-") { io.outBytes(result.bytes); printLines(io, lines, "err"); return 0; }
       refuseDriverAsOutput(io, driverFile, target);
       const written = writeOutput(io, path, target, result.bytes);
       const { bytes: _bytes, ...info } = result;
@@ -230,8 +246,8 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
     if (format === "furnace") {
       const result = exportFurnace(doc, common);
       const target = output ?? `${stem(file)}.fur`;
-      for (const warning of result.warnings) io.err(`warning: ${warning}\n`);
-      if (target === "-") { io.outBytes(result.bytes); return 0; }
+      lines = lossLines(exportLosses(doc, "furnace", song, result));
+      if (target === "-") { io.outBytes(result.bytes); printLines(io, lines, "err"); return 0; }
       const written = writeOutput(io, path, target, result.bytes);
       const { bytes: _bytes, ...info } = result;
       return done({ file, format, output: written, bytes: result.bytes.length, ...info }, `${written}: Furnace module, ${result.voices} channels, ${result.rows} rows, ${result.ticksPerRow} ticks per row`);
@@ -246,11 +262,12 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
 function musicXmlExport(doc: ReturnType<typeof parseSidwave>, common: { song?: number; ppq?: number }, output: string | undefined, input: string, io: CliIo, json: boolean): number {
   const result = exportMusicXml(doc, common);
   const target = output ?? `${stem(input)}.musicxml`;
-  for (const warning of result.warnings) io.err(`warning: ${warning}\n`);
-  if (target === "-") { io.out(result.xml); return 0; }
+  const lines = json ? [] : lossLines(exportLosses(doc, "musicxml", common.song, result));
+  if (target === "-") { io.out(result.xml); printLines(io, lines, "err"); return 0; }
   const written = writeOutput(io, input, target, result.xml);
   const summary = { file: input, format: "musicxml", output: written, bytes: Buffer.byteLength(result.xml), divisions: result.divisions, bars: result.bars, parts: result.parts, losses: result.losses, warnings: result.warnings };
   io.out(json ? `${JSON.stringify(envelope("export", true, { result: summary }), null, 2)}\n` : `${written}: MusicXML, ${result.parts.length} parts, ${result.bars} bars\n`);
+  printLines(io, lines);
   return 0;
 }
 
@@ -259,7 +276,7 @@ export type ImportHandler = (bytes: Buffer, args: InterchangeArgs) => ImportResu
 const importers = new Map<string, ImportHandler>();
 export function registerImporter(format: string, handler: ImportHandler): void { importers.set(format, handler); }
 /** Importer flags registered by other modules (valued, bare). */
-export const IMPORT_VALUED = ["-o", "--output", "--format", "--grid", "--voices", "--title", "--mode", "--song", "--subtune", "--allow-dir", "--sids", "--transpose", "--speed", "--hard-restart-adsr", "--rows-per-beat"];
+export const IMPORT_VALUED = ["--report", "-o", "--output", "--format", "--grid", "--voices", "--title", "--mode", "--song", "--subtune", "--allow-dir", "--sids", "--transpose", "--speed", "--hard-restart-adsr", "--rows-per-beat"];
 export const IMPORT_BARE = ["--no-drums", "--no-bend", "--no-validate", "--json", "--force", "--quality"];
 
 importers.set("musicxml", (bytes, a) => {
@@ -426,34 +443,52 @@ function importCommand(args: string[], io: CliIo): number {
   const output = (a.flags.get("-o") ?? a.flags.get("--output")) as string | undefined ?? `${stem(file)}.yaml`;
   const result = withFile(file, () => handler(bytes, a));
   const json = a.flags.has("--json");
+  const reportTarget = a.flags.get("--report") as string | undefined;
+  if (reportTarget === "-" && (json || output === "-")) throw new UsageError("--report - prints to standard output; use --report <file> here");
+  const summary = (where: string): string => importSummary(file, format, bytes, where, result);
+  const writeReport = (): void => {
+    const text = `${JSON.stringify(result.report, null, 2)}\n`;
+    if (reportTarget === "-") io.out(text);
+    else if (reportTarget !== undefined) writeOutput(io, path, reportTarget, text);
+  };
+  if (reportTarget !== undefined && reportTarget !== "-" && existsSync(resolve(io.cwd, reportTarget)) && !a.flags.has("--force")) throw new UsageError(`${resolve(io.cwd, reportTarget)} exists; use --force to overwrite it`);
   if (output === "-") {
     io.out(result.yaml);
-    io.err(`${JSON.stringify(result.report, null, 2)}\n`);
+    writeReport();
+    io.err(summary("standard output"));
     return 0;
   }
   const target = resolve(io.cwd, output);
   if (existsSync(target) && !a.flags.has("--force")) throw new UsageError(`${target} exists; use --force to overwrite it`);
   const written = writeOutput(io, path, output, result.yaml);
-  io.out(json ? `${JSON.stringify(envelope("import", true, { result: { file, format, output: written, report: result.report } }), null, 2)}\n`
-    : `${written}: imported ${format}; report follows\n${JSON.stringify(result.report, null, 2)}\n`);
+  writeReport();
+  if (json) io.out(`${JSON.stringify(envelope("import", true, { result: { file, format, output: written, report: result.report } }), null, 2)}\n`);
+  else if (reportTarget !== "-") io.out(summary(written));
   return 0;
 }
 
-export const INTERCHANGE_HELP = `  Examples (the format is detected from the file; --format / --from override):
-    sidwave import tune.swm -o tune.yaml           SID-Wizard module (.swm .sws; --subtune n) or instrument (.swi)
-    sidwave export score.yaml -o score.swm         SID-Wizard module for the expressible subset (losses are printed)
-    sidwave export score.yaml -o run.dump          VICE -sounddev dump text of the compiled score
-    sidwave reconstruct run.dump                   score from a VICE dump or a siddump table (SID files work as before)
-  sidwave export <file> [--format events|midi|musicxml|goattracker|furnace|cheesecutter|sf2|vice-dump|swm|swi] [--instrument <name|n>] [--pattern-rows 16|32|64] [-o <out>] [--song <n>] [--ppq <n>] [--bend] [--driver <file>] [--seconds <s>] [--json]
-  sidwave reconstruct <trace> [--from vice-dump|siddump] [--clock PAL|NTSC] [--seconds <s>] [--title <text>] [-o <score.yaml>] [--json]
-  sidwave import <file> [--format midi|musicxml|goattracker|furnace|cheesecutter|sf2|mod|jch|swm|swi] [-o <out.yaml>] [--grid <beats>] [--voices 1-3 per SID] [--song <n>] [--subtune <n>] [--sids 1-10] [--transpose <n>] [--quality]
-                        [--no-drums] [--no-bend] [--title <text>] [--mode PAL|NTSC] [--no-validate] [--force] [--json]
-  GoatTracker: sidwave import song.sng --speed 2 --hard-restart-adsr 0000   (the -S multiplier and -A ADSR the song is played with; the file stores neither), --rows-per-beat 8 (rows per beat when not 4)
-  CheeseCutter: sidwave import song.ct                                  (found by the CC2 magic or the .ct extension; --song <n> picks a subtune)
-                sidwave export score.yaml --driver song.ct -o out.ct    (--driver: any .ct file or the CheeseCutter player binary; SIDWave does not ship the player)
-  SID Factory II: sidwave import song.sf2                               (drivers 11 to 16; found by the 0x1337 id or the .sf2 extension; --song <n> picks a song)
-                sidwave export score.yaml --driver sf2driver11_05.prg -o out.sf2   (--driver: an .sf2 file or a driver 11 PRG from the SID Factory II distribution)
-`;
+/** At most 8 lines: what was read and written, the songs, the length and the losses. */
+function importSummary(file: string, format: string, bytes: Buffer, written: string, result: ImportResultLike): string {
+  const definition = findFormat(format);
+  const report = result.report as { losses?: ReportedLoss[]; warnings?: ReportedLoss[] };
+  let songs = 1;
+  let length = "";
+  try {
+    const found = definition?.describe?.(bytes).songs;
+    if (typeof found === "number") songs = found;
+  } catch { /* a file without a song directory, such as an instrument */ }
+  try {
+    const events = exportEvents(parseSidwave(result.yaml));
+    length = `, ${events.durationSeconds.toFixed(1)} s, ${events.voices.length} voice${events.voices.length === 1 ? "" : "s"}`;
+  } catch { /* --no-validate, or a score that needs files of --allow-dir */ }
+  const losses = lossLines([...lossesFromText("read", report.losses ?? []), ...warningLosses("read", report.warnings ?? [])]);
+  const shown = losses.length > 6 ? [...losses.slice(0, 5), `  and ${losses.length - 5} more: --report <file> lists all`] : losses;
+  return [
+    `${file}: ${definition?.name ?? format} -> ${written}`,
+    `${songs === 1 ? "1 song" : `${songs} songs (one imported)`}${length}${shown.length ? "" : ", no losses"}`,
+    ...shown, "",
+  ].join("\n");
+}
 
 /** Commands handled here; `cli.ts` hands the arguments after the command name to the matching function. */
 export const INTERCHANGE_COMMANDS: Record<string, (args: string[], io: CliIo) => number | Promise<number>> = {

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync, exi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
-import { runCli, HELP } from "../src/cli.ts";
+import { runCli } from "../src/cli.ts";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 import { seededSid, seededText } from "./helpers/analyzeKit.mjs";
 
@@ -25,8 +25,13 @@ function workspace() {
   return dir;
 }
 
-test("help lists the five commands and their flags", () => {
-  for (const word of ["sidwave analyze ", "sidwave compare ", "sidwave isolate ", "sidwave preserve ", "sidwave extract-instruments", "--include-original --rights-permitted", "preserve --verify"]) assert.ok(HELP.includes(word), word);
+test("each of the five commands lists its flags in its help", async () => {
+  let help = "";
+  for (const command of ["analyze", "compare", "isolate", "preserve", "extract-instruments"]) {
+    await runCli([command, "--help"], { cwd: ".", out: (text) => { help += text; }, err: () => {}, outBytes: () => {} });
+    assert.ok(help.includes(`sidwave ${command} `), command);
+  }
+  for (const word of ["--include-original --rights-permitted", "preserve --verify"]) assert.ok(help.includes(word), word);
 });
 
 test("analyze: text and JSON for a score and for a SID file", { timeout: 120_000 }, async () => {

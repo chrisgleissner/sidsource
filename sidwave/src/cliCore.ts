@@ -2,6 +2,7 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
+import { parse, sep } from "node:path";
 import { SidFileError } from "./sidFile.js";
 import { SonglengthsError } from "./songlengths.js";
 import { HvscError } from "./hvsc.js";
@@ -110,6 +111,14 @@ export interface CliIo {
   signal?: AbortSignal;
   /** Replaces the creation of the libsidplayfp engines; used by tests and embedders. */
   createEngine?: (emulation: SidEmulation) => SidEngine;
+}
+
+/** Text output names the files below the current folder relative to it; --json keeps absolute paths. */
+export function relativePaths(io: CliIo, args: readonly string[]): CliIo {
+  if (args.includes("--json") || parse(io.cwd).root === io.cwd) return io;
+  const prefix = io.cwd.endsWith(sep) ? io.cwd : `${io.cwd}${sep}`;
+  const short = (text: string): string => text.split(prefix).join("");
+  return { ...io, out: (text) => io.out(short(text)), err: (text) => io.err(short(text)) };
 }
 
 export interface JsonEnvelope {

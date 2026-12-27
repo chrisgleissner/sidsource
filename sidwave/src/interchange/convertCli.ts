@@ -11,13 +11,7 @@ import { parseFlags, numberFlag, readBounded, writeOutput, type InterchangeArgs,
 import { ambiguityMessage, convert, inputFormat, type ConvertResult } from "./convert.js";
 import { InterchangeUsageError } from "./errors.js";
 import { detectFormat, findFormat, formatDefinitions, listFormats, resolveTarget } from "./registry.js";
-import type { Loss } from "./loss.js";
-
-export const CONVERT_HELP = `  sidwave convert <in> [<out>] [--to <format>] [--from <format>] [--song <n>] [--voices <n>] [--keep-score <file>]
-                  [--sids 1-10] [--report <file>|-] [--strict] [--dry-run] [--verify] [--force] [--json]   (see "sidwave convert --help")
-  sidwave formats [--json]
-  sidwave info <file> [--from <format>] [--json]
-`;
+import { lossLines } from "./lossLines.js";
 
 const CONVERT_DETAIL = `sidwave convert: convert between the formats that carry C64 music.
 
@@ -81,18 +75,6 @@ function choice<T extends string>(a: InterchangeArgs, flag: string, allowed: rea
   return v as T;
 }
 
-const short = (text: string, n = 150): string => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
-
-function lossLines(losses: readonly Loss[]): string[] {
-  const rank = { lost: 0, approx: 1, info: 2 } as const;
-  return [...losses].sort((a, b) => rank[a.severity] - rank[b.severity]).map((l) => `  ${l.severity.padEnd(6)} ${l.code.padEnd(22)} ${(l.count > 1 ? String(l.count) : "").padStart(4)}  ${short(l.message.split(" | ")[0]!)}`);
-}
-
-function severityCounts(losses: readonly Loss[]): string {
-  const count = (s: Loss["severity"]): number => losses.filter((l) => l.severity === s).length;
-  return `${count("lost")} lost, ${count("approx")} approximate, ${count("info")} info`;
-}
-
 function checkOverwrite(io: CliIo, target: string, force: boolean): void {
   const path = resolve(io.cwd, target);
   if (existsSync(path) && !force) throw new UsageError(`${path} exists; use --force to overwrite it`);
@@ -101,7 +83,7 @@ function checkOverwrite(io: CliIo, target: string, force: boolean): void {
 async function convertCommand(args: string[], io: CliIo): Promise<number> {
   try { return await convertCommandInner(args, io); } catch (error) {
     // Every usage error of convert points to its help.
-    if (error instanceof UsageError && !/--help/.test(error.message)) throw new UsageError(`${error.message} (see "sidwave convert --help")`);
+    if (error instanceof UsageError && !/--help|use --force/.test(error.message)) throw new UsageError(`${error.message} (see "sidwave convert --help")`);
     throw error;
   }
 }
@@ -109,7 +91,7 @@ async function convertCommand(args: string[], io: CliIo): Promise<number> {
 async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   if (wantsHelp(args)) { io.out(CONVERT_DETAIL); return EXIT_OK; }
   if (args.some((arg) => arg === "--max-version" || arg.startsWith("--max-version="))) {
-    throw new UsageError("--max-version was removed in sidwave 0.13.0: every imported score is SIDWave 1.7; use sidwave 0.12.1 for older versions");
+    throw new UsageError("--max-version was removed in sidwave 0.13.0: the importer chooses the score version; use sidwave 0.12.1 for older versions");
   }
   const a = parseFlags(args, VALUED, BARE);
   if (a.positional.length < 1 || a.positional.length > 2) throw new UsageError("convert needs an input file and optionally an output file: sidwave convert <in> [<out>] [--to <format>]");
@@ -223,13 +205,11 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
 
 function humanSummary(file: string, result: ConvertResult, outputs: Array<{ kind: string; path: string | null; bytes: number }>, dryRun: boolean, strictFailed: boolean, wouldWrite?: string): string {
   const lines: string[] = [];
-  const how = result.detected.viaFrom ? "from --from" : `detected by ${result.detected.by}, confidence ${result.detected.confidence}`;
   const where = dryRun ? `dry run, would write ${wouldWrite ?? "standard output"}; nothing written` : outputs.filter((o) => o.kind !== "report").map((o) => `${o.kind} ${o.path ?? "standard output"} (${o.bytes} bytes)`).join(", ");
-  lines.push(`${file}: ${result.from} (${how}) -> ${result.to}; ${where || "nothing written"}`);
-  lines.push(`chain: ${result.chain.join(" > ")}`);
+  lines.push(`${file}: ${result.from} -> ${result.to}; ${where || "nothing written"}`);
   if (result.plan.dropped.length) lines.push(`voices dropped: ${result.plan.dropped.map((id) => `v${id}`).join(", ")}`);
-  if (result.losses.length) { lines.push(`losses (${severityCounts(result.losses)}):`); lines.push(...lossLines(result.losses)); }
-  else lines.push("losses: none");
+  const losses = lossLines(result.losses);
+  lines.push(...(losses.length ? ["losses:", ...losses] : ["losses: none"]));
   const m = result.metrics;
   if (m) {
     if (!m.available) lines.push(`quality: not measured (${m.reason})`);
@@ -245,7 +225,7 @@ function humanSummary(file: string, result: ConvertResult, outputs: Array<{ kind
 }
 
 function formatsCommand(args: string[], io: CliIo): number {
-  if (wantsHelp(args)) { io.out("sidwave formats [--json]\n  List the formats of \"sidwave convert\": read and write support, how each is detected and what it loses.\n"); return EXIT_OK; }
+  if (wantsHelp(args)) { io.out("sidwave formats [--json]\n  List the formats of \"sidwave convert\": read and write support, how each is detected and what it loses.\n\nExample:\n  sidwave formats\n"); return EXIT_OK; }
   const a = parseFlags(args, [], ["--json"]);
   if (a.positional.length) throw new UsageError("formats takes no arguments");
   const list = listFormats();
@@ -261,7 +241,7 @@ function formatsCommand(args: string[], io: CliIo): number {
 }
 
 function infoCommand(args: string[], io: CliIo): number {
-  if (wantsHelp(args)) { io.out("sidwave info <file> [--from <format>] [--json]\n  Detect the format of any supported file and describe it.\n"); return EXIT_OK; }
+  if (wantsHelp(args)) { io.out("sidwave info <file> [--from <format>] [--json]\n  Detect the format of any supported file and describe it.\n\nExample:\n  sidwave info song.sng\n"); return EXIT_OK; }
   const a = parseFlags(args, ["--from"], ["--json"]);
   if (a.positional.length !== 1) throw new UsageError("info needs exactly one file");
   const file = a.positional[0]!;

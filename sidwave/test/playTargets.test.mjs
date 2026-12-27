@@ -81,7 +81,8 @@ test("known players get raw PCM with their own arguments", async () => {
     assert.equal(start.args[6], String(RATE));
     assert.equal((await programs.event("end")).bytes, 0.2 * RATE * 2);
     await within(playback.done, "the end");
-    assert.throws(() => findAudioPlayer(undefined, { env: { PATH: box.dir } }), /no audio player found on PATH \(looked for paplay/);
+    assert.throws(() => findAudioPlayer(undefined, { env: { PATH: box.dir }, platform: "linux" }),
+      /aplay \(package alsa-utils\).*sidwave render/);
     assert.throws(() => findAudioPlayer("nothing-here", { env }), /was not found or is not executable/);
   });
 });
@@ -352,4 +353,48 @@ test("a target is checked when it is opened and plays a tune with the right leng
       assert.equal((await server.requests.next()).url, "/v1/runners:run_prg");
     } finally { await server.close(); }
   });
+});
+
+
+test("the native players are available without a streaming player", async () => {
+  await withPrograms(async (programs, box) => {
+    programs.program("afplay", "player");
+    programs.program("powershell.exe", "player");
+    const env = { PATH: box.dir };
+    assert.equal(findAudioPlayer(undefined, { env, platform: "darwin" }).name, "afplay");
+    const windows = findAudioPlayer(undefined, { env, platform: "win32" });
+    const args = windows.fileArgs("a's.wav");
+    assert.equal(windows.name, "powershell");
+    assert.match(Buffer.from(args.at(-1), "base64").toString("utf16le"), /SoundPlayer.*'a''s\.wav'.*PlaySync/);
+  });
+});
+
+test("file players get a finite WAV containing the same samples as a streamed render", async () => {
+  const box = sandbox();
+  try {
+    const capture = path.join(box.dir, "capture.wav");
+    const player = {
+      name: "test native", command: process.execPath, input: "wav",
+      args: () => { throw new Error("file playback must not stream"); },
+      fileArgs: (file) => ["-e", 'require("node:fs").appendFileSync(process.argv[2], require("node:fs").readFileSync(process.argv[1]))', file, capture],
+    };
+    const playback = startLocalPlayback({ sid, seconds: 1.2, skipSeconds: 0.25, sampleRate: RATE, engine, player });
+    await playback.started;
+    await playback.done;
+    await playback.stop();
+    const parts = [];
+    const data = fs.readFileSync(capture);
+    for (let at = 0; at < data.length;) {
+      assert.equal(data.toString("ascii", at, at + 4), "RIFF");
+      const bytes = data.readUInt32LE(at + 40);
+      assert.equal(data.readUInt32LE(at + 4), bytes + 36);
+      parts.push(data.subarray(at + 44, at + 44 + bytes));
+      at += 44 + bytes;
+    }
+    assert.equal(parts.length, 2);
+    const rendered = await engine.render({ sid, seconds: 1.45, sampleRate: RATE });
+    const expected = rendered.samples.subarray(0.25 * RATE);
+    assert.deepEqual(Buffer.concat(parts), Buffer.from(expected.buffer, expected.byteOffset, expected.byteLength));
+    assert.equal(liveChildCount(), 0);
+  } finally { box.done(); }
 });

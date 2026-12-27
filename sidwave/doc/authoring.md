@@ -256,7 +256,7 @@ tune.
 MEMORY {
   HEADER: start = $0000, size = 2, file = %O;
   MAIN: start = $0801, size = $17FF, file = %O, fill = yes;
-  SIDWAVE_PLAYER_RAM: start = $2000, size = $05ED, file = %O;
+  SIDWAVE_PLAYER_RAM: start = $2000, size = $0598, file = %O;
 }
 SEGMENTS {
   LOADADDR: load = HEADER, type = ro;

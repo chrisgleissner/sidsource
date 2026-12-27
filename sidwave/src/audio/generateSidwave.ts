@@ -2,8 +2,33 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
-import { type SystemMode } from "../sidwave.js";
+import YAML from "yaml";
+import { upgradeScoreVersion } from "../scoreVersion.js";
+import { parseSidwave, SIDWAVE_LATEST_VERSION, SidwaveValidationError, type SidwaveDocument, type SystemMode } from "../sidwave.js";
+import { checkSidwaveCompiles } from "../sidwaveCompiler.js";
+import { MODERN_LIBRARY } from "../sidwaveInstrumentLibrary.js";
 import { composeSidwave } from "../compose/compose.js";
+
+function latestComposedScore(score: SidwaveDocument): SidwaveDocument {
+  const latest = { ...score, sidwave: SIDWAVE_LATEST_VERSION };
+  // At speed 1 the composer emits plain notes and ties, built-in wave arpeggios
+  // on their own voice, and vibrato only on the lead. It emits no bends or slides.
+  // For this single-SID case 1.8 only changes storage if the lead has no wavetable.
+  const lead = score.voices?.find((voice) => voice.role === "lead")?.instrument;
+  const instrument = lead?.startsWith("lib:") ? MODERN_LIBRARY[lead.slice(4) as keyof typeof MODERN_LIBRARY] : undefined;
+  if (score.speed === 1 && !score.sids && instrument && !("wavetable" in instrument) &&
+      !score.voices?.some((voice) => voice.role === "drums")) {
+    try {
+      checkSidwaveCompiles(parseSidwave(latest));
+      return latest;
+    } catch (error) {
+      if (!(error instanceof SidwaveValidationError)) throw error;
+      return score;
+    }
+  }
+  const text = YAML.stringify(score);
+  return upgradeScoreVersion(text) === text ? score : latest;
+}
 
 /**
  * The styles of `sidwave generate`. Each selects a default profile (DEFAULT_COMPOSER2_PROFILES). The tempo, speed, bass
@@ -76,5 +101,5 @@ export function generateSidwave(options: GenerateOptions) {
     warnings.push(`option "${name === "preset" ? `preset: ${options.preset}` : name}" belongs to the version 1 generator and is ignored by composer 2`);
   }
   if (options.profile !== undefined && options.style !== undefined) warnings.push(`option "style" only selects a default profile and is ignored because profile "${options.profile}" was given`);
-  return { ...result, warnings };
+  return { ...result, score: latestComposedScore(result.score), warnings };
 }

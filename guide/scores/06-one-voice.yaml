@@ -1,0 +1,35 @@
+# Chapter 6, In depth: kick and bass on one voice.
+sidwave: 1.8
+title: "Lantern Road"
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  kick:
+    waveform: tri
+    adsr: [0, 8, 0, 0]
+    wavetable:
+      - { wave: noise, note: A6 }          # the beater
+      - { note: G3 }                       # the body falls
+      - { note: D3 }
+      - { note: A2 }
+      - { note: E2 }
+      - { note: C2, frames: 4 }
+      - { gate: false }
+  snare:
+    waveform: tri
+    adsr: [0, 8, 0, 5]
+    wavetable:
+      - { wave: tri, note: A3 }
+      - { wave: noise, note: C6 }
+      - { wave: noise, note: G5 }
+      - { wave: noise, note: C6, gate: false }
+  bass: { waveform: saw, adsr: [0, 7, 6, 3] }
+kit: { k: kick, s: snare }
+#[show
+voices:
+  - id: 3
+    instrument: bass
+    patterns:
+      both: { length: 0.5, groove: "k&A1 A2 s&A1 A2 k&A1 k&A2 s&G1 G2" }
+timeline: [{ bars: 4, layers: { v3: both } }]
+#]

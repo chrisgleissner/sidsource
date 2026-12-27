@@ -9,22 +9,27 @@ import { EXIT_FAILED, EXIT_OK, SidwaveOperationError, UsageError, envelope, with
 import { confinedReadOptions, isExampleName, readExampleScore } from "./sidwaveOps.js";
 import { retargetSidwave, type RetargetChange, type RetargetReport } from "./retarget.js";
 
-export const RETARGET_HELP = `Usage:
+export const RETARGET_HELP = `sidwave retarget: Convert a score to another video standard, SID model or SID count.
+
+Usage:
   sidwave retarget <score> [--clock pal|ntsc] [--model 6581|8580] [--sids <n>] [--budget-cycles <n>] [--budget-bytes <n>]
                    [--allow-changes] [-o <out.yaml>] [--force] [--json] [--allow-dir <dir>]
 
-  retarget   Convert a score to another video standard, SID model or SID count and, with a budget, optimise it. Every
-             change is reported as exact, approximate or dropped with measured numbers (timing error in ms, filter
-             deviation in Hz, voices kept and dropped, bytes and cycles). At least one of the options above is needed.
-             The result is written to -o (not overwritten without --force; "-o -" or no -o writes it to standard
-             output and the report to standard error). --json prints the report as JSON on standard output.
-             --budget-bytes limits the PRG size and --budget-cycles the worst-case cycles of one play call, measured
-             on the bundled emulator. Steps that keep the register trace identical run first; lossy steps (copy voices,
-             multispeed, table length) run only with --allow-changes. A budget that cannot be met gives exit 1 and the
-             best numbers reached; no score is written then.
-             Exit codes: 0 success, 1 infeasible budget, 2 usage error, 3 unreadable or invalid input, or a score that does not compile.
-             With --json the envelope has ok: false and a result (no error) for an infeasible budget.
+  A budget also optimises the score. Every change is reported as exact, approximate or dropped with measured
+  numbers (timing error in ms, filter deviation in Hz, voices kept and dropped, bytes and cycles).
+  At least one of the options above is needed.
+  The result is written to -o (not overwritten without --force; "-o -" or no -o writes it to standard
+  output and the report to standard error). --json prints the report as JSON on standard output.
+  --budget-bytes limits the PRG size and --budget-cycles the worst-case cycles of one play call, measured
+  on the bundled emulator. Steps that keep the register trace identical run first; lossy steps (copy voices,
+  multispeed, table length) run only with --allow-changes. A budget that cannot be met gives exit 1 and the
+  best numbers reached; no score is written then.
+  Exit codes: 0 success, 1 infeasible budget, 2 usage error, 3 unreadable or invalid input, or a score that does not compile.
+  With --json the envelope has ok: false and a result (no error) for an infeasible budget.
   <score> may be a file or the name of a bundled example.
+
+Example:
+  sidwave retarget song.yaml --clock ntsc -o song-ntsc.yaml
 `;
 
 interface Parsed {

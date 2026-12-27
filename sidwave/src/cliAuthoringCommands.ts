@@ -17,10 +17,3 @@ export const AUTHORING_COMMANDS: Record<string, (args: string[], io: CliIo) => n
   merge: runMergeCli,
   generate: runGenerateCli,
 };
-
-export const AUTHORING_USAGE = `  sidwave transform <score> --transpose <n>|--tempo <bpm>|--swap-instrument <a>=<b>|--quantise <grid>|... [-o <out>]   (see "sidwave transform --help")
-  sidwave format   <score>... [--check|--write]
-  sidwave diff     <a> <b> [--json] [--compile]             (exit 1 when the scores differ)
-  sidwave merge    <base> <ours> <theirs> [-o <out>]   (exit 1 on conflicts)
-  sidwave generate [--style <s>] [--seed <n>] [--composer 1|2] [--profile <p>] [-o <score>] [--prg <f>] [--sid <f>] | --list
-`;

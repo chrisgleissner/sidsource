@@ -3,6 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // Standard MIDI File import: type 0 and 1 files become a SIDWave score (YAML text) plus a report.
 
+import { upgradeScoreVersion } from "../scoreVersion.js";
 import yaml, { isMap, isScalar, isSeq } from "yaml";
 import { SIDWAVE_VERSION, SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { compileSidwaveToPrg, maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
@@ -470,10 +471,10 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
       flow(pair.value);
     },
   });
-  const text = `# Imported from a Standard MIDI File (format ${smf.format}, ${ppq} ticks per quarter note) by SIDWave.\n# Grid ${grid} beats; see the import report for what was dropped or moved.\n${document.toString({ lineWidth: 0, flowCollectionPadding: false })}`;
+  let text = `# Imported from a Standard MIDI File (format ${smf.format}, ${ppq} ticks per quarter note) by SIDWave.\n# Grid ${grid} beats; see the import report for what was dropped or moved.\n${document.toString({ lineWidth: 0, flowCollectionPadding: false })}`;
 
   if (options.validate !== false) {
-    try { compileSidwaveToPrg(parseSidwave(text)); } catch (error) {
+    try { text = upgradeScoreVersion(text, { baseline: compileSidwaveToPrg(parseSidwave(text)) }); } catch (error) {
       if (error instanceof SidwaveValidationError) throw new MidiImportError(`the imported score is not accepted by SIDWave (${error.message}); try a coarser grid (--grid 0.5) or fewer voices`, text);
       throw error;
     }

@@ -3,6 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // Shared back end of the MusicXML, GoatTracker and Furnace importers: monophonic note grids to SIDWave text.
 
+import { upgradeScoreVersion } from "../scoreVersion.js";
 import yaml, { isMap, isScalar, isSeq } from "yaml";
 import { SIDWAVE_VERSION, SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { arrangeSidwave, compileSidwaveToPrg, sidwaveFrameRate } from "../sidwaveCompiler.js";
@@ -161,9 +162,14 @@ export function scoreText(doc: Record<string, unknown>, header: string[], flowKe
 }
 
 /** Parses and compiles (`true`) or parses and arranges (`"parse"`) a score; a rejection is a GridScoreError with the text. */
-export function checkScore(doc: Record<string, unknown>, text: string, validate: boolean | "parse"): void {
-  if (!validate) return;
-  try { const parsed = parseSidwave(structuredClone(doc)); if (validate === true) compileSidwaveToPrg(parsed); else arrangeSidwave(parsed); } catch (error) {
+export function checkScore(doc: Record<string, unknown>, text: string, validate: boolean | "parse"): string {
+  if (!validate) return text;
+  try {
+    const parsed = parseSidwave(structuredClone(doc));
+    if (validate === true) return upgradeScoreVersion(text, { baseline: compileSidwaveToPrg(parsed) });
+    arrangeSidwave(parsed);
+    return upgradeScoreVersion(text);
+  } catch (error) {
     if (error instanceof SidwaveValidationError) throw new GridScoreError(`the imported score is not accepted by SIDWave (${error.message})`, text);
     throw error;
   }
@@ -242,8 +248,7 @@ export function buildGridScore(input: GridScoreInput): string {
     voices: voiceDefs, timeline,
   };
   const text = scoreText(doc, input.header);
-  checkScore(doc, text, input.validate);
-  return text;
+  return checkScore(doc, text, input.validate);
 }
 
 function kitMap(letters: string[]): Record<string, string> {

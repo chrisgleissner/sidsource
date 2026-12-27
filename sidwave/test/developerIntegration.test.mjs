@@ -333,7 +333,7 @@ test("--format asm writes one include, 64tass by default, under the name given w
     assert.equal(r.code, EXIT_OK, r.err);
     assert.deepEqual(listing(dir), ["song.64tass", "song.inc", "song.yaml"]);
     assert.equal(fs.readFileSync(path.join(dir, "song.inc"), "utf8"), renderSidwaveGameInclude(build, "64tass", title));
-    assert.ok(r.out.startsWith(`${path.join(dir, "song.inc")}: game build`), r.out);
+    assert.ok(r.out.startsWith("song.inc: game build"), r.out);
     for (const [assembler, name, written] of [["acme", "out/a.a", "a.a"], ["kickass", "out/k.asm", "k.asm"], ["ca65", "out/c", "c.inc"]]) {
       const result = compile("--origin", "$2000", "--format", "asm", "--asm", assembler, "-o", name, "--json");
       assert.equal(result.code, EXIT_OK, result.err);
@@ -353,8 +353,8 @@ test("--asm and --reloc are rejected where they cannot apply", () => {
       assert.equal(run(dir, "compile", "song.yaml", ...args).code, EXIT_USAGE, args.join(" "));
     }
     assert.deepEqual(listing(dir), ["song.yaml"]);
-    const help = run(dir, "--help").out;
-    for (const text of ["--format bin|sid|asm", "--asm 64tass|acme|kickass|ca65", "--max-cycles <n>", "--reloc", "[--loop|--no-loop] [--json]"]) assert.ok(help.includes(text), text);
+    const help = run(dir, "compile", "--help").out;
+    for (const text of ["--format bin|sid|asm", "--asm 64tass|acme|kickass|ca65", "--max-cycles <n>", "--reloc", "--loop, --no-loop"]) assert.ok(help.includes(text), text);
   });
 });
 

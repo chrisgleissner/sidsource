@@ -1475,7 +1475,7 @@ without that and keeps every address and model.
 | --- | --- | --- |
 | PRG | `sidwave compile song.yaml -o song.prg` | `10 SYS2061`. Detects PAL or NTSC, plays from a CIA 1 timer interrupt and returns to BASIC with BASIC memory moved behind the player. Supports everything in this document. |
 | PSID | `-o song.sid` | Init `$0810`, play `$0813`. Version 2 for one SID, 3 for two, 4 for three; [version 5](#sid-files-with-many-sids) for more, or without a SID at `$D400`. Speed above 1 sets the CIA timer flag. A score with digis becomes an RSID. No sampler. |
-| Game build | `--target game --origin <addr>` | Player at any origin with `init`, `play`, `stop` and `sfx` entries, symbol files and a contract. See the [README](../../README.md#using-the-player-in-a-game). |
+| Game build | `--target game --origin <addr>` | Player at any origin with `init`, `play`, `stop` and `sfx` entries, symbol files and a contract. See the [game player](../../doc/game.md). |
 
 | Limit | Value |
 | --- | --- |

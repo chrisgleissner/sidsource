@@ -5,6 +5,7 @@
 // reconstructSid: trace a SID tune, recover a SIDWave score, compile it, trace it again and compare the two
 // traces call by call (F-diff).
 
+import { preferredScoreVersion } from "../scoreVersion.js";
 import { sampleShifts } from "./sampleTiming.js";
 import { attacksOf, envelopeStarts, type Attack } from "../replica/attacks.js";
 import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
@@ -14,7 +15,7 @@ import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type
 import { parseSidFile, type SidFile } from "../sidFile.js";
 import { SidwaveValidationError, parseSidwave, type WriteOrder } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
-import { checkSidwaveCompiles, lateCallShare } from "../sidwaveCompiler.js";
+import { checkSidwaveCompiles, compileSidwaveToPrg, compileSidwaveToSid, lateCallShare, planSidwaveSidExport } from "../sidwaveCompiler.js";
 import { psidClock, type SidEngine, type TraceResult } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
 import { buildIr, joinBusyVoices, joinCalls, type FrameIr, type IrCall, type IrOptions, type IrClock } from "./ir.js";
@@ -852,6 +853,13 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       timings.retraceMs += performance.now() - tr0;
       return { fd, state };
     };
+    const compileCandidate = (text: string) => {
+      const doc = parseSidwave(text);
+      const plan = planSidwaveSidExport(doc);
+      const compiled = compileSidwaveToPrg(plan.doc, { loop: true });
+      const { sid } = compileSidwaveToSid(plan.doc, compiled.prg, { plan, startSong: compiled.startSong ?? 0 });
+      return { bytes: new Uint8Array(sid), baseline: plan.doc === doc ? compiled : undefined };
+    };
     /** Compiles a candidate score and compares its trace (the probe horizon when staged). */
     const attempt = async (candidate: RecoveredScore) => {
       const tc0 = performance.now();
@@ -859,18 +867,18 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       let exceeded: string | undefined;
       let compiled;
       try {
-        compiled = compileSidwaveBytes(parseSidwave(text), { format: "sid", loop: true });
+        compiled = compileCandidate(text);
       } catch (error) {
         // The player needs more cycles per call than one call period holds at 1 MHz. The score is compiled for a faster CPU
         // (`cpu: turbo`) so that the F-diff can still show what else differs; the report says so and the result is never a strict pass at 1 MHz.
         if (!(error instanceof Error) || !/use cpu: turbo/.test(error.message)) throw error;
         text = withTurbo(candidate.text);
-        compiled = compileSidwaveBytes(parseSidwave(text), { format: "sid", loop: true });
+        compiled = compileCandidate(text);
         exceeded = error.message;
       }
-      const bytes = new Uint8Array(compiled.bytes);
       timings.compileMs += performance.now() - tc0;
-      return { candidate, text, exceeded, bytes, result: await compare(bytes, staged ? PROBE_SECONDS : seconds, staged) };
+      return { candidate, text, exceeded, ...compiled,
+        result: await compare(compiled.bytes, staged ? PROBE_SECONDS : seconds, staged) };
     };
     let best: Awaited<ReturnType<typeof attempt>>;
     try {
@@ -914,6 +922,33 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     if (staged) {
       if (stateExact(result) || (result.fd.equal && result.fd.standardAlignment)) result = await compare(best.bytes, seconds, false);
       else verifiedSeconds = PROBE_SECONDS;
+    }
+    const upgraded = preferredScoreVersion(best.text, { loop: true, ...(best.baseline ? { baseline: best.baseline } : {}) });
+    if (upgraded.doc && upgraded.compiled) {
+      try {
+        const start = performance.now();
+        const plan = planSidwaveSidExport(upgraded.doc);
+        const compiled = plan.doc === upgraded.doc ? upgraded.compiled : compileSidwaveToPrg(plan.doc, { loop: true });
+        const { sid } = compileSidwaveToSid(plan.doc, compiled.prg, { plan, startSong: compiled.startSong ?? 0 });
+        timings.compileMs += performance.now() - start;
+        const candidate = new Uint8Array(sid);
+        const checked = Buffer.compare(best.bytes, candidate) === 0 ? result :
+          await compare(candidate, verifiedSeconds, verifiedSeconds !== seconds);
+        // A smaller player can change the spacing of calls even when their writes are identical.
+        const preserves = (a: FDiffSummary, b: FDiffSummary) =>
+          a.comparedCalls === b.comparedCalls && a.expectedCalls === b.expectedCalls && a.observedCalls === b.observedCalls &&
+          (!b.equal || a.equal) &&
+          (!b.standardAlignment || a.standardAlignment) &&
+          REGISTER_CLASSES.every((c) => a.classes[c].differingCalls <= b.classes[c].differingCalls);
+        if (preserves(checked.fd, result.fd) && preserves(checked.state, result.state)) {
+          scoreText = upgraded.text;
+          compiledBytes = candidate;
+          result = checked;
+          report.recovery.languageVersion = upgraded.doc.version;
+        }
+      } catch (error) {
+        if (!(error instanceof SidwaveValidationError)) throw error;
+      }
     }
     const tc3 = performance.now();
     report.verification = { mode: verifiedSeconds === seconds ? "full" : "probe", seconds: verifiedSeconds };
