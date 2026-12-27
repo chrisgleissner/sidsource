@@ -47,7 +47,9 @@ if (first === "--version" || first === "-V") {
   io.out(`${manifest.version}\n`);
   process.exitCode = 0;
 } else if (first !== undefined && Object.prototype.hasOwnProperty.call(FAST, first)) {
-  process.exitCode = await (await FAST[first]!())(args.slice(1), io);
+  // Loaded here, so that --version stays free of the error classes and what they import.
+  const [run, { relativePaths }] = await Promise.all([FAST[first]!(), import("./cliCore.js")]);
+  process.exitCode = await run(args.slice(1), relativePaths(io, args));
 } else {
   const { runCli } = await import("./cli.js");
   process.exitCode = await runCli(args, io);

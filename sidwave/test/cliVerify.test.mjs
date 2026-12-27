@@ -432,9 +432,8 @@ test("the built CLI aborts on SIGINT with exit 5 and keeps standard output clean
     assert.equal(JSON.parse(stdout).error.category, "aborted");
     assert.match(stderr, /^progress: render \d+%/);
     assert.equal(fs.existsSync(path.join(dir, "x.wav")), false);
-    const help = spawnSync(process.execPath, [binJs, "--help"], { encoding: "utf8" });
+    const help = spawnSync(process.execPath, [binJs, "verify", "--help"], { encoding: "utf8" });
     assert.match(help.stdout, /sidwave verify/);
-    assert.match(help.stdout, /3 input or validation error/);
-    assert.match(help.stdout, /validate {3}Parse a score\. Exit 0 when it is valid, 3 with the path/);
+    assert.match(help.stdout, /Exit codes: 0 passed, 1 /);
   } finally { done(); }
 });

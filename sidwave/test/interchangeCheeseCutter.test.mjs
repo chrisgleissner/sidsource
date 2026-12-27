@@ -200,7 +200,7 @@ test("the command line imports by magic or extension and exports with --driver",
     assert.equal((await run("import", "bad.ct", "--json")).code, 3);
     const wrong = await run("export", "a.ct.yaml", "--format", "midi", "--driver", "a.ct");
     assert.match(wrong.err, /--driver applies to/);
-    assert.match((await run("--help")).out + (await run("help")).out, /cheesecutter/);
+    assert.match((await run("import", "--help")).out, /cheesecutter/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

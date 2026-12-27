@@ -43,7 +43,7 @@ test("sidwave reconstruct exit codes: 2 for usage, 3 for an unreadable or invali
   assert.equal((await run(["reconstruct", "missing.sid"], dir)).exit, 3);
   writeFileSync(join(dir, "bad.sid"), "not a sid file");
   assert.equal((await run(["reconstruct", "bad.sid"], dir)).exit, 3);
-  const help = await run(["--help"], dir);
+  const help = await run(["reconstruct", "--help"], dir);
   assert.equal(help.exit, 0);
   assert.match(help.out, /sidwave reconstruct <file.sid>/);
 });

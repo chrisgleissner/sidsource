@@ -35,6 +35,14 @@ const PLAYERS: Record<string, PlayerKind> = {
 /** The players that are searched for on PATH, in this order. */
 export const AUDIO_PLAYERS: readonly string[] = Object.keys(PLAYERS);
 
+/** What to install when no player is on PATH, in one sentence for this system. */
+function noPlayerMessage(platform: NodeJS.Platform = process.platform): string {
+  const install = platform === "darwin" ? "SoX (brew install sox)"
+    : platform === "win32" ? "ffmpeg, which has ffplay, and add it to PATH"
+      : "aplay (package alsa-utils)";
+  return `no audio program found: install ${install}, or write a WAV file with "sidwave render <file>"`;
+}
+
 function isProgram(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);
@@ -67,7 +75,7 @@ export function findProgram(nameOrPath: string, cwd: string, pathValue?: string)
  * The audio player to use: `choice` (a name or a path), else the SIDWAVE_PLAYER environment variable, else the first of
  * AUDIO_PLAYERS on PATH. A program with another name receives a WAV stream on standard input and no arguments.
  */
-export function findAudioPlayer(choice?: string, options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): AudioPlayer {
+export function findAudioPlayer(choice?: string, options: { cwd?: string; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform } = {}): AudioPlayer {
   const env = options.env ?? process.env;
   const cwd = options.cwd ?? process.cwd();
   const wanted = choice ?? (env.SIDWAVE_PLAYER || undefined);
@@ -84,7 +92,7 @@ export function findAudioPlayer(choice?: string, options: { cwd?: string; env?: 
     const command = findOnPath(name, env.PATH);
     if (command) return { name, command, ...PLAYERS[name]! };
   }
-  throw new SidwaveOperationError("engine_unavailable", `no audio player found on PATH (looked for ${AUDIO_PLAYERS.join(", ")}); install one, name one with --player, or use --target vice`);
+  throw new SidwaveOperationError("engine_unavailable", noPlayerMessage(options.platform));
 }
 
 /** A WAV header whose sizes say "until the end of the stream". */

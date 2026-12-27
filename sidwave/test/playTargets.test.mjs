@@ -81,7 +81,10 @@ test("known players get raw PCM with their own arguments", async () => {
     assert.equal(start.args[6], String(RATE));
     assert.equal((await programs.event("end")).bytes, 0.2 * RATE * 2);
     await within(playback.done, "the end");
-    assert.throws(() => findAudioPlayer(undefined, { env: { PATH: box.dir } }), /no audio player found on PATH \(looked for paplay/);
+    assert.throws(() => findAudioPlayer(undefined, { env: { PATH: box.dir } }), /no audio program found: install aplay|no audio program found: install SoX|no audio program found: install ffmpeg/);
+    for (const [platform, hint] of [["linux", "aplay (package alsa-utils)"], ["darwin", "brew install sox"], ["win32", "ffplay"]]) {
+      assert.throws(() => findAudioPlayer(undefined, { env: { PATH: box.dir }, platform }), (error) => error.message.includes(hint) && error.message.includes('"sidwave render <file>"') && !error.message.includes("\n"));
+    }
     assert.throws(() => findAudioPlayer("nothing-here", { env }), /was not found or is not executable/);
   });
 });

@@ -105,35 +105,6 @@ export function takeRunFlag(flags: RunFlags, arg: string, inline: string | undef
   return true;
 }
 
-export const RUN_HELP = {
-  usage: `  sidwave verify   <reference.sid|score> <candidate.sid|score> [--song <n>] [--seconds <s>] [--level T0|T1|A0|A1] [--tolerance-cycles <n>] [run options]
-  sidwave render   <file.sid|score> [-o <out.wav>] [--song <n>] [--seconds <s>] [--rate <hz>] [--engine residfp|sidlite] [--channels 1|2] [run options]
-                   [--no-sampler] [--sampler-gain <dB>] [--sampler-volume <0-30>] [--sampler-pan <left,right>]
-  sidwave render   <score> --stems [-o <dir>] [--force] [--song <n>] [--seconds <s>] [--rate <hz>] [--engine residfp|sidlite] [--model 6581|8580]
-  sidwave trace    <file.sid|score> [-o <out>] [--format csv|jsonl] [--song <n>] [--seconds <s>] [run options]
-`,
-  commands: `  verify     Compare a candidate with a reference at increasing levels: T0 (identical register writes per player
-             call), T1 (same writes within --tolerance-cycles), A0 (identical SIDLite PCM) and A1 (calibrated
-             windowed audio comparison on reSIDfp). A score is compiled to a PSID first. --level is the weakest
-             level that counts as a pass (default A1). Prints the highest level reached, the status of each
-             level, the first difference and the horizon. Exit 0 when a level up to the requested one passes, 1
-             when none does.
-  render     Write 16-bit PCM as a WAV file (default <name>.wav; "-o -" writes to standard output): mono, or stereo
-             for a score with the Ultimate Audio sampler, whose voices are mixed in with the firmware
-             mixer settings (--sampler-volume index, default 24 = 0 dB; --sampler-pan indexes, default 5,5 = Center; 2,8 = Left 3, Right 3)
-             at the level of the calibration in data/sampler/calibration.json plus --sampler-gain dB (default 0). With
-             --stems (scores only) write the mix, one WAV per voice and a manifest into the directory -o (default
-             <name>-stems); --sample-rate and --emulation are aliases of --rate and --engine. See doc/interchange.md.
-  trace      Write the SID register writes as CSV (sid,address,value,cycle) or JSON lines to standard output, or to -o.
-`,
-  options: `  Run options (verify, render, trace): --progress (progress on standard error), --max-seconds <s>,
-                      --max-records <n>, --max-bytes <n> (input and output size), --roms <dir> (kernal.rom, basic.rom,
-                      chargen.rom), --model 6581|8580, --clock PAL|NTSC, --songlengths <file>, --a1-rules <file>,
-                      --align-calls <n> (verify only: delay the candidate render by n player calls before A1; default 0).
-                      Ctrl-C (SIGINT) aborts the run with exit code 5.
-`,
-};
-
 function control(io: CliIo, flags: RunFlags): RunControl {
   let last = new Map<string, number>();
   return {

@@ -37,7 +37,7 @@ type EngineOptions = {
   /** Test hooks; production defaults render in ~20 ms slices. */
   sliceSeconds?: number;
   traceBufferLimit?: number;
-  /** Test hook: replaces the dynamic import of the optional libsidplayfp-wasm package. */
+  /** Test hook: replaces the dynamic import of the libsidplayfp-wasm package. */
   importModule?: (specifier: string) => Promise<unknown>;
   /** Test hook: replaces reading the installed package version. */
   readVersion?: () => string;
@@ -138,10 +138,10 @@ export function createLibsidplayfpEngine({
   let version = "unknown";
   let modulePromise: Promise<LibsidplayfpWasmModule> | undefined;
   const origins = new Map<SidClock, Promise<number>>();
-  const optionalPackage = ["libsidplayfp", "wasm"].join("-");
+  const enginePackage = ["libsidplayfp", "wasm"].join("-");
 
   const getModule = () =>
-    (modulePromise ??= importModule(optionalPackage)
+    (modulePromise ??= importModule(enginePackage)
       .then((loaded: any) => {
         try {
           version = readVersion();
@@ -152,11 +152,7 @@ export function createLibsidplayfpEngine({
       })
       .catch((error) => {
         modulePromise = undefined;
-        throw new SidEngineUnavailableError(
-          `The libsidplayfp-wasm package is required but could not be loaded (${String(error)}). ` +
-            "Install it with: npm install libsidplayfp-wasm",
-          error,
-        );
+        throw new SidEngineUnavailableError("SIDWave cannot load its sound engine (libsidplayfp-wasm); reinstall it with: npm install -g sidwave", error);
       }));
 
   const identity = () => ({ id, version, emulation });

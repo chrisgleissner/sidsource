@@ -173,8 +173,7 @@ test("a missing libsidplayfp-wasm package gives SidEngineUnavailableError naming
   assert.equal(seen.code, "engine_unavailable");
   assert.equal(
     seen.message,
-    "The libsidplayfp-wasm package is required but could not be loaded (Error: Cannot find package 'libsidplayfp-wasm'). " +
-      "Install it with: npm install libsidplayfp-wasm",
+    "SIDWave cannot load its sound engine (libsidplayfp-wasm); reinstall it with: npm install -g sidwave",
   );
 });
 
@@ -276,7 +275,7 @@ test("loader failures and unexpected binding errors keep their cause", async () 
   await assert.rejects(engine.render({ sid: fakeSid, seconds: 0.1 }), (error) => error instanceof SidLoadError && error.cause === bindingError && error.message === "wasm trap");
 });
 
-test("the engine version is read from the installed libsidplayfp-wasm package and the peer range is ^1.3.0", async () => {
+test("the engine version is read from the installed libsidplayfp-wasm package and the dependency range is ^1.3.0", async () => {
   const installed = nodeRequire("libsidplayfp-wasm/package.json").version;
   const engine = createLibsidplayfpEngine({ emulation: "sidlite" });
   assert.equal(engine.version, "unknown");
@@ -284,7 +283,7 @@ test("the engine version is read from the installed libsidplayfp-wasm package an
   assert.equal(result.engine.version, installed);
   assert.equal(engine.version, installed);
   const manifest = JSON.parse(await readFile(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../package.json"), "utf8"));
-  assert.equal(manifest.peerDependencies["libsidplayfp-wasm"], "^1.3.0");
+  assert.equal(manifest.dependencies["libsidplayfp-wasm"], "^1.3.0");
 });
 
 test("the clock comes from the PSID header flags unless the request sets it", async () => {
