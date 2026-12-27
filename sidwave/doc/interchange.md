@@ -568,6 +568,30 @@ sidwave info unknown.bin                   # detect and describe any supported f
 `sidwave formats` prints the same table with a loss summary per format. Reading events JSON, WAV and PRG is not
 supported by design or not yet: events are a lossy view, a PRG has no score, and audio transcription is planned.
 
+### Native verification (`--verify-native`, `--require`, `--lossless`, `--explain`)
+
+These options run the source file and the output file in the players of their own editors and compare the two runs.
+The rules, the reasons for `INCONCLUSIVE`, the exit codes and the report are in
+[conversion-guarantees.md](conversion-guarantees.md). Native players exist for `goattracker`, `sidwizard`,
+`cheesecutter` and `sf2`. Third-party tools are found through environment variables, with no default location:
+
+| Variable | Tool |
+| --- | --- |
+| `GT2RELOC` | `gt2reloc` of GoatTracker 2.77, with its sources in `../src` |
+| `GTULTRA_RELOC` | `gt2reloc` of GTUltra 1.5.8, for GTUltra songs, with its sources in `../src` |
+| `SIDWAVE_SIDWIZARD_DIR` | SID-Wizard 1.9.7 source tree; `64tass` must be on `PATH` |
+
+CheeseCutter and SID Factory II files carry their player and need no tool.
+
+`audio` and `perceptual` render the same captured runs with `libsidplayfp`. A run counts only when the engine writes
+the same registers at the same times as the capture, otherwise the result is `INCONCLUSIVE` (`unsupported-runtime`).
+
+Current limits:
+
+- No probe for unreached elements exists yet, so an unreached element that is not byte-identical is `UNKNOWN` (V15).
+- Across two formats most elements have no classification rule, so `project` and therefore `--lossless` do not pass.
+- `audio` and `perceptual` take much longer than the other checks: seconds to minutes for each subtune.
+
 ## Commodore BASIC V2 (`.bas`)
 
 `sidwave convert score.yaml score.bas` writes a self-contained BASIC V2 program that plays the score on the SID at

@@ -4,6 +4,10 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Added
+
+- `convert --verify-native`, `--require`, `--lossless` and `--explain`: the source and the output are run in the players of their own editors (GoatTracker, GTUltra, SID-Wizard, CheeseCutter, SID Factory II) and compared by the rules of `doc/conversion-guarantees.md`. With `--require` or `--lossless` nothing is written unless every required check passes. `--report` then writes the report `sidwave.verification/1`. New exit code 6: a required check is inconclusive.
+
 ### Changed
 
 - `convert --verify` compares the timbre over the whole song (up to one hour), not only the first 1,500 player calls, and reports the coverage in `metrics.timbre.coverage`. Agreement values of longer songs can differ from earlier versions. The readable summary shows the timbre agreement.
