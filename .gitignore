@@ -9,3 +9,8 @@ artifacts/
 
 # Built example game programs (npm run examples:game in sidwave/)
 /sidwave/examples/game/out/
+
+# Built page, its test output
+/site/dist/
+/test-results/
+/playwright-report/

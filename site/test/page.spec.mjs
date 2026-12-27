@@ -1,0 +1,177 @@
+import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { SIDWAVE_LATEST_VERSION, parseSidwave } from "../../sidwave/dist/sidwave.js";
+import { compileSidwaveToPrg, compileSidwaveToSid } from "../../sidwave/dist/sidwaveCompiler.js";
+import { parseSidFile } from "../../sidwave/dist/sidFile.js";
+import { LESSONS } from "../src/lessons.js";
+
+let problems;
+test.beforeEach(({ page, baseURL }) => {
+  problems = [];
+  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!url.startsWith(new URL(baseURL).origin) && !/^(blob|data):/.test(url)) problems.push(`request to ${url}`);
+  });
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+const state = (page) => page.evaluate(() => {
+  const player = window.sidwavePlayer;
+  return { state: player.state, key: player.current?.key, peak: player.frame?.peak ?? 0 };
+});
+const sounding = (page, key) => expect.poll(async () => {
+  const now = await state(page);
+  return now.key === key && now.state === "playing" && now.peak > 0.01;
+}).toBe(true);
+
+/** How often voice 1 crosses its mean in the reported window: a measure of its pitch. */
+const crossings = (page) => page.evaluate(() => {
+  const samples = window.sidwavePlayer.frame?.voices[0];
+  if (!samples) return 0;
+  const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
+  return samples.reduce((n, s, i) => n + (i && (samples[i - 1] <= mean) !== (s <= mean) ? 1 : 0), 0);
+});
+
+test("every score of the five steps compiles", () => {
+  for (const { title, score } of LESSONS) {
+    const doc = parseSidwave(score);
+    const { prg } = compileSidwaveToPrg(doc);
+    expect(compileSidwaveToSid(doc, prg).sid.length, title).toBeGreaterThan(prg.length);
+  }
+});
+
+test("every score on the page declares the latest language version", async ({ page, request }) => {
+  const header = `sidwave: ${SIDWAVE_LATEST_VERSION}\n`;
+  await page.goto("./");
+  expect(await page.locator("textarea").first().inputValue()).toContain(header);
+  const scores = await page.locator('a[href$=".yaml"]').evaluateAll((links) => links.map((a) => a.href));
+  expect(scores.length).toBeGreaterThan(10);
+  for (const url of scores) expect(await (await request.get(url)).text(), url).toMatch(new RegExp(`^${header}`, "m"));
+});
+
+test("plays a tune with three different voice traces", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Play “A Window in Rain”" }).click();
+  await sounding(page, "hero");
+  await expect(page.locator("#stage")).toHaveClass(/on/);
+  await expect.poll(() => page.evaluate(() => {
+    const voices = window.sidwavePlayer.frame?.voices ?? [];
+    const differs = (a, b) => a.some((sample, i) => Math.abs(sample - b[i]) > 0.01);
+    return voices.length === 3 && differs(voices[0], voices[1]) && differs(voices[1], voices[2]);
+  })).toBe(true);
+  await expect(page.locator(".row li.lit").first()).toBeVisible();
+});
+
+test("an edited score sounds different", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("#lesson-play").click();
+  await sounding(page, "lesson-0");
+  await expect.poll(() => crossings(page)).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const before = await crossings(page);
+  const score = page.locator("#score");
+  await score.fill((await score.inputValue()).replace('"C4"', '"C6"'));
+  // Two octaves up is four times the frequency.
+  await expect.poll(() => crossings(page)).toBeGreaterThan(before * 2);
+});
+
+test("a mistake is explained and can be undone", async ({ page }) => {
+  await page.goto("./");
+  const score = page.locator("#score");
+  await score.fill((await score.inputValue()).replace('"C4"', '"H9"'));
+  await expect(page.locator("#status")).toContainText("The compiler stopped");
+  await page.getByRole("button", { name: "Undo my changes" }).click();
+  await expect(page.locator("#status")).toContainText("Compiled");
+});
+
+test("downloads a PRG and a SID of the edited score", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Take it home" }).click();
+  const files = {};
+  for (const format of ["prg", "sid"]) {
+    const download = page.waitForEvent("download");
+    await page.locator(`#take-${format}`).click();
+    files[format] = new Uint8Array(readFileSync(await (await download).path()));
+  }
+  expect([...files.prg.slice(0, 2)]).toEqual([0x01, 0x08]);
+  const sid = parseSidFile(files.sid);
+  expect(sid.magic).toBe("PSID");
+  expect(sid.name).toBe("My first tune");
+});
+
+test("the note and the chord sound", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("#note-play").click();
+  await sounding(page, "note");
+  await page.locator("#chord-play").click();
+  await sounding(page, "chord");
+  await expect(page.locator(".notes span.lit")).toHaveCount(1);
+});
+
+test("every song has its files and its picture", async ({ page, request }) => {
+  await page.goto("./");
+  const links = await page.locator(".songs a").evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+  expect(links.length).toBeGreaterThan(30);
+  const pictures = await page.locator(".songs img").evaluateAll((all) => all.map((img) => img.getAttribute("src")));
+  for (const path of [...links, ...pictures]) expect((await request.get(path)).status(), path).toBe(200);
+});
+
+test("reads a SID file of the visitor and plays it", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("#sid-file").setInputFiles(new URL("../dist/songs/fuer_elise.sid", import.meta.url).pathname);
+  await expect(page.locator("#sid-fields")).toContainText("Für Elise");
+  await page.locator("#sid-play").click();
+  await sounding(page, "own");
+});
+
+test("fits a width of 360 pixels", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("./");
+  await page.locator("#hero-play").click();
+  await sounding(page, "hero");
+  await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+  await page.getByRole("button", { name: "Take it home" }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("works with the keyboard alone", async ({ page, browserName }) => {
+  await page.goto("./");
+  // Safari moves between links only with Alt+Tab; buttons take Tab in every engine here.
+  const tabTo = async (selector) => {
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+      if (await page.evaluate((s) => document.activeElement?.matches(s), selector)) return;
+    }
+    throw new Error(`${selector} cannot be reached with Tab`);
+  };
+  await tabTo("#hero-play");
+  await page.keyboard.press("Enter");
+  await sounding(page, "hero");
+  await tabTo('.scope[data-voice="1"]');
+  await page.keyboard.press("Space");
+  await expect(page.locator('.scope[data-voice="1"]')).toHaveAttribute("aria-pressed", "true");
+  await tabTo("#lesson-play");
+  await page.keyboard.press("Enter");
+  await sounding(page, "lesson-0");
+});
+
+test("with reduced motion the first view is a still picture", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("./");
+  await page.waitForLoadState("load");
+  const teaser = page.locator("#teaser");
+  await expect(teaser).toHaveAttribute("poster", /hero-(wide|narrow)\.jpg/);
+  expect(await teaser.getAttribute("src")).toBeNull();
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test("the text and the downloads are there", async ({ page }) => {
+    await page.goto("./");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("three voices");
+    await expect(page.locator(".songs a").first()).toBeVisible();
+    await expect(page.locator("#teaser")).toHaveAttribute("poster", "assets/hero-wide.jpg");
+  });
+});

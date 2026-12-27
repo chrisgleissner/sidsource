@@ -11,6 +11,10 @@ Write Commodore 64 SID music as text. Compile it to a C64 program or a SID file.
 [![sidwave licence: GPL-2.0-or-later with the SIDWave Player Exception](https://img.shields.io/badge/sidwave-GPL--2.0--or--later%20with%20Player%20Exception-blue.svg)](sidwave/LICENSE-EXCEPTION.md)
 [![6502-toolkit licence: MIT](https://img.shields.io/badge/6502--toolkit-MIT-blue.svg)](6502-toolkit/LICENSE)
 
+[![Three oscilloscope traces, one for each SID voice, above the notes each voice is playing](doc/media/sidwave.gif)](https://chrisgleissner.github.io/sidwave/)
+
+**[Hear it in your browser](https://chrisgleissner.github.io/sidwave/)**: play a tune, see its three voices, change a score and download a file for your C64. The page is built from [`site/`](site/) with `npm run build:site`.
+
 SIDWave is a music language, compiler and toolkit for the SID sound chip of the Commodore 64. A score is a YAML or JSON file that describes instruments, patterns and a timeline of sections.
 
 The compiler turns a score into a self-playing C64 program (PRG) or a PSID file. Both include the 6502 player code that runs on the C64. The compiler runs offline and needs no C64.
@@ -31,10 +35,10 @@ SIDWave is for chip musicians who prefer a text editor and version control to a 
 
 ## A short score
 
-This is the opening of Beethoven's *Für Elise* for three triangle voices. It is a complete, valid SIDWave 1.7 score. It compiles to a 1.8 KB PRG and plays for about 11.5 seconds before it loops.
+This is the opening of Beethoven's *Für Elise* for three triangle voices. It is a complete, valid SIDWave 1.8 score. It compiles to a 1.8 KB PRG and plays for about 11.5 seconds before it loops.
 
 ```yaml
-sidwave: 1.7
+sidwave: 1.8
 title: "Für Elise (opening)"
 author: "Ludwig van Beethoven"
 tempo: 83.54
