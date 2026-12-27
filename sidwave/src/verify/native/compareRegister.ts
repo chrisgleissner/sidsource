@@ -39,6 +39,14 @@ export function divergence(
 
 export const sidCount = (pair: RunPair): number => Math.max(pair.reference.sidAddresses.length, pair.candidate.sidAddresses.length);
 
+/** Whether one side has no time inside a player call (`Execution.timing`). */
+export const callTimed = (pair: { reference: Execution; candidate: Execution }): boolean =>
+  pair.reference.timing === "call" || pair.candidate.timing === "call";
+
+/** The distance limit of the level `tolerance` in cycles. */
+const toleranceCycles = (pair: { reference: Execution; candidate: Execution }): number =>
+  callTimed(pair) ? pair.reference.cyclesPerCall : CYCLE_TOLERANCE;
+
 type Write = { key: number; value: number; cycle: number; distance: number };
 
 /** The writes of a call, keyed by `sid * 32 + register`; `state` receives their values. */
@@ -85,6 +93,7 @@ export function compareSubtuneRegister(pair: RunPair, horizon: Horizon): Subtune
   const fail = (level: RegisterLevel, d: Divergence) => { result.divergences[level] ??= d; };
   const failAll = (d: Divergence) => { for (const level of REGISTER_LEVELS) fail(level, d); };
   const size = sidCount(pair) * SID_REGISTERS;
+  const limit = toleranceCycles(pair);
   const a = new Uint8Array(size), b = new Uint8Array(size);
   const read = (run: Execution, call: number, state: Uint8Array) => {
     const writes = readCall(run, call, state);
@@ -104,7 +113,8 @@ export function compareSubtuneRegister(pair: RunPair, horizon: Horizon): Subtune
     });
   };
 
-  if (alignment !== 0) fail("cycle", divergence(pair, 0, "timing"));
+  // Writes without a time inside their call cannot agree in their cycles.
+  if (alignment !== 0 || callTimed(pair)) fail("cycle", divergence(pair, 0, "timing"));
 
   // After the lead-in all SID registers agree.
   const agree = (call: number) => {
@@ -151,7 +161,7 @@ export function compareSubtuneRegister(pair: RunPair, horizon: Horizon): Subtune
         const distance = Math.abs(p.distance - q.distance);
         result.maxDistance = Math.max(result.maxDistance, distance);
         if (p.value !== q.value) fail("tolerance", divergence(pair, call, "value", at));
-        else if (distance > CYCLE_TOLERANCE) fail("tolerance", divergence(pair, call, "timing", at));
+        else if (distance > limit) fail("tolerance", divergence(pair, call, "timing", at));
         i++;
         j++;
       }
@@ -244,7 +254,8 @@ export function inspectPair(pair: SubtunePair): Gate {
   const failure = reference.failure ?? candidate.failure;
   if (failure) return { pair: run, reason: failure.reason, message: failure.message };
   const models = (r: Execution) => (r.sidModels ?? []).join(",");
-  if (models(reference) !== models(candidate) || JSON.stringify(reference.environment.emulator) !== JSON.stringify(candidate.environment.emulator)) {
+  const emulator = (r: Execution) => (callTimed(run) ? "" : JSON.stringify(r.environment.emulator));
+  if (models(reference) !== models(candidate) || emulator(reference) !== emulator(candidate)) {
     return { pair: run, reason: "environment-mismatch", message: "SID models or emulators differ" };
   }
   return { pair: run };
@@ -275,6 +286,7 @@ export function compareRegister(pairs: readonly SubtunePair[], options: CompareN
     }
     const horizon = decideHorizon(gate.pair.reference, gate.pair.candidate, input.alignment, options.limitCalls);
     const sub = compareSubtuneRegister(gate.pair, horizon);
+    if (callTimed(gate.pair)) result.limits.cycles = toleranceCycles(gate.pair);
     const silent = !sub.gate && !gate.reason && REGISTER_LEVELS.some((level) => !sub.divergences[level]);
     result.subtunes.push(summary(input, horizon, silent));
     if (silent) continue;
