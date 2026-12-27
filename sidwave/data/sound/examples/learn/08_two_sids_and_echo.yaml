@@ -1,16 +1,7 @@
-# Lesson 8: two SID chips and an echo
-#
-# Concepts: a second SID chip adds three more voices and lets you pan the music left and right; an echo repeats a voice
-# a little later, softer, on another voice.
-#
-# `sids` now lists two chips. The first is panned left, the second right (these pan names are for an Ultimate machine;
-# on a real C64 with two SIDs the hardware decides). Voice 4 is the first voice of the second chip. It has no patterns:
-# `echo` makes it play what voice 1 plays, `delay_beats: 0.75` (three sixteenths) later and at half the volume. Put voice 1 on the timeline and the echo follows it. The bass on voice 2 stays on the left chip.
-#
-# This score needs a second SID at $D420, for example on an Ultimate 64 or in VICE with a second SID enabled.
-#
-# Try this: set `delay_beats` to 0.5 (an eighth note) or 1.5, or make the echo quieter with `volume: 0.3`.
-sidwave: 1.7
+# Lesson 8: two SID chips and an echo.
+# D minor, 93.98 BPM. Needs a second SID at $D420.
+# Look at voice 4: "echo" repeats voice 1 later and softer.
+sidwave: 1.8
 title: Lesson 8 - Echo
 tempo: 93.98
 mode: PAL

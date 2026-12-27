@@ -2,6 +2,12 @@
 
 All notable changes to `sidwave` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
+## Unreleased
+
+### Changed
+
+- Bundled examples declare SIDWave 1.8 and have short headers; `arp_ballad`, `chiptune_drive`, `digi_groove` and `funk_bass` sound different where vibrato or slides now move arpeggio steps.
+
 ## 0.15.0 - 2026-12-26
 
 ### Added

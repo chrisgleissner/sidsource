@@ -64,8 +64,7 @@ writeFileSync(join(out, "THIRD-PARTY.txt"), [
 // ---- the example songs, compiled once, so that listening and downloading need no compiler ----
 const html = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-/** The example score, declared as the current language version, so that the page plays and offers the current version. */
-const example = (name) => readFileSync(join(root, "sidwave/data/sound/examples", `${name}.yaml`), "utf8").replace(/^sidwave: 1\.7$/m, "sidwave: 1.8");
+const example = (name) => readFileSync(join(root, "sidwave/data/sound/examples", `${name}.yaml`), "utf8");
 
 /** Compiles `source` to songs/<key>.sid and what the player and the score view need to know about it. */
 function compile(key, source) {

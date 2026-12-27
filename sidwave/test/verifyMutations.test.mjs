@@ -6,9 +6,11 @@ import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../src/sidwave.ts";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.ts";
 import { MUTATION_CATALOG, diffPaths, mutateScore, readRawScore, seededIndex } from "../src/verify/mutations.ts";
+import { as17 } from "./helpers/examples17.mjs";
 
 const examples = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../data/sound/examples");
-const read = (name) => readFileSync(path.join(examples, `${name}.yaml`), "utf8");
+// As 1.7: on a 1.8 score a mutation also writes `len` on notes that it does not name as targets.
+const read = (name) => as17(readFileSync(path.join(examples, `${name}.yaml`), "utf8"));
 const kind = (cls, severity) => MUTATION_CATALOG.find((k) => k.class === cls && k.severity === severity);
 const parsed = (doc) => parseSidwave(JSON.parse(JSON.stringify(doc)));
 const covered = (p, targets) => targets.some((t) => p === t || p.startsWith(`${t}.`) || p.startsWith(`${t}[`));

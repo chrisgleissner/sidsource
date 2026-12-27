@@ -1,15 +1,7 @@
-# Lesson 4: patterns, sections and a loop
-#
-# Concepts: a few patterns, arranged into named sections, make a whole song. `loop_to` says where the song starts again
-# after the last section, so the intro plays only once.
-#
-# Each voice owns the patterns it plays. `sections` gives names to combinations: in "intro" only the bass plays (the
-# melody layer is "-", silence). The `timeline` lists the sections in order, and "verse*2" repeats one. A layer such as
-# "tune+5" plays the same pattern five semitones higher, so one pattern serves two chords. A "~" inside "high" holds a
-# note across a beat, so the two voices do not restart on every beat at the same moment.
-#
-# Try this: change `loop_to` to chorus, or add a section "outro" with only the bass and put it last.
-sidwave: 1.7
+# Lesson 4: patterns, sections and a loop.
+# A minor, 125.31 BPM.
+# Look at "loop_to": the intro plays once.
+sidwave: 1.8
 title: Lesson 4 - Form
 tempo: 125.31
 mode: PAL

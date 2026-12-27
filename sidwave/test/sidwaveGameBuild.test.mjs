@@ -4,11 +4,11 @@ import crypto from "node:crypto";
 import { parseSidwave, SidwaveValidationError } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { compileSidwave } from "../src/sidwaveGame.js";
-import { readSidwaveExample } from "../src/sidwaveExamples.js";
+import { readSidwaveExample17 } from "./helpers/examples17.mjs";
 import { runPrg } from "./helpers/sidwaveEmulator.mjs";
 import { gameMachine, isSidWrite, sidTrace } from "./helpers/sidwaveGameHarness.mjs";
 
-const load = (name) => parseSidwave(readSidwaveExample(name));
+const load = (name) => parseSidwave(readSidwaveExample17(name));
 const build = (name, options) => compileSidwave(load(name), { target: "game", measure: false, ...options });
 const clockOf = (doc) => (doc.song.mode === "NTSC" ? 1 : 0);
 

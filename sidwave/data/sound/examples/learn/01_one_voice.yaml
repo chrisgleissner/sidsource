@@ -1,14 +1,7 @@
-# Lesson 1: one voice, one melody
-#
-# Concepts: a score is a few top-level settings plus voices (the instruments that play) and a timeline (when they play).
-# A pattern is a short list of notes; one entry in the list lasts `length` beats.
-#
-# Read it from the top: tempo and the system clock (PAL), one SID chip, one voice with one pattern called "tune".
-# Inside the pattern, "|" ends a bar (it takes no time), "~" holds the note before it and "-" is a rest. The timeline
-# plays "tune" for four bars, and the score then starts again from the top.
-#
-# Try this: change `tempo` to 120, change C4 to C5, or replace the last bar's "~" with "-" to hear a rest.
-sidwave: 1.7
+# Lesson 1: one voice, one melody.
+# C major, 93.98 BPM.
+# Look at the groove: "|" ends a bar, "~" holds a note.
+sidwave: 1.8
 title: Lesson 1 - Twinkle
 tempo: 93.98
 mode: PAL

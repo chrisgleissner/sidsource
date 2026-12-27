@@ -6,7 +6,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg, compileSidwaveToSid } from "../src/sidwaveCompiler.js";
-import { SIDWAVE_SCORE_RESOURCES, readSidwaveExample } from "../src/sidwaveExamples.js";
+import { SIDWAVE_SCORE_RESOURCES } from "../src/sidwaveExamples.js";
+import { readSidwaveExample17 } from "./helpers/examples17.mjs";
 
 // SHA-256 of the PRG (looping and play-once) and of the PSID of 13 bundled examples, computed on origin/main
 // before the S4a game build existed (fixtures/sidwave-s4a/example-hashes.json). A score that cannot be written
@@ -27,7 +28,7 @@ test("the fixture covers the 13 examples it recorded", () => {
 
 for (const { name } of RECORDED) {
   test(`example ${name} keeps its PRG and PSID bytes`, () => {
-    const doc = () => parseSidwave(readSidwaveExample(name));
+    const doc = () => parseSidwave(readSidwaveExample17(name));
     assert.equal(attempt(() => sha(compileSidwaveToPrg(doc()).prg)), fixture[name].prg);
     assert.equal(attempt(() => sha(compileSidwaveToPrg(doc(), { loop: false }).prg)), fixture[name].prgNoLoop);
     assert.equal(attempt(() => { const d = doc(); return sha(compileSidwaveToSid(d, compileSidwaveToPrg(d).prg).sid); }), fixture[name].sid);

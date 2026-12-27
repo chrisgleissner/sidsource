@@ -1,7 +1,7 @@
 # Writing music with SIDWave: eight lessons
 
 This tutorial goes through eight small scores in `data/sound/examples/learn/`. Each one adds one or two ideas to the
-one before. Every score is under 120 lines, begins with a comment that explains what it teaches, compiles to a PRG and a
+one before. Every score is under 120 lines, begins with a short comment, compiles to a PRG and a
 PSID file, and produces no lint findings. They are separate from the larger showpieces in `data/sound/examples/`.
 
 You need Node 22.12 or later and the `sidwave` command (`npm install -g sidwave`, or run `npx sidwave`). Compile any
@@ -32,6 +32,8 @@ A score has a few settings at the top (`tempo`, `mode` for the video standard, t
 `|` ends a bar, `~` holds the previous note, `-` is a rest. See [Patterns](../data/sound/sidwave.md#patterns) and
 [Timeline](../data/sound/sidwave.md#timeline-and-layers).
 
+Try this: change `tempo` to 120, change C4 to C5, or replace the last bar's "~" with "-" to hear a rest.
+
 ## 2. Two voices and named instruments
 
 File: `data/sound/examples/learn/02_bass_and_melody.yaml`
@@ -48,6 +50,10 @@ instruments:
 `adsr` is the volume envelope: attack, decay, sustain and release, each from 0 to 15. See
 [Voices](../data/sound/sidwave.md#voices) and [Dynamics](../data/sound/sidwave.md#dynamics).
 
+The melody is the first line of Beethoven's Ode to Joy, which is in the public domain.
+
+Try this: give "lead" the waveform triangle, or write C2@lead in the bass to hear that note with the lead sound.
+
 ## 3. Drums from a library
 
 File: `data/sound/examples/learn/03_drums_from_a_library.yaml`, which imports `data/sound/examples/learn/libs/chip_kit.yaml`.
@@ -57,7 +63,7 @@ imports it under a namespace and uses its items as `namespace.name`.
 
 ```yaml
 imports:
-  - { as: kit, from: ./libs/chip_kit.yaml, version: "^1.0.0", sha256: 8f932c587e6ad237354a23c8e03c8a2e2a2774db99fa21f869bf0f1d4f996f0b }
+  - { as: kit, from: ./libs/chip_kit.yaml, version: "^1.0.0", sha256: 40c3925512fdc87c11d03f01df538e31e8eade354ce4392d24cf87c1fae72692 }
 ```
 
 ```yaml
@@ -68,6 +74,12 @@ imports:
 `sidwave bundle <score> -o folder` copies the score and every library it needs into one folder that compiles without
 anything else. Compiling prints the licence of each library the score used. See
 [Asset libraries](../data/sound/sidwave.md#asset-libraries).
+
+Only what the score uses is copied into the compiled music. The library must lie inside the score's folder (or in a
+folder given with `--allow-dir`); the sidwave command never reads libraries from the network.
+
+Try this: play the "fill" section first in `timeline`, or write your own kit pattern in libs/chip_kit.yaml (then run
+`sidwave lock` again).
 
 ## 4. Patterns, sections and a loop
 
@@ -88,6 +100,10 @@ loop_to: verse
 
 See [Sequences, named sections and the timeline](../data/sound/sidwave.md#named-sections-and-sequences).
 
+A layer such as "tune+5" plays the same pattern five semitones higher, so one pattern serves two chords.
+
+Try this: change `loop_to` to chorus, or add a section "outro" with only the bass and put it last.
+
 ## 5. Arpeggios and vibrato
 
 File: `data/sound/examples/learn/05_arpeggios_and_vibrato.yaml`
@@ -104,6 +120,10 @@ An arpeggio plays the notes of a chord in quick succession on one voice. Vibrato
 ```
 
 See [Patterns](../data/sound/sidwave.md#patterns) and [Pattern effects](../data/sound/sidwave.md#pattern-effects).
+
+With `frame_rate: 2` the arpeggio changes note every two video frames, about 25 times a second.
+
+Try this: make `frame_rate` 1 or 4, or raise the vibrato `depth` to 0.6.
 
 ## 6. Filter sweep and pulse width modulation
 
@@ -122,6 +142,10 @@ wave.
 
 The chip declares which voice owns the filter: `filter: { owner: v2, route: [2] }`. See
 [Filter model](../data/sound/sidwave.md#filter).
+
+A filter needs the chip `model`, because the 6581 and the 8580 differ.
+
+Try this: set the sweep to "-900 over 8 steps", or raise `speed` of pwm_sweep to 2.
 
 ## 7. Songs and a sound effect for a game
 
@@ -147,7 +171,11 @@ songs:
 ```
 
 See [Songs](../data/sound/sidwave.md#songs) and [Effects](../data/sound/sidwave.md#effects), and
-[Using the player in a game](../README.md#using-the-player-in-a-game).
+[Using the player in a game](game.md).
+
+The title loops. The jingle has `loop: false`, so it plays once and ends.
+
+Try this: add a third song, or make the coin effect one step longer with another { freq: ... } line.
 
 ## 8. Two SIDs and an echo
 
@@ -163,8 +191,30 @@ A second SID chip adds three voices and a stereo position. An `echo` voice repea
 
 See [Multiple SIDs](../data/sound/sidwave.md#several-sids) and [Echo and unison](../data/sound/sidwave.md#echo-unison-and-follower-voices).
 
+This score needs a second SID at $D420, for example on an Ultimate 64 or in VICE with a second SID enabled. The pan
+names are for an Ultimate machine; on a real C64 with two SIDs the hardware decides.
+
+Try this: set `delay_beats` to 0.5 (an eighth note) or 1.5, or make the echo quieter with `volume: 0.3`.
+
 ## Where to go next
 
 The larger scores in `data/sound/examples/` show the same ideas at full length: `chiptune_drive` for a complete tune,
 `arp_ballad` for chord arpeggios, `stereo_echo` for two SIDs, and `game_songs` for songs in a game. Run
-`sidwave examples` for the list. The header of each one explains what to listen for.
+`sidwave examples` for the list. The header of each one names one thing to look at.
+
+## The bundled examples
+
+The package ships 15 example scores in [`sidwave/data/sound/examples`](../data/sound/examples). `sidwave examples <name> -o <dir>` writes one out. Their headers describe technique and form. A few starting points:
+
+| Score | Shows |
+| --- | --- |
+| `chiptune_drive`, `ambient_filter`, `funk_bass` | Typical single-SID styles. |
+| `acid_line` | Filter accents. |
+| `arp_ballad` | Chord arpeggios and pulse-width modulation. |
+| `drum_and_bass` | Multispeed breakbeats. |
+| `digi_groove` | CIA2 volume samples (PRG or RSID). |
+| `metal_sync` | Sync, ring modulation and pitch bends. |
+| `chamber_waltz` | 3/4 time and counterpoint. |
+| `title_fanfare` | Two SIDs, filtered brass, a held cadence. |
+| `game_songs` | Three songs in one player. |
+| `ultisid_orchestra`, `wall_of_sid` | 24 and 27 voices on several SIDs. |
