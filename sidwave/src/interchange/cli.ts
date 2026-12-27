@@ -215,7 +215,7 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
       if (target === "-") { io.outBytes(result.bytes); printLines(io, lines, "err"); return 0; }
       const written = writeOutput(io, path, target, result.bytes);
       const { bytes: _bytes, ...info } = result;
-      return done({ file, format, output: written, bytes: result.bytes.length, ...info }, `${written}: GoatTracker GTS5, ${result.voices} channels, ${result.rows} rows, ${result.ticksPerRow} calls per row`);
+      return done({ file, format, output: written, bytes: result.bytes.length, ...info }, `${written}: GoatTracker GTS5, ${result.voices} channel${result.voices === 1 ? "" : "s"}, ${result.rows} rows, ${result.ticksPerRow} calls per row`);
     }
     if (format === "cheesecutter") {
       const driverFile = a.flags.get("--driver");
