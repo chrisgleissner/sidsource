@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../sidwave/dist/sidwave.js";
 import { arrangeSidwave, compileSidwaveToPrg, compileSidwaveToSid } from "../sidwave/dist/sidwaveCompiler.js";
 import { fingerprint } from "./fingerprint.mjs";
-import { formatsTable } from "./formats.mjs";
+import { formatNames } from "./formats.mjs";
 import { buildGuide } from "./guide.mjs";
 import { scoreMap } from "./src/score-map.js";
 import { SONGS } from "./songs.mjs";
@@ -66,7 +66,6 @@ writeFileSync(join(out, "THIRD-PARTY.txt"), [
 
 // ---- the example songs, compiled once, so that listening and downloading need no compiler ----
 const html = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const example = (name) => readFileSync(join(root, "sidwave/data/sound/examples", `${name}.yaml`), "utf8");
 
 /** Compiles `source` to songs/<key>.sid and what the player and the score view need to know about it. */
@@ -97,21 +96,20 @@ if (reordered === opening) throw new Error("arp_ballad has no chorus in a one-li
 compile("hero", reordered);
 
 const songs = [];
-for (const { name, about, listen = true } of SONGS) {
+for (const { name, listen = true } of SONGS) {
   const source = example(name);
   const { meta, result, sid } = compile(name, source);
   writeFileSync(join(out, "songs", `${name}.prg`), result.prg);
   writeFileSync(join(out, "songs", `${name}.yaml`), source);
   if (listen) writeFileSync(join(out, "songs", `${name}.svg`), await fingerprint(sid, result.durationSeconds));
-  const turbo = result.requiresTurbo ? " · needs a faster CPU than a C64" : "";
-  songs.push({ ...meta, name, about, listen, turbo, prgBytes: result.prg.length });
+  const turbo = result.requiresTurbo;
+  songs.push({ ...meta, name, listen, turbo });
 }
 
 const row = (song) => `    <li>
       ${song.listen ? `<button type="button" class="listen" data-listen="${song.name}" aria-label="Play ${html(song.title)}">Play</button>` : "<span></span>"}
-      <div class="title"><h3>${html(song.title)}</h3><p class="facts">${clockText(song.duration)} · PRG ${(song.prgBytes / 1024).toFixed(1)} KB${song.turbo}</p></div>
+      <div class="title"><h3>${html(song.title)}</h3>${song.turbo ? '<p class="facts">Needs a faster CPU</p>' : ""}</div>
       ${song.listen ? `<img class="print" src="songs/${song.name}.svg" loading="lazy" width="600" height="72" alt="Loudness of the three voices${song.sids > 1 ? " of the first SID" : ""} over the length of ${html(song.title)}">` : `<span class="print"></span>`}
-      <p class="about">${html(song.about)}</p>
       <p class="get"><a href="songs/${song.name}.prg" download aria-label="${html(song.title)}, PRG">.prg</a><a href="songs/${song.name}.sid" download aria-label="${html(song.title)}, SID">.sid</a><a href="songs/${song.name}.yaml" download aria-label="${html(song.title)}, score">score</a></p>
     </li>`;
 const FIRST = 5;
@@ -124,8 +122,7 @@ const rasterHtml = `  <div class="screen">
   </div>
   <div class="raster-text">
     <label>Song <select id="raster-song">${costs.map((c) => `<option>${html(c.title)}</option>`).join("")}</select></label>
-    <p id="raster-text" role="status">${html(costs[0].title)}: at most ${costs[0].cycles * costs[0].calls} of 19,656 cycles a frame.</p>
-    <p>Coders measure a player by changing the border colour when it starts and changing it back when it returns. The picture does that with the compiler's estimate of the worst call, as if the call began at the top of the picture. The estimate leaves out the interrupt entry and the cycles the video chip takes.</p>
+    <p id="raster-text" role="status">Yellow marks the player's longest frame, up to ${costs[0].cycles * costs[0].calls} cycles.</p>
   </div>
   <script type="application/json" id="raster-data">${JSON.stringify(costs).replace(/</g, "\\u003c")}</script>`;
 
@@ -136,7 +133,7 @@ const index = readFileSync(join(site, "src/index.html"), "utf8")
   .replaceAll("<!--GUIDE-PDF-->", pdfLink)
   .replace("<!--SONGS-->", () => songsHtml)
   .replace("<!--RASTER-->", () => rasterHtml)
-  .replace("<!--FORMATS-->", () => formatsTable());
+  .replace("<!--FORMATS-->", () => formatNames());
 writeFileSync(join(out, "index.html"), index);
 if (!existsSync(join(out, "assets/hero-wide.webm"))) console.warn("No recordings yet: run `npm run record:site`.");
 console.log(`Built ${out}: ${songs.length} songs; guide with ${guide.playable} playable listings${guide.hasPdf ? " and the PDF" : ""}.`);

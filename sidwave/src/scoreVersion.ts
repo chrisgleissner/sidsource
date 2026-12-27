@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2025-2026 Christian Gleissner
+// See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
+
+import { traceDocument } from "./compose/trace.js";
+import { parseSidwave, SIDWAVE_LATEST_VERSION, SIDWAVE_VERSION } from "./sidwave.js";
+import type { SidwaveReadOptions } from "./sidwavePcm.js";
+import { compileSidwaveToPrg, type CompileResult } from "./sidwaveCompiler.js";
+
+function equal<T extends Uint8Array | Uint32Array | Int32Array>(a: T | undefined, b: T | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/** Prefer the latest header only when the old and new players produce the same writes on every call. */
+export function upgradeScoreVersion(text: string, options: {
+  readOptions?: SidwaveReadOptions;
+  loop?: boolean;
+  baseline?: CompileResult;
+} = {}): string {
+  const header = /^sidwave:[ \t]*(["']?)1\.7\1(?=[ \t]*(?:#|\r?$))/m;
+  const candidate = text.replace(header, (_header, quote: string) => `sidwave: ${quote}${SIDWAVE_LATEST_VERSION}${quote}`);
+  if (candidate === text) return text;
+  try {
+    const before = parseSidwave(text, options.readOptions);
+    if (before.version !== SIDWAVE_VERSION) return text;
+    const after = parseSidwave(candidate, options.readOptions);
+    const compileOptions = options.loop === undefined ? {} : { loop: options.loop };
+    const a = options.baseline ?? compileSidwaveToPrg(before, compileOptions);
+    const b = compileSidwaveToPrg(after, compileOptions);
+    if (equal(a.prg, b.prg) && equal(a.sampler?.bank.bytes, b.sampler?.bank.bytes)) return candidate;
+    if (a.sampler || b.sampler) return text;
+    if (before.songs) return text;
+    const left = traceDocument(before, { compiled: a });
+    const right = traceDocument(after, { compiled: b });
+    if (a.durationSeconds === b.durationSeconds && equal(left.initWrites, right.initWrites) &&
+      equal(left.starts, right.starts) && equal(left.writes, right.writes)) return candidate;
+  } catch {
+    // A score that cannot be compiled in both versions cannot be checked here.
+  }
+  return text;
+}

@@ -188,6 +188,7 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const writeStart = now();
   const written = await target.write!({
     doc, yaml: read.yaml, plan, song: song0,
+    ...(options.readOptions ? { readOptions: options.readOptions } : {}),
     ...(options.seconds === undefined ? {} : { seconds: options.seconds }), ...(options.model ? { model: options.model } : {}), ...(options.driver ? { driver: options.driver } : {}),
     ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}),
   });

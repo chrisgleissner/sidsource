@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runCli } from "../src/cli.js";
-import { parseSidwave } from "../src/sidwave.js";
+import { parseSidwave, SIDWAVE_LATEST_VERSION } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { buildGridScore, GridScoreError } from "../src/interchange/gridScore.js";
 import { noteChangeToSet } from "../src/interchange/program/index.js";
@@ -93,7 +93,7 @@ test("aligned voices give shared sections on a timeline with +N, *count and loop
   assert.equal(out.layout, "timeline");
   assert.deepEqual(out.losses, []);
   assert.equal(out.yaml, `
-sidwave: "1.7"
+sidwave: "${SIDWAVE_LATEST_VERSION}"
 title: Aligned
 tempo: {frames: [6]}
 mode: PAL
@@ -117,7 +117,7 @@ test("non-aligned voices give per-voice order lists in tracks with their own loo
   assert.deepEqual(out.losses, []);
   // Voice 1 loops to its third entry: item 4 of "00 01 01 00-3". Voice 2 loops to the first repeat of "03+12": item 2.
   assert.equal(out.yaml, `
-sidwave: "1.7"
+sidwave: "${SIDWAVE_LATEST_VERSION}"
 title: Tracks
 tempo: {frames: [6]}
 mode: PAL
@@ -246,7 +246,7 @@ test("a song with a voice tempo, a mid-note change and a register slide keeps it
   const out = trackerSongToScore(song, { title: "New", instruments });
   assert.equal(out.layout, "tracks");
   assert.deepEqual(out.losses, []);
-  assert.match(out.yaml, /^sidwave: "1.7"$/m);
+  assert.equal(parseSidwave(out.yaml).version, SIDWAVE_LATEST_VERSION);
   assert.match(out.yaml, /^tempo: \{frames: \[6, 5\]\}$/m);
   assert.match(out.yaml, /v2: \{play: 02 03\+12\*3, loop_to: 2, tempo: \{frames: \[3\]\}\}/);
   assert.match(out.yaml, /slide:\n\s+add: -40/);
@@ -291,7 +291,7 @@ test("the grid builder writes set changes and frame-grid bars", () => {
     title: "Grid", mode: "PAL", grid: 0.25, header: ["head"], validate: true, losses, bars, instruments: { lead: { waveform: "pulse" } },
     voices: [{ name: "V", cells: [...rows([note(60), { kind: "tie", set: { call: 0, slide: { kind: "semitone", semitones: 2, calls: 4 }, volume: 20 } }]), ...rows([note(62)])] }],
   });
-  assert.match(text, /^# head\nsidwave: "1.7"\n/);
+  assert.ok(text.startsWith(`# head\nsidwave: "${SIDWAVE_LATEST_VERSION}"\n`));
   assert.match(text, /^tempo: \{frames: \[6, 5\]\}$/m);
   assert.match(text, /tempo: \{frames: \[5\]\}/);
   assert.match(text, /\{note: "~", set: \{volume: 15\}\}/);
@@ -331,7 +331,7 @@ test("command line: --max-version is refused with the version it was removed in"
     for (const version of ["1.5", "2.0"]) {
       const bad = await run("convert", "song.yaml", "--to", "midi", "--max-version", version);
       assert.equal(bad.code, 2);
-      assert.match(bad.err, /--max-version was removed in sidwave 0\.13\.0: every imported score is SIDWave 1\.7; use sidwave 0\.12\.1 for older versions/);
+      assert.match(bad.err, /--max-version was removed in sidwave 0\.13\.0: the importer chooses the score version; use sidwave 0\.12\.1 for older versions/);
     }
     assert.equal((await run("convert", "song.yaml", "--to", "midi")).code, 0);
   } finally {

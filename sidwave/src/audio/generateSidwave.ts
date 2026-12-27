@@ -2,6 +2,9 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
+import YAML from "yaml";
+import { upgradeScoreVersion } from "../scoreVersion.js";
+import { SIDWAVE_LATEST_VERSION } from "../sidwave.js";
 import { type SystemMode } from "../sidwave.js";
 import { composeSidwave } from "../compose/compose.js";
 
@@ -76,5 +79,7 @@ export function generateSidwave(options: GenerateOptions) {
     warnings.push(`option "${name === "preset" ? `preset: ${options.preset}` : name}" belongs to the version 1 generator and is ignored by composer 2`);
   }
   if (options.profile !== undefined && options.style !== undefined) warnings.push(`option "style" only selects a default profile and is ignored because profile "${options.profile}" was given`);
-  return { ...result, warnings };
+  const text = YAML.stringify(result.score);
+  const score = upgradeScoreVersion(text) === text ? result.score : { ...result.score, sidwave: SIDWAVE_LATEST_VERSION };
+  return { ...result, score, warnings };
 }

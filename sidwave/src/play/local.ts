@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// The local target: the libsidplayfp engine renders in slices of 20 ms into the standard input of an audio player that
-// is installed on the system. The player's consumption paces the render, so sound starts after the first slice.
+// The local target renders in 20 ms slices. Streaming players receive slices on stdin.
+// Built-in macOS and Windows players read bounded WAV files.
 
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, isAbsolute, join, resolve } from "node:path";
 import { SidwaveOperationError } from "../cliCore.js";
 import type { SidClock, SidEngine } from "../engine/types.js";
-import { exitOf, outputTail, spawnTracked, stopChild } from "./children.js";
+import { exitOf, makeTempDir, outputTail, removeTempDir, spawnTracked, stopChild } from "./children.js";
 import { deferred, type Playback } from "./types.js";
 
 export interface AudioPlayer {
@@ -18,6 +18,7 @@ export interface AudioPlayer {
   /** "raw": 16-bit little-endian mono PCM on standard input. "wav": the same after a WAV header of unknown length. */
   input: "raw" | "wav";
   args(sampleRate: number): string[];
+  fileArgs?(file: string): string[];
 }
 
 type PlayerKind = Omit<AudioPlayer, "name" | "command">;
@@ -30,6 +31,14 @@ const PLAYERS: Record<string, PlayerKind> = {
   ffplay: { input: "wav", args: () => ["-nodisp", "-autoexit", "-loglevel", "error", "-fflags", "nobuffer", "-probesize", "32", "-i", "-"] },
   mpv: { input: "wav", args: () => ["--no-video", "--really-quiet", "--cache=no", "-"] },
   play: { input: "raw", args: (rate) => ["-q", "-t", "raw", "-e", "signed", "-b", "16", "-r", String(rate), "-c", "1", "-"] },
+};
+
+const FILE_PLAYERS: Record<string, NonNullable<AudioPlayer["fileArgs"]>> = {
+  afplay: (file) => [file],
+  powershell: (file) => {
+    const script = `$ErrorActionPreference = 'Stop'; (New-Object System.Media.SoundPlayer -ArgumentList '${file.replace(/'/g, "''")}').PlaySync()`;
+    return ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")];
+  },
 };
 
 /** The players that are searched for on PATH, in this order. */
@@ -78,21 +87,32 @@ export function findProgram(nameOrPath: string, cwd: string, pathValue?: string)
 export function findAudioPlayer(choice?: string, options: { cwd?: string; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform } = {}): AudioPlayer {
   const env = options.env ?? process.env;
   const cwd = options.cwd ?? process.cwd();
+  const platform = options.platform ?? process.platform;
   const wanted = choice ?? (env.SIDWAVE_PLAYER || undefined);
   if (wanted !== undefined) {
-    const command = findProgram(wanted, cwd, env.PATH);
+    const command = findProgram(wanted, cwd, env.PATH) ??
+      (platform === "win32" && !/\.exe$/i.test(wanted) ? findProgram(`${wanted}.exe`, cwd, env.PATH) : undefined);
     if (!command) {
       throw new SidwaveOperationError("engine_unavailable", `audio player "${wanted}" was not found or is not executable; give a path or the name of a program on PATH with --player`);
     }
     const name = basename(command).replace(/\.exe$/i, "");
     const kind: PlayerKind = Object.prototype.hasOwnProperty.call(PLAYERS, name) ? PLAYERS[name]! : { input: "wav", args: () => [] };
-    return { name, command, ...kind };
+    const fileArgs = Object.prototype.hasOwnProperty.call(FILE_PLAYERS, name) ? FILE_PLAYERS[name] : undefined;
+    return { name, command, ...kind, ...(fileArgs ? { fileArgs } : {}) };
   }
   for (const name of AUDIO_PLAYERS) {
-    const command = findOnPath(name, env.PATH);
+    const command = (platform === "win32" ? findOnPath(`${name}.exe`, env.PATH) : undefined) ?? findOnPath(name, env.PATH);
     if (command) return { name, command, ...PLAYERS[name]! };
   }
-  throw new SidwaveOperationError("engine_unavailable", noPlayerMessage(options.platform));
+  const native = platform === "darwin" ? "afplay" : platform === "win32" ? "powershell" : undefined;
+  if (native) {
+    const system = env.SystemRoot ?? env.SYSTEMROOT;
+    const builtIn = native === "afplay" ? "/usr/bin/afplay"
+      : system && join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const command = builtIn && isProgram(builtIn) ? builtIn : findOnPath(native === "afplay" ? native : "powershell.exe", env.PATH);
+    if (command) return { name: native, command, input: "wav", args: () => [], fileArgs: FILE_PLAYERS[native]! };
+  }
+  throw new SidwaveOperationError("engine_unavailable", noPlayerMessage(platform));
 }
 
 /** A WAV header whose sizes say "until the end of the stream". */
@@ -129,6 +149,7 @@ export interface LocalPlaybackOptions {
 }
 
 export function startLocalPlayback(options: LocalPlaybackOptions): Playback {
+  if (options.player.fileArgs) return startFilePlayback(options, options.player.fileArgs);
   const { player, engine } = options;
   const sampleRate = options.sampleRate ?? 44_100;
   const skipSeconds = options.skipSeconds ?? 0;
@@ -214,6 +235,88 @@ export function startLocalPlayback(options: LocalPlaybackOptions): Playback {
       stopped = true;
       abort.abort();
       await stopChild(child);
+      await finished;
+    },
+  };
+}
+
+/** Native players take complete WAV files. Render ahead by at most one chunk and keep the same engine session. */
+function startFilePlayback(options: LocalPlaybackOptions, args: NonNullable<AudioPlayer["fileArgs"]>): Playback {
+  const { player, engine } = options;
+  const sampleRate = options.sampleRate ?? 44_100;
+  const skipSeconds = options.skipSeconds ?? 0;
+  const started = deferred(), done = deferred();
+  const abort = new AbortController();
+  const dir = makeTempDir();
+  let child: ReturnType<typeof spawnTracked> | undefined;
+  let current: Promise<void> | undefined;
+  let part = 0;
+  let samples = 0;
+  let chunks: Buffer[] = [];
+
+  const playChunk = async () => {
+    const header = streamingWavHeader(sampleRate);
+    header.writeUInt32LE(samples * 2 + 36, 4);
+    header.writeUInt32LE(samples * 2, 40);
+    const file = join(dir, `${part++ % 2}.wav`);
+    writeFileSync(file, Buffer.concat([header, ...chunks]));
+    samples = 0;
+    chunks = [];
+    await current;
+    if (abort.signal.aborted) return;
+    const playing = spawnTracked(player.command, args(file), { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    child = playing;
+    const tail = outputTail(playing);
+    current = exitOf(playing).then(({ code, error, signal }) => {
+      if (!abort.signal.aborted && (error || (code !== 0 && signal !== "SIGINT"))) {
+        const how = error?.message ?? (signal ? `ended by ${signal}` : `exited with status ${code}`);
+        throw new SidwaveOperationError("engine_unavailable", `audio player ${player.name} ${how}${tail() ? `: ${tail()}` : ""}`);
+      }
+    });
+    // The render can still be filling the next chunk when the player exits.
+    void current.catch(() => abort.abort());
+    started.resolve();
+  };
+
+  const run = async () => {
+    let skip = Math.round(skipSeconds * sampleRate);
+    const total = skipSeconds + options.seconds;
+    try {
+      await engine.render({
+        sid: options.sid, seconds: total, maxSeconds: total, sampleRate, channels: 1, signal: abort.signal,
+        ...(options.song === undefined ? {} : { song: options.song }),
+        ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}),
+        onSamples: async (slice) => {
+          const from = Math.min(skip, slice.length);
+          skip -= from;
+          if (from === slice.length || abort.signal.aborted) return;
+          chunks.push(Buffer.from(new Uint8Array(slice.buffer, slice.byteOffset + from * 2, (slice.length - from) * 2)));
+          samples += slice.length - from;
+          if (samples >= sampleRate * (part === 0 ? 1 : 30)) await playChunk();
+        },
+      });
+      if (samples && !abort.signal.aborted) await playChunk();
+      await current;
+    } catch (error) {
+      if (!abort.signal.aborted) throw error;
+      // An interrupted render is expected after stop. Still report a player failure.
+      await current;
+    } finally {
+      if (child) await stopChild(child);
+      removeTempDir(dir);
+    }
+  };
+  const finished = run().then(
+    () => { started.resolve(); done.resolve(); },
+    (error: unknown) => { started.reject(error); done.reject(error); },
+  );
+  return {
+    started: started.promise,
+    done: done.promise,
+    detail: `local audio through ${player.name}`,
+    async stop() {
+      abort.abort();
+      if (child) await stopChild(child);
       await finished;
     },
   };

@@ -17,7 +17,8 @@ import type { PlayTarget } from "./play/types.js";
 
 const SHARED_OPTIONS = `Targets:
   --target local             (default) The libsidplayfp engine renders into an audio player of the system: paplay,
-                             pw-play, aplay, ffplay, mpv or sox (play), the first one found on PATH.
+                             pw-play, aplay, ffplay, mpv or SoX (play). macOS can use afplay and Windows
+                             can use PowerShell if none of those players are found.
       --player <name|path>       Use this player (or SIDWAVE_PLAYER). A program with another name gets a WAV stream on
                                  standard input.
       --model 6581|8580          Force the SID model.

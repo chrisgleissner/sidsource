@@ -36,17 +36,20 @@ voices restart together and the sound stops for two frames. In this file that is
 
 | Sign | Likely cause | Do this |
 |------------------------|------------------------|----------------------------------------|
-| `watch` reports that no player was found | No audio program is installed | Install one of `paplay`, `pw-play`, `aplay`, `ffplay`, `mpv`, `sox` |
+| Play reports no audio program on Linux | No supported player is on the search path | Install `aplay` from `alsa-utils`, or use `sidwave render` to make a WAV |
 | A voice is silent | Its layer is missing from the section | Add it to `layers` |
 | A voice is very quiet | A filter below its notes | Raise `cutoff_base`, or route another voice |
 | Notes start late or weakly | A slow release before a fast attack | Keep the hard restart; see `release_start` |
 | Sound differs on the C64 | 6581 against 8580 | Name `model` in `sids` |
 | A PRG returns to BASIC at once | The score has `cpu: turbo` | Play it on an Ultimate, or reduce its work |
+| A note dies almost at once | Decay and sustain are both 0 | Raise sustain to hold the note while the gate is open |
+| A speed 2 export runs at half speed in GoatTracker | The song file does not store the speed multiplier | Start GoatTracker with `-S2` |
+| A fourth voice fails to compile | Each SID has three voices | Declare a second chip in `sids` |
 
 ## When the text is read differently
 
 A line of YAML that starts with `-` is an item of a list. A `#` after a space begins a comment, so `C#4` is a note and
-`C #4` is not. A bare `-` inside braces must be written `"-"`. Keep the indentation: two spaces for each level.
+`C #4` is not. Inside brackets, write a rest as `"-"`. Keep the indentation: two spaces for each level.
 
 **One thing to change:** in `floor`, write `- "E2 B2 E3 |"` for the first bar. The compiler names the bar that is a
 beat short.

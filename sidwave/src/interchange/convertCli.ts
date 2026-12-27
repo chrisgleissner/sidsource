@@ -91,7 +91,7 @@ async function convertCommand(args: string[], io: CliIo): Promise<number> {
 async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   if (wantsHelp(args)) { io.out(CONVERT_DETAIL); return EXIT_OK; }
   if (args.some((arg) => arg === "--max-version" || arg.startsWith("--max-version="))) {
-    throw new UsageError("--max-version was removed in sidwave 0.13.0: every imported score is SIDWave 1.7; use sidwave 0.12.1 for older versions");
+    throw new UsageError("--max-version was removed in sidwave 0.13.0: the importer chooses the score version; use sidwave 0.12.1 for older versions");
   }
   const a = parseFlags(args, VALUED, BARE);
   if (a.positional.length < 1 || a.positional.length > 2) throw new UsageError("convert needs an input file and optionally an output file: sidwave convert <in> [<out>] [--to <format>]");

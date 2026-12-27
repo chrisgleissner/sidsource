@@ -23,6 +23,7 @@ export interface DocTrace {
   starts: Uint32Array;
   writes: Uint32Array;
   initCycles: number;
+  initWrites: Uint32Array;
   /**
    * SIDWave 1.7, a score with the Ultimate Audio sampler: `samplerWrites[samplerStarts[i]..samplerStarts[i + 1])` are the
    * writes of call i to `$DF20-$DFFF`, each `(offset from $DF20) << 8 | value`. Absent for other scores.
@@ -206,6 +207,7 @@ export function traceDocument(doc: ParsedSidwave, options: TraceOptions = {}): D
     samplerWrites[samplerCount++] = (offset << 8) | value;
   });
   const initCycles = cpu.call(compile.initAddress);
+  const initWrites = writes.slice(0, count);
   const samplerInitWrites = samplerWrites.slice(0, samplerCount);
   count = 0;
   samplerCount = 0;
@@ -218,7 +220,7 @@ export function traceDocument(doc: ParsedSidwave, options: TraceOptions = {}): D
     cycles[i] = cpu.call(compile.playAddress);
   }
   starts[total] = count;
-  const result: DocTrace = { compile, callCount: total, cycles, starts, writes: writes.subarray(0, count), initCycles };
+  const result: DocTrace = { compile, callCount: total, cycles, starts, writes: writes.subarray(0, count), initCycles, initWrites };
   if (!compile.sampler) return result;
   samplerStarts[total] = samplerCount;
   return { ...result, samplerInitWrites, samplerStarts, samplerWrites: samplerWrites.subarray(0, samplerCount), samplerSpans: compile.sampler.spans };

@@ -142,8 +142,6 @@ $("#engine").addEventListener("change", (event) => player.setEngine(event.target
 
 // The small player is fixed to the bottom: the page keeps that much room free below its end.
 new ResizeObserver(() => document.documentElement.style.setProperty("--player", `${mini.offsetHeight}px`)).observe(mini);
-$("#to-trackers").addEventListener("click", () => { $("#trackers").open = true; });
-if (location.hash === "#trackers") $("#trackers").open = true;
 
 // ---- your first tune ----------------------------------------------------------------
 
@@ -213,7 +211,6 @@ async function compileEditor() {
     status.textContent = `Compiled: ${built.prg.length} bytes of C64 program.${built.lint.length ? ` Lint: ${built.lint[0].message}.` : ""}`;
     const sounds = built.voices.filter((v) => v.adsr);
     $("#lesson-values").textContent = sounds.length ? `Voice 1: ${envelopeText(sounds[0].adsr)}` : "";
-    $("#take-sys").textContent = `SYS ${built.entry}`;
     return built;
   } catch (error) {
     if (mine !== step || source !== editor.value) return undefined;
@@ -424,8 +421,8 @@ function drawRaster() {
   const share = Math.round((perFrame / 19656) * 100);
   const count = Math.ceil(lines);
   $("#raster-text").textContent = lines > 312
-    ? `${song.title} needs up to ${perFrame.toLocaleString("en-US")} cycles a frame, more than the 19,656 a PAL frame has. It needs a faster machine, such as an Ultimate 64 or a C64 Ultimate.`
-    : `${song.title}: at most ${perFrame.toLocaleString("en-US")} of 19,656 cycles, ${count} of 312 raster lines, ${share} % of the frame.`;
+    ? `The player can exceed the 19,656 cycles in a PAL frame.`
+    : `Yellow marks the player's longest frame, up to ${perFrame.toLocaleString("en-US")} cycles.`;
   const canvas = $("#frame");
   const g = canvas.getContext("2d");
   const { width, height } = canvas;

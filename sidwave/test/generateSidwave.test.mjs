@@ -2,6 +2,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { generateSidwave } from "../src/audio/generateSidwave.js";
+import { SIDWAVE_LATEST_VERSION } from "../src/sidwave.js";
 import { composeSidwave } from "../src/compose/index.js";
 
 const base = { root: "C3", style: "funk", seed: 7, system: "PAL" };
@@ -9,8 +10,8 @@ const base = { root: "C3", style: "funk", seed: 7, system: "PAL" };
 test("without composer, generateSidwave runs the profile composer of the style", () => {
   const generated = generateSidwave(base);
   const composed = composeSidwave({ profile: generated.profile.name, seed: 7, system: "PAL", root: "C3" });
-  assert.deepEqual(generated.score, composed.score);
-  assert.equal(generated.score.sidwave, "1.7");
+  assert.deepEqual({ ...generated.score, sidwave: composed.score.sidwave }, composed.score);
+  assert.equal(generated.score.sidwave, SIDWAVE_LATEST_VERSION);
 });
 
 test("composer 1 and other composer values are refused with a pointer to sidwave 0.12.1", () => {

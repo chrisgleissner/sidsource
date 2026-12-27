@@ -21,18 +21,6 @@ const literal = (text) => text.replace(/[!-/:-@[-`{-~]/g, "\\$&");
 
 // ---------------------------------------------------------------- commands
 
-/** Commands that have neither an entry in the help text nor a help text of their own. */
-const UNDESCRIBED = {
-  retarget: "Convert a score to another video standard, SID model or number of SIDs and, with a budget, make it smaller or cheaper.",
-  reconstruct: "Recover a score from a SID tune or from a register dump.",
-  export: "Write a score or a SID tune in another format. See Moving music between editors.",
-  import: "Read a module or a music file of another program and write a score.",
-  formats: "List the formats that convert reads and writes, how each is detected and what it loses.",
-  info: "Say what kind of file this is and describe it.",
-  render: "Render a score or SID file to a WAV file.",
-  trace: "Write the SID register writes of a score or SID file.",
-};
-
 /** Breaks a usage line before an option, so that it fits the page. */
 function wrap(line, width = 78) {
   const out = [];
@@ -49,38 +37,27 @@ function wrap(line, width = 78) {
   return out;
 }
 
-/** The commands of the help text: name, usage lines and description, in the order of the usage block. */
+/** Read the overview for the command names and each command's help for its usage. */
 export function commands() {
-  const [usageBlock, after] = HELP.split(/\n(?=Commands:\n)/);
-  const [commandBlock] = after.split(/\n(?=Options:\n)/);
-  const usage = new Map();
-  let current;
-  for (const line of usageBlock.split("\n").slice(usageBlock.split("\n").indexOf("Usage:") + 1)) {
-    const start = /^ {2}sidwave ([a-z][a-z-]*)\b/.exec(line);
-    if (start) {
-      current = start[1];
-      if (!usage.has(current)) usage.set(current, []);
-      usage.get(current).push(line.slice(2));
-    } else if (/^ {10,}\S/.test(line) && current) usage.get(current).push(`        ${line.trim()}`);
-    else current = undefined;
-  }
-  const described = new Map();
-  let name;
-  for (const line of commandBlock.split("\n").slice(1)) {
-    const entry = /^ {2}([a-z][a-z-]*)( --target game)?(?: {2,}(.*))?$/.exec(line);
-    if (entry) {
-      name = entry[1];
-      described.set(name, [...(described.get(name) ?? []), entry[3] ?? ""]);
-    } else if (name && /^ {13}/.test(line)) described.get(name).push(line.trim());
-  }
-  return [...usage].map(([command, lines]) => {
-    let text = described.get(command)?.join(" ").trim();
-    if (!text) {
-      const own = spawnSync(process.execPath, [BIN, command, "--help"], { encoding: "utf8" }).stdout;
-      const first = new RegExp(`^sidwave ${command}: (?!compile SIDWave scores)(.+)`).exec(own);
-      text = first ? `${first[1][0].toUpperCase()}${first[1].slice(1).replace(/\.?$/, ".")}` : UNDESCRIBED[command];
+  const listing = HELP.slice(HELP.indexOf("\nWrite "), HELP.indexOf("\nOptions:"));
+  const names = listing.trim().split("\n").flatMap((line) =>
+    line.replace(/^[A-Z][A-Za-z]+\s{2,}/, "").trim().split(/ {2,}/).filter(Boolean).map((item) => item.split(" ")[0]));
+  const start = HELP.split("\n").filter((line) => /^  sidwave /.test(line)).map((line) => line.trim().split(" ")[1]);
+  return [...new Set([...start, ...names])].map((command) => {
+    const help = spawnSync(process.execPath, [BIN, command, "--help"], { encoding: "utf8" });
+    if (help.status !== 0) throw new Error(`Cannot read help for sidwave ${command}`);
+    const [first, ...lines] = help.stdout.trim().split("\n");
+    const usageStart = lines.findIndex((line) => /^Usage:/.test(line));
+    const usageLines = usageStart === -1 ? [first, ...lines] : lines.slice(usageStart + 1);
+    const usage = [];
+    for (const line of usageLines) {
+      if (line.trim().startsWith(`sidwave ${command} `)) usage.push(line.trim());
+      else if (usage.length) break;
     }
-    return { command, usage: lines.filter((l) => !/^\s*(sidwave )?GoatTracker:/.test(l)).flatMap((l) => wrap(l)), text };
+    const text = first.startsWith(`sidwave ${command}: `)
+      ? first.slice(command.length + 10)
+      : lines.find((line) => /^[A-Z][a-z].*\.$/.test(line)) ?? "";
+    return { command, usage: (usage.length ? usage : [`sidwave ${command} --help`]).flatMap((line) => wrap(line)), text };
   });
 }
 

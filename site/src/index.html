@@ -33,19 +33,19 @@
   </nav>
 </header>
 <main id="main">
-<noscript><p class="wrap notice">Playing and editing need JavaScript. The text and every download on this page work without it.</p></noscript>
+<noscript><p class="wrap notice">Playing and editing need JavaScript.</p></noscript>
 
 <section class="hero wrap" aria-labelledby="h-hero">
   <div class="pitch">
     <!-- 1982: the Commodore 64 with its SID 6581 went on sale that year. Source: https://en.wikipedia.org/wiki/Commodore_64 -->
     <h1 id="h-hero">In 1982 a chip gave a home computer <em>three voices</em>.</h1>
     <p class="lead">People are still finding out what they can say.</p>
-    <p class="what">SIDWave is a music language and compiler for that chip, the SID of the Commodore 64. Write a score as text, hear it here, and take home a file that plays on a C64.</p>
+    <p class="what">Write C64 SID music as text.</p>
     <p class="actions">
       <button type="button" class="main" id="hero-play" data-song="arp_ballad">Play “A Window in Rain”</button>
-      <a class="next" href="#first-tune">Your first tune in five minutes</a>
+      <a class="next" href="#first-tune">Your first tune</a>
     </p>
-    <p class="aside"><a href="#trackers" id="to-trackers">I already write SID music</a></p>
+    <p class="aside"><a href="guide/03-from-your-tracker.html">I already write SID music</a></p>
     <p class="notice" id="hero-error" role="alert" hidden></p>
   </div>
 
@@ -74,7 +74,7 @@
 </section>
 
 <section class="wrap" id="first-tune" aria-labelledby="h-first">
-  <h2 id="h-first">Your first tune in five minutes</h2>
+  <h2 id="h-first">Your first tune</h2>
   <ol class="steps" id="step-tabs" aria-label="Steps"></ol>
   <div class="lesson">
     <div class="lesson-text">
@@ -88,29 +88,24 @@
       </p>
       <p class="values" id="lesson-values"></p>
       <div id="lesson-take" hidden>
-        <p class="keep">This is the whole song. It fits in an e-mail, and in twenty years you can still read it.</p>
         <p class="actions">
           <button type="button" id="take-prg">Download .prg</button>
           <button type="button" id="take-sid">Download .sid</button>
         </p>
-        <p>On your own computer, with the score saved as <code>tune.yaml</code>:</p>
-        <pre><code>npx sidwave compile tune.yaml
-npx sidwave compile tune.yaml --format sid</code></pre>
-        <p>On the C64: <code>LOAD"TUNE",8,1</code> then <code id="take-sys">SYS 2061</code>.</p>
-        <p><a href="guide/04-first-tune.html">User's Guide</a></p>
+        <p><a href="guide/04-first-tune.html">First tune guide</a></p>
       </div>
     </div>
     <div class="editor">
       <label for="score" class="visually-hidden">The score</label>
       <textarea id="score" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="20"></textarea>
-      <p class="status" id="status" role="status">The score compiles when you press Play or type.</p>
+      <p class="status" id="status" role="status"></p>
     </div>
   </div>
 </section>
 
 <section class="wrap" id="one-note" aria-labelledby="h-note">
   <h2 id="h-note">What one note is made of</h2>
-  <p class="intro">A SID musician does not pick a sound. They build it fifty times a second. Here is one bass note, C2. Move a value and hear it.</p>
+  <p class="intro">Play C2 and change its sound.</p>
   <div class="note-lab">
     <div class="controls">
       <fieldset class="waves">
@@ -133,16 +128,16 @@ npx sidwave compile tune.yaml --format sid</code></pre>
     </div>
     <div class="note-view">
       <figure><canvas id="note-whole" role="img" aria-label="The whole note, as rendered"></canvas>
-        <figcaption>The whole note: attack, decay, sustain while the gate is open, then release.</figcaption></figure>
+        <figcaption>The whole note</figcaption></figure>
       <figure><canvas id="note-zoom" role="img" aria-label="Four cycles of the note, as rendered"></canvas>
-        <figcaption>A magnified piece: the shape of the wave after the filter.</figcaption></figure>
+        <figcaption>Four cycles</figcaption></figure>
     </div>
   </div>
 </section>
 
 <section class="wrap big" id="chord" aria-labelledby="h-chord">
   <h2 id="h-chord">One voice, a whole chord</h2>
-  <p class="intro">One voice plays one note at a time. Change the note every few video frames and the ear hears a chord. Start slow, then speed up.</p>
+  <p class="intro">Speed up the notes until you hear a chord.</p>
   <div class="chord">
     <p class="notes" aria-label="The note the voice is playing now">
       <span data-note="4455">C</span><span data-note="5613">E</span><span data-note="6675">G</span>
@@ -152,7 +147,7 @@ npx sidwave compile tune.yaml --format sid</code></pre>
       <p class="actions"><button type="button" class="main" id="chord-play">Play the chord</button></p>
     </div>
     <figure class="frames"><canvas id="frames" role="img" aria-label="The note in the frequency register, video frame by video frame"></canvas>
-      <figcaption>The last two seconds of the voice, one column for each video frame, read from its frequency register.</figcaption></figure>
+    </figure>
     <pre><code id="chord-code">chord: { type: arpeggio, notes: [C4, E4, G4], frame_rate: 25 }</code></pre>
   </div>
 </section>
@@ -160,79 +155,86 @@ npx sidwave compile tune.yaml --format sid</code></pre>
 <section class="band" id="songs" aria-labelledby="h-songs">
   <div class="wrap">
   <h2 id="h-songs">Listen</h2>
-  <p class="intro">The example songs of SIDWave. Each is a score you can read, and a file you can load. The three traces beside a title are its three voices from the first second to the last.</p>
 <!--SONGS-->
   </div>
 </section>
 
 <section class="wrap wide" id="raster" aria-labelledby="h-raster">
-  <h2 id="h-raster">It has to run on the real thing</h2>
-  <p class="intro">A PAL C64 draws 50 frames a second, 312 raster lines each. The music player must fit into that time and leave room for your demo or game.</p>
+  <h2 id="h-raster">Player time</h2>
 <!--RASTER-->
-  <p>You get a PRG that runs on its own, a SID file for players, or a <a href="https://github.com/chrisgleissner/sidwave/tree/main/sidwave#using-the-player-in-a-game">player to call from your game</a>.</p>
 </section>
 
-<section class="wrap quiet" id="formats" aria-labelledby="h-formats">
-  <h2 id="h-formats">Your music is not locked in</h2>
-  <p class="intro">SIDWave reads and writes the files of other music tools. Every format has limits, listed below and by <code>sidwave formats</code>.</p>
+<section class="wrap" id="formats" aria-labelledby="h-formats">
+  <h2 id="h-formats">Formats</h2>
 <!--FORMATS-->
-  <details id="trackers">
-    <summary>I already write SID music: tracker words and their place in a score</summary>
-    <dl class="trackers">
-      <dt>Order list</dt><dd><code>sections</code> and <code>timeline</code>; <code>loop_to</code> names where the song starts again</dd>
-      <dt>Pattern</dt><dd><code>patterns</code> of a voice; <code>length</code> is beats for each entry, 0.25 is a sixteenth</dd>
-      <dt>ADSR</dt><dd><code>adsr: [0, 8, 5, 7]</code>, each value 0 to 15</dd>
-      <dt>Wave table</dt><dd><code>wavetable</code>: steps such as <code>{ wave: noise, note: C6, frames: 2 }</code>, 1 to 255 frames</dd>
-      <dt>Pulse table</dt><dd><code>pulsetable</code>: <code>{ set: 0..4095 }</code> and <code>{ add, frames }</code>, with <code>loop</code></dd>
-      <dt>Filter table</dt><dd><code>filtertable</code>: <code>cutoff</code> 0 to 2047 or in Hz, <code>resonance</code> 0 to 15, <code>type</code></dd>
-      <dt>Hard restart</dt><dd><code>hard_restart: { frames: 2, adsr: [0, 0, 0, 0] }</code> is the default; <code>test: true</code> holds the TEST bit</dd>
-      <dt>Gate off</dt><dd><code>gate_off</code>: 0 to 255 frames before the end of the note</dd>
-      <dt>Multispeed</dt><dd><code>speed</code>: 1 to 8 player calls a frame, or <code>call_rate</code>: 16 to 480 calls a second</dd>
-      <dt>Funk tempo</dt><dd><code>tempo: { frames: [6, 5], row: 0.25 }</code>, or <code>swing</code> from 0.5 to 0.75</dd>
-      <dt>Vibrato</dt><dd><code>depth</code> 0.03 to 6 semitones, <code>rate</code> 0.2 to 12 Hz, <code>delay</code> 0 to 255 frames</dd>
-    </dl>
-    <p><a href="https://github.com/chrisgleissner/sidwave/blob/main/sidwave/data/sound/sidwave.md">The language reference</a> gives every field, range and default.</p>
-  </details>
+  <p><a href="guide/14-moving.html">All formats and limits</a></p>
 </section>
 
-<section class="wrap split" id="tools" aria-labelledby="h-tools">
-  <div>
-  <h2 id="h-tools">For those who keep the music alive</h2>
-  <p class="intro">SIDWave edits SID file headers, reads and writes song length databases, reads STIL, and analyses tunes.</p>
-  </div>
-  <div>
-  <pre><code>sidwave sid info tune.sid
-sidwave songlengths lookup tune.sid --db Songlengths.md5
-sidwave stil query tune.sid --stil STIL.txt
-sidwave analyze tune.sid</code></pre>
-  <p class="actions"><label class="file">Look at one of your SID files<input type="file" id="sid-file" accept=".sid"></label></p>
-  <p class="aside">The file is read in your browser and is not sent anywhere.</p>
+<section class="wrap" id="tools" aria-labelledby="h-tools">
+  <h2 id="h-tools">SID file viewer</h2>
+  <p class="actions"><label class="file">Open a SID file<input type="file" id="sid-file" accept=".sid"></label></p>
   <div id="sid-info" hidden>
     <dl class="terms" id="sid-fields"></dl>
     <p class="actions"><button type="button" class="main" id="sid-play">Play it</button></p>
-    <p class="aside">This page has no C64 ROMs, so a tune that needs them can stay silent.</p>
+    <p>Tunes that need C64 ROMs may stay silent.</p>
   </div>
-  <p><a href="https://github.com/chrisgleissner/sidwave/blob/main/sidwave/doc/hvsc.md">Tools for collections</a> · <a href="https://github.com/chrisgleissner/sidwave/blob/main/sidwave/doc/analysis.md">Analysis</a></p>
-</div>
 </section>
 
 <section class="wrap big" id="start" aria-labelledby="h-start">
   <h2 id="h-start">Start</h2>
-  <p class="intro">You need Node.js 22.12 or later. This writes an example score and compiles it:</p>
-  <div class="copy"><pre><code id="cmd">npx sidwave examples chiptune_drive -o .
-npx sidwave compile chiptune_drive.yaml</code></pre><button type="button" id="copy">Copy</button></div>
-  <p class="links">
-    <a href="https://github.com/chrisgleissner/sidwave/blob/main/sidwave/doc/tutorial.md">Tutorial: eight lessons</a>
-    <a href="https://github.com/chrisgleissner/sidwave/blob/main/sidwave/data/sound/sidwave.md">Language reference</a>
-    <a href="https://github.com/chrisgleissner/sidwave">Source on GitHub</a>
-  </p>
+  <p>Use Node.js 22.12 or later. On Linux, install <code>aplay</code> (<code>alsa-utils</code>) if you have no audio player.</p>
+  <!-- first-path -->
+  <div class="copy"><pre><code id="cmd">npm install sidwave
+npx sidwave examples arp_ballad -o .
+npx sidwave play arp_ballad.yaml</code></pre><button type="button" id="copy">Copy</button></div>
+  <!-- /first-path -->
+  <p>Save a change while it plays. Press Ctrl-C to stop.</p>
+  <!-- first-path -->
+  <pre><code>npx sidwave watch arp_ballad.yaml</code></pre>
+  <!-- /first-path -->
+  <p>Make a PRG for a C64 or VICE.</p>
+  <!-- first-path -->
+  <pre><code>npx sidwave compile arp_ballad.yaml</code></pre>
+  <!-- /first-path -->
+</section>
+
+<section class="wrap" id="faq" aria-labelledby="h-faq">
+  <h2 id="h-faq">FAQ</h2>
+  <details><summary>Do I need a C64?</summary><p>No. Play in your browser or on your computer.</p></details>
+  <details><summary>Do I need to read music or program?</summary><p>No. Start by changing a note in the tutorial and listening.</p></details>
+  <details><summary>Can I bring my tracker songs?</summary><p>Yes, from supported trackers such as GoatTracker. Some effects change or are left out.</p></details>
+  <details><summary>Can I use my music in a game I sell?</summary><p>Yes. The Player Exception lets you ship the compiled player in your game under your own terms.</p></details>
+  <details><summary>Does it sound like a real C64?</summary><p>reSIDfp models the SID chip. Real chips can sound different.</p></details>
+  <details><summary>Is my file uploaded?</summary><p>No. The SID viewer reads your file in your browser.</p></details>
+  <details><summary>Which systems?</summary><p>Use the command line on Linux, macOS or Windows. The PRG runs on a C64 or in VICE.</p></details>
+  <details><summary>Why text?</summary><p>You can edit a score in a text editor and see what changed between versions.</p></details>
+</section>
+
+<section class="wrap" id="tips" aria-labelledby="h-tips">
+  <h2 id="h-tips">Tips</h2>
+  <h3>A rest in brackets fails to parse</h3>
+  <p>Quote a rest inside brackets. Write <code>[C4, "-", E4, "-"]</code>.</p>
+  <h3>A sharp note fails to parse</h3>
+  <p>The space in <code>C #4</code> starts a comment at the <code>#</code>. Write <code>C#4</code>.</p>
+  <h3>A note dies as soon as it starts</h3>
+  <p>Decay 0 drops quickly to sustain 0. Raise sustain, for example with <code>adsr: [0, 0, 8, 0]</code>.</p>
+  <h3>A filtered voice is very quiet</h3>
+  <p><code>FILTER-MUTED</code> can flag a low-pass cutoff below the notes. Raise the cutoff or take the voice out of the filter.</p>
+  <h3>The same score sounds different on another C64</h3>
+  <p>The 6581 and 8580 sound different. Name the chip with <code>model</code> in <code>sids</code>.</p>
+  <h3>GoatTracker plays the song at half speed</h3>
+  <p>The score uses <code>speed: 2</code>. Start GoatTracker with <code>-S2</code>.</p>
+  <h3>Play cannot find an audio program</h3>
+  <p>On Linux, install <code>aplay</code> if no supported player is available. You can also use <code>sidwave render</code> to write a WAV.</p>
+  <h3>The fourth voice will not compile</h3>
+  <p>Each SID has three voices. Add a second chip in <code>sids</code>.</p>
+  <p><a href="guide/17-trouble.html">Troubleshooting guide</a></p>
 </section>
 </main>
 
 <footer class="wrap">
   <p><a href="guide/">User's Guide</a><!--GUIDE-PDF--></p>
-  <p>SIDWave is free software under the GPL, version 2 or later. The sound on this page comes from <a href="engine/LICENSE">libsidplayfp-wasm</a> (<a href="engine/complete-source.tar.gz">complete source</a>). <a href="THIRD-PARTY.txt">Licences and notices</a>.</p>
-  <p>No cookies, no tracking, no requests to other sites.</p>
+  <p><a href="https://github.com/chrisgleissner/sidwave/blob/main/sidwave/doc/licensing.md">GPL-2.0-or-later with Player Exception</a> · <a href="THIRD-PARTY.txt">Third-party licences</a> · <a href="engine/complete-source.tar.gz">Emulator source</a></p>
 </footer>
 
 <aside class="player" id="player" aria-label="Player" hidden>
@@ -245,11 +247,10 @@ npx sidwave compile chiptune_drive.yaml</code></pre><button type="button" id="co
     <div class="panel">
       <label>SID engine
         <select id="engine">
-          <option value="sidlite">SIDLite (fast)</option>
-          <option value="residfp">reSIDfp (closest to the chip)</option>
+          <option value="sidlite">SIDLite</option>
+          <option value="residfp">reSIDfp</option>
         </select>
       </label>
-      <p>With reSIDfp you hear reSIDfp; the voice scopes stay on SIDLite.</p>
     </div>
   </details>
 </aside>

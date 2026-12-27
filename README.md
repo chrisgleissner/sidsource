@@ -12,15 +12,31 @@ Write Commodore 64 SID music as text and compile it to a C64 program or a SID fi
 
 ## Install and first tune
 
-You need Node.js 22.12 or later.
+Use Node.js 22.12 or later. On Linux, if you have no audio player, install `aplay` (the `alsa-utils` package).
 
+<!-- first-path -->
 ```sh
 npm install sidwave
-npx sidwave examples chiptune_drive -o .
-npx sidwave compile chiptune_drive.yaml
+npx sidwave examples arp_ballad -o .
+npx sidwave play arp_ballad.yaml
 ```
+<!-- /first-path -->
 
-The last command writes `chiptune_drive.prg`. Open it in VICE or run it on a C64. The compiler prints one expected warning, `LEVEL-NOOP`.
+Save a change to the score while it plays. Press Ctrl-C to stop.
+
+<!-- first-path -->
+```sh
+npx sidwave watch arp_ballad.yaml
+```
+<!-- /first-path -->
+
+Make `arp_ballad.prg` for a C64 or VICE.
+
+<!-- first-path -->
+```sh
+npx sidwave compile arp_ballad.yaml
+```
+<!-- /first-path -->
 
 ## A score
 

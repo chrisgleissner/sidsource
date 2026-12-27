@@ -5,6 +5,7 @@
 
 import type { SidEmulation, SidEngine } from "../engine/types.js";
 import type { ParsedSidwave } from "../sidwave.js";
+import type { SidwaveReadOptions } from "../sidwavePcm.js";
 import type { Loss } from "./loss.js";
 import type { ScorePlanResult, TargetCaps } from "./scorePlan.js";
 
@@ -49,6 +50,7 @@ export interface ReadOutput {
 
 export interface WriteContext {
   doc: ParsedSidwave;
+  readOptions?: SidwaveReadOptions;
   yaml: string;
   plan: ScorePlanResult;
   /** Song, 0-based. */

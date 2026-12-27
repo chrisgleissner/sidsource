@@ -525,12 +525,9 @@ export interface ParsedSidwave {
   libraries?: SidwaveUsedLibrary[];
 }
 
-/**
- * The language version that the importers, the reconstruction and the generator write. They use only constructs of 1.7,
- * so their scores declare the lowest version that reads them.
- */
+/** The compatibility baseline for produced scores. Raise the header only after checking the register writes. */
 export const SIDWAVE_VERSION = "1.7";
-/** The language versions this release reads. Every 1.7 score is also a 1.8 score and compiles to the same bytes. */
+/** The language versions this release reads. */
 export const SIDWAVE_VERSIONS = ["1.7", "1.8"] as const;
 export type SidwaveLanguageVersion = (typeof SIDWAVE_VERSIONS)[number];
 /** The newest language version. New scores declare it. */

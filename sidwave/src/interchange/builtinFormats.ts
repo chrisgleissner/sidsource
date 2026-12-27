@@ -4,6 +4,7 @@
 // The formats SIDWave reads and writes itself. Each entry wraps the existing importer or exporter; none of them is
 // reimplemented here. `convert` reaches them only through the registry (registry.ts).
 
+import { upgradeScoreVersion } from "../scoreVersion.js";
 import { constants, inflateSync } from "node:zlib";
 import { createLibsidplayfpEngine } from "../engine/libsidplayfp.js";
 import { parseSidwave } from "../sidwave.js";
@@ -83,7 +84,7 @@ export const SIDWAVE_SCORE: FormatDefinition = {
   caps: { kind: "score", tempo: "exact", instruments: "native", expression: "exact", loop: true, metadata: true },
   lossSummary: "none: the native format",
   read: (bytes) => ({ yaml: Buffer.from(bytes).toString("utf8"), losses: [] }),
-  write: ({ yaml }) => ({ bytes: yaml.endsWith("\n") ? yaml : `${yaml}\n`, losses: [] }),
+  write: ({ yaml, readOptions }) => ({ bytes: upgradeScoreVersion(yaml.endsWith("\n") ? yaml : `${yaml}\n`, readOptions ? { readOptions } : {}), losses: [] }),
   describe: (bytes) => ({ ...describeSidwave(parseSidwave(Buffer.from(bytes).toString("utf8"))) }),
 };
 

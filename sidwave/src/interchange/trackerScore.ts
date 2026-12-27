@@ -260,8 +260,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
 
   function finish(doc: Record<string, unknown>, layout: TrackerLayout): TrackerScore {
     const text = scoreText(doc, header, ["sections.*", "tracks.*"]);
-    checkScore(doc, text, options.validate ?? true);
-    return { yaml: text, layout, losses };
+    return { yaml: checkScore(doc, text, options.validate ?? true), layout, losses };
   }
 }
 

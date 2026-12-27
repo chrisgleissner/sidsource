@@ -5,6 +5,7 @@
 // The module is played on paper: the orderlists, patterns and tempo programs are walked in player calls, so the
 // notes land on the call at which the SID-Wizard player starts them. Mapping and losses: doc/interchange.md.
 
+import { upgradeScoreVersion } from "../scoreVersion.js";
 import yaml, { isMap, isScalar, isSeq } from "yaml";
 import { SIDWAVE_VERSION, SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { compileSidwaveToPrg, maxSidwaveMidi } from "../sidwaveCompiler.js";
@@ -679,9 +680,9 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
       flow(pair.value);
     },
   });
-  const text = `# Imported from a SID-Wizard ${m.kind.toUpperCase()} module (subtune ${subtune} of ${subtunes}) by SIDWave.\n# One cell is ${cellCalls} player calls (${cellBeats} beats); see the import report for what was approximated or dropped.\n${document.toString({ lineWidth: 0, flowCollectionPadding: false })}`;
+  let text = `# Imported from a SID-Wizard ${m.kind.toUpperCase()} module (subtune ${subtune} of ${subtunes}) by SIDWave.\n# One cell is ${cellCalls} player calls (${cellBeats} beats); see the import report for what was approximated or dropped.\n${document.toString({ lineWidth: 0, flowCollectionPadding: false })}`;
   if (options.validate !== false) {
-    try { compileSidwaveToPrg(parseSidwave(text)); } catch (error) {
+    try { text = upgradeScoreVersion(text, { baseline: compileSidwaveToPrg(parseSidwave(text)) }); } catch (error) {
       if (error instanceof SidwaveValidationError) throw new SwmError(`the imported score is not accepted by SIDWave (${error.message})`);
       throw error;
     }
@@ -718,9 +719,9 @@ export function importSwi(input: Uint8Array, options: SwmImportOptions = {}): Sw
     timeline: [{ section: "demo", bars: 1, layers: { v1: "a" } }],
   };
   const document = new yaml.Document(doc);
-  const text = `# Imported from a SID-Wizard instrument (${swi.instrument.name.trim()}) by SIDWave. The score plays the instrument once at C4.\n${document.toString({ lineWidth: 0 })}`;
+  let text = `# Imported from a SID-Wizard instrument (${swi.instrument.name.trim()}) by SIDWave. The score plays the instrument once at C4.\n${document.toString({ lineWidth: 0 })}`;
   if (options.validate !== false) {
-    try { compileSidwaveToPrg(parseSidwave(text)); } catch (error) {
+    try { text = upgradeScoreVersion(text, { baseline: compileSidwaveToPrg(parseSidwave(text)) }); } catch (error) {
       if (error instanceof SidwaveValidationError) throw new SwmError(`the imported instrument is not accepted by SIDWave (${error.message})`);
       throw error;
     }

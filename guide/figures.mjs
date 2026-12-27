@@ -610,7 +610,6 @@ async function librarySounds() {
 
 /** Figure name (as used in the text) → what draws it. */
 export const FIGURES = {
-  "first-commands": () => terminal([["02-first-sound.yaml", "signal.yaml"]], [["compile", "signal.yaml", "-o", "signal.prg"], ["compile", "signal.yaml", "-o", "signal.sid"], ["lint", "signal.yaml"]]),
   "first-score": () => scoreFigure("04-bass.yaml", 4, [{ id: 1, pattern: "first", label: "Voice 1, the melody" }, { id: 2, pattern: "low", label: "Voice 2, the bass" }]),
   "first-voices": () => voiceTraces("04-bass.yaml", [{ id: 1, label: "Voice 1, rendered alone" }, { id: 2, label: "Voice 2, rendered alone" }], 4),
   "bar-error": () => terminal([["04-melody.yaml", "melody.yaml", (s) => s.replace("G4 ~ ~ C5 E5 ~ D5 C5", "G4 ~ ~ C5 E5 D5 C5")]], [["compile", "melody.yaml"]]),

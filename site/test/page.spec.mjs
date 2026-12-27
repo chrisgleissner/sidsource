@@ -175,3 +175,17 @@ test.describe("without JavaScript", () => {
     await expect(page.locator("#teaser")).toHaveAttribute("poster", "assets/hero-wide.jpg");
   });
 });
+
+test("the front page stays short and links to the longer guide", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator("#faq details")).toHaveCount(8);
+  await expect(page.locator("#tips h3")).toHaveCount(8);
+  await expect(page.locator("#tips a")).toHaveAttribute("href", "guide/17-trouble.html");
+  await expect(page.getByRole("link", { name: "I already write SID music" })).toHaveAttribute("href", "guide/03-from-your-tracker.html");
+  const words = await page.evaluate(() => {
+    for (const node of document.querySelectorAll(".editor, #faq, #tips")) node.hidden = true;
+    for (const node of document.querySelectorAll("#songs details, #one-note details")) node.open = true;
+    return document.body.innerText.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+  });
+  expect(words).toBeLessThanOrEqual(450);
+});

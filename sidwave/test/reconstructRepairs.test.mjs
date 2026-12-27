@@ -1,5 +1,6 @@
 // Regression tests for the S5d recovery repairs. Each test names the defect it covers. None of them uses a tune from HVSC:
 // the inputs are seeded scores, hand-built register traces and the synthetic players of the other reconstruction tests.
+import { SIDWAVE_LATEST_VERSION } from "../src/sidwave.js";
 import test from "#test/runner";
 import assert from "#test/assert";
 import YAML from "yaml";
@@ -75,7 +76,7 @@ test("a score with speed 5 recovers to a compilable score and keeps the call rat
   };
   const r = await roundTrip(score, 3);
   assert.equal(r.report.compile?.ok, true, r.report.compile?.error);
-  assert.equal(r.report.recovery.languageVersion, "1.7");
+  assert.equal(r.report.recovery.languageVersion, SIDWAVE_LATEST_VERSION);
   assert.equal(r.report.recovery.speed, 5);
   assert.equal(r.report.callRate.callsPerFrame, 5);
 });
@@ -98,7 +99,7 @@ test("exact note registers: a score with tuning.registers round trips with the s
   const r = await roundTrip(score, 4);
   assert.equal(r.report.compile?.ok, true, r.report.compile?.error);
   const recovered = YAML.parse(r.score);
-  assert.equal(recovered.sidwave, "1.7");
+  assert.equal(recovered.sidwave, SIDWAVE_LATEST_VERSION);
   const got = recovered.tuning?.registers ?? {};
   // The recovered table may name another note for a register (the nearest free slot), but it holds every register the source played.
   const values = Object.values(got);

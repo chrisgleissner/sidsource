@@ -5,6 +5,8 @@
 // reconstructSid: trace a SID tune, recover a SIDWave score, compile it, trace it again and compare the two
 // traces call by call (F-diff).
 
+import { upgradeScoreVersion } from "../scoreVersion.js";
+import { SIDWAVE_LATEST_VERSION } from "../sidwave.js";
 import { sampleShifts } from "./sampleTiming.js";
 import { attacksOf, envelopeStarts, type Attack } from "../replica/attacks.js";
 import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
@@ -904,7 +906,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     report.unsupported = [...recovered.unsupported, ...leftOut];
     report.languageExtensions = recovered.extensions;
     report.recovery = recoverySummary(recovered);
-    scoreText = best.text;
+    scoreText = upgradeScoreVersion(best.text, { loop: true });
+    if (scoreText !== best.text) report.recovery.languageVersion = SIDWAVE_LATEST_VERSION;
     cycleBudgetExceeded = best.exceeded;
     compiledBytes = best.bytes;
     let result = best.result;
