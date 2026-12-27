@@ -378,7 +378,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.977,
+    "agreement": 1,
     "compared": 528
    },
    "pulse": {
@@ -396,43 +396,7 @@
     "outputUnmatched": 0
    }
   },
-  "losses": [
-   {
-    "stage": "read",
-    "code": "timing.approximated",
-    "severity": "approx",
-    "count": 1,
-    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
-   },
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
-    "code": "instrument.simplified",
-    "severity": "approx",
-    "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
-   },
-   {
-    "stage": "write",
-    "code": "timing.row-grid",
-    "severity": "approx",
-    "count": 1,
-    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
-   }
-  ]
+  "losses": []
  },
  "cheesecutter:loop-middle -> sf2": {
   "ok": true,
