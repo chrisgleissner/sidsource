@@ -1,7 +1,7 @@
-// Plays the chunks of the render worker and reports to the page what is leaving the speakers: the last 1024 samples of
-// each voice, the SID registers of that moment, the position and the peak of the output.
-const WINDOW = 1024;
-const REPORT_EVERY = 1024;
+// Plays the chunks of the render worker and reports to the page what it has written into the output, stamped with the
+// context time of its first sample: the samples of each voice, the SID registers and the peak. The page holds these
+// reports until the moment they are heard, which the output device's latency puts later than they are written.
+const REPORT_EVERY = 512;
 
 class SidPlayer extends AudioWorkletProcessor {
   constructor() {
@@ -9,7 +9,6 @@ class SidPlayer extends AudioWorkletProcessor {
     this.chunks = [];
     this.solo = -1;
     this.id = 0;
-    this.history = [0, 1, 2].map(() => new Float32Array(WINDOW));
     this.reset(0);
     this.port.onmessage = ({ data }) => {
       if (data.type === "port") {
@@ -28,13 +27,9 @@ class SidPlayer extends AudioWorkletProcessor {
     this.offset = offset;
     this.played = 0;
     this.at = 0;
-    this.sinceReport = 0;
-    this.peak = 0;
     this.ending = false;
-    this.regs = null;
-    this.frames = []; // the registers of every video frame played since the last report
     this.lastRegs = null;
-    for (const h of this.history) h.fill(0);
+    this.block = null;
   }
 
   receive(data) {
@@ -45,44 +40,51 @@ class SidPlayer extends AudioWorkletProcessor {
   }
 
   report() {
-    this.port.postMessage({ type: "state", id: this.id, position: this.offset + this.played, voices: this.history, regs: this.regs, frames: this.frames, peak: this.peak });
-    this.frames = [];
+    const block = this.block;
+    if (!block) return;
+    this.block = null;
+    this.port.postMessage({ type: "state", id: this.id, ...block }, block.voices.map((v) => v.buffer));
     this.source?.postMessage({ played: this.played });
-    this.sinceReport = 0;
-    this.peak = 0;
+  }
+
+  /** A report covers samples without a gap, so that its time and position stay true for every one of them. */
+  open(time) {
+    return (this.block ??= {
+      time, position: this.offset + this.played, count: 0, peak: 0, regs: [],
+      voices: [0, 1, 2].map(() => new Float32Array(REPORT_EVERY)),
+    });
   }
 
   process(_inputs, outputs) {
     const [left, right = left] = outputs[0];
     const n = left.length;
-    for (const h of this.history) h.copyWithin(0, n);
     let i = 0;
     while (i < n && this.chunks.length) {
       const chunk = this.chunks[0];
-      const count = Math.min(n - i, chunk.frames - this.at);
+      const block = this.open(currentTime + i / sampleRate);
+      const count = Math.min(n - i, chunk.frames - this.at, REPORT_EVERY - block.count);
+      if (chunk.regs.length) {
+        const regs = chunk.regs[Math.floor((this.at / chunk.frames) * chunk.regs.length)];
+        if (regs !== this.lastRegs) block.regs.push({ position: this.offset + this.played, regs: (this.lastRegs = regs) });
+      }
       for (let k = 0; k < count; k++, i++) {
         const s = this.at + k;
         const solo = this.solo >= 0 ? chunk.voices[this.solo][s] : undefined;
         left[i] = solo ?? chunk.mix[s * 2];
         right[i] = solo ?? chunk.mix[s * 2 + 1];
-        this.peak = Math.max(this.peak, Math.abs(left[i]));
-        for (let v = 0; v < 3; v++) this.history[v][WINDOW - n + i] = chunk.voices[v][s];
+        block.peak = Math.max(block.peak, Math.abs(left[i]));
+        for (let v = 0; v < 3; v++) block.voices[v][block.count + k] = chunk.voices[v][s];
       }
-      if (chunk.regs.length) {
-        const index = Math.floor((this.at / chunk.frames) * chunk.regs.length);
-        this.regs = chunk.regs[index];
-        if (this.regs !== this.lastRegs) this.frames.push((this.lastRegs = this.regs));
-      }
+      block.count += count;
       this.at += count;
       this.played += count;
       if (this.at >= chunk.frames) {
         this.chunks.shift();
         this.at = 0;
       }
+      if (block.count === REPORT_EVERY) this.report();
     }
-    for (const h of this.history) h.fill(0, WINDOW - n + i);
-    this.sinceReport += n;
-    if (this.sinceReport >= REPORT_EVERY) this.report();
+    if (i < n) this.report();
     if (this.ending && !this.chunks.length) {
       this.ending = false;
       this.report();
