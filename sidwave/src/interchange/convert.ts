@@ -15,7 +15,7 @@ import { groupLosses, LossCode, maxSeverity, type Loss, type LossSeverity } from
 import { planScore, type ScorePlanResult } from "./scorePlan.js";
 import { verifyOutput, type ConvertMetrics } from "./convertMetrics.js";
 import { classificationLosses } from "./project/classification.js";
-import type { TrackerProject } from "./project/model.js";
+import { selectSubtune, type TrackerProject } from "./project/model.js";
 export type { ConvertMetrics } from "./convertMetrics.js";
 
 export interface ConvertOptions {
@@ -239,9 +239,9 @@ async function convertProject(project: TrackerProject, projectMs: number, reques
   }
   const writeStart = now();
   const dropped = songNumber === undefined ? 0 : project.subtunes.length - 1;
+  const selected = songNumber === undefined ? project : selectSubtune(project, songNumber - 1);
   const written = target.writeProject!({
-    ...project,
-    ...(songNumber === undefined ? {} : { subtunes: [project.subtunes[songNumber - 1]!] }),
+    ...selected,
     ...(options.title === undefined ? {} : { texts: { ...project.texts, title: { text: options.title } } }),
   });
   const writeMs = now() - writeStart;

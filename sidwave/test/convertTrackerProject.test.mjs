@@ -10,7 +10,11 @@ import { runCli } from "../src/cli.ts";
 import { convert } from "../src/interchange/convert.ts";
 import { parseGoatTracker } from "../src/interchange/goattracker.ts";
 import { readGoatTrackerProject as read, writeGoatTrackerProject as write } from "../src/interchange/project/goattracker.ts";
-import { projectProblems } from "../src/interchange/project/model.ts";
+import { projectProblems, selectSubtune } from "../src/interchange/project/model.ts";
+import { TARGET_CAPABILITIES } from "../src/interchange/project/capabilities.ts";
+import { splitPatterns } from "../src/interchange/project/patterns.ts";
+import { convertRate, equalTemperament, usedPitches } from "../src/interchange/project/rates.ts";
+import { allocateTables } from "../src/interchange/project/tables.ts";
 import { compareProject } from "../src/verify/native/project/compare.ts";
 import { verifyConversion } from "../src/verify/native/verifyConversion.ts";
 import { corpus } from "./corpus/build.mjs";
@@ -22,7 +26,7 @@ import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 const GT2RELOC = toolPath("GT2RELOC");
 const env = { PATH: process.env.PATH, GT2RELOC };
 const noGt = skipUnless("GT2RELOC", fs.existsSync(GT2RELOC), `gt2reloc not found at ${GT2RELOC}`);
-const SEEDS = 40;
+const SEEDS = Number(process.env.SIDWAVE_PROJECT_SEEDS ?? 40);
 const songs = () => [
   ...corpus(["goattracker"]).map((c) => [c.id, c.bytes]),
   ...Array.from({ length: SEEDS }, (_, i) => [`seed ${i + 1}`, generate(i + 1, ["goattracker"]).bytes]),
@@ -52,9 +56,9 @@ const RICH = () => sng({
 });
 
 /** A GTUltra stereo song: six order lists for each subtune and the editor settings after the patterns. */
-const STEREO = (played = 6) => {
+const STEREO = (played = 6, subtunes = [[[0], [1], [2], [1], [0], [2]]]) => {
   const mono = sng({
-    title: "Two SIDs", author: "Tester", copyright: "", subtunes: [[[0], [1], [2], [1], [0], [2]]],
+    title: "Two SIDs", author: "Tester", copyright: "", subtunes,
     instruments: [instrument("lead"), instrument("bass")], wave: [[0x11, 0], [0xff, 0]], pulse: [], filter: [], speed: [],
     patterns: [pattern([[0, C4, 1]]), pattern([[0, C4 - 24, 2]]), pattern([])],
   });
@@ -92,17 +96,17 @@ test("the model holds values in the units of the source", () => {
   assert.equal(project.subtunes.length, 2);
   assert.deepEqual(project.subtunes[0].channels[0].order, [{ pattern: 0, transpose: 2, repeat: 1 }, { pattern: 1, repeat: 3 }, { pattern: 0, transpose: 0, repeat: 1 }]);
   assert.deepEqual(project.subtunes[0].channels[0].loop, { entry: 1, from: "entry" });
-  assert.deepEqual(project.instruments.map((i) => [i.name.text, i.restart, i.start]).at(-1), ["unused", { calls: 2, gateOff: false, envelope: "player", control: null }, { control: null, gate: false }]);
+  assert.deepEqual(project.instruments.map((i) => [i.name.text, i.restart, i.start]).at(-1), ["unused", { gateOff: false, envelope: "player", control: null }, { control: null, gate: false }]);
   assert.deepEqual(project.patterns[0].rows.map((r) => r.commands[0]), [
-    { kind: "tempo", scope: "all", cycle: [9, 6], ref: 3 },
-    { kind: "slide", direction: "up", rate: { unit: "register", value: 0x30 }, ref: 1 },
-    { kind: "portamento", rate: { unit: "semitone", shift: 2 }, ref: 2 },
+    { kind: "tempo", scope: "all", cycle: [9, 6], ref: { table: 3, position: 3 } },
+    { kind: "slide", direction: "up", rate: { unit: "register", value: 0x30 }, lasts: "row", ref: { table: 3, position: 1 } },
+    { kind: "portamento", rate: { unit: "semitone", shift: 2 }, lasts: "row", ref: { table: 3, position: 2 } },
     { kind: "tempo", scope: "voice", cycle: [6] },
   ]);
-  assert.deepEqual(project.instruments[0].vibrato, { shape: { depth: { unit: "register", value: 0x20 }, calls: 4 }, ref: 0, delay: 4 });
+  assert.deepEqual(project.instruments[0].vibrato, { shape: { depth: { unit: "register", value: 0x20 }, callsPerDirection: 6, firstCalls: 3, firstDirection: "up" }, ref: { table: 3, position: 0 }, delay: 3 });
   assert.deepEqual(project.tables[0].entries.slice(3, 6), [
-    { kind: "wave", delay: 3, control: null, pitch: { rel: 12 } },
-    { kind: "command", command: { kind: "slide", direction: "up", rate: { unit: "register", value: 0x420 }, ref: 0 } },
+    { kind: "wave", wait: 3, control: null, pitch: { rel: 12 } },
+    { kind: "command", command: { kind: "slide", direction: "up", rate: { unit: "register", value: 0x420 }, lasts: "row", ref: { table: 3, position: 0 } } },
     { kind: "jump", jump: 2 },
   ]);
 });
@@ -146,6 +150,95 @@ test("--song, --title and --voices change the conversion; an older version is re
   const verified = await convert(gts(), { ...options, verify: true, keepScore: true });
   assert.ok(verified.score.length > 0);
   assert.equal(verified.metrics.available, true);
+});
+
+const classes = (output) => output.classifications.filter((c) => c.classification !== "EXACT").map((c) => [c.element, c.classification]);
+
+test("two tables of one kind are placed one after the other, with their references moved", () => {
+  const bytes = RICH();
+  const project = read(bytes);
+  const wave = project.tables[0];
+  project.tables.push({ id: 9, kind: "wave", entries: [{ kind: "wave", wait: 0, control: 0x81, pitch: { rel: 0 } }, { kind: "jump", jump: 0 }] });
+  project.instruments[1].tables.wave = { table: 9, position: 0 };
+  const output = write(project);
+  const after = read(output.bytes);
+  const base = wave.entries.length;
+  assert.deepEqual(after.tables[0].entries.slice(0, wave.entries.length), wave.entries);
+  assert.deepEqual(after.tables[0].entries.slice(wave.entries.length), [{ kind: "wave", wait: 0, control: 0x81, pitch: { rel: 0 } }, { kind: "jump", jump: base }]);
+  assert.deepEqual(after.instruments[1].tables.wave, { table: 0, position: base });
+  assert.deepEqual(classes(output), [["wave table 9", "EQUIVALENT"], ["instrument 2", "EQUIVALENT"]]);
+  const over = { ...project, tables: [...project.tables, { id: 10, kind: "wave", entries: Array.from({ length: 250 }, () => wave.entries[0]) }] };
+  assert.throws(() => write(over), /wave tables have \d+ entries; the target holds 255/);
+});
+
+test("the classification states what the written file does not hold", () => {
+  const project = read(RICH());
+  project.patterns[0].rows[1].commands[0].lasts = "note";
+  project.instruments[0].vibrato.shape = { ...project.instruments[0].vibrato.shape, firstDirection: "down", growth: 1 };
+  project.instruments[1].waveSpeed = 2;
+  project.tables.push({ id: 7, kind: "chord", entries: [{ kind: "chord", semitones: 4 }, { kind: "end" }] });
+  const output = write(project);
+  assert.deepEqual(classes(output), [["chord table", "UNSUPPORTED"], ["pattern 0", "APPROXIMATE"], ["instrument 1", "APPROXIMATE"], ["instrument 2", "APPROXIMATE"]]);
+  assert.match(output.classifications.find((c) => c.element === "pattern 0").effect, /stops at another moment/);
+});
+
+test("a note that does not restart the instrument is written with an immediate portamento", () => {
+  const project = read(RICH());
+  project.patterns[4].rows[0].note.restart = false;
+  delete project.patterns[4].origin;
+  const output = write(project);
+  assert.deepEqual(read(output.bytes).patterns[4].rows[0], { note: { kind: "on", pitch: project.patterns[4].rows[0].note.pitch, restart: false }, instrument: 1, commands: [{ kind: "portamento", rate: "immediate", lasts: "row" }] });
+  assert.deepEqual(classes(output), [["pattern 4", "EQUIVALENT"]]);
+});
+
+test("a pattern that is longer than the target holds is split, and the order lists play the parts", () => {
+  const project = read(RICH());
+  const long = project.patterns[1];
+  long.rows = Array.from({ length: 150 }, (_, i) => structuredClone(long.rows[i % long.rows.length]));
+  delete long.origin;
+  const { project: split, parts } = splitPatterns(project, 128);
+  assert.deepEqual(parts.get(1), [1, 5]);
+  assert.deepEqual(split.patterns.map((p) => [p.id, p.rows.length]).filter(([id]) => parts.get(1).includes(id)), [[1, 128], [5, 22]]);
+  // The entry that played the pattern three times plays the two parts three times; the loop still starts there.
+  assert.deepEqual(split.subtunes[0].channels[0].order.map((e) => e.pattern), [0, 1, 5, 1, 5, 1, 5, 0]);
+  assert.deepEqual(split.subtunes[0].channels[0].loop, { entry: 1, from: "entry" });
+  const output = write(project);
+  assert.deepEqual(read(output.bytes).patterns[5].rows, long.rows.slice(128));
+  assert.deepEqual(classes(output).filter(([element]) => element.startsWith("pattern")), [["pattern 1", "EQUIVALENT"]]);
+});
+
+test("--song takes the unplayed order lists of the song it selects", async () => {
+  const bytes = STEREO(3, [[[0], [1], [2], [1], [1], [1]], [[1], [0], [2], [0], [2], [0]]]);
+  const project = read(bytes);
+  const lists = (p, subtune) => p.extras.filter((e) => e.kind === "unplayed-order-list" && e.subtune === subtune).map((e) => [e.channel, ...e.bytes]);
+  assert.notDeepEqual(lists(project, 0), lists(project, 1));
+  const two = await convert(bytes, { ...options, song: 2 });
+  assert.deepEqual(lists(read(two.output), 0), lists(project, 1));
+  assert.deepEqual(lists(selectSubtune(project, 1), 0), lists(project, 1));
+});
+
+test("the helpers for writers: allocation shares equal tables, rates carry their error at each pitch", () => {
+  const step = { kind: "pulse", add: 1, calls: 4, next: 0 };
+  const tables = [{ id: 1, kind: "pulse", entries: [step] }, { id: 2, kind: "pulse", entries: [{ kind: "pulse", set: 2048, calls: 1 }] }, { id: 3, kind: "pulse", entries: [step] }];
+  const { entries, bases } = allocateTables(tables, "pulse", 64);
+  assert.deepEqual([...bases], [[1, 0], [2, 1], [3, 0]]);
+  assert.equal(entries.length, 2);
+  // The player would run from a table without a jump or an end into the next one.
+  const open = [{ id: 1, kind: "wave", entries: [{ kind: "wave", wait: 0, control: 65, pitch: "hold" }] }, { id: 2, kind: "wave", entries: [{ kind: "jump", jump: 0 }] }];
+  assert.deepEqual(allocateTables(open, "wave", 8).entries.map((e) => [e.kind, e.jump]), [["wave", undefined], ["end", undefined], ["jump", 2]]);
+
+  const frequencies = equalTemperament("PAL");
+  const register = convertRate({ unit: "semitone", shift: 2 }, "register", [36, 48], frequencies);
+  // An octave apart the source rate doubles; one register value is a third off at both.
+  assert.ok(register.errors[0].error > 0.3 && register.errors[1].error < -0.3, JSON.stringify(register.errors));
+  assert.ok(Math.abs(register.worst - 1 / 3) < 0.02);
+  const semitone = convertRate({ unit: "register", value: (frequencies(49) - frequencies(48)) >> 2 }, "semitone", [48], frequencies);
+  assert.deepEqual([semitone.rate, semitone.worst], [{ unit: "semitone", shift: 2 }, 0]);
+  assert.deepEqual(usedPitches(read(STEREO())), [24, 48]);
+  for (const target of Object.values(TARGET_CAPABILITIES)) {
+    assert.ok(Object.values(target.sources).every((source) => source.length > 0), target.format);
+    for (const table of target.commandTables) assert.ok(target.tables[table], `${target.format}: ${table}`);
+  }
 });
 
 /** `sidwave convert --lossless --require register:call` in a directory of its own. */
