@@ -4,6 +4,11 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Changed
+
+- `convert --verify` compares the timbre over the whole song (up to one hour), not only the first 1,500 player calls, and reports the coverage in `metrics.timbre.coverage`. Agreement values of longer songs can differ from earlier versions. The readable summary shows the timbre agreement.
+- `convert --verify`: a ratio with nothing to compare is `null` (`not compared` in the summary) instead of 1. In TypeScript the ratios of `NoteAgreement` and `TimbreMeasure` are `number | null`.
+
 ### Fixed
 
 - Furnace export writes the three asset directories. Furnace refused the exported `.fur` files before ("invalid instrument directory data").

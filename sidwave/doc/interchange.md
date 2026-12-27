@@ -703,6 +703,17 @@ drift); voices dropped; instruments mapped; for a `.sid` or trace input the F-di
 computed by `convert`; use `sidwave verify` for compiled tunes. Targets that cannot be read back (`prg`, `sid`, `wav`,
 `events`, `vice-dump`) report `available: false` with the reason.
 
+A ratio with nothing to compare is `null` in JSON and `not compared` in the readable summary. For two empty note lists,
+precision, recall and every F1 are `null`. Recall is `null` without reference notes. `durationOverlap` and the voice
+agreements are `null` when no note matched and the reference has no notes, and `drumIdentity` is `null` when the
+reference has no drum hits.
+
+`timbre` compares waveform, pulse width and cutoff note by note in the register traces of the reference score and of the
+output; an `agreement` with `compared: 0` is `null`. The whole song is traced, up to one hour of music per score.
+`timbre.coverage` reports the player calls of the reference song (`songCalls`), how many of them were traced
+(`comparedCalls`) and `complete`, which is false when the reference or the output was longer than the limit.
+`timbre.calls` is a different count: the note calls that entered the comparison.
+
 For a source that carries notes, `sourceVsOutput` repeats the comparison against the notes of the source file itself,
 read independently of the importer (pitch only, no drum identity). It exists for MIDI. For MusicXML and the trackers
 the reference is the imported score only, because their notes are read by the importers and there is no second reader.

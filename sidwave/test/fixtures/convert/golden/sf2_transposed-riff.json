@@ -12,7 +12,7 @@
     "compared": 416
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 478,
@@ -57,7 +57,7 @@
     "compared": 481
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 481,
@@ -118,7 +118,7 @@
     "compared": 481
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 481,
@@ -186,7 +186,7 @@
     "compared": 418
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 481,
@@ -247,7 +247,7 @@
     "compared": 418
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 481,
@@ -386,7 +386,7 @@
     "compared": 416
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 478,
@@ -454,7 +454,7 @@
     "compared": 416
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 478,
@@ -529,7 +529,7 @@
     "compared": 482
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 545,
