@@ -435,10 +435,19 @@
   "losses": [
    {
     "stage": "write",
-    "code": "expression.dropped",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 1,
+    "where": "copyright",
+    "message": "copyright: the copyright has no field in the target."
+   },
+   {
+    "stage": "write",
+    "code": "warning",
     "severity": "approx",
     "count": 1,
-    "message": "Note velocities (2 distinct values) are not exported; the module plays at full volume."
+    "where": "pattern 0",
+    "message": "pattern 0: a release of the gate takes effect later, by the gate lead."
    }
   ]
  }

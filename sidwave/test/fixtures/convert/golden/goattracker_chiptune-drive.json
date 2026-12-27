@@ -434,17 +434,19 @@
   "losses": [
    {
     "stage": "write",
-    "code": "tempo.quantised",
+    "code": "metadata.dropped",
     "severity": "approx",
-    "count": 1,
-    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
+    "count": 4,
+    "where": "instrument 1,instrument 5,instrument 6,instrument 8",
+    "message": "instrument 1: the name is cut to 8 characters. | instrument 5: the name is cut to 8 characters. | instrument 6: the name is cut to 8 characters. | instrument 8: the name is cut to 8 characters."
    },
    {
     "stage": "write",
-    "code": "expression.dropped",
+    "code": "warning",
     "severity": "approx",
-    "count": 1,
-    "message": "Note velocities (5 distinct values) are not exported; the module plays at full volume."
+    "count": 6,
+    "where": "pattern 1,pattern 2,pattern 5,pattern 6,pattern 7,pattern 8",
+    "message": "pattern 1: a release of the gate takes effect later, by the gate lead. | pattern 2: a release of the gate takes effect later, by the gate lead. | pattern 5: a release of the gate takes effect later, by the gate lead. | pattern 6: a release of the gate takes effect later, by the gate lead. | pattern 7: a release of the gate takes effect later, by the gate lead. | pattern 8: a release of the gate takes effect later, by the gate lead."
    }
   ]
  }

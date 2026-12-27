@@ -169,17 +169,19 @@
   "losses": [
    {
     "stage": "write",
-    "code": "hard-restart.approximated",
-    "severity": "info",
+    "code": "warning",
+    "severity": "approx",
     "count": 1,
-    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0F00 or gt2reloc -A0F00."
+    "where": "pattern 1",
+    "message": "pattern 1: a release of the gate takes effect earlier, by the gate lead."
    },
    {
     "stage": "write",
-    "code": "volume.dropped",
+    "code": "pulse.modulation",
     "severity": "approx",
     "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+    "where": "player timing",
+    "message": "player timing: one pulse width is one step higher, so that the player writes the other widths exactly."
    }
   ]
  },

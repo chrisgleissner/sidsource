@@ -7,7 +7,7 @@ source file -> parser -> TrackerProject -> planner (classification) -> target wr
                       -> SIDWave score   -> all other formats
 ```
 
-The existing importers and exporters stay. A format uses the project path to itself when it provides `readProject` and `writeProject` of `FormatDefinition`; a pair of different formats keeps the score path until its writer translates the project of the other. GoatTracker (`project/goattracker.ts`), SID-Wizard (`project/sidwizard.ts`), CheeseCutter (`project/cheesecutter.ts`) and SID Factory II (`project/sf2.ts`) are on the project path. A reader returns no project for a file that it does not cover, which then takes the score path. A score as source uses the score path, as before. A voice limit below the number of channels of the source uses the score path.
+The existing importers and exporters stay. A format uses the project path to itself when it provides `readProject` and `writeProject` of `FormatDefinition`; a pair of different formats keeps the score path until it is listed for translation (see Translation). GoatTracker (`project/goattracker.ts`), SID-Wizard (`project/sidwizard.ts`), CheeseCutter (`project/cheesecutter.ts`) and SID Factory II (`project/sf2.ts`) are on the project path. A reader returns no project for a file that it does not cover, which then takes the score path. A score as source uses the score path, as before. A voice limit below the number of channels of the source uses the score path.
 
 ## Rules
 
@@ -89,6 +89,21 @@ CheeseCutter counts `gateLead` and the tempo in calls of its sequencer, which ru
 ## SID-Wizard
 
 `project/sidwizard.ts` reads the values from the normal player (fine filter sweep, keyboard tracking); a module can name a player variant without some of these. Row commands keep their column in `Row.columns`. An exponential rate is the value of the big effect; the player adds the note to half of it, rounded up. The vibrato commands of a row take the start of their triangle from the vibrato type of the sounding instrument. Bytes that mean the same as the ones written from the model, and bytes the player does not read, are `sid-wizard-spelling` extras; the writer uses one only while it still decodes to its element, and the classification ignores them. Editor and player settings of the header are a `sid-wizard-header` extra. At a multispeed rate the player runs the extra calls of a voice without an instrument on data that is no instrument, so a byte that no instrument uses can be heard there; the spellings keep such bytes. A loop into the middle of the commands before a pattern is read as a loop to the entry. Without the spellings a module can differ where the model has no value for what the player reads: the upper four bits of a pulse width set in a table (the SID ignores them), an instrument chord number beyond the chord table, and the vibrato type of an instrument whose own vibrato does not turn.
+
+## Translation
+
+`project/translate/` turns a project of one format into a project in the terms of another. `translateProject(project, capabilities)` knows the project and `TARGET_CAPABILITIES`; it does not depend on a pair of formats. The result names its source format in `source.translatedFrom`, holds no `origin` bytes and no extras, and is what the writer of the target takes. GoatTracker and SID-Wizard convert to each other this way.
+
+The steps are clocks (`clocks.ts`), instruments and tables (`instruments.ts`, `tables.ts`), commands (`commands.ts`), order lists and patterns (`order.ts`) and texts (`texts.ts`). Each element that does not keep its meaning is classified. What the target lacks is left out, classified UNSUPPORTED, and the conversion goes on; `--lossless` then fails. A song that exceeds a size limit of the target (an order list, a table, the number of different instruments) is converted through the score, with a notice.
+
+Limits of GoatTracker and SID-Wizard that stay:
+
+- A released or restored gate of a row acts the gate lead before the row in GoatTracker and at the row in SID-Wizard.
+- SID-Wizard routes a voice to the filter, and writes the volume, one call before GoatTracker does at the same place.
+- A GoatTracker pulse sweep skips the call that reads a row; a SID-Wizard sweep takes one call more for each step. Slides and vibratos of GoatTracker also skip that call.
+- The two players hold different slide rates and vibrato depths; a vibrato shallower than the smallest of SID-Wizard is left out.
+- A `.sng` file does not store how many times a frame the song is played.
+- SID-Wizard has no copyright text, and some commands of each player have no equal in the other.
 
 ## Classification
 

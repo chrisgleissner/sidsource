@@ -733,7 +733,7 @@ function classify(source: TrackerProject, placed: TrackerProject, bytes: Uint8Ar
     if (!actual && !table.entries.length) continue;
     out.push(compared(name, table.entries, actual?.entries ?? [], { code: LossCode.COMMAND_DROPPED }));
   }
-  if (source.source.format !== "sidwizard") {
+  if (source.source.format !== "sidwizard" || source.source.translatedFrom) {
     for (const table of source.tables) {
       if (table.kind === "speed" || table.kind === "command" || table.kind === "restart") {
         out.push({ element: `${table.kind} table ${table.id}`, classification: "UNSUPPORTED", code: LossCode.COMMAND_DROPPED, effect: `the ${table.kind} table is not written: SID-Wizard has none.` });
@@ -790,7 +790,7 @@ function creditField(texts: TrackerProject["texts"]): Uint8Array {
 export function writeSidWizardProject(source: TrackerProject): SwmProjectOutput {
   const lost: Classified[] = [];
   const lose = (element: string, effect: string): void => { lost.push({ element, classification: "UNSUPPORTED", code: LossCode.COMMAND_DROPPED, effect }); };
-  const own = source.source.format === "sidwizard";
+  const own = source.source.format === "sidwizard" && !source.source.translatedFrom;
   if (source.sids !== 1 && source.sids !== 2) throw new InterchangeInputError("a SID-Wizard module is written for one SID or two");
   if (!source.subtunes.length) throw new InterchangeInputError("the project has no subtune");
   const project = place(source, lose);
