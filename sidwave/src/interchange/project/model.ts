@@ -47,7 +47,8 @@ type CommandValue =
   | { kind: "slide"; direction: "up" | "down"; rate: Rate | null; lasts: Lasts; ref?: TableRef }
   | { kind: "portamento"; rate: Rate | "immediate"; lasts: Lasts; ref?: TableRef }
   | { kind: "vibrato"; shape: VibratoShape | null; lasts: Lasts; ref?: TableRef }
-  | { kind: "envelope"; attack?: number; decay?: number; sustain?: number; release?: number }
+  /** `lasts` `note`: until the next note; `changed`: until a note names the instrument again. */
+  | { kind: "envelope"; attack?: number; decay?: number; sustain?: number; release?: number; lasts?: "note" | "changed" }
   | { kind: "waveform"; value: number }
   /** Starts the table at `ref`; `ref` null stops it. */
   | { kind: "table"; table: StartedTable; ref: TableRef | null; relative?: false }
@@ -164,8 +165,10 @@ export type TypedEntry =
   | { kind: "tempo"; calls: number }
   /** The envelope of one row of a hard restart table. */
   | { kind: "restart"; envelope: Adsr }
-  | { kind: "command"; command: Command }
-  | ({ kind: "jump" } & JumpStep)
+  /** `delay` is the number of calls that a row of this command table entry also waits before its note. */
+  | { kind: "command"; command: Command; delay?: number }
+  /** `fromStart`: `jump` counts from the position where the table was started. */
+  | ({ kind: "jump"; fromStart?: true } & JumpStep)
   | { kind: "end" };
 /** `raw` keeps the two bytes of the source when `meaning`, the decoded step, would be written differently. */
 export type TableEntry = TypedEntry | { kind: "raw"; left: number; right: number; meaning: TypedEntry };
@@ -206,6 +209,8 @@ export interface Instrument {
   /** `delay` is the number of calls of effects before the vibrato starts; null: it never starts. */
   vibrato: { shape: VibratoShape | null; ref?: TableRef; delay: number | null };
   tables: Partial<Record<StartedTable, TableRef>>;
+  /** A note that names the instrument routes its voice to the filter. */
+  routeFilter?: boolean;
   /** Positions that the tables jump to when the gate goes off. */
   gateOff?: Partial<Record<StartedTable, number>>;
   /** Semitones added to every note of the instrument. */

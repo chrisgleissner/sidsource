@@ -159,8 +159,8 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   if (source.id === target.id && source.readProject && target.writeProject) {
     const start = now();
     const project = source.readProject(bytes);
-    if (options.voices === undefined || project.subtunes.every((s) => s.channels.length <= options.voices!)) return convertProject(project, now() - start, request, done);
-    notice("--voices: converted through the SIDWave score, which keeps the voices with the most notes; a conversion of the whole project keeps every voice");
+    if (project && (options.voices === undefined || project.subtunes.every((s) => s.channels.length <= options.voices!))) return convertProject(project, now() - start, request, done);
+    if (project) notice("--voices: converted through the SIDWave score, which keeps the voices with the most notes; a conversion of the whole project keeps every voice");
   }
 
   const stage = await scoreStage(request);

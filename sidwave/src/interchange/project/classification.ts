@@ -32,7 +32,7 @@ const MEANING: Record<string, string> = {
   transpose: "the pitch differs", advance: "parts of the player run at another rate", rules: "the player acts on rows at other moments",
   idle: "table steps are shorter", track: "keyboard tracking is missing", set: "a table value differs", add: "a sweep differs",
   calls: "a time differs", note: "notes differ", commands: "commands differ", pitch: "a pitch differs", name: "a name differs",
-  gateOff: "the release of notes differs", tables: "another table position plays", vibrato: "the vibrato differs", loop: "the song continues elsewhere", end: "the end of the song differs",
+  gateOff: "the release of notes differs", routeFilter: "the instrument does not route its voice to the filter", tables: "another table position plays", vibrato: "the vibrato differs", loop: "the song continues elsewhere", end: "the end of the song differs",
 };
 
 /** The value without keys that hold undefined, so that an absent field and an undefined one compare equal. */

@@ -107,8 +107,9 @@ export interface FormatDefinition {
   /** The writer renders audio or traces with the engine. */
   writeNeedsEngine?: boolean;
   write?(ctx: WriteContext): WriteOutput | Promise<WriteOutput>;
-  /** The file as a tracker project (doc/design/tracker-project.md). A pair uses it when the target has `writeProject`. */
-  readProject?(bytes: Uint8Array): TrackerProject;
+  /** The file as a tracker project (doc/design/tracker-project.md). A pair uses it when the target has `writeProject`.
+   * Undefined: the reader does not cover this file, and the conversion goes through the score. */
+  readProject?(bytes: Uint8Array): TrackerProject | undefined;
   /** `driver` is `--driver`: the player of the target file in place of the one of the source. */
   writeProject?(project: TrackerProject, options?: { driver?: Uint8Array }): { bytes: Uint8Array; classifications: Classified[] };
   /** Plain-language facts for `sidwave info`. Must not throw for valid files; may throw typed errors for broken ones. */
