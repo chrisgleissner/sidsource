@@ -3,18 +3,24 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // Command line of the convert hub: `sidwave convert`, `sidwave formats` and `sidwave info`.
 
-import { existsSync } from "node:fs";
-import { basename, extname, resolve } from "node:path";
-import { EXIT_FAILED, EXIT_OK, UsageError, envelope, type CliIo } from "../cliCore.js";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
+import { setImmediate as yieldToEvents } from "node:timers/promises";
+import { EXIT_FAILED, EXIT_INCONCLUSIVE, EXIT_OK, UsageError, envelope, type CliIo } from "../cliCore.js";
 import { confinedReadOptions } from "../sidwaveOps.js";
 import { parseFlags, numberFlag, readBounded, writeOutput, type InterchangeArgs, refuseDriverAsOutput } from "./cli.js";
 import { ambiguityMessage, convert, inputFormat, type ConvertResult } from "./convert.js";
 import { InterchangeUsageError } from "./errors.js";
 import { detectFormat, findFormat, formatDefinitions, listFormats, resolveTarget } from "./registry.js";
 import type { Loss } from "./loss.js";
+import { REGISTER_LEVELS } from "../verify/native/compareRegister.js";
+import { GUARANTEES, renderReport, reportJson, type Requirement, type VerificationReport } from "../verify/native/report.js";
+import { verifyConversion } from "../verify/native/verifyConversion.js";
 
 export const CONVERT_HELP = `  sidwave convert <in> [<out>] [--to <format>] [--from <format>] [--song <n>] [--voices <n>] [--keep-score <file>]
-                  [--sids 1-10] [--report <file>|-] [--strict] [--dry-run] [--verify] [--force] [--json]   (see "sidwave convert --help")
+                  [--sids 1-10] [--report <file>|-] [--strict] [--dry-run] [--verify] [--force] [--json]
+                  [--verify-native] [--require <list>] [--lossless] [--explain]   (see "sidwave convert --help")
   sidwave formats [--json]
   sidwave info <file> [--from <format>] [--json]
 `;
@@ -53,16 +59,34 @@ Options:
   --dry-run            Run the chain in memory and report; write no file. A .sid input is not traced (slow): only the plan is shown.
   --verify             Re-import the output and compare it with the input score: note F1, onset error, octave shifts, voices dropped, and
                        the agreement of waveform, pulse width and cutoff per note.
+  --verify-native      Run the source and the output in the players of their editors and report the guarantees project,
+                       musical and register. The results do not change the exit code.
+  --require <list>     Require guarantees, comma separated: binary, project, musical, register, register:cycle,
+                       register:call, register:tolerance, audio, perceptual. Implies --verify-native.
+  --lossless           Require project and musical with a complete horizon and no loss of severity approx or lost.
+                       --require adds to this list.
+  --explain            Print how each element of the source arrives in the output, and the losses.
   --force              Overwrite existing output files.
   --allow-dir <dir>    Allow sample files and libraries of a SIDWave score below <dir>.
   --json               Machine-readable result on standard output.
 
 Losses have a severity: info (nothing musical lost), approx (close, not equal) and lost (content missing in the output).
-Exit codes: 0 success; 1 --strict found a lost loss; 2 usage; 3 unreadable or ambiguous input; 4 engine unavailable; 5 limit.
+With --require or --lossless, nothing is written (also not --keep-score) unless every required check passes; the report
+is still written. With --verify-native, --require or --lossless, --report writes the report "sidwave.verification/1".
+See doc/conversion-guarantees.md.
+
+Native players (--verify-native, --require, --lossless), for goattracker, sidwizard, cheesecutter and sf2 files:
+  GT2RELOC               gt2reloc of GoatTracker 2.77, with its sources in ../src
+  GTULTRA_RELOC          gt2reloc of GTUltra 1.5.8, for GTUltra songs, with its sources in ../src
+  SIDWAVE_SIDWIZARD_DIR  SID-Wizard 1.9.7 source tree; 64tass must be on PATH
+  CheeseCutter and SID Factory II files carry their player and need no tool.
+
+Exit codes: 0 success; 1 --strict found a lost loss or a required check failed; 2 usage; 3 unreadable or ambiguous input;
+4 engine unavailable; 5 limit; 6 a required check is inconclusive.
 `;
 
-const VALUED = ["-o", "--output", "--to", "--from", "--song", "--voices", "--grid", "--mode", "--seconds", "--model", "--keep-score", "--report", "--title", "--allow-dir", "--sids", "--driver"];
-const BARE = ["--strict", "--dry-run", "--verify", "--force", "--json", "-h", "--help"];
+const VALUED = ["-o", "--output", "--to", "--from", "--song", "--voices", "--grid", "--mode", "--seconds", "--model", "--keep-score", "--report", "--title", "--allow-dir", "--sids", "--driver", "--require"];
+const BARE = ["--strict", "--dry-run", "--verify", "--force", "--json", "--verify-native", "--lossless", "--explain", "-h", "--help"];
 
 const stem = (file: string): string => basename(file, extname(file)).replace(/\.sidwave$/i, "");
 const wantsHelp = (args: string[]): boolean => args.includes("-h") || args.includes("--help");
@@ -98,6 +122,54 @@ function checkOverwrite(io: CliIo, target: string, force: boolean): void {
   if (existsSync(path) && !force) throw new UsageError(`${path} exists; use --force to overwrite it`);
 }
 
+function requireList(a: InterchangeArgs): Requirement[] {
+  const value = a.flags.get("--require");
+  if (value === undefined) return [];
+  const names = [...GUARANTEES, ...REGISTER_LEVELS.map((l) => `register:${l}`)] as string[];
+  return String(value).split(",").map((part) => {
+    const name = part.trim();
+    if (!names.includes(name)) throw new UsageError(`--require takes a comma separated list of ${names.join(", ")}, not "${name}"`);
+    const [guarantee, level] = name.split(":") as [Requirement["guarantee"], Requirement["level"]];
+    return { guarantee, ...(level ? { level } : {}) };
+  });
+}
+
+/**
+ * The temporary file of an output in its target directory (V62). It is removed unless `commit` renames it, also when the
+ * process ends on a second interrupt.
+ */
+function stage(io: CliIo, input: string, target: string, bytes: Uint8Array | string) {
+  const path = resolve(io.cwd, target);
+  if (path === input) throw new UsageError("the output file is the input file; refusing to overwrite it");
+  const temporary = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
+  let createdDirectory: string | undefined, pending = true;
+  const discard = (): void => {
+    process.removeListener("exit", discard);
+    if (!pending) return;
+    pending = false;
+    rmSync(temporary, { force: true });
+    if (createdDirectory) rmSync(createdDirectory, { recursive: true, force: true });
+  };
+  process.on("exit", discard);
+  try {
+    createdDirectory = mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(temporary, bytes, { flag: "wx" });
+  } catch (error) {
+    discard();
+    throw new InterchangeUsageError(`cannot write ${path}: ${(error as Error).message}`);
+  }
+  return {
+    path,
+    bytes: (): Uint8Array => readFileSync(temporary),
+    commit(): void {
+      renameSync(temporary, path);
+      pending = false;
+      process.removeListener("exit", discard);
+    },
+    discard,
+  };
+}
+
 async function convertCommand(args: string[], io: CliIo): Promise<number> {
   try { return await convertCommandInner(args, io); } catch (error) {
     // Every usage error of convert points to its help.
@@ -123,6 +195,10 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   const keepScore = a.flags.get("--keep-score") as string | undefined;
   const reportTarget = a.flags.get("--report") as string | undefined;
   const toStdout = outputName === "-";
+  const required = requireList(a);
+  const lossless = a.flags.has("--lossless");
+  const verification = a.flags.has("--verify-native") || lossless || required.length > 0;
+  const explain = a.flags.has("--explain");
   if (toStdout && (json || reportTarget === "-")) throw new UsageError("-o - writes the converted bytes to standard output; --json and --report - cannot share it");
   if (json && reportTarget === "-") throw new UsageError("--report - and --json both print to standard output; use --report <file> with --json");
 
@@ -158,7 +234,11 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
     if (outputPath !== undefined) { checkOverwrite(io, outputPath, force); if (resolve(io.cwd, outputPath) === path) throw new UsageError("the output file is the input file; refusing to overwrite it"); }
     if (keepScore !== undefined) checkOverwrite(io, keepScore, force);
   }
-  if (reportTarget !== undefined && reportTarget !== "-") checkOverwrite(io, reportTarget, force);
+  if (reportTarget !== undefined && reportTarget !== "-") {
+    checkOverwrite(io, reportTarget, force);
+    // The report is also written when nothing else is, so it must not replace an output.
+    if (verification && [outputPath, keepScore].some((other) => other !== undefined && resolve(io.cwd, other) === resolve(io.cwd, reportTarget))) throw new UsageError("--report must name another file than the output and --keep-score");
+  }
 
   const notices: string[] = [];
   const options = {
@@ -173,7 +253,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   };
 
   // A dry run of a .sid input shows the plan without tracing the tune.
-  if (dryRun) {
+  if (dryRun && !verification && !explain) {
     const probe = inputFormat(bytes, options);
     if (probe.format.readIsApproximate) {
       const plan = { dryRun: true, traced: false, from: probe.format.id, to: target.id, detected: { format: probe.format.id, by: probe.viaFrom ? "--from" : probe.detection.best?.by, candidates: probe.detection.candidates, warnings: probe.detection.warnings },
@@ -191,15 +271,52 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
 
   const strictFailed = a.flags.has("--strict") && result.severity === "lost";
   const outputs: Array<{ kind: string; path: string | null; bytes: number; format: string }> = [];
-  if (!dryRun && !strictFailed) {
-    if (toStdout) { io.outBytes(result.output); outputs.push({ kind: "output", path: null, bytes: result.output.length, format: result.to }); }
-    else {
-      const written = writeOutput(io, path, outputPath!, result.output);
-      outputs.push({ kind: "output", path: written, bytes: result.output.length, format: result.to });
+  const score = result.score.endsWith("\n") ? result.score : `${result.score}\n`;
+  const writing = !dryRun && !strictFailed;
+  let report: VerificationReport | undefined;
+  if (!verification && !explain) {
+    if (writing) {
+      if (toStdout) { io.outBytes(result.output); outputs.push({ kind: "output", path: null, bytes: result.output.length, format: result.to }); }
+      else {
+        const written = writeOutput(io, path, outputPath!, result.output);
+        outputs.push({ kind: "output", path: written, bytes: result.output.length, format: result.to });
+      }
+      if (keepScore !== undefined) {
+        const written = writeOutput(io, path, keepScore, score);
+        outputs.push({ kind: "score", path: written, bytes: Buffer.byteLength(result.score), format: "sidwave" });
+      }
     }
-    if (keepScore !== undefined) {
-      const written = writeOutput(io, path, keepScore, result.score.endsWith("\n") ? result.score : `${result.score}\n`);
-      outputs.push({ kind: "score", path: written, bytes: Buffer.byteLength(result.score), format: "sidwave" });
+  } else {
+    const staged = writing && !toStdout ? stage(io, path, outputPath!, result.output) : undefined;
+    let stagedScore: ReturnType<typeof stage> | undefined;
+    try {
+      stagedScore = writing && keepScore !== undefined ? stage(io, path, keepScore, score) : undefined;
+      // The checks see exactly the bytes that will be written (V53).
+      const candidate = staged ? staged.bytes() : result.output;
+      report = await verifyConversion(
+        { bytes, format: result.from, name: file },
+        { bytes: candidate, format: result.to, name: outputPath ?? `output${target.extensions[0]!}` },
+        {
+          env: io.env ?? process.env, require: required, lossless, losses: result.losses, explain, explainOnly: !verification,
+          ...(io.nativeAdapters ? { adapters: io.nativeAdapters } : {}), ...(io.createEngine ? { createEngine: io.createEngine } : {}), ...(io.signal ? { signal: io.signal } : {}),
+        },
+      );
+      // Lets an interrupt arrive before the output is committed.
+      await yieldToEvents();
+      io.signal?.throwIfAborted();
+      if (writing && (report.verdict === "PASS" || report.verdict === "NOT_RUN")) {
+        if (toStdout) io.outBytes(candidate);
+        staged?.commit();
+        report.output.written = true;
+        outputs.push({ kind: "output", path: staged?.path ?? null, bytes: candidate.length, format: result.to });
+        if (stagedScore) {
+          stagedScore.commit();
+          outputs.push({ kind: "score", path: stagedScore.path, bytes: Buffer.byteLength(result.score), format: "sidwave" });
+        }
+      }
+    } finally {
+      staged?.discard();
+      stagedScore?.discard();
     }
   }
   const summary = {
@@ -207,18 +324,26 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
     from: result.from, to: result.to, detected: result.detected, chain: result.chain, losses: result.losses, severity: result.severity,
     ...(result.metrics ? { metrics: result.metrics } : {}), notices: result.notices, plan: result.plan, outputs, defaults: result.defaults, timings: result.timings,
     reports: result.reports,
+    ...(report && verification ? { verification: report } : {}), ...(report && !verification ? { explain: report.explain } : {}),
   };
   if (reportTarget !== undefined) {
-    const text = `${JSON.stringify(summary, null, 2)}\n`;
+    const text = report && verification ? reportJson(report) : `${JSON.stringify(summary, null, 2)}\n`;
     if (reportTarget === "-") io.out(text); else outputs.push({ kind: "report", path: writeOutput(io, path, reportTarget, text), bytes: Buffer.byteLength(text), format: "json" });
   }
-  const ok = !strictFailed;
-  if (json) { io.out(`${JSON.stringify(envelope("convert", ok, { result: summary }), null, 2)}\n`); return ok ? EXIT_OK : EXIT_FAILED; }
-  if (reportTarget === "-") return ok ? EXIT_OK : EXIT_FAILED;
-  const text = humanSummary(file, result, outputs, dryRun, strictFailed, outputPath === undefined ? undefined : resolve(io.cwd, outputPath));
+  const code = strictFailed || report?.verdict === "FAIL" ? EXIT_FAILED : report?.verdict === "INCONCLUSIVE" ? EXIT_INCONCLUSIVE : EXIT_OK;
+  if (json) { io.out(`${JSON.stringify(envelope("convert", code === EXIT_OK, { result: summary }), null, 2)}\n`); return code; }
+  if (reportTarget === "-") return code;
+  const checks = !report ? "" : verification ? renderReport(report) : explanationLines(report);
+  const text = humanSummary(file, result, outputs, dryRun, strictFailed, outputPath === undefined ? undefined : resolve(io.cwd, outputPath)) + checks;
   // With the converted bytes on standard output the summary goes to standard error so the two never mix.
   if (toStdout) io.err(text); else io.out(text);
-  return ok ? EXIT_OK : EXIT_FAILED;
+  return code;
+}
+
+function explanationLines(report: VerificationReport): string {
+  const { message, features } = report.explain!;
+  const rows = features.map((f) => `  ${f.classification.padEnd(11)} ${f.element}${f.candidate && f.candidate !== f.element ? ` -> ${f.candidate}` : ""}`);
+  return `source features in the output:\n${message ? `  not classified: ${message}\n` : ""}${rows.map((r) => `${r}\n`).join("")}`;
 }
 
 function humanSummary(file: string, result: ConvertResult, outputs: Array<{ kind: string; path: string | null; bytes: number }>, dryRun: boolean, strictFailed: boolean, wouldWrite?: string): string {
