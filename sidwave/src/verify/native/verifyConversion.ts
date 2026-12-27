@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2025-2026 Christian Gleissner
+
+/**
+ * Runs the checks of `doc/conversion-guarantees.md` on a source file and the bytes a conversion is about to write. Each
+ * guarantee gets its status from its own comparison. An error that no reason code of section 6 describes is not caught:
+ * it ends the command (V50), so no check can turn it into a PASS.
+ */
+
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { setImmediate as yieldToEvents } from "node:timers/promises";
+
+import { convert } from "../../interchange/convert.js";
+import type { Loss } from "../../interchange/loss.js";
+import { createLibsidplayfpEngine } from "../../engine/libsidplayfp.js";
+import { SidEngineError, type SidEmulation, type SidEngine } from "../../engine/types.js";
+import { compareAudioA1, loadA1Rules } from "../a1.js";
+import type { NativeAdapter, NativeProject, NativeSubtune, NativeFailure } from "./adapters/adapter.js";
+import { sha256 } from "./adapters/pinnedTool.js";
+import { AUDIO_SAMPLE_RATE, AudioFailure, renderExecution, renderSeconds } from "./audio.js";
+import { compareMusical } from "./compareMusical.js";
+import { compareRegister, REGISTER_LEVELS } from "./compareRegister.js";
+import { captureExecution, CLOCK_HZ, DEFAULT_LIMIT_CALLS, MAX_ALIGNMENT } from "./execution.js";
+import { findAdapter, NATIVE_ADAPTERS } from "./adapters/registry.js";
+import { compareBinary, compareProject, PROJECT_READERS, type ProjectResult } from "./project/compare.js";
+import type { ProjectFormat } from "./project/model.js";
+import {
+  requirementName, type AudioResult, type Explanation, type Guarantee, type Guarantees, type PerceptualResult, type Requirement,
+  type VerificationReport, type Verdict,
+} from "./report.js";
+import type { InconclusiveReason, SubtunePair, SubtuneSummary } from "./types.js";
+
+export const DEFAULT_TIME_LIMIT_MS = 600_000;
+
+export type VerifyFile = { bytes: Uint8Array; format: string; name: string };
+
+export type VerifyOptions = {
+  env: Readonly<Record<string, string | undefined>>;
+  require?: readonly Requirement[];
+  /** Requires `project` and `musical`, and no loss of severity `approx` or `lost` (V64). */
+  lossless?: boolean;
+  /** The losses of the conversion plan. */
+  losses?: readonly Loss[];
+  explain?: boolean;
+  /** Only classify, for `--explain` without any check. */
+  explainOnly?: boolean;
+  limitCalls?: number;
+  timeLimitMs?: number;
+  signal?: AbortSignal;
+  adapters?: readonly NativeAdapter[];
+  createEngine?: (emulation: SidEmulation) => SidEngine;
+};
+
+/** `--lossless` requires these two; `--require` adds to them (V60, section 8). */
+export function requirements(options: Pick<VerifyOptions, "require" | "lossless">): Requirement[] {
+  const list: Requirement[] = [...(options.lossless ? [{ guarantee: "project" as const }, { guarantee: "musical" as const }] : []), ...(options.require ?? [])];
+  return list.filter((r, i) => list.findIndex((o) => requirementName(o) === requirementName(r)) === i);
+}
+
+/** Messages of tools name files by absolute path, which a report does not contain (V72). */
+const relative = (message: string): string => message.replace(/(?:[A-Za-z]:)?[\\/](?:[^\s\\/:'"]+[\\/])+/g, "");
+
+const notRun = () => ({ status: "NOT_RUN" as const });
+
+const emptyGuarantees = (): Guarantees =>
+  ({ binary: notRun(), project: notRun(), musical: notRun(), register: notRun(), audio: notRun(), perceptual: { ...notRun(), approximate: true } });
+
+const version = (): string => (JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { version: string }).version;
+
+const isFailure = (loaded: NativeProject | NativeFailure): loaded is NativeFailure => "reason" in loaded;
+
+function projectCheck(source: VerifyFile, output: VerifyFile): ProjectResult {
+  if (!(source.format in PROJECT_READERS) || !(output.format in PROJECT_READERS)) {
+    const format = source.format in PROJECT_READERS ? output.format : source.format;
+    return { status: "INCONCLUSIVE", reason: "no-adapter", message: `there is no project reader for ${format}`, compared: 0, elements: {}, classifications: [], differences: [], differenceCount: 0 };
+  }
+  return compareProject({ format: source.format as ProjectFormat, bytes: source.bytes }, { format: output.format as ProjectFormat, bytes: output.bytes });
+}
+
+async function loadSide(side: string, file: VerifyFile, options: VerifyOptions): Promise<NativeProject | NativeFailure> {
+  const adapter = findAdapter(file.format, options.adapters ?? NATIVE_ADAPTERS);
+  if (!adapter) return { reason: "no-adapter", message: `${side}: there is no native adapter for ${file.format}` };
+  const loaded = await adapter.load(file.bytes, { env: options.env, ...(options.signal ? { signal: options.signal } : {}) });
+  return isFailure(loaded) ? { reason: loaded.reason, message: `${side}: ${loaded.message}` } : loaded;
+}
+
+type Captured = { pairs: SubtunePair[]; subtunes: { reference?: NativeSubtune; candidate?: NativeSubtune }[]; failure?: string };
+
+/** One pair for every subtune that either side has (V40). */
+async function capture(reference: NativeProject | NativeFailure, candidate: NativeProject | NativeFailure, options: VerifyOptions, deadline: number): Promise<Captured> {
+  const a = isFailure(reference) ? [] : reference.subtunes, b = isFailure(candidate) ? [] : candidate.subtunes;
+  const count = Math.max(a.length, b.length, 1);
+  const result: Captured = { pairs: [], subtunes: [] };
+  const maxCalls = (options.limitCalls ?? DEFAULT_LIMIT_CALLS) + MAX_ALIGNMENT;
+  for (let i = 0; i < count; i++) {
+    // Lets an interrupt arrive between two captures.
+    await yieldToEvents();
+    options.signal?.throwIfAborted();
+    const x = a[i], y = b[i];
+    result.subtunes.push({ ...(x ? { reference: x } : {}), ...(y ? { candidate: y } : {}) });
+    const unrun = (reason: InconclusiveReason, message: string) => {
+      result.pairs.push({ index: i + 1, alignment: 0, reason });
+      result.failure ??= message;
+    };
+    if (isFailure(reference)) { unrun(reference.reason, reference.message); continue; }
+    if (isFailure(candidate)) { unrun(candidate.reason, candidate.message); continue; }
+    if (!x || !y) { unrun("empty-comparison", `subtune ${i + 1} exists only in the ${x ? "source" : "output"}`); continue; }
+    const alignment = y.startupCalls - x.startupCalls;
+    if (Math.abs(alignment) > MAX_ALIGNMENT) { unrun("no-adapter", `subtune ${i + 1} would need an alignment of ${alignment} calls; at most ${MAX_ALIGNMENT} are allowed`); continue; }
+    result.pairs.push({
+      index: i + 1, alignment,
+      reference: captureExecution(x.image, { maxCalls, deadline }),
+      candidate: captureExecution(y.image, { maxCalls, deadline }),
+    });
+  }
+  return result;
+}
+
+/** Audio and perceptual share the two renders of each subtune that is not silent. */
+async function audioChecks(captured: Captured, subtunes: readonly SubtuneSummary[], wanted: ReadonlySet<Guarantee>, options: VerifyOptions, deadline: number) {
+  const audio: AudioResult = { status: "NOT_RUN" };
+  const perceptual: PerceptualResult = { status: "NOT_RUN", approximate: true };
+  const checks = [wanted.has("audio") ? audio : undefined, wanted.has("perceptual") ? perceptual : undefined].filter((c) => c !== undefined);
+  let engine: SidEngine | undefined;
+  let reason: InconclusiveReason | undefined, message: string | undefined;
+  let samples = 0, windows = 0, badWindows = 0, rulesSha256: string | undefined;
+  let difference: AudioResult["firstDifference"];
+  let perceptualFail = false;
+  for (const [i, pair] of captured.pairs.entries()) {
+    const summary = subtunes[i];
+    const run = captured.subtunes[i]!;
+    const failure = pair.reason ?? pair.reference?.failure?.reason ?? pair.candidate?.failure?.reason;
+    if (failure || !pair.reference || !pair.candidate || !summary?.horizon) {
+      reason ??= failure ?? "player-failed";
+      message ??= captured.failure ?? `subtune ${pair.index} was not run`;
+      continue;
+    }
+    if (summary.silent) continue;
+    const calls = summary.horizon.calls;
+    const seconds = Math.max(renderSeconds(pair.reference, calls), renderSeconds(pair.candidate, calls + pair.alignment));
+    const signal = AbortSignal.any([...(options.signal ? [options.signal] : []), AbortSignal.timeout(Math.max(0, deadline - Date.now()))]);
+    try {
+      engine ??= options.createEngine ? options.createEngine("residfp") : createLibsidplayfpEngine({ emulation: "residfp" });
+      const x = await renderExecution(engine, run.reference!.image, pair.reference, calls, seconds, signal);
+      const y = await renderExecution(engine, run.candidate!.image, pair.candidate, calls + pair.alignment, seconds, signal);
+      samples += x.length;
+      for (let n = 0; wanted.has("audio") && !difference && n < Math.max(x.length, y.length); n++) {
+        if (x[n] !== y[n]) difference = { subtune: pair.index, sample: n, seconds: n / AUDIO_SAMPLE_RATE, ...(n < x.length ? { expected: x[n]! } : {}), ...(n < y.length ? { observed: y[n]! } : {}) };
+      }
+      if (wanted.has("perceptual")) {
+        const rules = loadA1Rules();
+        const a1 = compareAudioA1(x, y, rules);
+        windows += a1.windows;
+        badWindows += a1.badWindows;
+        rulesSha256 = a1.rulesSha256;
+        perceptualFail ||= a1.verdict !== "pass";
+      }
+    } catch (error) {
+      options.signal?.throwIfAborted();
+      if (error instanceof AudioFailure) { reason ??= error.reason; message ??= error.message; }
+      else if (error instanceof SidEngineError) {
+        reason ??= error.code === "engine_unavailable" ? "player-unavailable" : error.code === "aborted" ? "timeout" : "player-failed";
+        message ??= error.message;
+      } else throw error;
+    }
+  }
+  if (!samples) { reason ??= "empty-comparison"; }
+  for (const check of checks) {
+    const failed = check === audio ? difference !== undefined : perceptualFail;
+    check.status = failed ? "FAIL" : reason ? "INCONCLUSIVE" : "PASS";
+    if (!failed && reason) {
+      check.reason = reason;
+      if (message) check.message = relative(message);
+    }
+  }
+  if (wanted.has("audio")) {
+    audio.compared = samples;
+    if (difference) audio.firstDifference = difference;
+  }
+  if (wanted.has("perceptual")) Object.assign(perceptual, { compared: windows, badWindows, ...(rulesSha256 ? { rulesSha256 } : {}) });
+  return { audio, perceptual, engine };
+}
+
+/** `--require` and the horizon turn the result of a check into the result of the requirement (V30, V42). */
+function applyRequirements(guarantees: Guarantees, required: readonly Requirement[], limited: boolean): Verdict {
+  if (!required.length) return "NOT_RUN";
+  for (const { guarantee, level } of required) {
+    if (!level) continue;
+    const check = guarantees.register as Guarantees["register"] & { level?: string; firstDivergence?: Record<string, unknown> };
+    if (check.firstDivergence?.[level]) {
+      // A difference at the required level or, with it, at a stronger one is a counterexample (V06).
+      const reached = REGISTER_LEVELS.slice(0, REGISTER_LEVELS.indexOf(level) + 1).includes(check.level as never);
+      if (!reached) {
+        Object.assign(check, { status: "FAIL", message: `the level ${level} was required` });
+        delete check.reason;
+      }
+    }
+  }
+  const names = new Set(required.map((r) => r.guarantee));
+  for (const name of names) {
+    const check = guarantees[name];
+    if (limited && check.status === "PASS" && name !== "project" && name !== "binary") {
+      Object.assign(check, { status: "INCONCLUSIVE", reason: "horizon-limited", message: "the horizon is not complete" });
+    }
+  }
+  const statuses = [...names].map((name) => guarantees[name].status);
+  return statuses.includes("FAIL") ? "FAIL" : statuses.every((s) => s === "PASS") ? "PASS" : "INCONCLUSIVE";
+}
+
+const reasonValue = "the source file does not define it";
+
+function environment(reference: NativeProject | NativeFailure | undefined, candidate: NativeProject | NativeFailure | undefined,
+  captured: Captured | undefined, engine: SidEngine | undefined, options: VerifyOptions): Record<string, unknown> {
+  const loaded = [reference, candidate].filter((p): p is NativeProject => p !== undefined && !isFailure(p));
+  const first = loaded[0]?.subtunes[0]?.image;
+  const run = captured?.pairs.find((p) => p.reference)?.reference ?? captured?.pairs.find((p) => p.candidate)?.candidate;
+  const assumptions = [...(loaded[0]?.assumptions ?? [])];
+  if (first && !first.sidModels && engine) assumptions.push({ field: "sidModel", value: "6581", reason: reasonValue });
+  const players = {
+    ...(reference && !isFailure(reference) ? { reference: reference.player } : {}),
+    ...(candidate && !isFailure(candidate) ? { candidate: candidate.player } : {}),
+  };
+  return {
+    ...(first ? {
+      clock: {
+        clock: first.clock, frequency: CLOCK_HZ[first.clock], cyclesPerCall: first.cyclesPerCall,
+        callSource: first.cyclesPerCall === (first.clock === "PAL" ? 63 * 312 : 65 * 263) ? "frame" : "cia",
+      },
+      sids: first.sidAddresses.map((address, i) => ({ address, model: first.sidModels?.[i] ?? "6581", placement: "mono" })),
+    } : {}),
+    players,
+    emulator: {
+      ...(run ? { register: { ...(run.environment.emulator as object), version: version(), emulation: "6502 with banking, no VIC, CIA or interrupts" } } : {}),
+      ...(engine ? { audio: { name: engine.id, version: engine.version, emulation: "residfp", videoDma: true } } : {}),
+    },
+    ...(engine ? { audio: { sampleRate: AUDIO_SAMPLE_RATE, bitDepth: 16, channels: 1, filterModel: "engine default", resampling: "engine default" } } : {}),
+    ...(run ? { startup: run.environment.startup } : {}),
+    limits: { calls: options.limitCalls ?? DEFAULT_LIMIT_CALLS, timeMs: options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS },
+    sidwave: version(),
+    assumptions,
+  };
+}
+
+/** The classification of each source element for the planned output (`--explain`). */
+function explain(project: ProjectResult): Explanation {
+  return { ...(project.classifications.length ? {} : { message: project.message ?? "no element is classified" }), features: project.classifications };
+}
+
+export async function verifyConversion(source: VerifyFile, output: VerifyFile, options: VerifyOptions): Promise<VerificationReport> {
+  const required = requirements(options);
+  const losses = [...(options.losses ?? [])];
+  const guarantees = emptyGuarantees();
+  const report = (verdict: Verdict, subtunes: SubtuneSummary[], env: Record<string, unknown>, project?: ProjectResult): VerificationReport => ({
+    schema: "sidwave.verification/1",
+    verdict,
+    required: required.map(requirementName),
+    source: { file: basename(source.name), format: source.format, sha256: sha256(source.bytes) },
+    output: { file: basename(output.name), format: output.format, sha256: sha256(output.bytes), written: false },
+    guarantees,
+    subtunes,
+    losses,
+    environment: env,
+    ...(options.explain ? { explain: explain(project ?? projectCheck(source, output)) } : {}),
+  });
+  const without = () => environment(undefined, undefined, undefined, undefined, options);
+  if (options.explainOnly) return report("NOT_RUN", [], without());
+  // A loss in the plan decides --lossless before any player runs (V64).
+  if (options.lossless && losses.some((l) => l.severity !== "info")) return report("FAIL", [], without());
+
+  const deadline = Date.now() + (options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS);
+  const wanted = new Set<Guarantee>(["project", "musical", "register", ...required.map((r) => r.guarantee)]);
+  const project = projectCheck(source, output);
+  const { classifications: _, ...summary } = project;
+  guarantees.project = summary.message ? { ...summary, message: relative(summary.message) } : summary;
+
+  if (wanted.has("binary")) {
+    const binary = await compareBinary({ format: source.format as ProjectFormat, bytes: source.bytes }, output.bytes,
+      async (bytes) => (await convert(bytes, { from: output.format, to: source.format, inputName: basename(output.name), ...(options.signal ? { signal: options.signal } : {}) })).output);
+    options.signal?.throwIfAborted();
+    guarantees.binary = binary.message ? { ...binary, message: relative(binary.message) } : binary;
+  }
+
+  const reference = await loadSide("reference", source, options);
+  options.signal?.throwIfAborted();
+  const candidate = await loadSide("candidate", output, options);
+  options.signal?.throwIfAborted();
+  const captured = await capture(reference, candidate, options, deadline);
+  const limits = options.limitCalls === undefined ? {} : { limitCalls: options.limitCalls };
+  const { subtunes: registerSubtunes, ...register } = compareRegister(captured.pairs, limits);
+  const windows = (side: "reference" | "candidate") => (call: Parameters<NativeSubtune["restartWindow"]>[0], subtune: number) =>
+    captured.subtunes[subtune - 1]![side]!.restartWindow(call, subtune);
+  const { subtunes, ...musical } = compareMusical(captured.pairs, { ...limits, restartWindows: { reference: windows("reference"), candidate: windows("candidate") } });
+  // The failure of an adapter says more than the comparison's "was not run".
+  for (const check of [register, musical]) {
+    if (check.reason && captured.failure) check.message = captured.failure;
+    if (check.message) check.message = relative(check.message);
+  }
+  guarantees.register = register;
+  guarantees.musical = musical;
+
+  let engine: SidEngine | undefined;
+  if (wanted.has("audio") || wanted.has("perceptual")) {
+    const audio = await audioChecks(captured, subtunes.length ? subtunes : registerSubtunes, wanted, options, deadline);
+    guarantees.audio = audio.audio;
+    guarantees.perceptual = audio.perceptual;
+    engine = audio.engine;
+  }
+
+  // Every compared subtune needs a complete horizon; a subtune without one was not compared at all.
+  const limited = subtunes.some((s) => s.horizon && !s.horizon.complete) || registerSubtunes.some((s) => s.horizon && !s.horizon.complete);
+  const verdict = applyRequirements(guarantees, required, limited);
+  return report(verdict, subtunes, environment(reference, candidate, captured, engine, options), project);
+}
