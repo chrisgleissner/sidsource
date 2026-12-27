@@ -126,3 +126,9 @@ timeline: [{ bars: 1, ${level}layers: { v1: a } }]`));
   says(`A sustain of ${plain.sr >> 4}, the default, becomes ${sustain("level: mf, ")} under \`mf\``);
   assert.strictEqual(sustain("level: ff, "), plain.sr >> 4);
 });
+
+test("npm run guide starts the build of the guide", () => {
+  const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  assert.strictEqual(scripts.guide, "node guide/build.mjs");
+  assert.ok(existsSync(join(ROOT, "guide", "build.mjs")));
+});
