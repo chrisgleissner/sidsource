@@ -1,0 +1,456 @@
+// Figures of the User's Guide, drawn from the built tool: rendered sound (reSIDfp), register traces, compiled notes
+// and command output. Each figure is one drawing that is written as SVG for the web edition and as TikZ for print.
+//
+// Figures that belong to a voice use that voice's colour (VOICE below), in every chapter.
+
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parse as parseYaml } from "yaml";
+
+import { parseSidwave } from "../sidwave/dist/sidwave.js";
+import { compileSidwaveBytes } from "../sidwave/dist/sidwaveOps.js";
+import { RELEASE_MS } from "../sidwave/dist/sidwaveLint.js";
+import { createLibsidplayfpEngine } from "../sidwave/dist/engine/libsidplayfp.js";
+import { exportEvents } from "../sidwave/dist/interchange/events.js";
+
+const HERE = new URL(".", import.meta.url).pathname;
+const SCORES = join(HERE, "scores");
+const BIN = join(HERE, "..", "sidwave", "bin", "sidwave.js");
+
+export const VOICE = { 1: "#1F6FA5", 2: "#BD5F14", 3: "#8A3D78" };
+const INK = "#1C1B19", MUTED = "#6E6A61", RULE = "#DCD6CA", PANEL = "#F3EFE6";
+const WIDTH = 135; // mm, the measure of the print edition
+const PAL_HZ = 985248;
+const RATE = 48000;
+
+// ---------------------------------------------------------------- drawing
+
+class Drawing {
+  constructor(height) {
+    this.height = height;
+    this.items = [];
+  }
+  rect(x, y, w, h, fill) { this.items.push({ type: "rect", x, y, w, h, fill }); }
+  line(points, stroke, width = 0.3) { this.items.push({ type: "line", points, stroke, width }); }
+  text(x, y, text, { size = 7.5, anchor = "start", colour = INK, mono = false, bold = false } = {}) {
+    this.items.push({ type: "text", x, y, text, size, anchor, colour, mono, bold });
+  }
+
+  svg(title) {
+    const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const n = (v) => Number(v.toFixed(2));
+    const body = this.items.map((i) => {
+      if (i.type === "rect") return `<rect x="${n(i.x)}" y="${n(i.y)}" width="${n(i.w)}" height="${n(i.h)}" fill="${i.fill}"/>`;
+      if (i.type === "line") return `<polyline points="${i.points.map(([x, y]) => `${n(x)},${n(y)}`).join(" ")}" fill="none" stroke="${i.stroke}" stroke-width="${i.width}" stroke-linejoin="round"/>`;
+      const family = i.mono ? "'IBM Plex Mono', monospace" : "'IBM Plex Sans', sans-serif";
+      return `<text x="${n(i.x)}" y="${n(i.y)}" font-family="${family}" font-size="${n(i.size * 0.3528)}" text-anchor="${i.anchor}" fill="${i.colour}"${i.bold ? ' font-weight="600"' : ""} xml:space="preserve">${esc(i.text)}</text>`;
+    });
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${n(this.height)}" role="img" aria-label="${esc(title)}">\n${body.join("\n")}\n</svg>\n`;
+  }
+
+  tikz() {
+    const esc = (s) => s.replace(/[\\{}$&#_%^~ ]/g, (c) => ({ "\\": "\\textbackslash{}", "^": "\\textasciicircum{}", "~": "\\textasciitilde{}", " ": "\\ " })[c] ?? `\\${c}`);
+    const n = (v) => Number(v.toFixed(2));
+    const colours = new Map();
+    const colour = (hex) => {
+      if (!colours.has(hex)) colours.set(hex, `fig${hex.slice(1)}`);
+      return colours.get(hex);
+    };
+    const body = this.items.map((i) => {
+      if (i.type === "rect") return `\\fill[${colour(i.fill)}] (${n(i.x)},${n(i.y)}) rectangle (${n(i.x + i.w)},${n(i.y + i.h)});`;
+      if (i.type === "line") return `\\draw[${colour(i.stroke)},line width=${i.width}mm,line join=round] ${i.points.map(([x, y]) => `(${n(x)},${n(y)})`).join(" -- ")};`;
+      const anchor = { start: "base west", middle: "base", end: "base east" }[i.anchor];
+      const font = `\\fontsize{${i.size}}{${n(i.size * 1.2)}}\\selectfont${i.mono ? "\\ttfamily" : "\\sffamily"}${i.bold ? "\\bfseries" : ""}`;
+      return `\\node[anchor=${anchor},inner sep=0pt,text=${colour(i.colour)},font=${font}] at (${n(i.x)},${n(i.y)}) {${esc(i.text)}};`;
+    });
+    const defs = [...colours].map(([hex, name]) => `\\definecolor{${name}}{HTML}{${hex.slice(1)}}`);
+    return [...defs, "\\begin{tikzpicture}[x=1mm,y=-1mm]", `\\useasboundingbox (0,0) rectangle (${WIDTH},${n(this.height)});`, ...body, "\\end{tikzpicture}", ""].join("\n");
+  }
+}
+
+// ---------------------------------------------------------------- sound
+
+const engine = createLibsidplayfpEngine({ emulation: "residfp" });
+
+function sidBytes(yaml) {
+  return compileSidwaveBytes(parseSidwave(yaml), { format: "sid" }).bytes;
+}
+
+async function render(yaml, seconds) {
+  const { samples } = await engine.render({ sid: sidBytes(yaml), seconds, sampleRate: RATE, model: "8580" });
+  return samples;
+}
+
+/** Register writes as [time in seconds, register offset, value]. */
+async function trace(yaml, seconds) {
+  const result = await engine.trace({ sid: sidBytes(yaml), seconds, model: "8580" });
+  const writes = [];
+  for (let i = 0; i < result.records.length; i += 4) {
+    writes.push([(result.records[i + 3] - result.originCycle) / PAL_HZ, result.records[i + 1] & 0x1f, result.records[i + 2]]);
+  }
+  return writes;
+}
+
+/** One held note on voice 1 with the given instrument fields. */
+function note(instrument, pitch, beats, rest = 0, lead = 0) {
+  return `sidwave: 1.8
+tempo: 120
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+player: { soft_start: false }
+instruments: { i: ${instrument} }
+voices: [{ id: 1, instrument: i, patterns: { a: { groove: [${lead ? `{ note: "-", len: ${lead} }, ` : ""}{ note: ${pitch}, len: ${beats} }${rest ? `, { note: "-", len: ${rest} }` : ""}] } } }]
+timeline: [{ bars: ${Math.ceil((beats + rest + lead) / 4)}, layers: { v1: a } }]
+end: { hold_beats: 0 }`;
+}
+
+/** Largest deflection from the local middle in each of `count` windows, scaled to 0..1. */
+function envelope(samples, count) {
+  const size = Math.floor(samples.length / count);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    let lo = 32767, hi = -32768;
+    for (let k = i * size; k < (i + 1) * size; k++) {
+      lo = Math.min(lo, samples[k]);
+      hi = Math.max(hi, samples[k]);
+    }
+    out.push((hi - lo) / 2);
+  }
+  const peak = Math.max(...out, 1);
+  return out.map((v) => v / peak);
+}
+
+function plot(drawing, values, x, y, w, h, colour, width = 0.3) {
+  drawing.line(values.map((v, i) => [x + (i / (values.length - 1)) * w, y + h - v * h]), colour, width);
+}
+
+function filled(drawing, env, x, middle, w, half, colour) {
+  const step = w / env.length;
+  env.forEach((v, i) => drawing.rect(x + i * step, middle - v * half, step * 1.05, Math.max(0.15, 2 * v * half), colour));
+}
+
+// ---------------------------------------------------------------- notes
+
+const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const noteName = (midi) => `${NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+
+/** The first `bars` bars: what the score says above each bar and the compiled notes below it. */
+function scoreFigure(file, bars, voices) {
+  const yaml = readFileSync(join(SCORES, file), "utf8");
+  const raw = parseYaml(yaml);
+  const events = exportEvents(parseSidwave(yaml));
+  const left = 0, barWidth = (WIDTH - left) / bars;
+  const panel = 27;
+  const drawing = new Drawing(voices.length * (panel + 7) + 4);
+  voices.forEach(({ id, pattern, label }, row) => {
+    const top = row * (panel + 7);
+    const colour = VOICE[id];
+    drawing.text(0, top + 3, label, { bold: true, colour, size: 8 });
+    const lines = raw.voices.find((v) => v.id === id).patterns[pattern].groove;
+    for (let bar = 0; bar < bars; bar++) {
+      drawing.rect(left + bar * barWidth + 0.3, top + 5, barWidth - 0.6, panel, PANEL);
+      drawing.text(left + bar * barWidth + barWidth / 2, top + 9, lines[bar].replace(/\s*\|\s*$/, ""), { mono: true, anchor: "middle", size: 6.4 });
+    }
+    const notes = events.voices.find((v) => v.id === id).notes.filter((n) => n.on.tick < bars * 4 * events.ppq);
+    const low = Math.min(...notes.map((n) => n.pitch)), high = Math.max(...notes.map((n) => n.pitch));
+    const y = (pitch) => top + 14 + (1 - (pitch - low) / Math.max(1, high - low)) * (panel - 13);
+    for (const n of notes) {
+      const x = left + (n.on.tick / (4 * events.ppq)) * barWidth;
+      const w = Math.max(1, (n.durationTicks / (4 * events.ppq)) * barWidth - 0.5);
+      drawing.rect(x + 0.3, y(n.pitch), w, 1.7, colour);
+      drawing.text(x + 0.3, y(n.pitch) - 0.5, noteName(n.pitch), { size: 5.2, colour: MUTED });
+    }
+  });
+  return drawing;
+}
+
+/** Each voice of a score rendered alone. */
+async function voiceTraces(file, voices, seconds) {
+  const raw = parseYaml(readFileSync(join(SCORES, file), "utf8"));
+  const drawing = new Drawing(voices.length * 19 + 6);
+  for (const [row, { id, label }] of voices.entries()) {
+    const solo = structuredClone(raw);
+    for (const section of solo.timeline.every((s) => typeof s === "string") ? Object.values(solo.sections) : solo.timeline) {
+      for (const key of Object.keys(section.layers)) if (key !== `v${id}`) section.layers[key] = "-";
+    }
+    const samples = await render(JSON.stringify(solo), seconds);
+    const top = row * 19;
+    drawing.rect(0, top, WIDTH, 17, PANEL);
+    drawing.text(1.5, top + 3.5, label, { bold: true, colour: VOICE[id], size: 8 });
+    filled(drawing, envelope(samples, 420), 0, top + 10, WIDTH, 6, VOICE[id]);
+  }
+  for (let s = 0; s <= seconds; s++) {
+    drawing.text((s / seconds) * WIDTH, voices.length * 19 + 3, `${s} s`, { size: 6.5, colour: MUTED, anchor: s === 0 ? "start" : "middle" });
+  }
+  return drawing;
+}
+
+// ---------------------------------------------------------------- shapes
+
+/** Three periods of a held C3, starting where the signal rises through its middle. */
+async function onePlot(drawing, instrument, x, y, w, h, colour, periods = 3) {
+  const samples = await render(note(instrument, "C3", 4), 0.8);
+  const period = RATE / 130.81;
+  let start = 24000;
+  const window = samples.subarray(start, start + Math.round(period * (periods + 2)));
+  const lo = Math.min(...window), hi = Math.max(...window), mid = (lo + hi) / 2;
+  for (let i = 1; i < period * 1.5; i++) {
+    if (window[i - 1] < mid && window[i] >= mid) { start += i - 8; break; }
+  }
+  const span = samples.subarray(start, start + Math.round(period * periods));
+  const values = Array.from(span, (v) => (v - lo) / (hi - lo));
+  drawing.rect(x, y, w, h + 4, PANEL);
+  plot(drawing, values, x + 1, y + 2, w - 2, h, colour, 0.35);
+}
+
+async function waveforms() {
+  const drawing = new Drawing(56);
+  const shapes = [["tri", "triangle (tri)"], ["saw", "sawtooth (saw)"], ["pulse", "pulse"], ["noise", "noise"]];
+  for (const [index, [wave, label]] of shapes.entries()) {
+    const x = (index % 2) * 69, y = Math.floor(index / 2) * 29;
+    drawing.text(x, y + 4, label, { bold: true, colour: VOICE[1], size: 8 });
+    await onePlot(drawing, `{ waveform: ${wave}, adsr: [0, 0, 15, 0] }`, x, y + 6, 66, 16, VOICE[1]);
+  }
+  return drawing;
+}
+
+async function pulseWidths() {
+  const drawing = new Drawing(27);
+  for (const [index, width] of [0.5, 0.25, 0.125].entries()) {
+    const x = index * 46;
+    drawing.text(x, 4, `pulse_width: ${width}`, { mono: true, colour: VOICE[1], size: 7 });
+    await onePlot(drawing, `{ waveform: pulse, pulse_width: ${width}, adsr: [0, 0, 15, 0] }`, x, 6, 43, 16, VOICE[1], 2);
+  }
+  return drawing;
+}
+
+const ms = (v) => (v < 1000 ? `${v} ms` : `${v / 1000} s`);
+
+async function envelopeFigure() {
+  const [a, d, s, r] = [9, 9, 9, 10];
+  const held = 4, rest = 4; // beats at 120 BPM: 2 s each
+  const seconds = 4;
+  // One beat of silence precedes the note and is cut off, so that the start-up of the chip is not drawn.
+  const lead = RATE / 2;
+  const samples = (await render(note(`{ waveform: pulse, adsr: [${a}, ${d}, ${s}, ${r}] }`, "C5", held, rest, 1), seconds + 0.5)).subarray(lead);
+  const env = envelope(samples, 400);
+  const drawing = new Drawing(52);
+  drawing.rect(0, 0, WIDTH, 34, PANEL);
+  filled(drawing, env, 0, 17, WIDTH, 15, VOICE[1]);
+  const x = (time) => (time / seconds) * WIDTH;
+  const attack = RELEASE_MS[a] / 3000;
+  // Where the fall from the peak reaches the sustain level, read from the sound itself.
+  const window = (time) => Math.round((time / seconds) * env.length);
+  const held9 = env[window(1.5)];
+  const decayEnd = (env.findIndex((v, i) => i > window(attack) && v <= held9 * 1.04) / env.length) * seconds;
+  const marks = [
+    [0, attack, `attack ${a} = ${ms(RELEASE_MS[a] / 3)}`, 50],
+    [attack, decayEnd, `decay ${d} = ${ms(RELEASE_MS[d])}`, 44],
+    [decayEnd, 2, `sustain ${s} of 15`, 38],
+    [2, seconds, `release ${r} = ${ms(RELEASE_MS[r])}`, 38],
+  ];
+  for (const [from, to, label, y] of marks) {
+    drawing.line([[x(from), 35], [x(from), y]], MUTED, 0.2);
+    drawing.text(x(from) + 1, y, label, { size: 7 });
+  }
+  drawing.line([[x(2), 0], [x(2), 34]], INK, 0.25);
+  drawing.text(x(2) + 1, 3.5, "gate off", { size: 6.5, colour: MUTED });
+  return drawing;
+}
+
+/** The register value of a voice over time, from the writes of a trace. */
+function series(writes, lo, hi, seconds, count) {
+  let l = 0, h = 0, k = 0;
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const until = ((i + 1) / count) * seconds;
+    for (; k < writes.length && writes[k][0] <= until; k++) {
+      if (writes[k][1] === lo) l = writes[k][2];
+      if (writes[k][1] === hi) h = writes[k][2];
+    }
+    out.push(l + 256 * h);
+  }
+  return out;
+}
+
+async function pulseMotion() {
+  const seconds = 6;
+  const writes = await trace(readFileSync(join(SCORES, "05-pulse-table.yaml"), "utf8"), seconds);
+  const widths = series(writes, 2, 3, seconds, 600).map((v) => (v & 0xfff) / 4095);
+  const drawing = new Drawing(34);
+  drawing.rect(10, 0, WIDTH - 10, 28, PANEL);
+  for (const share of [0, 0.25, 0.5]) {
+    const y = 26 - share * 48;
+    drawing.line([[10, y], [WIDTH, y]], RULE, 0.2);
+    drawing.text(8.5, y + 1, `${share}`, { size: 6.5, colour: MUTED, anchor: "end" });
+  }
+  drawing.line(widths.slice(3).map((v, i) => [10 + ((i + 3) / 600) * (WIDTH - 10), 26 - v * 48]), VOICE[1], 0.45);
+  for (let s = 0; s <= seconds; s++) drawing.text(10 + (s / seconds) * (WIDTH - 10), 32, `${s} s`, { size: 6.5, colour: MUTED, anchor: s === seconds ? "end" : "middle" });
+  return drawing;
+}
+
+async function vibratoFigure() {
+  // The C5 that fills the second half of bar 2 of the melody.
+  const from = 6 * 60 / 125.31, length = 2 * 60 / 125.31;
+  const writes = await trace(readFileSync(join(SCORES, "05-vibrato.yaml"), "utf8"), from + length + 0.2);
+  const all = series(writes, 0, 1, from + length, 4000);
+  const slice = all.slice(Math.ceil((from + 0.03) / (from + length) * 4000), Math.floor((from + length - 0.06) / (from + length) * 4000));
+  const c5 = slice[5];
+  const drawing = new Drawing(32);
+  drawing.rect(14, 0, WIDTH - 14, 27, PANEL);
+  const y = (v) => 13.5 - ((1200 * Math.log2(v / c5)) / 35) * 12;
+  for (const cents of [-25, 0, 25]) {
+    const yy = 13.5 - (cents / 35) * 12;
+    drawing.line([[14, yy], [WIDTH, yy]], RULE, 0.2);
+    drawing.text(12.5, yy + 1, cents === 0 ? "C5" : `${cents > 0 ? "+" : ""}${cents} ct`, { size: 6.5, colour: MUTED, anchor: "end" });
+  }
+  drawing.line(slice.map((v, i) => [14 + (i / (slice.length - 1)) * (WIDTH - 14), y(v)]), VOICE[1], 0.45);
+  drawing.text(14, 31, "note starts", { size: 6.5, colour: MUTED });
+  drawing.text(WIDTH, 31, `${length.toFixed(2)} s later`, { size: 6.5, colour: MUTED, anchor: "end" });
+  return drawing;
+}
+
+async function noteEnds() {
+  const base = parseYaml(readFileSync(join(SCORES, "05-separate.yaml"), "utf8"));
+  const drawing = new Drawing(56);
+  const seconds = 2 * 60 / 125.31; // two beats of the first bar
+  const count = 320, start = 6; // the first windows hold the start-up of the chip
+  for (const [row, gap] of [0, 4].entries()) {
+    const score = structuredClone(base);
+    score.instruments.bass.gate_off = gap;
+    for (const section of Object.values(score.sections)) section.layers.v1 = "-";
+    const env = envelope(await render(JSON.stringify(score), seconds), count);
+    const top = row * 28;
+    drawing.text(0, top + 3.5, gap ? "gate_off: 4" : "without gate_off", { mono: true, size: 7, colour: VOICE[2] });
+    drawing.rect(0, top + 5, WIDTH, 19, PANEL);
+    filled(drawing, env.map((v, i) => (i < start ? 0 : v)), 0, top + 14.5, WIDTH, 8.5, VOICE[2]);
+    // A dark line under every stretch that is nearly silent.
+    env.forEach((v, i) => {
+      if (i >= start && v < 0.05) drawing.rect((i / count) * WIDTH, top + 24.3, WIDTH / count + 0.05, 1.2, INK);
+    });
+  }
+  return drawing;
+}
+
+/** What the wave table of the kick writes, frame by frame, above the sound it makes. */
+async function kickFigure() {
+  const yaml = readFileSync(join(SCORES, "06-kick.yaml"), "utf8").replace("tempo: 125.31", "tempo: 125.31\nplayer: { soft_start: false }");
+  const writes = await trace(yaml, 0.5);
+  const frame = 19656 / PAL_HZ;
+  const state = new Array(32).fill(0);
+  const frames = [];
+  let k = 0, gate = false;
+  // Start at the frame in which the gate of the first kick goes on.
+  const first = writes.find(([, reg, value]) => reg === 18 && (value & 0x81) === 0x81)[0];
+  for (let f = 0; f < 10; f++) {
+    for (; k < writes.length && writes[k][0] < first + (f + 0.5) * frame; k++) state[writes[k][1]] = writes[k][2];
+    const control = state[18];
+    const hz = (state[14] + 256 * state[15]) * PAL_HZ / 2 ** 24;
+    gate = (control & 1) === 1;
+    frames.push({ wave: control & 0x80 ? "noise" : control & 0x10 ? "tri" : "-", note: noteName(Math.round(69 + 12 * Math.log2(hz / 440))), gate });
+  }
+  const drawing = new Drawing(44);
+  const x0 = 14, w = (WIDTH - x0) / frames.length;
+  drawing.text(0, 8, "wave", { size: 7, colour: MUTED });
+  drawing.text(0, 13, "note", { size: 7, colour: MUTED });
+  drawing.text(0, 18, "gate", { size: 7, colour: MUTED });
+  drawing.text(0, 3, "frame", { size: 7, colour: MUTED });
+  frames.forEach((f, i) => {
+    const x = x0 + i * w;
+    drawing.rect(x + 0.3, 4.5, w - 0.6, 15.5, PANEL);
+    drawing.text(x + w / 2, 3, `${i + 1}`, { size: 7, anchor: "middle", colour: MUTED });
+    drawing.text(x + w / 2, 8, f.wave, { size: 7, anchor: "middle", colour: VOICE[3], mono: true });
+    drawing.text(x + w / 2, 13, f.note, { size: 7, anchor: "middle", mono: true });
+    drawing.text(x + w / 2, 18, f.gate ? "on" : "off", { size: 7, anchor: "middle", mono: true });
+  });
+  const samples = await render(yaml, first + 10 * frame);
+  const sound = samples.subarray(Math.round(first * RATE));
+  const peak = Math.max(...Array.from(sound, Math.abs));
+  drawing.rect(x0, 22, WIDTH - x0, 22, PANEL);
+  drawing.text(0, 34, "sound", { size: 7, colour: MUTED });
+  plot(drawing, Array.from(sound, (v) => 0.5 + v / peak / 2.1), x0, 22, WIDTH - x0, 22, VOICE[3], 0.2);
+  return drawing;
+}
+
+function drumGrid() {
+  const raw = parseYaml(readFileSync(join(SCORES, "06-fill.yaml"), "utf8"));
+  const patterns = raw.voices.find((v) => v.id === 3).patterns;
+  const drawing = new Drawing(42);
+  const x0 = 14;
+  for (const [row, name] of ["beat", "fill"].entries()) {
+    const steps = patterns[name].groove.split(" ");
+    const top = row * 21;
+    drawing.text(0, top + 3.5, name, { bold: true, size: 8, colour: VOICE[3] });
+    ["hat", "snare", "kick"].forEach((drum, line) => {
+      drawing.text(x0 - 1.5, top + 8 + line * 4.5, drum, { size: 6.5, anchor: "end", colour: MUTED });
+      steps.forEach((step, i) => {
+        const w = (WIDTH - x0) / steps.length;
+        drawing.rect(x0 + i * w + 0.3, top + 5 + line * 4.5, w - 0.6, 3.8, step === drum[0] ? VOICE[3] : PANEL);
+      });
+    });
+    steps.forEach((step, i) => drawing.text(x0 + (i + 0.5) * ((WIDTH - x0) / steps.length), top + 3.5, step, { size: 7, mono: true, anchor: "middle" }));
+  }
+  return drawing;
+}
+
+// ---------------------------------------------------------------- terminal
+
+/** Runs the tool in a directory that holds the named scores and draws what a terminal shows. */
+function terminal(files, commands) {
+  const dir = mkdtempSync(join(tmpdir(), "sidwave-guide-"));
+  for (const [from, to, edit] of files) {
+    if (edit) writeFileSync(join(dir, to), edit(readFileSync(join(SCORES, from), "utf8")));
+    else copyFileSync(join(SCORES, from), join(dir, to));
+  }
+  const lines = [];
+  for (const args of commands) {
+    lines.push({ text: `$ sidwave ${args.join(" ")}`, bold: true });
+    const run = spawnSync(process.execPath, [BIN, ...args], { cwd: dir, encoding: "utf8" });
+    for (const line of `${run.stdout}${run.stderr}`.replaceAll(`${realpathSync(dir)}/`, "").replaceAll(`${dir}/`, "").trimEnd().split("\n")) {
+      let rest = line;
+      while (rest.length > 80) {
+        const cut = rest.lastIndexOf(" ", 80);
+        lines.push({ text: rest.slice(0, cut > 40 ? cut : 80) });
+        rest = `  ${rest.slice((cut > 40 ? cut : 80)).trimStart()}`;
+      }
+      lines.push({ text: rest });
+    }
+  }
+  const drawing = new Drawing(lines.length * 4.2 + 5);
+  drawing.rect(0, 0, WIDTH, drawing.height, "#24221F");
+  lines.forEach((l, i) => drawing.text(3, 6 + i * 4.2, l.text, { mono: true, size: 7.2, colour: l.bold ? "#FFFFFF" : "#CFCABF", bold: l.bold }));
+  return drawing;
+}
+
+// ---------------------------------------------------------------- list
+
+/** Figure name (as used in the text) → what draws it. */
+export const FIGURES = {
+  "first-commands": () => terminal([["02-first-sound.yaml", "signal.yaml"]], [["compile", "signal.yaml", "-o", "signal.prg"], ["compile", "signal.yaml", "-o", "signal.sid"], ["lint", "signal.yaml"]]),
+  "first-score": () => scoreFigure("04-bass.yaml", 4, [{ id: 1, pattern: "first", label: "Voice 1, the melody" }, { id: 2, pattern: "low", label: "Voice 2, the bass" }]),
+  "first-voices": () => voiceTraces("04-bass.yaml", [{ id: 1, label: "Voice 1, rendered alone" }, { id: 2, label: "Voice 2, rendered alone" }], 4),
+  "bar-error": () => terminal([["04-melody.yaml", "melody.yaml", (s) => s.replace("G4 ~ ~ C5 E5 ~ D5 C5", "G4 ~ ~ C5 E5 D5 C5")]], [["compile", "melody.yaml"]]),
+  waveforms,
+  envelope: envelopeFigure,
+  "pulse-widths": pulseWidths,
+  "pulse-motion": pulseMotion,
+  vibrato: vibratoFigure,
+  "note-ends": noteEnds,
+  kick: kickFigure,
+  "drum-grid": drumGrid,
+  "drum-voices": () => voiceTraces("06-band.yaml", [{ id: 1, label: "Voice 1, melody" }, { id: 2, label: "Voice 2, bass" }, { id: 3, label: "Voice 3, drums" }], 8),
+  "lint-finding": () => terminal([["06-lantern-road.yaml", "lantern-road.yaml"]], [["lint", "lantern-road.yaml"]]),
+};
+
+/** Writes <name>.svg and <name>.tex for each figure named. */
+export async function writeFigures(names, out, titles = {}) {
+  mkdirSync(out, { recursive: true });
+  for (const name of names) {
+    const make = FIGURES[name];
+    if (!make) throw new Error(`no figure named ${name}`);
+    const drawing = await make();
+    writeFileSync(join(out, `${name}.svg`), drawing.svg(titles[name] ?? name));
+    writeFileSync(join(out, `${name}.tex`), drawing.tikz());
+  }
+}

@@ -1,0 +1,164 @@
+% Print design of the SIDWave User's Guide, derived from the C64 Commander manual (same owner): cream paper,
+% IBM Plex, one hue per chapter in the opener, the thumb tab, the running head and the callouts.
+% %%FONTDIR%% is replaced by build.mjs.
+\providecommand{\pandocbounded}[1]{#1}
+\providecommand{\tightlist}{\setlength{\itemsep}{0.15\baselineskip}\setlength{\parskip}{0pt}}
+
+\usepackage{fontspec}
+\defaultfontfeatures{Path=%%FONTDIR%%/, Extension=.ttf}
+\setmainfont{IBMPlexSerif-Regular}[Ligatures=TeX,
+  BoldFont=IBMPlexSerif-SemiBold, ItalicFont=IBMPlexSerif-Italic, BoldItalicFont=IBMPlexSerif-SemiBoldItalic]
+\setsansfont{IBMPlexSans-Regular}[Ligatures=TeX, BoldFont=IBMPlexSans-SemiBold, ItalicFont=IBMPlexSans-Italic]
+% No ligatures in code: "--" must stay two characters.
+\setmonofont{IBMPlexMono-Regular}[BoldFont=IBMPlexMono-SemiBold, Scale=0.90]
+
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs,longtable,array,colortbl}
+\usepackage{calc}
+\usepackage{etoolbox}
+\usepackage{needspace}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\usepackage{tikz}
+\usepackage{tcolorbox}
+\usepackage{eso-pic}
+\usepackage[hidelinks]{hyperref}
+\tcbuselibrary{skins,breakable}
+
+% ---------------------------------------------------------------- page
+\setstocksize{297mm}{210mm}
+\settrimmedsize{297mm}{210mm}{*}
+\settypeblocksize{236mm}{135mm}{*}
+\setlrmargins{30mm}{*}{*}
+\setulmargins{27mm}{*}{*}
+\setheadfoot{14pt}{28pt}
+\setheaderspaces{*}{13pt}{*}
+\checkandfixthelayout
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55\baselineskip}
+\linespread{1.04}
+\raggedbottom
+\clubpenalty=10000
+\widowpenalty=10000
+\hyphenpenalty=200
+\tolerance=1600
+\emergencystretch=1.2em
+
+% -------------------------------------------------------------- colour
+\definecolor{ink}{HTML}{1C1B19}
+\definecolor{muted}{HTML}{5C5952}
+\definecolor{rule}{HTML}{DCD6CA}
+\definecolor{paper}{HTML}{FBF9F4}
+\definecolor{chapA}{HTML}{2A6F97}
+\definecolor{chapB}{HTML}{1F7A6D}
+\definecolor{chapC}{HTML}{6D597A}
+\definecolor{chapD}{HTML}{8A6A3B}
+\definecolor{chapE}{HTML}{40655E}
+\definecolor{chapF}{HTML}{9C4722}
+\colorlet{accent}{chapA}
+\newcommand{\chaphue}{\ifcase\value{chapter}chapA\or chapA\or chapB\or chapC\or chapD\or chapE\or chapF\else chapA\fi}
+\pagecolor{paper}
+\color{ink}
+
+% ----------------------------------------------------------- thumb tabs
+\newcounter{tabloop}
+\newcommand{\drawthumbtabs}{%
+  \ifnum\value{chapter}>0\relax
+    \setcounter{tabloop}{0}%
+    \loop\ifnum\value{tabloop}<6\relax
+      \stepcounter{tabloop}%
+      \edef\tabhue{\ifcase\value{tabloop}chapA\or chapA\or chapB\or chapC\or chapD\or chapE\or chapF\fi}%
+      \ifnum\value{tabloop}=\value{chapter}\relax
+        \def\tabfill{\tabhue}\def\tabwide{7mm}%
+      \else
+        \def\tabfill{\tabhue!16!paper}\def\tabwide{4.4mm}%
+      \fi
+      \ifodd\value{page}%
+        \put(\LenToUnit{\dimexpr\paperwidth-\tabwide\relax},\LenToUnit{\dimexpr-48mm-\value{tabloop}\dimexpr17mm\relax\relax}){%
+          \textcolor{\tabfill}{\rule{\tabwide}{17mm}}}%
+      \else
+        \put(0,\LenToUnit{\dimexpr-48mm-\value{tabloop}\dimexpr17mm\relax\relax}){%
+          \textcolor{\tabfill}{\rule{\tabwide}{17mm}}}%
+      \fi
+    \repeat
+  \fi}
+\AddToShipoutPictureFG{\AtPageUpperLeft{\drawthumbtabs}}
+
+% ------------------------------------------------------------ headings
+\makeatletter
+\makechapterstyle{guide}{%
+  \setlength{\beforechapskip}{-12mm}
+  \setlength{\midchapskip}{0pt}
+  \setlength{\afterchapskip}{24pt}
+  \renewcommand{\chapnamefont}{\normalfont}
+  \renewcommand{\chaptitlefont}{\sffamily\bfseries\fontsize{26}{30}\selectfont\color{ink}\raggedright}
+  \renewcommand{\printchaptername}{}
+  \renewcommand{\chapternamenum}{}
+  \renewcommand{\printchapternum}{%
+    \xglobal\colorlet{accent}{\chaphue}%
+    \begingroup
+      \setlength{\fboxsep}{0pt}%
+      \colorbox{accent}{\parbox[c][22mm][c]{\textwidth}{%
+        \hspace{7mm}\sffamily\bfseries\fontsize{40}{40}\selectfont\color{white}\thechapter
+        \hspace{5mm}\raisebox{2.2mm}{\sffamily\fontsize{10}{12}\selectfont\color{white!82}\addfontfeature{LetterSpace=8}CHAPTER}}}%
+    \endgroup\par\vskip 14pt}
+  \renewcommand{\afterchapternum}{}
+  \renewcommand{\printchaptertitle}[1]{\chaptitlefont ##1\par\vskip 8pt {\color{accent}\rule{34mm}{2.6pt}}}
+  \renewcommand{\printchapternonum}{}
+}
+\makeatother
+\chapterstyle{guide}
+\setsecheadstyle{\sffamily\bfseries\fontsize{14.5}{18}\selectfont\color{accent}\raggedright}
+\setsubsecheadstyle{\sffamily\bfseries\fontsize{11.5}{15}\selectfont\color{ink}\raggedright}
+\setbeforesecskip{-1.3\onelineskip}
+\setaftersecskip{0.3\onelineskip}
+\setsecnumdepth{chapter}
+\settocdepth{section}
+\renewcommand{\cftchapterfont}{\sffamily\bfseries}
+\renewcommand{\cftchapterpagefont}{\sffamily\bfseries}
+\renewcommand{\cftsectionfont}{\small}
+\renewcommand{\cftsectionpagefont}{\small}
+\setlength{\cftbeforechapterskip}{8pt}
+
+\makepagestyle{guidepage}
+\makeevenhead{guidepage}{\sffamily\small\color{muted}\thepage}{}{\sffamily\small\color{accent}\leftmark}
+\makeoddhead{guidepage}{\sffamily\small\color{accent}\leftmark}{}{\sffamily\small\color{muted}\thepage}
+\makeheadrule{guidepage}{\textwidth}{0.4pt}
+\makeevenfoot{guidepage}{}{}{}
+\makeoddfoot{guidepage}{}{}{}
+\makepsmarks{guidepage}{\createmark{chapter}{both}{shownumber}{}{\quad}}
+\pagestyle{guidepage}
+\copypagestyle{chapter}{empty}
+
+\setlist[itemize]{leftmargin=1.15em,itemsep=0.15\baselineskip,topsep=0.25\baselineskip,parsep=0pt}
+\renewcommand{\labelitemi}{\textcolor{accent}{\rule[0.24ex]{0.40em}{0.40em}}}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{5pt}
+
+% ------------------------------------------------------------- listings
+% A listing is never split over two pages. Its title is the name of the score file.
+\newtcolorbox{listingbox}[1]{%
+  enhanced, sharp corners, boxrule=0.6pt, colframe=rule, colback=white,
+  colbacktitle=accent!10!paper, coltitle=accent!70!ink, fonttitle=\ttfamily\bfseries\footnotesize,
+  title={#1}, toptitle=2pt, bottomtitle=2pt, left=8pt, right=6pt, top=4pt, bottom=4pt,
+  before skip=0.6\baselineskip, after skip=0.6\baselineskip}
+\newtcolorbox{commandbox}{%
+  enhanced, sharp corners, boxrule=0pt, leftrule=2.6pt, colframe=ink, colback=rule!35!paper,
+  left=8pt, right=6pt, top=3pt, bottom=3pt, before skip=0.5\baselineskip, after skip=0.5\baselineskip}
+\fvset{fontsize=\fontsize{8.8}{11.2}\selectfont}
+
+% -------------------------------------------------------------- figures
+\usepackage[font={sf,small,color=muted},labelfont={color=accent,bf},labelsep=period,skip=5pt]{caption}
+\counterwithin{figure}{chapter}
+\newenvironment{guidefigure}
+  {\par\vspace{0.4\baselineskip}\noindent\begin{minipage}{\linewidth}}
+  {\end{minipage}\par\vspace{0.3\baselineskip}}
+
+% ------------------------------------------------------------- in depth
+% Set apart by a tinted area, a dark band and smaller sans type. The main text never requires it.
+\newtcolorbox{depthbox}{%
+  enhanced, sharp corners, boxrule=0pt, toprule=3pt, colframe=ink, colback=rule!45!paper,
+  left=9pt, right=9pt, top=6pt, bottom=6pt, width=\linewidth, fontupper=\sffamily\small,
+  before skip=1.2\baselineskip, before upper={\setlength{\parskip}{0.45\baselineskip}}}
