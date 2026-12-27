@@ -9,6 +9,10 @@ This file lists repository-level changes (CI, licences, documentation of the rep
 
 ## Unreleased
 
+### Added
+
+- `.github/workflows/standalone.yaml` builds the standalone archives of `sidwave` on Linux, Windows and macOS, tests each one and stores it as a workflow artifact. It publishes nothing.
+
 ## 0.9.0 - 2026-11-27
 
 ### Added
