@@ -3,12 +3,14 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // The convert hub: detect, read, normalise, reduce (ScorePlan), write, and optionally verify by re-importing.
 
+import { TARGET_CAPABILITIES } from "./project/capabilities.js";
+import { translateProject } from "./project/translate/index.js";
 import { performance } from "node:perf_hooks";
 import type { SidEmulation, SidEngine } from "../engine/types.js";
 import { parseSidwave, SidwaveValidationError, type ParsedSidwave } from "../sidwave.js";
 import type { SidwaveReadOptions } from "../sidwavePcm.js";
 import { SidwaveOperationError, UsageError } from "../cliCore.js";
-import { InterchangeUsageError } from "./errors.js";
+import { InterchangeLimitError, InterchangeUsageError } from "./errors.js";
 import { exportEvents, type ExportedScore } from "./events.js";
 import { detectFormat, formatDefinitions, getFormat, resolveTarget, type Detection, type FormatDefinition } from "./registry.js";
 import { groupLosses, LossCode, maxSeverity, type Loss, type LossSeverity } from "./loss.js";
@@ -103,6 +105,9 @@ export function ambiguityMessage(name: string, detection: Detection, size?: numb
   return `cannot tell the format of ${name} with confidence: candidates ${list}. Pass ${fixes}.`;
 }
 
+/** Pairs of different formats that convert through the translated tracker project. */
+const TRANSLATED_PAIRS = new Set(["goattracker>sidwizard", "sidwizard>goattracker"]);
+
 /** Importers that spread their voices over several SIDs. */
 const SIDS_FORMATS = ["mod", "midi", "musicxml"];
 const SIDS_FORMATS_TEXT = "MOD, MIDI and MusicXML";
@@ -154,12 +159,15 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const request: Request = { bytes, options, source, target, songNumber, notice };
   const done = { detection, viaFrom, detectMs, t0, notices };
 
-  // A tracker format that works on the tracker project keeps what a score cannot hold when it is converted to itself. A
-  // pair of different formats takes this path once their writers translate the other's project.
-  if (source.id === target.id && source.readProject && target.writeProject) {
+  // A tracker format that works on the tracker project keeps what a score cannot hold. A pair of different formats takes
+  // this path once it is listed here: the project of the source is then translated into the terms of the target.
+  if ((source.id === target.id || TRANSLATED_PAIRS.has(`${source.id}>${target.id}`)) && source.readProject && target.writeProject) {
     const start = now();
     const project = source.readProject(bytes);
-    if (project && (options.voices === undefined || project.subtunes.every((s) => s.channels.length <= options.voices!))) return convertProject(project, now() - start, request, done);
+    if (project && (options.voices === undefined || project.subtunes.every((s) => s.channels.length <= options.voices!))) {
+      const result = await convertProject(project, now() - start, request, done);
+      if (result) return result;
+    }
     if (project) notice("--voices: converted through the SIDWave score, which keeps the voices with the most notes; a conversion of the whole project keeps every voice");
   }
 
@@ -230,7 +238,7 @@ async function scoreStage({ bytes, options, source, target, songNumber, notice }
 }
 
 /** Writes from the tracker project. The score is extra information here: for --keep-score and --verify. */
-async function convertProject(project: TrackerProject, projectMs: number, request: Request, done: Done): Promise<ConvertResult> {
+async function convertProject(project: TrackerProject, projectMs: number, request: Request, done: Done): Promise<ConvertResult | undefined> {
   const { options, source, target, songNumber, notice } = request;
   if (songNumber !== undefined && songNumber > project.subtunes.length) throw new InterchangeUsageError(`--song ${songNumber} does not exist; ${options.inputName ?? "the input"} has ${project.subtunes.length} song${project.subtunes.length === 1 ? "" : "s"}`);
   let stage: Awaited<ReturnType<typeof scoreStage>> | undefined;
@@ -241,10 +249,22 @@ async function convertProject(project: TrackerProject, projectMs: number, reques
   const writeStart = now();
   const dropped = songNumber === undefined ? 0 : project.subtunes.length - 1;
   const selected = songNumber === undefined ? project : selectSubtune(project, songNumber - 1);
-  const written = target.writeProject!({
-    ...selected,
-    ...(options.title === undefined ? {} : { texts: { ...project.texts, title: { text: options.title } } }),
-  }, options.driver ? { driver: options.driver } : {});
+  const named = { ...selected, ...(options.title === undefined ? {} : { texts: { ...project.texts, title: { text: options.title } } }) };
+  let written: ReturnType<NonNullable<FormatDefinition["writeProject"]>>;
+  if (source.id === target.id) written = target.writeProject!(named, options.driver ? { driver: options.driver } : {});
+  else {
+    try {
+      const translation = translateProject(named, TARGET_CAPABILITIES[target.id]!);
+      const output = target.writeProject!(translation.project, options.driver ? { driver: options.driver } : {});
+      // The writer compares what it wrote with the translated project; the translator says what became of the source.
+      const lost = output.classifications.filter((c) => c.classification !== "EXACT" && c.classification !== "EQUIVALENT");
+      written = { bytes: output.bytes, classifications: [...translation.classifications, ...lost] };
+    } catch (error) {
+      if (!(error instanceof InterchangeUsageError) && !(error instanceof InterchangeLimitError)) throw error;
+      notice(`converted through the SIDWave score: ${error.message}`);
+      return undefined;
+    }
+  }
   const writeMs = now() - writeStart;
   const losses = classificationLosses(written.classifications);
   if (dropped) losses.push({ stage: "write", code: LossCode.SONGS_DROPPED, severity: "lost", count: dropped, message: `--song ${songNumber}: the other ${dropped} song${dropped === 1 ? " is" : "s are"} not written.` });

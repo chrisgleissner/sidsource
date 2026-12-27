@@ -433,7 +433,7 @@ interface Placed {
 
 /** Moves every table position to where the one table of its kind holds it, and splits long patterns. */
 function place(source: TrackerProject): Placed {
-  const own = source.source.format === "goattracker";
+  const own = source.source.format === "goattracker" && !source.source.translatedFrom;
   const { project: split, parts } = splitPatterns(source, CAPABILITIES.patterns.rows);
   const allocations = Object.fromEntries(KINDS.map((kind) => {
     const tables = own ? source.tables : source.tables.map((t): Table => ({ ...t, entries: t.entries.map((e) => (e.kind === "raw" ? e.meaning : e)) }));
@@ -476,7 +476,7 @@ function place(source: TrackerProject): Placed {
 function classify(source: TrackerProject, placed: Placed, bytes: Uint8Array): Classified[] {
   const written = readGoatTrackerProject(bytes, { callsPerFrame: source.callsPerFrame });
   const out: Classified[] = [];
-  const own = source.source.format === "goattracker";
+  const own = source.source.format === "goattracker" && !source.source.translatedFrom;
 
   for (const table of source.tables) {
     const t = (KINDS as readonly string[]).indexOf(table.kind);
@@ -550,7 +550,7 @@ export function writeGoatTrackerProject(source: TrackerProject): GtProjectOutput
   const channels = source.sids * 3;
   if (source.sids !== 1 && source.sids !== 2) throw new InterchangeInputError("a GoatTracker song is written for one SID or two");
   if (!source.subtunes.length || source.subtunes.length > GT.MAX_SONGS) throw new InterchangeInputError(`a GoatTracker file holds 1 to ${GT.MAX_SONGS} subtunes`);
-  const own = source.source.format === "goattracker";
+  const own = source.source.format === "goattracker" && !source.source.translatedFrom;
   const placed = place(source);
   const { project, allocations } = placed;
 
