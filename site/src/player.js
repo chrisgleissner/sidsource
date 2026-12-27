@@ -36,10 +36,10 @@ export function createPlayer() {
   }
 
   async function start() {
-    await context.audioWorklet.addModule("worklet.js");
+    await context.audioWorklet.addModule(new URL("worklet.js", import.meta.url));
     node = new AudioWorkletNode(context, "sid-player", { numberOfInputs: 0, outputChannelCount: [2] });
     node.connect(context.destination);
-    worker = new Worker("render.worker.js", { type: "module" });
+    worker = new Worker(new URL("render.worker.js", import.meta.url), { type: "module" });
     const channel = new MessageChannel();
     node.port.postMessage({ type: "port", port: channel.port1 }, [channel.port1]);
     worker.postMessage({ type: "port", port: channel.port2 }, [channel.port2]);

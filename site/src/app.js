@@ -1,3 +1,4 @@
+import { compilerCall, trackOf } from "./compiler-client.js";
 import { LESSONS } from "./lessons.js";
 import { createPlayer } from "./player.js";
 import { createFrameStrip, createScopes, createScore, drawWave, filterReading, fit } from "./views.js";
@@ -8,35 +9,6 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 const player = createPlayer();
 // Read by the tests: they need to know that something audible left the output.
 window.sidwavePlayer = player;
-
-// ---- compiler, loaded on first use -------------------------------------------------
-
-let compiler;
-let asked = 0;
-const pending = new Map();
-function compilerCall(op, payload) {
-  if (!compiler) {
-    compiler = new Worker("compiler.worker.js", { type: "module" });
-    compiler.onmessage = ({ data }) => {
-      const [resolve, reject] = pending.get(data.id);
-      pending.delete(data.id);
-      if (data.ok) resolve(data.result); else reject(Object.assign(new Error(data.error.message), data.error));
-    };
-    compiler.onerror = () => {
-      for (const [, reject] of pending.values()) reject(new Error("The compiler could not be loaded. Check the connection and reload the page."));
-      pending.clear();
-      compiler = undefined;
-    };
-  }
-  return new Promise((resolve, reject) => {
-    pending.set(++asked, [resolve, reject]);
-    compiler.postMessage({ id: asked, op, ...payload });
-  });
-}
-
-const trackOf = (key, built) => ({
-  key, sid: built.sid, title: built.title, duration: built.duration, loops: built.loops, loopSeconds: built.loopSeconds, meta: built,
-});
 
 // ---- the stage in the first view ------------------------------------------------------
 
