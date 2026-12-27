@@ -185,3 +185,12 @@ test("no page of the guide scrolls sideways on a phone", async ({ page }) => {
     expect(excess, file).toBeLessThanOrEqual(0);
   }
 });
+
+test("a press on a link to another page does not start to load the engine", async ({ page }) => {
+  await page.goto("./");
+  const link = page.locator("header nav").getByRole("link", { name: "User's Guide" });
+  // The press without the release: the page stays, so what it starts can be seen.
+  await link.dispatchEvent("pointerdown");
+  await page.waitForTimeout(500);
+  expect(requests.filter((url) => HEAVY.test(url) || url.endsWith("songs/hero.sid"))).toEqual([]);
+});

@@ -80,7 +80,10 @@ let heroTrack;
 const hero = () => (heroTrack ??= fetchSong("hero", "hero").catch((error) => { heroTrack = undefined; throw error; }));
 const signs = ["pointerdown", "touchstart", "keydown"];
 let pointer;
-function prepare() {
+function prepare(event) {
+  // A press on a link to another page is no sign: the engine would still be loading when the browser leaves, which
+  // Firefox reports as an error.
+  if (event?.target.closest?.('a[href]:not([href^="#"])')) return;
   for (const sign of signs) removeEventListener(sign, prepare);
   removeEventListener("pointermove", moved);
   // A click reports what goes wrong.

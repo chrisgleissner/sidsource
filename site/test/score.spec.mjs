@@ -96,11 +96,11 @@ test("shows the field and the register under each control", async ({ page }) => 
   await page.locator("#attack").fill("5");
   await expect(page.locator('[data-values="adsr"]')).toContainText("adsr: [5, 8, 8, 9]");
   await expect(page.locator('[data-values="adsr"]')).toContainText("$D405 = $58  $D406 = $89");
-  await expect(page.locator('[data-values="wave"]')).toContainText(/\$D404 = \$4[01]/);
+  await expect(page.locator('[data-values="wave"]')).toContainText(/\$D404\s=\s\$4[01]/);
   await page.locator("#speed").fill("5");
   await page.locator("#chord-play").click();
   await expect(page.locator("#chord-code")).toContainText("frame_rate: 1 ");
-  await expect(page.locator("#chord-regs")).toContainText(/\$D400 = \$[0-9A-F]{2}  \$D401 = \$[0-9A-F]{2}/);
+  await expect(page.locator("#chord-regs")).toContainText(/\$D400\s=\s\$[0-9A-F]{2}\s+\$D401\s=\s\$[0-9A-F]{2}/);
 });
 
 test("the first view stays under 300 KB", async ({ page }) => {
