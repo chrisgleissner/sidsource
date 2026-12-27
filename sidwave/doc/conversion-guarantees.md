@@ -65,6 +65,7 @@ The musical state is the state of the SID registers at the end of each player ca
   - From its first gate-on a voice is compared in every call, also after a release.
 
   The differences that these rules skip are counted in `idleDifferences`.
+- **V27** `musical` does not claim equal audio. State that V21 and V26 leave out can still have small effects: an envelope value before the first gate-on can delay that attack, the oscillator phase or the noise sequence at the first note can differ, a 6581 lets a silent voice through faintly, and a single volume step is a click. `register` and `audio` compare all of this.
 - **V21** Before a gate-on, players prepare the next note in different ways. Each adapter declares the number of calls of its player's hard restart for the instrument, at most 3. In the calls that lie inside the windows of both players, and only while the gate is off, differences of waveform, sync, ring, test, envelope, frequency and pulse width do not fail the check. They are counted in `restartDifferences`. The gate bit is always compared. A player without a declared window has none.
 - **V22** Writes that change a register more than once within a call are compared by `register`, not by `musical`. When a call contains two or more changes of the same gate bit, of the same test bit or of the volume register, the call's sequence of changed values is also compared, exactly.
 - **V23** The tolerances are constants of the report (`tolerances`). They are not options and are not widened for a format.
