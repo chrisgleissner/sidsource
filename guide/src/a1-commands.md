@@ -1,6 +1,9 @@
 # Command reference {#app-commands}
 
-Every command of `sidwave`, as `sidwave --help` states it. `sidwave <command> --help` says more for most of them.
-`--json` gives a result that a program can read.
+This appendix lists the CLI command forms. For options and examples, run the command with `--help`, for example
+`sidwave compile --help` or `sidwave sid edit --help`. See the
+[CLI reference]({{repo}}/sidwave/doc/command-line.md) for exit codes and JSON results.
+
+`play`, `render` and `reconstruct` count `--song` from 1. `compile` counts it from 0.
 
 {{command-reference}}

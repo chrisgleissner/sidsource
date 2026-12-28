@@ -1,11 +1,13 @@
 # Samples {#samples}
 
-**What you will hear:** *The Workshop*. A sampled kick and snare drive a bass that runs like a belt, a whistle plays
-above it, and an anvil made from two numbers rings at the turn.
+**What you will hear** is *The Workshop*, with sampled drums, a bass line, a high melody and a metallic sound.
 
-A *sample* is a recording: a long list of loudness values. The SID has no sample player, so the C64 writes the values
-into the chip's volume register one after the other, thousands of times a second. That gives 4 bits of resolution and a
-rough, strong sound.
+A *sample* is a recorded or generated sound stored as a list of values that describe the signal. These examples
+play samples by writing the values to the SID's volume register thousands of times a second. Each value has
+4 bits, or 16 possible levels.
+
+Ultimate machines also have the Ultimate Audio sampler. It plays 8- or 16-bit samples on up to 7 voices of its own.
+The [score reference](#score-ultimate-audio-sampler) describes it.
 
 ## Drums from samples
 
@@ -15,50 +17,49 @@ rough, strong sound.
 sidwave play 12-drums.yaml
 ```
 
-`rate` is the number of values per second. `defs` names each sample. `kit: kick` and `kit: snare` are sounds that
-SIDWave makes itself; `file: anvil.wav` takes a recording of yours.
+`rate` counts values per second. `defs` names the samples. Inside a definition, `kit: kick` selects a sound
+SIDWave generates. To use a recording, replace `{ kit: hat }` with `{ file: anvil.wav }` and save the WAV
+beside the score. The top-level `kit` maps letters to the named samples.
 
 {{score 12-drums.yaml voice}}
 
-A voice with `digi` is a sample voice. Its patterns are rows of kit letters, one character for each step, with `.` for
-a rest. It takes none of the three SID voices, which is why the bass and the whistle stay free.
+`digi: sid1` sends the sample voice to the SID named `sid1`. In `drums.steps`, each character is one step and
+`.` is a rest. Volume-register playback leaves all three note voices available.
 
 {{figure sample-drums: The first four seconds: the samples before the notes come in.}}
 
-**One thing to change:** write your own row, using `k`, `s` and `x`.
+{{experiment new-sample-row}}
 
 ## A sound made from numbers
 
 {{score 12-workshop.yaml}}
 
-`synth` builds a sample from oscillators. The anvil is two square waves at 1397 and 2063 hertz, which are not in
-harmony with one another, fading at different speeds. `env` shapes the whole sound, with `a`, `d` and `r` in
-milliseconds and `s` from 0 to 1.
+`synth` generates a sample by mixing waveforms. The anvil mixes two square waves at 1397 and 2063 Hz.
+`env` shapes the whole sample. Attack (`a`), decay (`d`) and release (`r`) are in milliseconds.
+Sustain (`s`) ranges from 0 to 1.
 
 ``` sh
 sidwave play 12-workshop.yaml
 sidwave compile 12-workshop.yaml -o workshop.prg
 ```
 
-**One thing to change:** set the second frequency to `1397 * 2`, written as `2794`. The clang turns into a note.
+{{experiment harmonic-anvil}}
 
 ## What samples cost
 
-Each value takes an interrupt, and the processor has less time left for the music and for your program. Samples also
-move the volume of the whole chip, so every voice of that SID is touched. `lint` says so with `DIGI-SHARED`; the file
-names that finding in its first lines, because here it is meant.
+The processor handles one timer interrupt per value, leaving less time for other work. Volume-register playback
+also changes the volume of every note voice on that SID. `DIGI-SHARED` reports when a SID plays both.
 
 ::: depth
 ## In depth
 
-On PAL one SID with samples takes 92 to 116 cycles per value, and `compile` refuses a rate whose period is shorter
-than the worst case plus 7 cycles. At 6000 Hz a value comes every 164 cycles. The data takes half a byte per value:
-3000 bytes per second at this rate, with about 50 KB free for the whole program.
+The basic volume method on one SID takes 92 to 116 cycles per value. `compile` requires at least the worst case
+plus 7 cycles between values. At 6000 Hz on PAL a value arrives about every 164 cycles. Two 4-bit values fit
+in a byte, so a second of sample data takes 3000 bytes at that rate.
 
-`method: volume_fast` halves the processor time and reaches 10000 Hz, with no `pitch` and one SID. `method: oscillator`
-plays 8 bits through voice 3, leaving volume and filter alone, at 2000 to 8000 Hz.
+`method: volume_fast` lowers the interrupt cost and reaches 10000 Hz on one SID. It has no `pitch` option.
+`method: oscillator` plays 8-bit samples through voice 3 at 2000 to 8000 Hz.
 
-Samples need a PRG, or a SID file, which then has the RSID form. A game build has none. The Ultimate Audio sampler,
-for 8 or 16-bit samples from the memory expansion of an Ultimate, is the field `sampler`, described in the
-[language reference]({{repo}}/sidwave/data/sound/sidwave.md).
+`samples` uses CIA2 timer interrupts and compiles to PRG or RSID. Game builds do not support it.
+`sampler` is the separate block for the Ultimate Audio sampler.
 :::

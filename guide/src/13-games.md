@@ -1,7 +1,6 @@
 # Music for games and demos {#games}
 
-**What you will hear:** *Cave Run*: a title theme, the running music of the game and a short tune for game over, with
-jump, coin and hit sounds that interrupt them.
+**What you will hear** is the in-game music of *Cave Run*. The file also has title and game-over tunes.
 
 ## Songs for the stages of a game
 
@@ -11,29 +10,30 @@ jump, coin and hit sounds that interrupt them.
 sidwave play 13-songs.yaml --song 2
 ```
 
-The title starts with the theme alone, the cave adds bass and drums, and the ending slows down and stops. All three
-share the instruments and patterns, so three songs cost much less memory than three programs.
+`--song 2` plays the cave music with bass and drums. Song 1 is the title and song 3 is the slower ending.
+The songs share the player, instruments and patterns in a single build.
 
-**One thing to change:** give the title `tempo: 93.98`.
+{{experiment slower-title}}
 
 ## Sound effects
 
-An *effect* takes one voice for a short time while the music goes on behind it. When it ends, the voice comes back at
-the place the music has reached.
+The game triggers a *sound effect* by calling the player. An effect temporarily uses one voice. When it ends,
+that voice resumes at the current point in the music.
 
 {{score 13-cave-run.yaml}}
 
-`priority` decides what happens when two effects want the same voice: the higher number wins. `voices` lists the voices
-an effect may take. Each step writes only the fields it names and lasts `wait` player calls.
+`voices` lists allowed channels on the first SID. The player prefers a free channel. It can replace a running
+effect if the new `priority` is strictly higher, or restart the same effect. Each step lasts `wait` player calls.
 
 ## The player in your program
 
-A game does not load a program of its own for the music. A *game build* is the player and its data at an address you
-choose, without a BASIC line and without an interrupt of its own:
+A *game build* gives your program the player and data at a chosen address. Your program calls the player on
+schedule. Save the complete `13-cave-run.yaml` as `cave.yaml`, then run the command in the figure.
 
 {{figure game-build: A game build at address $2000, with a symbol file for the 64tass assembler.}}
 
-It writes `cave.bin` and `cave.64tass`. The first holds the player, the second the addresses:
+Place `cave.bin` at `$2000` in your program and include `cave.64tass` in your 64tass assembly source for
+the routine addresses. The calls below initialise song index 1, play a frame and request a coin sound.
 
 ``` asm
         lda #1              ; song 1: the cave
@@ -47,22 +47,23 @@ It writes `cave.bin` and `cave.64tass`. The first holds the player, the second t
         jsr sidwave_sfx
 ```
 
-`sidwave_stop` silences the voices. `--format asm` writes one include file with player and data instead, for 64tass,
-ACME, KickAssembler or ca65; the [authoring guide]({{repo}}/sidwave/doc/authoring.md) has a complete program for each.
+`sidwave_stop` silences the voices. With `--format asm --asm 64tass`, the game build writes a source include
+file containing the player and data. The [game player guide]({{repo}}/sidwave/doc/game.md) describes integration and
+the ACME, KickAssembler and ca65 targets.
 
-**One thing to change:** raise the `wait` of the coin's second step from 8 to 16. The coin rings longer.
+{{experiment longer-coin}}
 
 ::: depth
 ## In depth
 
-The entry table is at the origin: `+0` init, `+3` play, `+6` stop, `+9` sfx, three bytes each. `init` takes the song in
-A. `sfx` takes the effect number in A and the channel, 1 to 3 or `$FF`, in Y, and returns with carry clear when the
-effect started. In a C64 program made by `compile`, `sfx` is at `$0816`: `POKE 780,0: POKE 782,255: SYS 2070`.
+The entry offsets from the origin are `+0` init, `+3` play, `+6` stop and `+9` sfx. `init` takes the
+0-based song index in A. Call `play` at the song's documented call rate. `sfx` takes the 0-based effect index
+in A and the channel (1 to 3 or `$FF`) in Y. Carry clear means accepted. The effect starts on the next play call.
 
-The player uses two bytes of zero page from `$FB`; `--zp` moves them. `--data-origin` puts the data at another address.
-`--max-cycles` fails the build when a call would take longer than you allow, and `--reloc` writes which bytes change
-when the build is moved by whole pages.
+`--zp` moves the zero-page workspace (default `$FB`, two bytes for one SID or four for multiple SIDs).
+`--data-origin` writes data to a separate binary. `--max-cycles` sets the play-call budget. `--reloc` writes
+relocation offsets for moving the build by whole pages.
 
-The effects engine adds 604 bytes and, with three effects stepping at once, up to about 790 cycles to a call. There are
-32 effects of 255 steps. A PAL frame has 19656 cycles.
+An effect has up to 255 steps and a score has up to 32 effects. The game build reports the cycle cost, including
+calls with running effects. A PAL frame has 19656 cycles before system overhead.
 :::

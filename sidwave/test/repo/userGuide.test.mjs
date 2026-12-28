@@ -8,9 +8,10 @@ import { join } from "node:path";
 import assert from "#test/assert";
 import test from "#test/runner";
 
-import { FIGURES } from "../../../guide/figures.mjs";
+import { changedScore, EXPERIMENTS } from "../../../guide/experiments.mjs";
+import { assertDifferentSeries, FIGURES } from "../../../guide/figures.mjs";
 import { commands, libraryDescriptions, noteRows, referenceTables, scoreReference } from "../../../guide/reference.mjs";
-import { INDEX_TERMS, chapters, envelopeTable, figuresIn, mentions, scoresIn, shownLines, withIds } from "../../../guide/source.mjs";
+import { INDEX_ID, INDEX_TERMS, chapters, envelopeTable, expand, figuresIn, mentions, scoresIn, shownLines, withExperiments, withIds } from "../../../guide/source.mjs";
 import { listingPlayback } from "../../../site/guide.mjs";
 import { RELEASE_MS } from "../../dist/sidwaveLint.js";
 import {
@@ -90,11 +91,13 @@ test("chapters from the second on end with a part in depth", () => {
 });
 
 test("links within the book and into the repository resolve", () => {
-  const ids = new Set(book.flatMap((c) => [...c.text.matchAll(/^#+ .*\{#([\w-]+)\}/gm)].map((m) => m[1])));
-  for (const { file, text } of book) {
+  const sources = [...book, { file: "score reference tables", text: scoreReference() }];
+  const ids = new Set([INDEX_ID, ...sources.flatMap(({ file, text }) =>
+    [...withIds(text, file).matchAll(/^#+ .*\{#([\w-]+)[ }]/gm)].map((m) => m[1]))]);
+  for (const { file, text } of sources) {
     for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
       if (target.startsWith("#")) assert.ok(ids.has(target.slice(1)), `${file}: ${target}`);
-      else if (target.startsWith("{{repo}}/")) assert.ok(existsSync(join(ROOT, target.slice("{{repo}}/".length))), `${file}: ${target}`);
+      else if (target.startsWith("{{repo}}/")) assert.ok(existsSync(join(ROOT, target.slice("{{repo}}/".length).split("#")[0])), `${file}: ${target}`);
       else assert.match(target, /^https:\/\//, `${file}: ${target}`);
     }
   }
@@ -103,6 +106,38 @@ test("links within the book and into the repository resolve", () => {
 test("every figure in the text has a drawing and every drawing is in the text", () => {
   const used = book.flatMap((c) => figuresIn(c.text).map((f) => f.name));
   assert.deepEqual([...used].sort(), Object.keys(FIGURES).sort());
+});
+
+test("each One thing to change has its own before and after figure in both editions", () => {
+  const blockStart = /^(?:\*\*One thing to change:\*\*|#{1,6} ).*$/gim;
+  for (const { file, text } of book) {
+    const expandedSource = withExperiments(text);
+    const starts = [...expandedSource.matchAll(blockStart)];
+    for (const [i, start] of starts.entries()) {
+      if (!/one thing to change/i.test(start[0])) continue;
+      const block = expandedSource.slice(start.index, starts[i + 1]?.index);
+      const paragraphs = block.trimEnd().split(/\n\s*\n/);
+      const figureParagraph = paragraphs[start[0].startsWith("#") ? 2 : 1] ?? "";
+      const [firstFigure] = figuresIn(figureParagraph);
+      assert.ok(firstFigure && Object.hasOwn(EXPERIMENTS, firstFigure.name), `${file}: ${start[0]}`);
+    }
+    for (const { name } of figuresIn(text).filter(({ name }) => Object.hasOwn(EXPERIMENTS, name))) {
+      const snippet = text.match(new RegExp(`^\\{\\{experiment ${name}(?: (?:body|figure))?\\}\\}$`, "m"));
+      assert.ok(snippet, `${file}: use the experiment directive for ${name}`);
+      for (const [format, figure] of [["html", `figures/${name}.svg`], ["latex", `figures/${name}.tex`]]) {
+        const [expanded] = expand([{ file, text: snippet[0] }], format, { figureDir: "figures" });
+        assert.ok(expanded.includes(figure), `${file}: ${format} omits ${name}`);
+      }
+    }
+  }
+});
+
+test("experiment generation rejects missing or ambiguous edits and equal series", () => {
+  const edits = [{ before: "tempo: 120", after: "tempo: 90", prefix: "", suffix: "", count: 1 }];
+  assert.equal(changedScore("tempo: 120", edits), "tempo: 90");
+  assert.throws(() => changedScore("tempo: 100", edits), /Expected 1 occurrence/);
+  assert.throws(() => changedScore("tempo: 120\ntempo: 120", edits), /Expected 1 occurrence/);
+  assert.throws(() => assertDifferentSeries([null, 1], [null, 1]), /series are equal/);
 });
 
 const overview = HELP.split("\n\n").find((section) => section.startsWith("Write "));
