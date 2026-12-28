@@ -72,7 +72,7 @@ export async function openPageOutput(sampleRate: number, port = 0): Promise<Page
   let origin = "";
   let socket: Duplex | undefined;
   let playing = false, sent = 0, played = 0, reportedAt = 0, underruns = 0, deviceDelay = 0;
-  let status = "{}";
+  let status = '{"type":"status"}';
   let fail!: (error: unknown) => void;
   const failed = new Promise<never>((_, reject) => { fail = reject; });
   failed.catch(() => {});

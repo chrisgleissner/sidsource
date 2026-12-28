@@ -36,7 +36,7 @@ const REPORT_SECONDS = 0.15;
 export function openProgramOutput(player: AudioPlayer, sampleRate: number): LiveOutput {
   if (player.fileArgs) throw new SidwaveOperationError("engine_unavailable", `${player.name} plays files, not a stream; leave out --player to use the browser`);
   const reports = player.name === "paplay";
-  const args = reports ? ["--raw", "--format=s16le", `--rate=${sampleRate}`, "--channels=1", "--latency-msec=40", "--verbose", "--client-name=sidwave live"] : player.args(sampleRate);
+  const args = reports ? ["--raw", "--format=s16le", `--rate=${sampleRate}`, "--channels=1", "--latency-msec=30", "--verbose", "--client-name=sidwave live"] : player.args(sampleRate);
   const child = spawnTracked(player.command, args, { stdio: ["pipe", "ignore", "pipe"], env: { ...process.env, LC_ALL: "C" } });
   const tail = outputTail(child);
   let written = 0, begun = 0, underruns = 0, closed = false;

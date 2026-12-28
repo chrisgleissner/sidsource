@@ -41,7 +41,7 @@ export interface LiveOptions extends ScoreSelection {
 }
 
 /** Sound that is rendered ahead of what is heard. It grows when the sound runs out. */
-const LEAD_SECONDS = 0.07, LEAD_MAX = 0.3, LEAD_STEP = 0.02;
+const LEAD_SECONDS = 0.05, LEAD_MAX = 0.3, LEAD_STEP = 0.02;
 const SLICE_SECONDS = 0.01;
 const TICK_MS = 4;
 /** An invalid text is reported when no other save followed for this long: an editor may write a file in parts. */

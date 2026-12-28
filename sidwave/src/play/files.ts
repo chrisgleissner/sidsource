@@ -45,6 +45,8 @@ function directoriesOf(file: string): string[] {
 
 /** The files named by the `imports` of a score, directly and through other libraries, as far as they can be read. */
 export function libraryFiles(text: string, scorePath: string, allowDirs: readonly string[]): string[] {
+  // Most scores import nothing, and then the text need not be parsed for it.
+  if (!text.includes("imports")) return [];
   let raw: unknown;
   try { raw = (parseYaml(text) as { imports?: unknown } | null)?.imports; } catch { return []; }
   if (!Array.isArray(raw)) return [];

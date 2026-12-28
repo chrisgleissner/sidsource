@@ -50,8 +50,10 @@ const PART_SECTIONS = 2;
 const WHOLE_DELAY_MS = 120;
 /** Seconds of calls that are sent at a time. */
 const LOG_SECONDS = 6;
+/** The same for the first message about a part, which the sound waits for. */
+const FIRST_LOG_SECONDS = 1.5;
 /** Compiles after the start that nobody hears: the first ones of a process are several times slower. */
-const WARM_ROUNDS = 12;
+const WARM_ROUNDS = 20;
 
 const setup = workerData as WorkerSetup;
 const port = parentPort!;
@@ -95,7 +97,8 @@ function compile(doc: ParsedSidwave, text: string, stage: "part" | "whole", at: 
   return {
     type: "version", key: "", stage, title: doc.song.title, voices: doc.voices.length, sids: doc.sids.length, seconds: tune.seconds!, notes: tune.notes,
     findings: lint.map((f) => ({ ...f, info: isInfoCode(f.code), ...(locator!.finding(f.first, doc) ?? {}) })),
-    map, sid: tune.sid, clock, state, log: trace.log(calls), trace, calls,
+    map, sid: tune.sid, clock, state, trace,
+    log: trace.log(stage === "part" ? Math.ceil(FIRST_LOG_SECONDS * callsPerSecond) : calls), calls,
   };
 }
 
