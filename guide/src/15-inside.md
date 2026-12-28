@@ -1,10 +1,9 @@
 # Looking inside a SID file {#inside}
 
-**What you will hear:** the melody and bass of chapter 4, taken back out of its SID file, and written as a score that
-writes the same values to the chip.
+**What you will hear** is the melody and bass from chapter 4, recovered from a SID file.
 
-A SID file is a program, not a score. It holds the player and data of its author. SIDWave looks inside by running it and
-watching what it writes to the chip.
+A SID file contains player code and music data. SIDWave runs the player in an emulator and uses its SID register
+writes to infer a score.
 
 ## Recover a score
 
@@ -15,21 +14,23 @@ sidwave compile 04-bass.yaml -o four.sid
 sidwave reconstruct four.sid --seconds 8 -o recovered.yaml
 ```
 
-The recovered score has no names: instruments are `i1` and `i2`, patterns `P1` and on. The notes are what the player
-wrote, and the tempo is a figure that fits the player's calls, here 187.97, where the original score said 125.31. The
-report says it is a *strict match*: the score writes the same registers on every call as the tune.
+The commands write `four.sid` and recover its first eight seconds as `recovered.yaml`. Run
+`sidwave play recovered.yaml` to hear the result. SIDWave assigns names such as `i1` and `P1` and chooses
+a tempo that fits the observed timing. A *strict match* means the recompiled score matches the original trace
+of register writes per call over the checked passage.
 
-**One thing to change:** change the waveform of `i2` to `tri` and play the score.
+{{experiment recovered-triangle}}
 
 ## When the match is not exact
 
-Recovery does not always succeed. For the whole of *Lantern Road*, `reconstruct` reports that a share of the calls
-differ. `--audible` then aims at the same sound instead of the same calls, and `replica` judges it:
+Use `sidwave compile 06-lantern-road.yaml -o lantern-road.sid` to make the SID file for the next figure.
+Then run `sidwave reconstruct lantern-road.sid --seconds 30 --audible -o audible.yaml` to recover a score that
+prioritises the sound. Run the command in the figure to compare it with the SID file.
 
 {{figure recovery-verdict: The judgement on the first 30 seconds of *Lantern Road*, recovered with `--audible`.}}
 
-`replica` compares register writes and the rendered sound against thresholds of hearing. The score falls from 100 with
-the share of time that differs audibly, and the report places each difference at a bar and beat.
+`replica` compares register writes and emulated audio against audibility thresholds. A score of 100 means it
+found no audible difference. The report locates differences by bar and beat.
 
 ## Other views of a file
 
@@ -44,18 +45,18 @@ sidwave trace four.sid --seconds 1 -o writes.csv
 the writes or *inferred* by a method it names. `isolate` renders one voice alone. `trace` lists every register write
 with its time.
 
-Tunes written by others keep their rights. Keep recovered scores of them private, as you would a disassembly.
+Check the tune's licence before sharing a recovered score.
 
 ::: depth
 ## In depth
 
-The horizon is `--seconds`, else 180 seconds for `reconstruct`, and 30 for `analyze` unless a song length database is
-given with `--songlengths`. A report states which horizon it used, and facts beyond it are unknown.
+The *horizon* is how much of the tune the command examines. Set it with `--seconds`. Without that option,
+`reconstruct` defaults to 180 seconds. `analyze` uses a matching `--songlengths` entry or 30 seconds.
 
-The strict comparison looks at the first 10 seconds of a longer horizon. `sidwave verify` climbs a ladder of levels:
-identical writes per call (T0), the same within a tolerance of cycles (T1), identical sound (A0) and a calibrated
-audio comparison (A1). `sidwave compare` lists differences of two tunes or scores, and `preserve` writes a bundle of
-score, checksums and verdict.
+`reconstruct` can stop verification after a 10-second probe if the traces differ. Read the verified duration
+in the report. `verify` tests identical writes per call (T0), cycle tolerance (T1), identical emulated audio
+(A0) or calibrated audio similarity (A1). `compare` accepts SID files or scores. `preserve` saves the score
+and evidence.
 
 `isolate` renders from the reconstruction, so it is as exact as that. Voices that share the filter, sync or ring
 modulation do not add up to the whole tune, and the output says so.

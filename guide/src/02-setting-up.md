@@ -2,9 +2,10 @@
 
 ## Install SIDWave and play
 
-Use Node.js 22.12 or later. On Linux, if you have no audio player, install `aplay` (the `alsa-utils` package).
+Install Node.js 22.12 or later, which includes `npm` and `npx`. On Linux, if playback reports no audio player,
+install `aplay` from your distribution's `alsa-utils` package.
 
-Open a terminal in a new folder.
+Create a folder for the guide and open a terminal in it. Run the commands below.
 
 <!-- first-path -->
 ```sh
@@ -14,7 +15,8 @@ npx sidwave play chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-Save a change to the score while it plays. Press Ctrl-C to stop.
+The first command installs SIDWave here. The second saves an example as `chiptune_drive.yaml`. The third plays it
+once. Wait for playback to finish or press Ctrl-C. Then start `watch` with the command below.
 
 <!-- first-path -->
 ```sh
@@ -22,7 +24,8 @@ npx sidwave watch chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-Make `chiptune_drive.prg` for a C64 or VICE.
+Open `chiptune_drive.yaml` in a plain-text editor. Change the number after `tempo:` and save. Playback restarts.
+Press Ctrl-C in the terminal. The next command makes the C64 program `chiptune_drive.prg`.
 
 <!-- first-path -->
 ```sh
@@ -30,30 +33,39 @@ npx sidwave compile chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-Put `npx` before `sidwave` in the commands in later chapters.
+Run later terminal commands from this folder. Save the named example file there first. In terminal figures, `$`
+is the prompt. Type the command after it. Use `npx sidwave` for commands printed as `sidwave`.
 
 ## Write a score
 
-Save this score as `signal.yaml`. Keep the spaces at the start of each line.
+Save this score as `signal.yaml` in the same folder. Keep the spaces at the start of each line.
 
 {{score 02-first-sound.yaml}}
 
-Run `npx sidwave watch signal.yaml`. Change the tempo and save to hear it at a different speed.
+In the terminal, run `npx sidwave watch signal.yaml`. Press Ctrl-C when you finish.
+
+{{experiment watch-tempo}}
 
 ## When a score has a mistake
 
-Watch shows the file, line and column. The last score that worked keeps playing while you fix the error.
+`watch` reports the error and gives the location when it can. If a version was already playing, it keeps playing
+while you fix the score.
 
 ## Take it to a C64
 
-Copy `chiptune_drive.prg` to a disk or SD card. On the C64, load and run it.
+Open `chiptune_drive.prg` in VICE, a C64 emulator, or copy it to a disk or SD card and name it `drive.prg` there.
+On a C64 with that drive mounted as device 8, type the lines below at the BASIC prompt.
 
 ``` basic
-LOAD "ARP_BALLAD.PRG",8
+LOAD "DRIVE.PRG",8
 RUN
 ```
 
-The name on your device may differ. Add `--format sid` to the compile command to make a SID file for a SID player.
+Use the name and device number shown by your drive. To make a SID file for a SID player, run this in the terminal:
+
+``` sh
+npx sidwave compile chiptune_drive.yaml --format sid
+```
 
 ::: depth
 ## In depth

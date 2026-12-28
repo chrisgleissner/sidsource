@@ -71,7 +71,7 @@ voices:
       fill: { length: 0.25, groove: "k - h - s - h - k - s s k s s s" }
 #[show
 tracks:
-  v1: { play: "rest*2 call rest*2 call+7", loop_to: 2 }
+  v1: { play: "rest*2 call rest*2 call+7", loop_to: 3 }
   v2: { play: "am f c g" }
   v3: { play: "beat*3 fill" }
 #]

@@ -10,6 +10,7 @@ import { HELP } from "../sidwave/dist/cli.js";
 import { midiToHz } from "../sidwave/dist/sidwave.js";
 import { hzToSidFrequency } from "../sidwave/dist/sidwaveCompiler.js";
 import { MODERN_LIBRARY } from "../sidwave/dist/sidwaveInstrumentLibrary.js";
+import { REPO, slug } from "./source.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const BIN = join(ROOT, "sidwave", "bin", "sidwave.js");
@@ -94,15 +95,19 @@ export function referenceTables(spec = specText()) {
 
 export function scoreReference() {
   const out = [];
+  const tables = referenceTables();
+  const specUrl = `${REPO}/sidwave/data/sound/sidwave.md`;
+  const ids = new Map(tables.map(({ heading }) => [`#${slug(heading)}`, `#score-${slug(heading)}`]));
   let last;
-  for (const { heading, rows } of referenceTables()) {
+  for (const { heading, rows } of tables) {
     const columns = rows[0].split(/(?<!\\)\|/).length - 2;
     // A table with a very long explanation gives it most of the width, so that its row fits on a page.
     const long = rows.some((row) => row.length > 450);
     const widths = long && columns === 4 ? [15, 13, 10, 62] : (WIDTHS[columns] ?? Array(columns).fill(20));
     const rule = `|${widths.map((w) => "-".repeat(w)).join("|")}|`;
-    const body = [rows[0], rule, ...rows.slice(2)].map((row) => row.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1"));
-    if (heading !== last) out.push(`### ${heading} {.unlisted}`);
+    const body = [rows[0], rule, ...rows.slice(2)].map((row) =>
+      row.replace(/\]\(([^)]+)\)/g, (_, target) => `](${ids.get(target) ?? new URL(target, specUrl).href})`));
+    if (heading !== last) out.push(`### ${heading} {#score-${slug(heading)} .unlisted}`);
     out.push(body.join("\n"));
     last = heading;
   }

@@ -1,50 +1,47 @@
 # Shaping a sound {#shaping-a-sound}
 
-**What you will hear:** the same eight bars, with a lead whose colour drifts from hollow to thin and whose long notes
-begin to waver, over a bass that stops short.
+**What you will hear** is the same eight bars with a changing tone and pitch on the melody, and shorter bass notes.
 
-An *instrument* is a sound with a name. From here on the score has a list of them, and each voice says which one it
-plays. In `05-waveform.yaml` the voices say `instrument: lead` and `instrument: bass`, and the instruments stand above
-them.
+An *instrument* is a named set of sound settings. A voice's `instrument` field selects its default instrument.
 
-To follow along in your own file: put the `instruments` block above `voices`, add `instrument: lead` to voice 1, and in
-voice 2 replace `waveform: saw` with `instrument: bass`.
+To edit `melody.yaml`, put the block below above `voices:`. Add `instrument: lead` to voice 1, aligned with
+`patterns:`. In voice 2, replace `waveform: saw` with `instrument: bass`. The later listings give replacement
+instrument settings. You can also open each complete file with `sidwave watch`.
 
 ## Waveform
 
 {{score 05-waveform.yaml}}
 
-A voice repeats one shape many hundred times a second. How often gives the pitch. The shape, the *waveform*, gives the
-colour of the tone.
+A voice repeats a shape hundreds of times a second. The number of repeats per second sets the pitch. The shape, or
+*waveform*, affects how the note sounds.
 
 {{figure waveforms: Three periods of the note C3 for each waveform, rendered by the SID emulation.}}
 
-The triangle is round and quiet. The sawtooth is bright and buzzing. The pulse jumps between high and low and
-can be tuned from hollow to thin. Noise has no pitch of its own and is the material of drums and wind.
+The triangle has fewer high frequencies than the buzzing sawtooth. A pulse switches between two levels.
+Noise has no clear pitch and can make drum sounds.
 
-**One thing to change:** give `bass` the waveform `pulse`.
+{{experiment named-instruments figure}}
+
+{{experiment bass-pulse}}
 
 ## Envelope
 
-The *envelope* is how loud a note is from its start to its end. The SID shapes it in four parts, written as `adsr`:
+The *envelope* is how loud a note is from its start to its end. The four values in `adsr` set its shape.
 
-- **Attack**: the time to rise to full volume. `attack 2 = 16 ms`, `attack 9 = 250 ms`.
-- **Decay**: how fast the note falls from full volume to the sustain level. `decay 9 = 750 ms` is the time of a fall
-  all the way to silence, so a fall that stops at a sustain level ends sooner.
-- **Sustain**: the level that is held while the note lasts, from 0 to 15. It is a level, not a time.
-- **Release**: the time to fade out after the note ends. `release 8 = 300 ms`, `release 3 = 72 ms`.
+- **Attack** sets the rise time to full level. `attack 2 = 16 ms`, `attack 9 = 250 ms`.
+- **Decay** sets the fall time from full level. `decay 9 = 750 ms` to silence, or less if it stops at the sustain level.
+- **Sustain** sets the level held after decay, from 0 to 15.
+- **Release** sets the fade time from full level after gate off. `release 8 = 300 ms`, `release 3 = 72 ms`.
 
 {{figure envelope: One note with `adsr: [9, 9, 9, 10]`, rendered by the SID emulation. The note is released after two seconds.}}
 
-The moment a note is released is called *gate off*: the gate is the switch that starts and ends a note.
+The *gate* is a switch. Turning it on starts the attack. Turning it off starts the release.
 
 {{score 05-envelope.yaml}}
 
-The lead starts at once, settles and rings on after each note. The bass strikes at once, falls back further and stops
-sooner.
+Both instruments have a short attack. The bass drops to a lower sustain level and releases faster.
 
-**One thing to change:** raise the attack of the lead from 2 to 9: `adsr: [9, 9, 9, 8]`. Its shortest notes, about
-240 ms long, end before they reach full volume.
+{{experiment slow-attack}}
 
 ## Pulse width
 
@@ -55,42 +52,43 @@ square and sounds hollow. Narrower pulses sound thinner and more nasal.
 
 {{score 05-pulse-width.yaml}}
 
-**One thing to change:** try `0.5`, then `0.02`.
+{{experiment half-pulse}}
+
+{{experiment thin-pulse body}}
 
 ## A width that moves
 
-A fixed width sounds still. A *pulse table* changes the width while notes play. Each step either sets the width or
-adds to it on every *frame*, and `loop` names the step to go back to. Steps are counted from 0. A frame is one picture
-of the C64 screen, a fiftieth of a second on PAL, and the player does its work once in each.
+A *pulse table* changes the width while a note plays. Each step can set the width or add to it over several
+*frames*. A frame is one screen refresh, about 1/50 second on PAL. This score runs one player call per frame.
+`loop` gives the step to repeat from, counting the first step as 0.
 
 {{score 05-pulse-table.yaml}}
 
-The width starts at 0.15, rises for 100 frames, falls for 100 frames, and so on. `add: 14` widens the pulse by 14 of
-4095 parts on every frame. Without the two extra lines a new
-note would start the table and the width afresh. `reset: false` keeps the place in the table and `continue: true`
-keeps the width, so the movement runs on through the melody.
+The width starts at 0.15, rises by 14 register units each frame for 100 frames, then falls for 100 frames.
+`reset: false` keeps the table position across attacks with the same instrument. `continue: true` keeps the
+current width when a new note starts. Together they let the sweep continue across notes.
 
 {{figure pulse-motion: The pulse width of voice 1 during the first six seconds, read from the values the player writes to the chip.}}
 
-**One thing to change:** make both `add` values twice as large, `28` and `-28`. The colour moves twice as far.
+{{experiment wider-motion}}
 
 ## Vibrato
 
-*Vibrato* is a small, regular rise and fall of the pitch, the way a singer holds a long note. Add one line to `lead`:
+*Vibrato* is a regular rise and fall in pitch. Add this line to `lead`, aligned with `adsr:`.
 
 {{score 05-vibrato.yaml}}
 
-`depth` is in semitones, the distance from one key of a piano to the next. `rate` is in swings per second. `delay`
-waits 18 frames, about a third of a second, so short notes stay plain. `fade` then raises the depth over 24 frames.
+`depth` gives the pitch change in semitones on either side of the note and `rate` gives cycles per second.
+`delay` waits 18 frames, about a third of a second. `fade` then raises the depth over 24 frames.
 
 {{figure vibrato: The pitch of the C5 in bar 2, in cents (hundredths of a semitone), read from the values the player writes.}}
 
-**One thing to change:** set `depth: 0.6`, then `delay: 0`.
+{{experiment early-vibrato}}
 
 ## Space between notes
 
-The bass plays short notes one after the other. The player releases each one 2 frames before the next, which is less
-than a release of `72 ms` needs. `gate_off: 4` releases every note 4 frames, about 80 ms, before its end:
+Before consecutive bass notes, the default restart clears the gate 2 frames before the next attack. To allow
+more time for the release, add `gate_off: 4` to `bass`. It clears the gate 4 frames, about 80 ms, before the note ends.
 
 {{score 05-separate.yaml}}
 
@@ -98,12 +96,12 @@ than a release of `72 ms` needs. `gate_off: 4` releases every note 4 frames, abo
 
 The file `05-separate.yaml` is the tune with both instruments complete. Chapter 6 adds the drums to it.
 
-**One thing to change:** `gate_off: 8` makes the bass shorter still.
+{{experiment shorter-bass}}
 
 ::: depth
 ## In depth
 
-The nominal envelope times of the SID, from the chip's data sheet, for values 0 to 15:
+The table gives the nominal envelope times from the SID data sheet.
 
 {{envelope-table}}
 
@@ -111,10 +109,10 @@ The nominal envelope times of the SID, from the chip's data sheet, for values 0 
 Attack rises linearly, decay and release fall along a curve that is steeper at the start. A note that is released
 before it has decayed releases from the level it has reached.
 
-The chip compares its envelope counter with the rate of the present stage. When a new note asks for a faster rate than
-the one before, the counter can already be past it, and then runs up to 32768 cycles, 33 ms, before the envelope moves.
-The *hard restart* avoids this: 2 frames before a note the player releases the gate and writes ADSR `0000`. An
-instrument changes it with `hard_restart: { frames, adsr, test }`.
+If the envelope counter has already passed a new, faster rate period, it can take up to 32768 cycles (33 ms) to
+wrap. The default *hard restart* clears the gate and writes ADSR `0000` 2 frames before the attack.
+An instrument can change this with [`hard_restart`](#score-hard-restart). Use
+[`release_start`](#score-release-start) to control the delay after gate off.
 
 The pulse width register has 12 bits. A fraction is multiplied by 4095 and kept between 1 and 4094. `add` in a pulse
 table is in register units per frame, from -2048 to 2047. `set: 0.15` is register value 614 (`$266`). `reset: false` without `continue: true` keeps only the place

@@ -7,7 +7,9 @@ function Div(el)
     for _, block in ipairs(el.content) do
       if block.t == "Header" then
         local title = pandoc.utils.stringify(block)
-        table.insert(out, pandoc.RawBlock("latex", "{\\sffamily\\bfseries\\large " .. title .. "}\\par"))
+        local target = "\\phantomsection\\label{" .. block.identifier .. "}"
+        local contents = "\\addcontentsline{toc}{section}{" .. title .. "}"
+        table.insert(out, pandoc.RawBlock("latex", target .. contents .. "{\\sffamily\\bfseries\\large " .. title .. "}\\par"))
       else
         table.insert(out, block)
       end

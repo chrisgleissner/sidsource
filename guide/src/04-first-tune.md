@@ -1,95 +1,104 @@
 # Your first tune {#first-tune}
 
-**What you will hear:** a melody in A minor that sets off on a long E and ends on an open question. A bass joins it,
-and four more bars answer on the way back.
+**What you will hear** is a melody starting on a long E, then the same melody with a bass. You will add a second
+part and play both parts in order.
 
 ## A melody
 
-Make a file named `melody.yaml`:
+In the folder from chapter 2, save this text as `melody.yaml`. Keep the indentation. Then run the command below it
+in the terminal. Leave it running while you edit the score.
 
 {{score 04-melody.yaml}}
 
 ``` sh
-sidwave watch melody.yaml
+npx sidwave watch melody.yaml
 ```
 
-The first four lines set the stage. `sidwave: 1.8` names the version of the score language. `title` is the name of the
-piece. `tempo` counts beats per minute, where a *beat* is the steady pulse you would tap your foot to. `sids` names the
-chip: `$D400` is the place in the C64's memory where the chip is found, and `8580` is the newer of the two SID models.
+`sidwave: 1.8` names the score language version. `title` names the piece. `tempo` counts beats per minute.
+A *beat* is the steady pulse you tap your foot to. `sids` specifies one chip at the standard address `$D400`,
+using the newer SID model, `8580`.
 
-Then comes `voices`. A *voice* plays one note at a time, and the SID has three. Voice 1 has one *pattern*, a list of
-notes, which we called `first`. `groove` holds the notes, one line for each bar. A hyphen at the start of a line only
-separates the items of a list.
-
-`timeline` says what is played: for 4 bars, voice 1 (`v1`) plays `first`. When the
-timeline ends, it starts again.
+`voices` gives voice 1 a *pattern*, a list of notes named `first`. Its `groove` lists the notes. A *bar* groups
+four beats here. Each quoted line covers one bar. The hyphen before the quotes starts a list item.
+`timeline` tells voice 1 (`v1`) to play `first` for four bars, then start again.
 
 ## Notes, holds and rests
 
-A note is a letter from `A` to `G`, sometimes with `#`, which raises it by one key of a piano, and a number that says how high. `A4` is
-higher than `A3` by one *octave*: the same note, twice the frequency.
+A note has a letter from `A` to `G` and an octave number. A `#` after the letter raises the pitch one semitone,
+the distance to the next piano key, black or white. `A4` is one *octave* above `A3`. It has twice the frequency.
 
-`length: 0.5` gives each entry of the list half a beat. A *bar* is a group of four beats, so eight entries fill it. The
-sign `|` marks the end of a bar.
+`length: 0.5` gives each note, hold or rest half a beat. Eight fill a bar.
 
 | Entry | Meaning |
 |---|---|
 | `E5` | Start this note. |
 | `~` | Hold the note that sounds for one more entry. |
-| `-` | Rest: let the note go. |
+| `-` | Release the current note and start no new one. |
 | `|` | End of a bar. It takes no time. |
 
 So the first bar, `E5 ~ ~ A4 C5 ~ B4 A4`, is a long E lasting three entries, a short A, a C held for two, then B and A.
 
 {{figure first-score: The first four bars. Above each bar is the text of the score, below it the notes the compiler made from it: a higher block is a higher note, a longer block a longer note.}}
 
-The compiler counts every bar. If one has an entry too few or too many, it says so instead of playing something you did
-not write. Delete one `~` in the third bar and save. The message names the pattern, and `group 3` is its third bar:
+With bar lines present, SIDWave checks each bar's length. Delete one `~` in the third bar of `first` and save.
+The terminal reports `group 3`, the third bar of that pattern. Restore the `~` and save before continuing.
 
 {{figure bar-error: The message for a bar that is half a beat short.}}
 
 ## A bass
 
-A second voice plays low notes under the melody. Add these lines after the last line of voice 1, keeping the spaces at
-their start, and replace the `timeline` at the end with the new one:
+Voice 2 plays low notes under the melody. In `melody.yaml`, replace the `timeline:` line and everything below it
+with this block. Keep voice 2 aligned with voice 1.
 
 {{score 04-bass.yaml}}
 
-`waveform: saw` gives voice 2 a brighter, buzzing tone, so that the ear can tell the two apart. Chapter 5 is about such
-choices. The bass moves between a note and the same note one octave up. The note that a bar of bass rests on is its *root*.
-The four roots here are A, F, C and G.
+{{experiment add-bass figure}}
 
-In the timeline, both voices are listed under `layers`, and they play at the same time.
+`waveform: saw` gives voice 2 a buzzing tone. The bass uses low notes and notes an octave higher. The `layers`
+map puts the two patterns in the same four bars, so the voices play together. Save to hear them.
 
 {{figure first-voices: The first two bars of each voice, rendered alone by the SID emulation. Each swelling shape is one note.}}
 
 ## An answer
 
-The first four bars end on G. Four more bars answer them. Each voice gets a
-second pattern. Put this one into voice 1, below `first`:
+Add four more bars to each voice. Under voice 1's `patterns`, paste this block after `first` and before `- id: 2`.
+Align `second:` with `first:`.
 
 {{score 04-answer.yaml 1}}
 
-and this one into voice 2, below `low`:
+Under voice 2's `patterns`, paste this block after `low` and before `timeline:`. Align `down:` with `low:`.
 
 {{score 04-answer.yaml 2}}
 
-A `#` inside a note name is part of the note. A `#` at the start of a line or after a space begins a comment, which the
-compiler ignores.
+The `#` in `G#4` raises the note a semitone. Outside quotes, a `#` at the start of a line or after a space
+starts a comment.
 
 ## Sections
 
-A named *section* says what every voice plays during a stretch of the song. Replace the `timeline` with this:
+A named *section* gives the voices their patterns for a group of bars. Replace `timeline:` and the line below it
+with the block below.
 
 {{score 04-answer.yaml 3}}
 
 `timeline` now lists the sections by name, in order. `level` sets how loud a section is, with the marks of written
 music: `mf` is medium loud and `ff` very loud. The answer is louder than the opening.
 
+{{experiment add-answer figure}}
+
+## Take it to the C64 {#to-the-c64}
+
+Save `melody.yaml` to hear the eight-bar tune. Press Ctrl-C in the terminal, then run the command below.
+
+``` sh
+npx sidwave compile melody.yaml
+```
+
+SIDWave writes `melody.prg` in the same folder. Open it in VICE or use the C64 steps in [Setting up](#setting-up)
+with this file.
+
 ## One thing to change {.unlisted}
 
-Write `timeline: [opening, opening, answer]`. The opening is heard twice before the answer comes. The listing in the
-file `04-answer.yaml` has the whole tune.
+{{experiment repeat-opening body}}
 
 ::: depth
 ## In depth
@@ -100,9 +109,8 @@ A4 = 440 Hz is register 7493 (`$1D45`). Notes run from C0 to B7. The highest one
 A voice without instrument fields plays a pulse wave of width 2048, half of the 4096 steps, with ADSR `22A3`. Before
 each new note the player runs a hard restart of 2 frames. One PAL frame is 19.95 ms.
 
-At `tempo: 125.31` a beat is 24 frames and an entry of `length: 0.5` is 12 frames. A note starts on the first frame at
-or after its place in time. `lint` reports a tempo at which a sixteenth note is not a whole number of frames, and names
-the nearest tempos that are.
+At `tempo: 125.31` a beat is 24 frames and an entry of `length: 0.5` is 12 frames. SIDWave starts notes on player
+calls. `lint` reports when a quarter of a beat does not fit a whole number of calls and gives nearby tempos that do.
 
 A level scales the sustain value that is written when a note starts: `mf` multiplies it by 10/15 and `ff` leaves it
 as it is. A sustain of 10, the default, becomes 7 under `mf`. A held note keeps its level.
