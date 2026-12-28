@@ -86,6 +86,16 @@ A named *section* says what every voice plays during a stretch of the song. Repl
 `timeline` now lists the sections by name, in order. `level` sets how loud a section is, with the marks of written
 music: `mf` is medium loud and `ff` very loud. The answer is louder than the opening.
 
+## Take it to the C64 {#to-the-c64}
+
+That is a whole tune. Save your file and compile it:
+
+``` sh
+sidwave compile melody.yaml
+```
+
+The result, `melody.prg`, is a program for a C64 or the VICE emulator. Load it and type `RUN`.
+
 ## One thing to change {.unlisted}
 
 Write `timeline: [opening, opening, answer]`. The opening is heard twice before the answer comes. The listing in the

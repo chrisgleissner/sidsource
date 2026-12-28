@@ -1,5 +1,39 @@
 # From your tracker to a score {#from-your-tracker}
 
+A tracker is a music editor that shows a song as rows of notes in numbered patterns. This chapter is for composers who
+use one of four C64 trackers: [GoatTracker](https://sourceforge.net/projects/goattracker2/),
+[SID-Wizard](https://sourceforge.net/projects/sid-wizard/), [CheeseCutter](https://github.com/theyamo/CheeseCutter) or
+[SID Factory II](https://github.com/Chordian/sidfactory2). It shows how to import a song and how the parts of a tracker
+are written in a score. If you have never used a tracker, you can skip it.
+
+## Import a song {#import}
+
+Save the song in your tracker, then run the import on that file:
+
+| Tracker | File | Command |
+|---|---|---|
+| GoatTracker 2 | `.sng` | `sidwave import mysong.sng` |
+| SID-Wizard | `.swm` | `sidwave import mysong.swm` |
+| CheeseCutter | `.ct` | `sidwave import mysong.ct` |
+| SID Factory II | `.sf2` | `sidwave import mysong.sf2` |
+
+The command writes `mysong.yaml` in the current folder and prints what it had to leave out. Play the score, or compile it
+into a C64 program:
+
+``` sh
+sidwave play mysong.yaml
+sidwave compile mysong.yaml
+```
+
+**An imported song can sound clearly different from the original.** Compare the two by ear before you continue to work on
+the score. GoatTracker and SID-Wizard songs differ the most. A GoatTracker song does not store its speed or hard restart
+setting: pass them with `--speed` and `--hard-restart-adsr`.
+
+The [interchange document]({{repo}}/sidwave/doc/interchange.md) describes each format and how to export a score back to a
+tracker file.
+
+## The same ideas in a score {#in-a-score}
+
 **What you will hear:** an octave arpeggio that limps against its bass in a funk tempo of 7 and 5 frames, with a pulse
 width that keeps moving.
 
@@ -72,13 +106,6 @@ bit during the restart, so the oscillator starts in phase.
 `row` is the length of one tracker row in beats. A speed of 6 frames with 4 rows per beat is 125.31 beats per minute on
 PAL, which is why that number appears in this book. With `speed: 2` the player runs twice a frame, and table steps,
 delays and hard restart count frames as before.
-
-## Your own modules
-
-`sidwave import` reads files of GoatTracker, SID-Wizard, CheeseCutter and SID Factory II and writes a score. Not
-everything in a module has a counterpart. The command lists what it leaves out, and the
-[interchange document]({{repo}}/sidwave/doc/interchange.md) describes each format. Compare the result with the original
-by ear.
 
 ## One thing to change {.unlisted}
 

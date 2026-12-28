@@ -23,8 +23,9 @@ an answer and a bridge.
 ## Two routes
 
 New to music or to the SID
-:   Read [Setting up](#setting-up), then go on to [Your first tune](#first-tune). No knowledge of music notation or of
-    the chip is needed. Terms are explained where they first matter.
+:   Read [Setting up](#setting-up), then go on to [Your first tune](#first-tune). At the end of chapter 4, about 15 pages in, you have
+    a whole tune of your own that runs on a C64. The later chapters make it sound better and longer. No knowledge of music
+    notation or of the chip is needed. Terms are explained where they first matter.
 
 You already write SID music
 :   Read [From your tracker to a score](#from-your-tracker), which maps order lists, wave tables, hard restart and the
