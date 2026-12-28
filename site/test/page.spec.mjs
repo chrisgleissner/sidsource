@@ -152,6 +152,29 @@ test("downloads a PRG and a SID of the edited score", async ({ page }) => {
   expect(sid.name).toBe("My first tune");
 });
 
+test("downloads the edited score as YAML", async ({ page }) => {
+  await page.goto("./");
+  const saved = async (button, name, text) => {
+    const download = page.waitForEvent("download");
+    await page.locator(button).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe(name);
+    expect(readFileSync(await file.path(), "utf8")).toBe(text);
+  };
+  await page.locator("#the-score").scrollIntoViewIfNeeded();
+  const whole = page.locator("#song-score");
+  await expect(whole).toHaveValue(/^sidwave: /m);
+  const edited = `${await whole.inputValue()}# my change\n`;
+  await whole.fill(edited);
+  await saved("#score-yaml", `${HEADLINE.name}.yaml`, edited);
+
+  await page.getByRole("button", { name: "Take it home" }).click();
+  const lesson = page.locator("#score");
+  const mine = `${await lesson.inputValue()}# my change\n`;
+  await lesson.fill(mine);
+  await saved("#take-yaml", "tune.yaml", mine);
+});
+
 test("the note and the chord sound", async ({ page }) => {
   await page.goto("./");
   await page.locator("#note-play").click();
@@ -244,9 +267,9 @@ test("the front page stays short and links to the longer guide", async ({ page }
   await expect(page.locator("#tips a")).toHaveAttribute("href", "guide/17-trouble.html");
   await expect(page.locator('#bring a[href="guide/03-from-your-tracker.html"]')).toBeVisible();
   await expect(page.locator(".hero .actions a")).toHaveText(["See the score", "Write your first tune"]);
-  await expect(page.locator("main > section")).toHaveCount(11);
+  await expect(page.locator("main > section")).toHaveCount(12);
   expect(await page.locator("main > section").evaluateAll((all) => all.map((s) => s.id || "hero")))
-    .toEqual(["hero", "the-score", "bring", "songs", "one-note", "chord", "first-tune", "start", "faq", "tips", "credits"]);
+    .toEqual(["hero", "uses", "the-score", "bring", "songs", "one-note", "chord", "first-tune", "start", "faq", "tips", "credits"]);
   await expect(page.locator("#step-tabs li")).toHaveCount(3);
   expect(await page.locator("#credits").evaluate((node) => node.innerText.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length)).toBeLessThanOrEqual(90);
   const words = await page.evaluate(() => {
@@ -255,5 +278,5 @@ test("the front page stays short and links to the longer guide", async ({ page }
     document.querySelector("#songs").style.contentVisibility = "visible";
     return document.body.innerText.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
   });
-  expect(words).toBeLessThanOrEqual(450);
+  expect(words).toBeLessThanOrEqual(560);
 });

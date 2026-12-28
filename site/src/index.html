@@ -6,10 +6,10 @@
 <!-- 'unsafe-inline' styles: WebKit's own video element applies one, and reports an error without it. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>SIDWave: write music for the C64's SID chip</title>
-<meta name="description" content="Hear a SID tune, see its three voices, change a score and take home a file that plays on a C64. SIDWave is a music language and compiler for the SID chip.">
+<meta name="description" content="Sheet music for the SID chip, as text. Hear a tune, change its score and take home a file for your C64. From one SID to ten.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="SIDWave: write music for the C64's SID chip">
-<meta property="og:description" content="Hear it, see its three voices, change it, and leave with a file for your C64.">
+<meta property="og:description" content="Hear a tune, change its score, and leave with a file for your C64. From one SID to ten.">
 <meta property="og:url" content="https://chrisgleissner.github.io/sidwave/">
 <meta property="og:image" content="https://chrisgleissner.github.io/sidwave/assets/social.png">
 <meta property="og:image:alt" content="Three oscilloscope traces of the three voices of a SID tune above the lines of its score">
@@ -37,8 +37,7 @@
 
 <section class="hero wrap" aria-labelledby="h-hero">
   <div class="pitch">
-    <!-- 1982: the Commodore 64 with its SID 6581 went on sale that year. Source: https://en.wikipedia.org/wiki/Commodore_64 -->
-    <h1 id="h-hero">In 1982 a chip gave a home computer <em>three voices</em>.</h1>
+    <h1 id="h-hero">Sheet music for the SID. From <em>three voices</em> to thirty.</h1>
     <p class="what"><!--BESIDE--></p>
     <p class="actions">
       <button type="button" class="main" id="hero-play" data-song="<!--HEADLINE-NAME-->">Play “<!--HEADLINE-->”</button>
@@ -73,6 +72,20 @@
   </figure>
 </section>
 
+<section class="wrap" id="uses" aria-labelledby="h-uses">
+  <h2 id="h-uses">What you can do with it</h2>
+  <p class="intro">A score holds the notes and the sound of each one, so it compiles to a C64 program or a SID file.</p>
+  <ul class="why">
+    <li><b>One SID or ten.</b> Up to 30 voices, saved as a version 5 SID file above three SIDs. Large scores need a faster CPU.</li>
+    <li><b>Samples.</b> Play them on a C64, or add seven sample voices on a C64 Ultimate or Ultimate 64.</li>
+    <li><b>Compose.</b> Write the notes, or work them out at an instrument and import the MIDI file.</li>
+    <li><b>Convert.</b> Exchange notes with MIDI, MusicXML and trackers. Known losses are listed.</li>
+    <li><b>Analyse and compare.</b> Find the likely key and repeated motifs. See which note or envelope changed.</li>
+    <li><b>Build into a game.</b> Songs and sound effects in one file, within your cycle limit.</li>
+  </ul>
+  <p><b>New to the SID?</b> Change a tune on this page and hear what each value does. <b>Use a tracker?</b> Keep it for finding melodies by playing. <b>Build tools?</b> There is a JSON Schema and a TypeScript library.</p>
+</section>
+
 <section class="wrap" id="the-score" aria-labelledby="h-score">
   <h2 id="h-score">The score</h2>
   <p class="intro"><!--HEADLINE--> as text. Change it.</p>
@@ -91,6 +104,7 @@
     <button type="button" class="main" id="score-play">Play</button>
     <button type="button" id="score-prg">Download .prg</button>
     <button type="button" id="score-sid">Download .sid</button>
+    <button type="button" id="score-yaml">Download .yaml</button>
   </p>
   <p class="status" id="score-status" role="status"></p>
 </section>
@@ -212,6 +226,7 @@
         <p class="actions">
           <button type="button" id="take-prg">Download .prg</button>
           <button type="button" id="take-sid">Download .sid</button>
+          <button type="button" id="take-yaml">Download .yaml</button>
         </p>
         <p><a href="guide/04-first-tune.html">First tune guide</a></p>
       </div>
@@ -252,7 +267,7 @@ npx sidwave play chiptune_drive.yaml</code></pre><button type="button" id="copy"
   <details><summary>Does it sound like a real C64?</summary><p>reSIDfp models the SID chip. Real chips can sound different.</p></details>
   <details><summary>Is my file uploaded?</summary><p>No. Your browser reads and recovers the score on your device.</p></details>
   <details><summary>Which systems?</summary><p>Use the command line on Linux, macOS or Windows. The PRG runs on a C64 or in VICE.</p></details>
-  <details><summary>How much raster time does it need?</summary><p>Dense songs need a lot: “<!--HEADLINE-->” takes up to <!--RASTER--> in a frame. <code>sidwave check</code> measures yours.</p></details>
+  <details><summary>How much raster time does it need?</summary><p>Dense songs need a lot: “<!--HEADLINE-->” takes up to <!--RASTER--> in a frame. <code>sidwave compile song.yaml --target game --origin 0x1000</code> reports the cycles per play call of yours.</p></details>
 </section>
 
 <section class="wrap" id="tips" aria-labelledby="h-tips">
@@ -272,7 +287,7 @@ npx sidwave play chiptune_drive.yaml</code></pre><button type="button" id="copy"
   <h3>Play cannot find an audio program</h3>
   <p>On Linux, install <code>aplay</code> if no supported player is available. You can also use <code>sidwave render</code> to write a WAV.</p>
   <h3>The fourth voice will not compile</h3>
-  <p>Each SID has three voices. Add a second chip in <code>sids</code>.</p>
+  <p>Each SID has three voices. Add another chip in <code>sids</code>, up to ten.</p>
   <p><a href="guide/17-trouble.html">Troubleshooting guide</a></p>
 </section>
 
@@ -300,6 +315,7 @@ npx sidwave play chiptune_drive.yaml</code></pre><button type="button" id="copy"
     <li><a href="https://vice-emu.sourceforge.io/">VICE</a></li>
     <li><a href="https://www.hvsc.c64.org/">HVSC</a></li>
   </ul>
+  <p>AI tools helped with the code and example songs.</p>
 </section>
 </main>
 

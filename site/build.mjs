@@ -142,7 +142,7 @@ const row = (song) => `    <li>
       ${song.listen ? `<img class="print" src="songs/${song.name}.svg" loading="lazy" width="600" height="72" alt="Loudness of the three voices${song.sids > 1 ? " of the first SID" : ""} over the length of ${html(song.title)}">` : `<span class="print"></span>`}
       <p class="get"><a href="songs/${song.name}.prg" download aria-label="${html(song.title)}, PRG">.prg</a><a href="songs/${song.name}.sid" download aria-label="${html(song.title)}, SID">.sid</a><a href="songs/${song.name}.yaml" download aria-label="${html(song.title)}, score">score</a></p>
     </li>`;
-const FIRST = 5;
+const FIRST = 6;
 const list = (part) => `  <ul class="songs">\n${part.map(row).join("\n")}\n  </ul>`;
 const songsHtml = `${list(songs.slice(0, FIRST))}\n  <details>\n    <summary>Show all ${songs.length} songs</summary>\n${list(songs.slice(FIRST))}\n  </details>`;
 
