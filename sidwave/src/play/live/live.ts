@@ -116,8 +116,10 @@ export async function playLive(options: LiveOptions): Promise<LiveSummary> {
   const take = (version: Version, at: MusicalPosition | undefined): boolean => {
     const { map, sid, clock } = version.message;
     let call = at && callAt(map, at);
-    if (call === undefined) call = version.log.call;
-    else {
+    if (call === undefined) {
+      call = Math.max(version.log.call, version.message.start);
+      if (!version.log.skipTo(call)) return false;
+    } else {
       // A version that has played before may be in a later pass.
       if (map.loopCall !== undefined && call < version.log.call - 2) call += Math.ceil((version.log.call - 2 - call) / (map.calls - map.loopCall)) * (map.calls - map.loopCall);
       call = Math.max(call, version.log.call);

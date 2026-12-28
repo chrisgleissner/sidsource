@@ -25,3 +25,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node scripts/check-first-path.mjs
+      - run: node scripts/check-live.mjs

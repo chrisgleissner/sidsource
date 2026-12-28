@@ -33,6 +33,8 @@ export type ToWorker =
 export interface VersionMessage {
   type: "version"; id: number; key: string; stage: "part" | "whole";
   title: string; voices: number; sids: number; seconds: number; notes: string[]; findings: WatchFinding[];
+  /** The call at the position asked for. */
+  start: number;
   map: BarMap; sid: Uint8Array; clock: SidClock; state: Uint32Array; log: CallLog; buildMs: number;
 }
 
@@ -89,7 +91,8 @@ function compile(doc: ParsedSidwave, text: string, stage: "part" | "whole", at: 
   const trace = new PlayerTrace(tune.sid, clock);
   const callsPerSecond = map.calls / tune.seconds!;
   // Two calls early: a time that is rounded differently in the two compiles is then still there.
-  trace.skipTo(Math.max(0, (callAt(map, at) ?? callAt(map, { bar: bars[0]!, beat: 0 }) ?? 0) - 2));
+  const start = callAt(map, at) ?? 0;
+  trace.skipTo(Math.max(0, start - 2));
   const state = trace.state();
   const calls = Math.ceil(LOG_SECONDS * callsPerSecond);
   const lint = stage === "whole" ? tune.compiled!.lint ?? [] : [];
@@ -97,7 +100,7 @@ function compile(doc: ParsedSidwave, text: string, stage: "part" | "whole", at: 
   return {
     type: "version", key: "", stage, title: doc.song.title, voices: doc.voices.length, sids: doc.sids.length, seconds: tune.seconds!, notes: tune.notes,
     findings: lint.map((f) => ({ ...f, info: isInfoCode(f.code), ...(locator!.finding(f.first, doc) ?? {}) })),
-    map, sid: tune.sid, clock, state, trace,
+    start, map, sid: tune.sid, clock, state, trace,
     log: trace.log(stage === "part" ? Math.ceil(FIRST_LOG_SECONDS * callsPerSecond) : calls), calls,
   };
 }
@@ -139,14 +142,17 @@ function build(id: number, wanted: MusicalPosition | undefined): void {
     const doc = parse(text, files);
     const chosen = doc.songs?.[(setup.selection.song ?? 1) - 1];
     const bars = chosen?.length_bars ?? doc.song.length_bars;
-    const at = wanted && wanted.bar >= 1 && wanted.bar <= bars ? wanted : { bar: Math.min(setup.selection.fromBar ?? 1, bars), beat: 0 };
+const { timeline, loopTo } = chosen ?? doc;
+    // A score that became shorter than the position goes on where it would repeat.
+    const repeat = timeline.slice(0, loopTo ?? 0).reduce((sum, section) => sum + section.bars, 1);
+    const at = !wanted ? { bar: Math.min(setup.selection.fromBar ?? 1, bars), beat: 0 } : wanted.bar <= bars ? wanted : { bar: repeat, beat: 0 };
     const whole = (since: number) => {
       post("whole", doc, at, since);
       warm(doc, text, at);
     };
     read = files;
     send({ type: "files", files: [...files.keys()] });
-    if (setup.selection.loopSection !== undefined || (chosen?.timeline ?? doc.timeline).length <= PART_SECTIONS) return whole(begun);
+    if (setup.selection.loopSection !== undefined || timeline.length <= PART_SECTIONS) return whole(begun);
     post("part", doc, at, begun);
     pending = setTimeout(() => {
       try { whole(performance.now()); } catch (error) { failed(error); }
