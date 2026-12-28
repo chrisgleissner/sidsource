@@ -1,6 +1,6 @@
 # SIDWave
 
-**Your music on the Commodore 64.** Write notes as plain text, hear them on the SID chip, and take home a file that plays on a C64.
+**Compose for the Commodore 64.** Write your notes as plain text, hear them on your computer, and play the finished tune on a C64.
 
 [![CI](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml)
 [![npm](https://img.shields.io/npm/v/sidwave?label=sidwave)](https://www.npmjs.com/package/sidwave)
