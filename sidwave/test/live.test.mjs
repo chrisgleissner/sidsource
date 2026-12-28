@@ -284,7 +284,8 @@ test("the page is served to its own address only", async () => {
     assert.equal(await status(output.url, `/${"0".repeat(32)}/`), 403);
     assert.equal(await status(output.url, pathname, { host: `attacker.example:${port}` }), 403);
     assert.equal(await status(output.url, pathname, { origin: "https://attacker.example" }), 403);
-    assert.equal(await status(output.url, `${pathname}../../package.json`), 404);
+    // A client may shorten this path before it sends it.
+    assert.ok([403, 404].includes(await status(output.url, `${pathname}../../package.json`)));
     assert.equal(await status(output.url, `${pathname}constructor`), 404);
     assert.equal(await status(output.url, pathname, {}, "POST"), 405);
     const opens = (headers, at = "sound") => new Promise((resolve) => {

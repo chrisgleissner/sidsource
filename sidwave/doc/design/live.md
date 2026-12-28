@@ -102,6 +102,7 @@ installation, and they read far ahead of what they play).
 
 It listens on 127.0.0.1 on a free port and serves a fixed list of paths. The address holds a random token. A request with
 another `Host` or a foreign `Origin` gets status 403. No file of the user is served.
+It is written on plain sockets, because Bun does not deliver what a program writes to the socket of an HTTP upgrade.
 
 ## Measured reaction time
 

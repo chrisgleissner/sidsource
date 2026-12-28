@@ -46,11 +46,11 @@ function cli(cwd, args, { signal } = {}) {
   return { done: within(done, `sidwave ${args.join(" ")}`).then((code) => ({ code, out: out.all.join(""), err: err.all.join("") })), out, err };
 }
 
-test("play and watch are listed and explain themselves with examples", async () => {
+test("play, watch and live are listed and explain themselves with examples", async () => {
   const main = await cli(".", ["--help"]).done;
   assert.match(main.out, /sidwave play \S+\.yaml/);
-  assert.match(main.out, /sidwave watch \S+\.yaml/);
-  for (const [command, flags] of [["play", ["--from-bar", "--loop-section", "--solo", "--mute", "--song", "--detach", "SIDWAVE_U64_PASSWORD"]], ["watch", ["--loop-section", "--no-play", "--debounce", "--target vice"]]]) {
+  assert.match(main.out, /sidwave live \S+\.yaml/);
+  for (const [command, flags] of [["play", ["--from-bar", "--loop-section", "--solo", "--mute", "--song", "--detach", "SIDWAVE_U64_PASSWORD"]], ["watch", ["--loop-section", "--no-play", "--debounce", "--target vice"]], ["live", ["--loop-section", "--from-bar", "--browser", "--no-open", "--player"]]]) {
     const help = await cli(".", [command, "--help"]).done;
     assert.equal(help.code, 0);
     assert.match(help.out, /Examples:\n\s+sidwave /);
