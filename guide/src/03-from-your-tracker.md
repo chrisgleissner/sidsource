@@ -107,7 +107,7 @@ beats per minute. With `speed: 2`, each frame of a table, delay or hard restart 
 
 ## One thing to change {.unlisted}
 
-Change `frames: [7, 5]` to `frames: [6, 6]`. The tempo stays the same and the funk goes out of it.
+{{experiment straight-rows body}}
 
 ::: depth
 ## In depth

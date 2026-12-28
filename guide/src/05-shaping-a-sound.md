@@ -20,7 +20,9 @@ A voice repeats a shape hundreds of times a second. The number of repeats per se
 The triangle has fewer high frequencies than the buzzing sawtooth. A pulse switches between two levels.
 Noise has no clear pitch and can make drum sounds.
 
-**One thing to change:** give `bass` the waveform `pulse`.
+{{experiment named-instruments figure}}
+
+{{experiment bass-pulse}}
 
 ## Envelope
 
@@ -39,8 +41,7 @@ The *gate* is a switch. Turning it on starts the attack. Turning it off starts t
 
 Both instruments have a short attack. The bass drops to a lower sustain level and releases faster.
 
-**One thing to change:** raise the attack of the lead from 2 to 9: `adsr: [9, 9, 9, 8]`. Its shortest notes, about
-240 ms long, end before they reach full volume.
+{{experiment slow-attack}}
 
 ## Pulse width
 
@@ -51,7 +52,9 @@ square and sounds hollow. Narrower pulses sound thinner and more nasal.
 
 {{score 05-pulse-width.yaml}}
 
-**One thing to change:** try `0.5`, then `0.02`.
+{{experiment half-pulse}}
+
+{{experiment thin-pulse body}}
 
 ## A width that moves
 
@@ -67,7 +70,7 @@ current width when a new note starts. Together they let the sweep continue acros
 
 {{figure pulse-motion: The pulse width of voice 1 during the first six seconds, read from the values the player writes to the chip.}}
 
-**One thing to change:** make both `add` values twice as large, `28` and `-28`. The colour moves twice as far.
+{{experiment wider-motion}}
 
 ## Vibrato
 
@@ -80,7 +83,7 @@ current width when a new note starts. Together they let the sweep continue acros
 
 {{figure vibrato: The pitch of the C5 in bar 2, in cents (hundredths of a semitone), read from the values the player writes.}}
 
-**One thing to change:** set `depth: 0.6`, then `delay: 0`.
+{{experiment early-vibrato}}
 
 ## Space between notes
 
@@ -93,7 +96,7 @@ more time for the release, add `gate_off: 4` to `bass`. It clears the gate 4 fra
 
 The file `05-separate.yaml` is the tune with both instruments complete. Chapter 6 adds the drums to it.
 
-**One thing to change:** `gate_off: 8` makes the bass shorter still.
+{{experiment shorter-bass}}
 
 ::: depth
 ## In depth

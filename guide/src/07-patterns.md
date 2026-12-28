@@ -25,7 +25,7 @@ A layer can also play several patterns one after the other. `"first close"` is a
 `first+5` and `first^` raise a pattern by five semitones or an octave. A short sequence repeats until the
 section ends.
 
-**One thing to change:** replace `"verse+3"` with `"verse+5"` and `"reply+3"` with `"reply+5"`.
+{{experiment higher-sections}}
 
 ## An order list for each voice
 
@@ -41,8 +41,7 @@ Each voice loops on its own. `loop_to: 3` returns to `call`, the third item afte
 `rest*2`. `"call+7"` raises the melody pattern seven semitones. With `tracks`, set levels on notes and change
 the filter with `set` on held notes.
 
-**One thing to change:** write `"am am f c g"` for the bass. Its list is then five bars long, and the melody meets
-a different chord each time round.
+{{experiment longer-bass-order}}
 
 ## Several songs in one file
 
@@ -58,7 +57,7 @@ sidwave play 07-songs.yaml --song 2
 own `tempo`. A SID file from this score contains three selectable tunes. To make a PRG that plays the second
 one, run `sidwave compile 07-songs.yaml --song 1`. The compile index starts at 0.
 
-**One thing to change:** give the ending `tempo: 75.19`.
+{{experiment slower-ending}}
 
 ::: depth
 ## In depth

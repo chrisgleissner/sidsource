@@ -48,7 +48,7 @@ The import numbers voices in file order, bass first. It rebuilds patterns withou
 pattern names. To restore SID sounds, copy the original instrument definitions and assign them to the matching
 parts by pitch and role.
 
-**One thing to change:** run the same commands with a `.sng` file in place of the `.mid`, and compare the reports.
+{{experiment tracker-round-trip}}
 
 ## Into a tracker
 

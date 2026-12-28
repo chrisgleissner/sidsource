@@ -2,6 +2,7 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { EXPERIMENTS, experimentText } from "./experiments.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
 export const REPO = "https://github.com/chrisgleissner/sidwave/blob/main";
@@ -14,13 +15,32 @@ export function chapters() {
 
 export const SCORE_LINE = /^\{\{score (\S+)(?: (\S+))?\}\}$/gm;
 export const FIGURE_LINE = /^\{\{figure ([\w-]+): (.+)\}\}$/gm;
+const EXPERIMENT_LINE = /^\{\{experiment ([\w-]+)(?: (body|figure))?\}\}$/gm;
+
+export function withExperiments(text, format) {
+  return text.replace(EXPERIMENT_LINE, (_, name, mode) => {
+    const experiment = Object.hasOwn(EXPERIMENTS, name) && EXPERIMENTS[name];
+    if (!experiment) throw new Error(`Unknown guide experiment: ${name}`);
+    const figure = `{{figure ${name}: ${experiment.caption}}}`;
+    if (mode === "figure") return figure;
+    const instruction = experimentText(experiment);
+    if (!instruction) throw new Error(`Missing instruction for guide experiment: ${name}`);
+    const comparison = `${mode === "body" ? "" : "**One thing to change:** "}${instruction}\n\n${figure}`;
+    if (format !== "latex") return comparison;
+    return [
+      "```{=latex}\n\\par\\noindent\\begin{minipage}{\\linewidth}\\guidefixedtrue\n```",
+      comparison,
+      "```{=latex}\n\\end{minipage}\\par\n```",
+    ].join("\n\n");
+  });
+}
 
 export function scoresIn(text) {
   return [...text.matchAll(SCORE_LINE)].map((m) => ({ file: m[1], region: m[2] }));
 }
 
 export function figuresIn(text) {
-  return [...text.matchAll(FIGURE_LINE)].map((m) => ({ name: m[1], caption: m[2] }));
+  return [...withExperiments(text).matchAll(FIGURE_LINE)].map((m) => ({ name: m[1], caption: m[2] }));
 }
 
 /** The lines of a score that the book shows. */
@@ -136,7 +156,7 @@ export function expand(sources, format, { figureDir, table, generated }) {
   return sources.map(({ file: source, text: original }, at) => {
     const chapter = numbers[at];
     let figure = 0, listing = 0;
-    let text = withIds(original, source);
+    let text = withIds(withExperiments(original, format), source);
     if (format === "latex") text = withIndex(text);
     return text
       .replace(/^\{\{([\w-]+-(?:reference|table))\}\}$/gm, (line, name) => (name === "envelope-table" ? line : generated[name][format]))

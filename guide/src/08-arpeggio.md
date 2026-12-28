@@ -20,7 +20,7 @@ Here the player changes chord tone once per frame, about 50 times a second on PA
 
 {{figure arpeggio-steps: The pitch of voice 2 in the first 30 frames of the first chord, read from the values the player writes to the chip.}}
 
-**One thing to change:** make the first chord `D4:m7`. The fourth note, a C, darkens it.
+{{experiment minor-seventh}}
 
 ## The shape of the turning
 
@@ -32,7 +32,7 @@ the `keys` instrument uses the step shown below.
 `frames: 2` holds each tone for two frames. `octaves: 2` includes the octave above and `order: updown` plays
 upward and then downward.
 
-**One thing to change:** try `order: down` with `frames: 4`.
+{{experiment downward-chord}}
 
 ## Slides
 
@@ -45,7 +45,7 @@ A slash before a note glides into it from the note before.
 
 {{figure slide-steps: The pitch of the bass across the first slide, frame by frame: D2, the glide, A2.}}
 
-**One thing to change:** `portamento: 25` on the bass. Its short notes are over before the glide has reached them.
+{{experiment slow-glide}}
 
 ## Ornaments
 
@@ -61,7 +61,7 @@ from a given pitch to the written note. `trill` alternates with another note at 
 sidwave play 08-harbour-lights.yaml
 ```
 
-**One thing to change:** give the trill `rate: 10`.
+{{experiment fast-trill}}
 
 ::: depth
 ## In depth

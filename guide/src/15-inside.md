@@ -19,7 +19,7 @@ The commands write `four.sid` and recover its first eight seconds as `recovered.
 a tempo that fits the observed timing. A *strict match* means the recompiled score matches the original trace
 of register writes per call over the checked passage.
 
-**One thing to change:** change the waveform of `i2` to `tri` and play the score.
+{{experiment recovered-triangle}}
 
 ## When the match is not exact
 

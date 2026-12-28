@@ -17,11 +17,11 @@ sustain to 45%. The delay follows the tempo. Use `delay` to give a number of fra
 
 {{figure echo-voices: The melody and its echo, each rendered alone, eight seconds from where the melody starts.}}
 
-**One thing to change:** `delay_beats: 2` and `volume: 0.7` turn the echo into a second player who follows the first.
+{{experiment later-echo}}
 
 ## A second chip
 
-A C64 Ultimate and some other C64 setups can provide multiple SIDs. `sids` lists them in voice order.
+A C64 Ultimate and some other C64 setups can provide multiple SIDs. `sids` lists up to 10 of them in voice order.
 Voices 1 to 3 use the first SID and voices 4 to 6 the second. Local playback emulates both in mono.
 
 {{score 11-two-sids.yaml sids}}
@@ -35,7 +35,7 @@ Set the mixer and SID addresses on the machine to match the score.
 of a semitone. `follow` can delay, transpose and change the instrument. Here it copies the bass one beat
 later, two octaves higher and at a lower level.
 
-**One thing to change:** `detune: 25`. The unison begins to sound out of tune.
+{{experiment detuned-unison}}
 
 ## Everything together
 
@@ -51,7 +51,7 @@ sidwave compile 11-mirror-lake.yaml -o mirror-lake.sid
 Standard versions 2 to 4 of the SID file hold up to three SIDs. More SIDs require version 5 and a compatible
 player. Use `--sid-version 5` to request version 5 stereo positions for fewer SIDs.
 
-**One thing to change:** remove `v6: sky` from the sections.
+{{experiment remove-sky}}
 
 ::: depth
 ## In depth

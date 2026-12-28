@@ -42,8 +42,9 @@ Save this score as `signal.yaml` in the same folder. Keep the spaces at the star
 
 {{score 02-first-sound.yaml}}
 
-In the terminal, run `npx sidwave watch signal.yaml`. Change `tempo` and save to hear a different speed. Press
-Ctrl-C when you finish.
+In the terminal, run `npx sidwave watch signal.yaml`. Press Ctrl-C when you finish.
+
+{{experiment watch-tempo}}
 
 ## When a score has a mistake
 

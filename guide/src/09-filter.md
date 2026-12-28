@@ -18,7 +18,7 @@ sidwave play 09-lowpass.yaml
 `filter` belongs to the chip. `owner: v2` lets voice 2 control it. `route: [2]` sends only channel 2, the bass,
 through it. `filter_env` sets the initial cutoff. The default *low-pass* mode reduces frequencies above that cutoff.
 
-**One thing to change:** `cutoff_base: 1500`. The bass comes forward.
+{{experiment open-lowpass}}
 
 ## Opening it over a section
 
@@ -31,7 +31,7 @@ cutoff returns to the base.
 
 {{figure filter-sweep: The cutoff over the first 36 seconds, read from the values the player writes.}}
 
-**One thing to change:** reverse the two numbers. The bass now closes as it goes.
+{{experiment reverse-sweep}}
 
 ## A filter that moves with each note
 
@@ -45,7 +45,7 @@ each frame for 14 frames. This file uses the table in place of `filter_env` and 
 
 {{figure filter-pluck: The cutoff over the first second: each bass note starts high and falls.}}
 
-**One thing to change:** make the fall slower: `add: -30, frames: 28`.
+{{experiment slow-filter-fall}}
 
 ## The whole piece
 

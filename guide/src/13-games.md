@@ -13,7 +13,7 @@ sidwave play 13-songs.yaml --song 2
 `--song 2` plays the cave music with bass and drums. Song 1 is the title and song 3 is the slower ending.
 The songs share the player, instruments and patterns in a single build.
 
-**One thing to change:** give the title `tempo: 93.98`.
+{{experiment slower-title}}
 
 ## Sound effects
 
@@ -51,7 +51,7 @@ the routine addresses. The calls below initialise song index 1, play a frame and
 file containing the player and data. The [game player guide]({{repo}}/sidwave/doc/game.md) describes integration and
 the ACME, KickAssembler and ca65 targets.
 
-**One thing to change:** raise the `wait` of the coin's second step from 8 to 16. The coin rings longer.
+{{experiment longer-coin}}
 
 ::: depth
 ## In depth

@@ -54,8 +54,9 @@ SIDWave scores use YAML. A hyphen followed by a space at the start of a line int
 In unquoted text, a space before `#` starts a comment. Write `C#4` for C sharp and quote rest tokens inside
 bracketed lists. Keep fields at the indentation shown in the listing.
 
-**One thing to change:** in `floor`, write `- "E2 B2 E3 |"` for the first bar. The compiler names the bar that is a
-beat short.
+With only `E2 B2 E3 |` in the first bar of `floor`, the compiler reports a missing beat. A rest can fill that beat.
+
+{{experiment restored-bar}}
 
 ::: depth
 ## In depth

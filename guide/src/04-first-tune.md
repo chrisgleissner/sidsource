@@ -52,6 +52,8 @@ with this block. Keep voice 2 aligned with voice 1.
 
 {{score 04-bass.yaml}}
 
+{{experiment add-bass figure}}
+
 `waveform: saw` gives voice 2 a buzzing tone. The bass uses low notes and notes an octave higher. The `layers`
 map puts the two patterns in the same four bars, so the voices play together. Save to hear them.
 
@@ -81,6 +83,8 @@ with the block below.
 `timeline` now lists the sections by name, in order. `level` sets how loud a section is, with the marks of written
 music: `mf` is medium loud and `ff` very loud. The answer is louder than the opening.
 
+{{experiment add-answer figure}}
+
 ## Take it to the C64 {#to-the-c64}
 
 Save `melody.yaml` to hear the eight-bar tune. Press Ctrl-C in the terminal, then run the command below.
@@ -94,8 +98,7 @@ with this file.
 
 ## One thing to change {.unlisted}
 
-Write `timeline: [opening, opening, answer]`. The opening is heard twice before the answer comes. The listing in the
-file `04-answer.yaml` has the whole tune.
+{{experiment repeat-opening body}}
 
 ::: depth
 ## In depth

@@ -16,7 +16,7 @@ sidwave play signals.sid --song 3
 `title` and `author` go into the SID file header. Each song becomes a selectable *subtune*. Press Ctrl-C
 in the terminal to stop playback.
 
-**One thing to change:** put your own name in `author`.
+{{experiment faster-night}}
 
 ## The header
 

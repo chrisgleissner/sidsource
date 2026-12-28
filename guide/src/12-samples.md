@@ -6,6 +6,9 @@ A *sample* is a recorded or generated sound stored as a list of values that desc
 play samples by writing the values to the SID's volume register thousands of times a second. Each value has
 4 bits, or 16 possible levels.
 
+Ultimate machines also have the Ultimate Audio sampler. It plays 8- or 16-bit samples on up to 7 voices of its own.
+The [score reference](#score-ultimate-audio-sampler) describes it.
+
 ## Drums from samples
 
 {{score 12-drums.yaml defs}}
@@ -25,7 +28,7 @@ beside the score. The top-level `kit` maps letters to the named samples.
 
 {{figure sample-drums: The first four seconds: the samples before the notes come in.}}
 
-**One thing to change:** write your own row, using `k`, `s` and `x`.
+{{experiment new-sample-row}}
 
 ## A sound made from numbers
 
@@ -40,7 +43,7 @@ sidwave play 12-workshop.yaml
 sidwave compile 12-workshop.yaml -o workshop.prg
 ```
 
-**One thing to change:** set the second frequency to `1397 * 2`, written as `2794`. The clang turns into a note.
+{{experiment harmonic-anvil}}
 
 ## What samples cost
 
@@ -58,5 +61,5 @@ in a byte, so a second of sample data takes 3000 bytes at that rate.
 `method: oscillator` plays 8-bit samples through voice 3 at 2000 to 8000 Hz.
 
 `samples` uses CIA2 timer interrupts and compiles to PRG or RSID. Game builds do not support it.
-`sampler` is the separate [Ultimate Audio sampler](#score-ultimate-audio-sampler) for 8- or 16-bit samples.
+`sampler` is the separate block for the Ultimate Audio sampler.
 :::
