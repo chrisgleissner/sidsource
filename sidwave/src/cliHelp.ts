@@ -11,7 +11,7 @@ Usage: sidwave <command> [options]     "sidwave <command> --help" explains a com
 Start here:
   sidwave examples arp_ballad -o .    write an example score
   sidwave play arp_ballad.yaml        hear it
-  sidwave watch arp_ballad.yaml       replay it on every save
+  sidwave live arp_ballad.yaml        edit it while it plays ("watch" restarts it)
 
 Write    generate new score             complete continue, harmonise, accompany
          transform transpose, retime    format tidy the text

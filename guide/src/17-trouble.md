@@ -8,18 +8,18 @@ fixing errors.
 {{score 17-last-orders.yaml}}
 
 ``` sh
-sidwave watch slow.yaml
+sidwave live slow.yaml
 ```
 
 Make one change below and save. Read the terminal message, then undo the change and save.
-`watch` keeps playing the last version that compiled.
+`live` keeps playing the last version that compiled.
 
 ## Errors: the score cannot be compiled
 
 {{figure score-errors: A name that nothing defines.}}
 
 Change `instrument: stool` under voice 2 to `instrument: stoool`. The message path `voices[1].instrument`
-points to the second entry in `voices`, counting from 0. `watch` gives a line and column when it can.
+points to the second entry in `voices`, counting from 0. `live` gives a line and column when it can.
 
 {{figure range-error: A transposition that goes beyond the chip.}}
 
@@ -39,6 +39,7 @@ restart together. `lint` lists up to 12 findings, the most severe first.
 | Sign | Likely cause | Do this |
 |------------------------|------------------------|----------------------------------------|
 | Play reports no audio program on Linux | No supported player is on the search path | Install `aplay` from `alsa-utils`, or use `sidwave render` to make a WAV |
+| `live` opens a page but stays silent | The browser waits for a click | Click *Start the sound*, and keep the page open |
 | A voice is silent | Its layer is missing from the section | Add it to `layers` |
 | A voice is very quiet | A low-pass cutoff below its notes | Raise the cutoff or take the voice out of the filter route |
 | Notes start late or weakly | The envelope counter missed the attack rate | Check [hard restart](#score-hard-restart) |

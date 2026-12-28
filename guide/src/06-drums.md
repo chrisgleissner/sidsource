@@ -36,7 +36,7 @@ Replace everything from `sections:` to the end with the block below, starting wi
 
 {{score 06-band.yaml}}
 
-`levels` sets the melody and bass levels. The drums use their instrument settings. Save and listen with `watch`.
+`levels` sets the melody and bass levels. The drums use their instrument settings. Save and listen with `live`.
 
 {{figure drum-voices: The three voices of the first eight seconds, each rendered alone.}}
 

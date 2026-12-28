@@ -21,6 +21,8 @@ export interface ScoreSelection {
   fromBar?: number;
   /** Play one section in a loop: its name, or its 1-based position in the timeline. */
   loopSection?: string;
+  /** With fromBar: only this many sections, played once, for a part that compiles faster than the whole song. */
+  sections?: number;
 }
 
 export interface SelectedScore {
@@ -31,9 +33,13 @@ export interface SelectedScore {
   startBar: number;
   /** Seconds between that bar and --from-bar; a target that renders can discard them to start exactly there. */
   skipSeconds: number;
+  /** The number that each bar of the compiled tune has in the score; 0 for a bar that was added. */
+  bars: number[];
   /** What the listener should know about the selection. */
   notes: string[];
 }
+
+const barsOf = (parts: Entry[]): number[] => parts.flatMap((e) => Array.from({ length: e.bars }, (_, i) => e.bar + i));
 
 const input = (message: string) => new SidwaveOperationError("input", message);
 
@@ -190,7 +196,7 @@ export function selectScore(score: ParsedSidwave, selection: ScoreSelection = {}
     loop = false;
     notes.push("the score has an end, so it plays once");
   }
-  if (fromBar === undefined && loopSection === undefined) return { doc, loop, startBar: 1, skipSeconds: 0, notes };
+  if (fromBar === undefined && loopSection === undefined) return { doc, loop, startBar: 1, skipSeconds: 0, bars: Array.from({ length: doc.song.length_bars }, (_, i) => i + 1), notes };
 
   const { entries, clock } = playedSections(doc);
   if (loopSection !== undefined) {
@@ -200,7 +206,7 @@ export function selectScore(score: ParsedSidwave, selection: ScoreSelection = {}
       bars: gapBars, startBeat: entry.endBeat, endBeat: entry.endBeat + gapBars * doc.song.meter, bar: entry.bar + entry.bars,
     }];
     if (gapBars) notes.push(`the last note of the section is too short to be followed by its start; ${gapBars} bar of rest separates the repeats`);
-    return { doc: cut(doc, [entry, ...rest], 0), loop: true, startBar: entry.bar, skipSeconds: 0, notes };
+    return { doc: cut(doc, [entry, ...rest], 0), loop: true, startBar: entry.bar, skipSeconds: 0, bars: [...barsOf([entry]), ...Array<number>(gapBars).fill(0)], notes };
   }
   const total = doc.song.length_bars;
   if (!Number.isInteger(fromBar) || fromBar! < 1 || fromBar! > total) throw input(`--from-bar ${fromBar}: the song has bars 1 to ${total}`);
@@ -209,11 +215,14 @@ export function selectScore(score: ParsedSidwave, selection: ScoreSelection = {}
   // With a loop, the rest of the song plays once and is followed by what the song repeats.
   const target = doc.loopTo ?? 0;
   const rest = entries.slice(index);
-  const parts = !loop || index <= target ? rest : [...rest, ...entries.slice(target)];
+  const all = !loop || index <= target ? rest : [...rest, ...entries.slice(target)];
+  // The start of a repeat follows the last section, so that a short part does not end before the whole song is ready.
+  const parts = selection.sections === undefined ? all : (loop ? [...rest, ...entries.slice(target)] : rest).slice(0, selection.sections);
+  if (selection.sections !== undefined) loop = false;
   const loopTo = !loop ? undefined : index <= target ? target - index : rest.length;
   const barBeat = clock.barStarts[fromBar! - 1]!;
   const skipSeconds = clock.sections[index]!.at(barBeat) - clock.sections[index]!.startTime;
   // An unchanged score keeps its `end`, so that --from-bar 1 plays what the score plays.
-  const cutDoc = index === 0 && parts.length === entries.length ? doc : cut(doc, parts, loopTo, doc.end);
-  return { doc: cutDoc, loop, startBar: entry.bar, skipSeconds, notes };
+  const cutDoc = index === 0 && parts.length === entries.length ? doc : cut(doc, parts, loopTo, selection.sections === undefined ? doc.end : undefined);
+  return { doc: cutDoc, loop, startBar: entry.bar, skipSeconds, bars: barsOf(parts), notes };
 }

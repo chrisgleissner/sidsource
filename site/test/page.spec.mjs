@@ -77,7 +77,7 @@ test("the first view and every first command play the headline song", async ({ p
   for (const path of ["README.md", "sidwave/README.md", "guide/src/02-setting-up.md", "site/src/index.html"]) {
     const text = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
     const paths = [...text.matchAll(/<!-- first-path -->([\s\S]*?)<!-- \/first-path -->/g)].map((m) => m[1]).join("");
-    const named = [...paths.matchAll(/npx sidwave (?:examples|play|watch|compile) ([\w-]+)/g)].map((m) => m[1]);
+    const named = [...paths.matchAll(/npx sidwave (?:examples|play|watch|live|compile) ([\w-]+)/g)].map((m) => m[1]);
     expect(named, path).toEqual([HEADLINE.name, HEADLINE.name, HEADLINE.name, HEADLINE.name]);
   }
 });

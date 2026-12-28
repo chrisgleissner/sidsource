@@ -22,11 +22,12 @@ npx sidwave play chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-Save a change to the score while it plays. Press Ctrl-C to stop.
+Compose while it plays. When you save the score, you hear the change within a fraction of a second, at the same bar
+and beat. On macOS and Windows, click "Start the sound" on the page that opens. Press Ctrl-C to stop.
 
 <!-- first-path -->
 ```sh
-npx sidwave watch chiptune_drive.yaml
+npx sidwave live chiptune_drive.yaml
 ```
 <!-- /first-path -->
 

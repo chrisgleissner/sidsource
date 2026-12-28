@@ -77,16 +77,17 @@ function soundingFiles(dir) {
   }).length;
 }
 
-async function checkWatch(command, cwd, env) {
+async function checkLive(command, cwd, env) {
   // Simulate Ctrl-C inside the actual installed CLI. Windows child.kill("SIGINT") terminates
   // the process outright, so use stdin EOF to deliver the same Node event on every OS.
-  const stop = join(cwd, "watch-stop.cjs");
-  writeFileSync(stop, `if (process.argv[2] === "watch") {
+  const stop = join(cwd, "live-stop.cjs");
+  writeFileSync(stop, `if (process.argv[2] === "live") {
   process.stdin.on("end", () => process.emit("SIGINT"));
   process.stdin.resume();
 }\n`);
   const child = spawn(command, {
-    cwd, shell: true, env: { ...env, NODE_OPTIONS: `--require "${stop.replaceAll("\\", "/")}"` }, stdio: ["pipe", "pipe", "pipe"],
+    // The stand-in for an audio program is used on every system; scripts/check-live.mjs covers the page.
+    cwd, shell: true, env: { ...env, SIDWAVE_PLAYER: "paplay", NODE_OPTIONS: `--require "${stop.replaceAll("\\", "/")}"` }, stdio: ["pipe", "pipe", "pipe"],
   });
   let output = "";
   child.stdout.setEncoding("utf8").on("data", (part) => { output += part; });
@@ -96,23 +97,24 @@ async function checkWatch(command, cwd, env) {
     child.once("error", reject);
     child.once("close", resolve);
   });
-  const waitFor = async (count) => {
+  const waitFor = async (ready, what) => {
     for (let i = 0; i < 300; i++) {
       noWarnings(output);
       assert.equal(child.exitCode, null, output);
-      if (soundingFiles(env.SIDWAVE_CAPTURE) >= count) return;
+      if (ready()) return;
       await delay(100);
     }
-    throw new Error(`Watch produced no sound after ${count === 1 ? "starting" : "saving"}: ${output}`);
+    throw new Error(`live gave no ${what}: ${output}`);
   };
   try {
-    await waitFor(1);
+    await waitFor(() => soundingFiles(env.SIDWAVE_CAPTURE) === 1, "sound");
     const score = join(cwd, command.split(" ").at(-1));
     const text = readFileSync(score, "utf8");
     const edited = text.replace(/^title:.*$/m, 'title: "Edited first path"');
     assert.notEqual(edited, text);
     writeFileSync(score, edited);
-    await waitFor(2);
+    await waitFor(() => /updated: Edited first path, bar /.test(output), "new version");
+    assert.equal(soundingFiles(env.SIDWAVE_CAPTURE), 1, "the stream was opened again");
   } finally {
     child.stdin.end();
     const timer = setTimeout(() => child.kill(), 10_000);
@@ -140,8 +142,8 @@ try {
   for (const [i, command] of first.entries()) {
     env.SIDWAVE_CAPTURE = join(cwd, `audio-${i}`);
     mkdirSync(env.SIDWAVE_CAPTURE);
-    if (command.startsWith("npx sidwave watch ")) {
-      await checkWatch(command, cwd, env);
+    if (command.startsWith("npx sidwave live ")) {
+      await checkLive(command, cwd, env);
     } else {
       const run = command === "npm install sidwave" ? `npm install "${join(work, packed.filename)}"` : command;
       checked(spawnSync(run, { cwd, shell: true, encoding: "utf8", env, timeout: 300_000 }));

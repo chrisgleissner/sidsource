@@ -2,7 +2,11 @@
 
 All notable changes to `sidwave` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
-## Unreleased
+## 0.17.0 - 2026-12-28
+
+### Added
+
+- `sidwave live <score>` plays a score while you edit it. A save is heard within a fraction of a second at the same bar and beat, and held notes sound on. An invalid save is reported with file, line and column while the last valid version keeps playing. The sound goes to `paplay` on Linux, and to a page in the browser on macOS, Windows and other systems.
 
 ## 0.16.0 - 2026-12-27
 

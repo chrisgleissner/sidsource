@@ -32,6 +32,7 @@ sidwave isolate  <file.sid> --voice <n> [--mute] [-o <out.wav>] [options]
 sidwave preserve <file.sid> [-o <dir>] [options] | --verify <dir>
 sidwave extract-instruments <file.sid|score> [-o <library.yaml>] [options]
 sidwave play     <file> [--target local|vice|u64] [--host <h>] [options]     (see Playing and watching)
+sidwave live     <score> [--loop-section <name>] [--from-bar <n>] [--browser] [options]
 sidwave watch    <score> [--loop-section <name>] [--no-play] [options]
 sidwave sid info|edit|player <file.sid|dir> [options]      (sid-info is the old name of "sid info")
 sidwave songlengths lookup|verify|write ...
@@ -106,11 +107,12 @@ sidwave play song.yaml --solo 1,2 --from-bar 17         # two voices, from bar 1
 sidwave play tune.sid --song 2 --seconds 30             # a PSID or RSID file
 sidwave play melody.mid --target vice                   # any file that convert reads
 sidwave play song.yaml --target u64 --host 192.168.1.20 # an Ultimate 64, C64 Ultimate or Ultimate-II
-sidwave watch song.yaml --loop-section chorus           # edit, save, listen
+sidwave live song.yaml --loop-section chorus            # edit while it plays
+sidwave watch song.yaml --target vice                   # start again on every save
 sidwave watch song.yaml --no-play --json                # check only, one JSON object per event
 ```
 
-`play` takes a SIDWave score, a PSID or RSID file, or any input that `convert` reads (MIDI, MusicXML, ABC, GoatTracker, Furnace, SID-Wizard, MOD and the others). `watch` takes a score. `sidwave play --help` and `sidwave watch --help` list every option.
+`play` takes a SIDWave score, a PSID or RSID file, or any input that `convert` reads (MIDI, MusicXML, ABC, GoatTracker, Furnace, SID-Wizard, MOD and the others). `live` and `watch` take a score. `sidwave play --help`, `sidwave live --help` and `sidwave watch --help` list every option.
 
 | Target | What it uses | Notes |
 | --- | --- | --- |
@@ -128,7 +130,20 @@ Behaviour:
 - `--loop-section` loops one section, named or given by its position in the timeline. If its last note is too short to be followed by its first note, a bar of rest separates the repeats, and the command says so.
 - `watch` watches the directories of the score, of the `file:` samples it reads and of the libraries it imports, so it follows editors that save by renaming a new file over the old one. It also follows the targets of symbolic links and directories that are removed and created again. It waits for 60 ms without changes (`--debounce`). A save that changes nothing does not restart the music. An invalid version is reported as `file:line:column` and the last valid version keeps playing.
 
-Library: `sidwave/play` exports `readPlaySource`, `buildPlayTune`, `openPlayTarget`, `watchScore`, `selectScore` and the targets.
+### Composing with `live`
+
+`sidwave live <score>` plays a score in a loop on this computer and replaces what plays on every save.
+
+- The new version takes over at the bar and beat that is playing, also after a change of the tempo. The sound does not stop, and a note that both versions hold sounds on. If the score became shorter than the position, it goes on where it repeats. Voice state that sections before the present one leave behind may be missing until the whole score is compiled, a moment after the change is heard.
+- An invalid version is reported as `file:line:column`, and the last valid version keeps playing. A mistake in a section that does not play yet may be reported a moment after the change is heard; then the last valid version returns.
+- On Linux the sound goes to `paplay` if it is installed. On macOS and Windows, which have no program that plays a stream, and with `--browser`, it goes to a page in the default browser. Browsers play no sound before a click, so click "Start the sound" once. `--no-open` only prints the address. `--player` and `SIDWAVE_PLAYER` choose another program; only `paplay` reports how far it has played, so others may react later.
+- The server of the page listens on 127.0.0.1 only, serves the four files of the page and the sound, and refuses requests without the random token of its address, for another host name or from another origin.
+- Digi samples and the Ultimate Audio sampler are not heard, as with `play --target local`.
+- With `--json` each line is an event. `playing` has `bar`, `beat` and `latencyMs`, the estimated time from the moment the save was seen until its first sound leaves the output.
+
+[Performance](performance.md#reaction-time-of-live) has the measured times. `watch` starts the tune again on every save and also plays on VICE and an Ultimate.
+
+Library: `sidwave/play` exports `readPlaySource`, `buildPlayTune`, `openPlayTarget`, `playLive`, `watchScore`, `selectScore` and the targets.
 
 ```ts
 import { readFileSync } from "node:fs";

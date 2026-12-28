@@ -94,6 +94,25 @@ An earlier build with a 100 ms debounce, at a load average of 41, had medians of
 `chiptune_drive`. The first sound after
 starting `watch` takes 1 to 3 s. The target of 1.5 s is not met for scores that need `x64sc` (digi samples, 4 SIDs).
 
+### Reaction time of `live`
+
+`sidwave live` keeps its sound engine running and compiles the sections around the position first. The time below runs
+from the write of the file to the first sound that differs from the unedited tune, in a recording of the sound
+device. It includes every buffer. The device was a PulseAudio null sink, so the delay of a real sound card is not
+included. Nine saves per row of `chiptune_drive` (88 bars, 154 s), three each of a note, a tempo and an instrument edit,
+on 8 cores at a load average of 4 to 7:
+
+| Output | Fastest | Median | Slowest |
+| --- | --- | --- | --- |
+| `paplay` | 192 ms | 209 ms | 222 ms |
+| Page in Chrome | 236 ms | 248 ms | 285 ms |
+
+The workflow `first-path.yaml` runs the page in Chrome on three systems. There the command's own estimate, which starts when
+it sees the save and ends at the audio thread of the browser, was 173 to 230 ms on Linux, 210 to 289 ms on Windows and
+125 to 148 ms on macOS (three saves each).
+
+`node scripts/measure-live.mjs paplay|browser` in the repository repeats the measurement on Linux.
+
 Why these values: the YAML package is the floor for parsing, formatting and merging; the budgets for those leave room
 above what it needs. Compiling has no external floor, so its budget is the measured cost with a margin, and the
 regression test below fails when it grows by more than about five times its measured ratio. The analysis budgets follow what the algorithms

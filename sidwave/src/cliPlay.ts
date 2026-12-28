@@ -101,7 +101,7 @@ read; 4 no player, no VICE.
 const VALUE_FLAGS = ["--target", "--host", "--player", "--model", "--engine", "--rate", "--vice", "--vice-arg", "--song", "--solo", "--mute",
   "--from-bar", "--loop-section", "--allow-dir"];
 
-function oneOf<T extends string>(flag: string, text: string, values: readonly T[]): T {
+export function oneOf<T extends string>(flag: string, text: string, values: readonly T[]): T {
   if (!values.includes(text as T)) throw new UsageError(`${flag} must be one of ${values.join(", ")}, not "${text}"`);
   return text as T;
 }
@@ -112,7 +112,7 @@ interface Selected { tune: Omit<TuneOptions, "file">; target: () => TargetOption
  * An option written where a value belongs would be taken as that value: after "--allow-dir --no-play" the watch would
  * play. Only VICE arguments start with "-", and none with "--".
  */
-function checkValues(p: ParsedFlags): void {
+export function checkValues(p: ParsedFlags): void {
   for (const [flag, value] of p.order) if (value.startsWith("--")) throw new UsageError(`${flag} needs a value, not the option ${value}`);
 }
 
@@ -167,7 +167,7 @@ function sharedOptions(io: CliIo, p: ParsedFlags): Selected {
  * A signal that aborts on Ctrl-C (through io.signal, or SIGINT itself when the caller provides none), SIGTERM and
  * SIGHUP, so that every way of ending the command stops the playback first.
  */
-function stopSignal(io: CliIo): { signal: AbortSignal; release(): void } {
+export function stopSignal(io: CliIo): { signal: AbortSignal; release(): void } {
   const controller = new AbortController();
   const abort = () => controller.abort();
   const signals: NodeJS.Signals[] = io.signal ? ["SIGTERM", "SIGHUP"] : ["SIGINT", "SIGTERM", "SIGHUP"];
@@ -183,13 +183,13 @@ function stopSignal(io: CliIo): { signal: AbortSignal; release(): void } {
   };
 }
 
-async function report(command: string, args: readonly string[], io: CliIo, body: () => Promise<number>): Promise<number> {
+export async function report(command: string, args: readonly string[], io: CliIo, body: () => Promise<number>): Promise<number> {
   try {
     return await body();
   } catch (error) {
     const failure = classifyError(error);
-    // The output of watch is one JSON object per line.
-    if (args.includes("--json")) io.out(`${JSON.stringify(envelope(command, false, { error: failure }), null, command === "watch" ? undefined : 2)}\n`);
+    // The output of watch and live is one JSON object per line.
+    if (args.includes("--json")) io.out(`${JSON.stringify(envelope(command, false, { error: failure }), null, command === "watch" || command === "live" ? undefined : 2)}\n`);
     else if (failure.category === "usage") io.err(`sidwave: ${failure.message}\n${usageHint(failure.message, command)}`);
     else if (failure.category === "validation" && typeof failure.details.file === "string") io.err(`${fileMessage(failure.details.file, failure.message)}\n`);
     else io.err(`sidwave: ${plainMessage(failure.message)}\n`);
@@ -254,7 +254,7 @@ export function runPlayCli(args: string[], io: CliIo): Promise<number> {
   });
 }
 
-const clock = (): string => new Date().toTimeString().slice(0, 8);
+export const clock = (): string => new Date().toTimeString().slice(0, 8);
 
 function watchLines(file: string, event: WatchEvent, playing: boolean): string {
   const place = (line?: number, column?: number) => (line === undefined ? file : `${file}:${line}:${column}`);

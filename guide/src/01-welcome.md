@@ -17,7 +17,8 @@ The score below repeats four notes.
 A tune written as text can be read, searched, compared and shared like any other text file. One score holds the whole
 tune and builds the same music every time.
 
-- **Hear each change.** `watch` plays the score again whenever you save it.
+- **Compose while the tune plays.** With `sidwave live`, a saved change is heard within a fraction of a second, and the
+  tune goes on at the same bar and beat. See [Compose while it plays](#live).
 - **Shape the whole SID sound.** Set waveforms, envelopes, pulse width, filter, vibrato and arpeggios. Add drums and samples.
 - **Go beyond three voices.** Use up to 10 SIDs, or 30 voices. A SID file with more than three SIDs uses SID file version 5
   and needs a player that supports it.

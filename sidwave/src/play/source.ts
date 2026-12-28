@@ -94,12 +94,25 @@ export interface PlayTune {
   notes: string[];
   /** The result of the compiler, with its lint findings. */
   compiled?: CompileResult;
+  /** The part of the score that was compiled, and the number of each of its bars in the whole score. */
+  score?: { doc: ParsedSidwave; bars: number[] };
 }
 
 export interface TuneOptions extends ScoreSelection {
   loop?: boolean;
   target: PlayTarget;
   file?: string;
+  /** Leave out digi samples, whose player has an interrupt of its own. */
+  noSamples?: boolean;
+}
+
+/** The score without its digi voices and sample triggers. */
+function withoutSamples(doc: ParsedSidwave): ParsedSidwave {
+  const digi = new Set((doc.digiVoices ?? []).map((v) => v.id));
+  return {
+    ...doc, samples: undefined, digiVoices: [],
+    timeline: doc.timeline.map((section) => ({ ...section, layers: Object.fromEntries(Object.entries(section.layers).filter(([key]) => !digi.has(key))) })),
+  };
 }
 
 /** Compiles the selected part of a score, or checks the selection of a SID file. */
@@ -120,6 +133,8 @@ export function buildPlayTune(source: PlaySource, options: TuneOptions): PlayTun
   const run = <T>(fn: () => T): T => (options.file === undefined ? fn() : withFile(options.file, fn));
   const selection: TuneOptions = source.songChosen ? { ...options, song: undefined } : options;
   let selected = selectScore(source.doc, selection, options.loop ?? false);
+  const silenced = options.noSamples && selected.doc.samples !== undefined;
+  if (silenced) selected = { ...selected, doc: withoutSamples(selected.doc) };
   const compile = (score: ParsedSidwave) => compileSidwaveToPrg(score, { loop: selected.loop });
   let compiled: CompileResult;
   try {
@@ -128,13 +143,16 @@ export function buildPlayTune(source: PlaySource, options: TuneOptions): PlayTun
     // A section that ends on a very short note cannot be followed by its own first note; a bar of rest makes room.
     if (options.loopSection === undefined || !/hard restart calls after the preceding note/.test((error as Error).message)) throw error;
     selected = selectScore(source.doc, selection, options.loop ?? false, 1);
+    if (silenced) selected = { ...selected, doc: withoutSamples(selected.doc) };
     compiled = run(() => compile(selected.doc));
   }
   const { doc, loop } = selected;
   const notes = [...source.notes, ...selected.notes];
+  if (silenced) notes.push("digi samples are not heard here; the other voices are");
   const tune: PlayTune = {
     title: doc.song.title, prg: compiled.prg, seconds: compiled.durationSeconds, skipSeconds: selected.skipSeconds, startBar: selected.startBar,
     loop, clock: doc.song.mode, sids: doc.sids.map(({ address, model }) => ({ address, ...(model ? { model } : {}) })), notes, compiled,
+    score: { doc, bars: selected.bars },
   };
   const toSid = (score: ParsedSidwave, prg: Uint8Array) => {
     const plan = planSidwaveSidExport(score);
@@ -150,11 +168,7 @@ export function buildPlayTune(source: PlaySource, options: TuneOptions): PlayTun
     tune.sidUnavailable = error.message;
     // The local engine plays SID files only. Digi samples need a PRG, so the engine plays the score without them.
     if (options.target === "local" && doc.samples) {
-      const digi = new Set((doc.digiVoices ?? []).map((v) => v.id));
-      const silent: ParsedSidwave = {
-        ...doc, samples: undefined, digiVoices: [],
-        timeline: doc.timeline.map((section) => ({ ...section, layers: Object.fromEntries(Object.entries(section.layers).filter(([key]) => !digi.has(key))) })),
-      };
+      const silent = withoutSamples(doc);
       try {
         tune.sid = toSid(silent, run(() => compile(silent)).prg);
         notes.push("the local engine does not play digi samples; the other voices are played (use --target vice or u64 to hear the samples)");

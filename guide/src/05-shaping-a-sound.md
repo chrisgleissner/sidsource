@@ -6,7 +6,7 @@ An *instrument* is a named set of sound settings. A voice's `instrument` field s
 
 To edit `melody.yaml`, put the block below above `voices:`. Add `instrument: lead` to voice 1, aligned with
 `patterns:`. In voice 2, replace `waveform: saw` with `instrument: bass`. The later listings give replacement
-instrument settings. You can also open each complete file with `sidwave watch`.
+instrument settings. You can also open each complete file with `sidwave live`.
 
 ## Waveform
 

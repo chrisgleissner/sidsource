@@ -6,12 +6,12 @@ part and play both parts in order.
 ## A melody
 
 In the folder from chapter 2, save this text as `melody.yaml`. Keep the indentation. Then run the command below it
-in the terminal. Leave it running while you edit the score.
+in the terminal. Leave it running while you edit the score. Each save is heard at once.
 
 {{score 04-melody.yaml}}
 
 ``` sh
-npx sidwave watch melody.yaml
+npx sidwave live melody.yaml
 ```
 
 `sidwave: 1.8` names the score language version. `title` names the piece. `tempo` counts beats per minute.
