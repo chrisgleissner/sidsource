@@ -107,6 +107,10 @@ on 8 cores at a load average of 4 to 7:
 | `paplay` | 192 ms | 209 ms | 222 ms |
 | Page in Chrome | 236 ms | 248 ms | 285 ms |
 
+The workflow `first-path.yaml` runs the page in Chrome on three systems. There the command's own estimate, which starts when
+it sees the save and ends at the audio thread of the browser, was 173 to 230 ms on Linux, 210 to 289 ms on Windows and
+125 to 148 ms on macOS (three saves each).
+
 `node scripts/measure-live.mjs paplay|browser` in the repository repeats the measurement on Linux.
 
 Why these values: the YAML package is the floor for parsing, formatting and merging; the budgets for those leave room
