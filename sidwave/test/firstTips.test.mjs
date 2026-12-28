@@ -72,7 +72,7 @@ test("a GoatTracker file needs the documented multiplier to keep its duration", 
 });
 
 test("four voices need a second SID and Linux reports a missing player", () => {
-  assert.match(tips, /Add a second chip in <code>sids<\/code>/);
+  assert.match(tips, /Add another chip in <code>sids<\/code>, up to ten/);
   assert.match(tips, /install <code>aplay<\/code>/);
   const doc = YAML.parse(tune());
   doc.voices.push({ ...doc.voices[0], id: 4 });
