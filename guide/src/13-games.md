@@ -14,7 +14,7 @@ sidwave play 13-songs.yaml --song 2
 The title starts with the theme alone, the cave adds bass and drums, and the ending slows down and stops. All three
 share the instruments and patterns, so three songs cost much less memory than three programs.
 
-**One thing to change:** give the title `tempo: 93.98`.
+{{experiment slower-title}}
 
 ## Sound effects
 
@@ -50,7 +50,7 @@ It writes `cave.bin` and `cave.64tass`. The first holds the player, the second t
 `sidwave_stop` silences the voices. `--format asm` writes one include file with player and data instead, for 64tass,
 ACME, KickAssembler or ca65; the [authoring guide]({{repo}}/sidwave/doc/authoring.md) has a complete program for each.
 
-**One thing to change:** raise the `wait` of the coin's second step from 8 to 16. The coin rings longer.
+{{experiment longer-coin}}
 
 ::: depth
 ## In depth

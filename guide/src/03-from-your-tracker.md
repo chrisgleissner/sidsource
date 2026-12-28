@@ -82,7 +82,7 @@ by ear.
 
 ## One thing to change {.unlisted}
 
-Change `frames: [7, 5]` to `frames: [6, 6]`. The tempo stays the same and the funk goes out of it.
+{{experiment straight-rows body}}
 
 ::: depth
 ## In depth

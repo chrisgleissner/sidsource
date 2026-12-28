@@ -18,7 +18,7 @@ follows the tempo. `delay` gives the time in frames instead.
 
 {{figure echo-voices: The melody and its echo, each rendered alone, eight seconds from where the melody starts.}}
 
-**One thing to change:** `delay_beats: 2` and `volume: 0.7` turn the echo into a second player who follows the first.
+{{experiment later-echo}}
 
 ## A second chip
 
@@ -36,7 +36,7 @@ the emulation on your computer does not use it.
 a delay and may move the copy in pitch and give it another instrument: here the bass comes back two octaves higher,
 one beat late and quiet.
 
-**One thing to change:** `detune: 25`. The unison begins to sound out of tune.
+{{experiment detuned-unison}}
 
 ## Everything together
 
@@ -52,7 +52,7 @@ sidwave compile 11-mirror-lake.yaml -o mirror-lake.sid
 A SID file holds up to three SIDs in the common form. With more, SIDWave writes version 5 of the format, which not
 every player knows.
 
-**One thing to change:** remove `v6: sky` from the sections.
+{{experiment remove-sky}}
 
 ::: depth
 ## In depth

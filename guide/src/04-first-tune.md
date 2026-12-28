@@ -44,7 +44,7 @@ So the first bar, `E5 ~ ~ A4 C5 ~ B4 A4`, is a long E lasting three entries, a s
 {{figure first-score: The first four bars. Above each bar is the text of the score, below it the notes the compiler made from it: a higher block is a higher note, a longer block a longer note.}}
 
 The compiler counts every bar. If one has an entry too few or too many, it says so instead of playing something you did
-not write. Delete one `~` in the third bar and save. The message names the pattern, and `group 3` is its third bar:
+not write. If the third bar loses one `~`, the message names the pattern. `group 3` is its third bar:
 
 {{figure bar-error: The message for a bar that is half a beat short.}}
 
@@ -54,6 +54,8 @@ A second voice plays low notes under the melody. Add these lines after the last 
 their start, and replace the `timeline` at the end with the new one:
 
 {{score 04-bass.yaml}}
+
+{{experiment add-bass figure}}
 
 `waveform: saw` gives voice 2 a brighter, buzzing tone, so that the ear can tell the two apart. Chapter 5 is about such
 choices. The bass moves between a note and the same note one octave up. The note that a bar of bass rests on is its *root*.
@@ -86,10 +88,11 @@ A named *section* says what every voice plays during a stretch of the song. Repl
 `timeline` now lists the sections by name, in order. `level` sets how loud a section is, with the marks of written
 music: `mf` is medium loud and `ff` very loud. The answer is louder than the opening.
 
+{{experiment add-answer figure}}
+
 ## One thing to change {.unlisted}
 
-Write `timeline: [opening, opening, answer]`. The opening is heard twice before the answer comes. The listing in the
-file `04-answer.yaml` has the whole tune.
+{{experiment repeat-opening body}}
 
 ::: depth
 ## In depth

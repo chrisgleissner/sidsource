@@ -18,7 +18,7 @@ click of the beater. The triangle wave then falls from G3 to C2, and the gate go
 
 In the listing, `kit` gives the instrument the letter `k`, and the pattern `beat` plays that letter once a beat.
 
-**One thing to change:** start the fall higher, with `C4` in place of `G3`. The kick gets harder.
+{{experiment higher-kick}}
 
 ## Snare and hi-hat
 
@@ -27,7 +27,7 @@ In the listing, `kit` gives the instrument the letter `k`, and the pattern `beat
 A snare is a short tone followed by noise. A hi-hat is very high noise that stops at once. The pattern plays two entries
 a beat, `k h s h k k s h`: a kick on the first and third beat, a snare on the second and fourth, hi-hats in between and one more kick.
 
-**One thing to change:** write your own row of eight letters. A `-` is a rest.
+{{experiment new-drum-row}}
 
 ## The band
 
@@ -40,7 +40,7 @@ chapter 5, then add voice 3 and name it in both sections:
 
 {{figure drum-voices: The three voices of the first eight seconds, each rendered alone.}}
 
-**One thing to change:** remove `v3: beat` from `opening`, so that the drums enter with the answer.
+{{experiment late-drums}}
 
 ## A fill
 
@@ -53,7 +53,7 @@ with entries of a quarter beat:
 
 {{figure drum-grid: The two drum patterns. Each column is one entry: half a beat in `beat`, a quarter beat in `fill`.}}
 
-**One thing to change:** use `"beat fill"` in one of the sections. The fill then comes every second bar.
+{{experiment more-fills}}
 
 ## The whole piece
 

@@ -51,8 +51,9 @@ voices restart together and the sound stops for two frames. In this file that is
 A line of YAML that starts with `-` is an item of a list. A `#` after a space begins a comment, so `C#4` is a note and
 `C #4` is not. Inside brackets, write a rest as `"-"`. Keep the indentation: two spaces for each level.
 
-**One thing to change:** in `floor`, write `- "E2 B2 E3 |"` for the first bar. The compiler names the bar that is a
-beat short.
+With only `E2 B2 E3 |` in the first bar of `floor`, the compiler reports a missing beat. A rest can fill that beat.
+
+{{experiment restored-bar}}
 
 ::: depth
 ## In depth

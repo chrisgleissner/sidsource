@@ -44,10 +44,9 @@ The import begins like this:
 {{score 14-from-midi.yaml}}
 
 One `lead` instrument now stands where `lead` and `bass` were. The voices are numbered by the order in the file, the
-bass first. Sections and names of patterns are gone; the music is split into patterns of four bars. Before you go on,
-give the voices instruments again, copied from your original score.
+bass first. Sections and names of patterns are gone; the music is split into patterns of four bars. The original instruments can be copied back into the imported score.
 
-**One thing to change:** run the same commands with a `.sng` file in place of the `.mid`, and compare the reports.
+{{experiment tracker-round-trip}}
 
 ## Into a tracker
 

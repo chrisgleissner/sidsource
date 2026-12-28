@@ -20,7 +20,7 @@ back to the first step, counted from 0. `wheel` turns a minor chord. `cog` takes
 
 {{figure wheel-steps: The pitch of voice 2 in the first 36 frames: the four steps of `wheel`, three frames each.}}
 
-**One thing to change:** give the last step `frames: 6`. The figure no longer divides the beat evenly.
+{{experiment longer-table-step}}
 
 ## Tables with names
 
@@ -31,7 +31,7 @@ back to the first step, counted from 0. `wheel` turns a minor chord. `cog` takes
 `wavetable: { use: minor }` takes the table by its name. A step `{ jump: 2 }` continues at step 2 of the same table,
 and `{ jump: { use: top } }` continues in another table.
 
-**One thing to change:** add a step `{ note: "+10", frames: 3 }` to `minor`, the seventh of the chord.
+{{experiment add-table-seventh}}
 
 ## The finished machine
 
@@ -48,7 +48,7 @@ on the same voice.
 sidwave play 10-clockwork.yaml
 ```
 
-**One thing to change:** swap `k&G1` for `G1` in the first bar. The beat loses its weight and the bass gets longer.
+{{experiment skip-layered-kick}}
 
 ::: depth
 ## In depth

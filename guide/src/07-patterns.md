@@ -26,7 +26,7 @@ A layer can also play several patterns one after the other. `"first close"` is a
 `beat+5` and `beat^` transpose an item by five semitones or by an octave. A sequence starts again when it is shorter
 than its section.
 
-**One thing to change:** replace `"verse+3"` with `"verse+5"` and `"reply+3"` with `"reply+5"`.
+{{experiment higher-sections}}
 
 ## An order list for each voice
 
@@ -42,8 +42,7 @@ The bass list is four bars long, the melody list twelve and the drum list four. 
 or to the item that `loop_to` names, so the melody skips the two bars of rest it begins with. `"call+7"` plays the
 melody seven semitones higher, over an unchanged bass. Section levels and the filter offset do not exist in `tracks`.
 
-**One thing to change:** write `"am am f c g"` for the bass. Its list is then five bars long, and the melody meets
-a different chord each time round.
+{{experiment longer-bass-order}}
 
 ## Several songs in one file
 
@@ -59,7 +58,7 @@ sidwave play 07-songs.yaml --song 2
 may have its own `tempo`. A SID file made from this score has three tunes, which a SID player lets you step through,
 and the C64 program plays the first one unless `sidwave compile --song` names another, counted from 0.
 
-**One thing to change:** give the ending `tempo: 75.19`.
+{{experiment slower-ending}}
 
 ::: depth
 ## In depth

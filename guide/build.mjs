@@ -10,6 +10,7 @@
 //   {{score <file> [region]}}      a listing of guide/scores/<file>: the region between "#[show [region]" and "#]",
 //                                  or the whole file without its leading comment lines
 //   {{figure <name>: <caption>}}   a figure drawn by figures.mjs
+//   {{experiment <name> [body|figure]}}   an instruction and comparison from experiments.mjs
 //   {{envelope-table}}             the envelope times, from the same table the compiler uses
 //   {{command-reference}}, {{score-reference}}, {{instrument-reference}}, {{note-table}}
 //                                  the generated appendices (reference.mjs)
@@ -17,8 +18,10 @@
 
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 
 import { chapterNumbers, chapters, envelopeTable, expand, figuresIn, mentions, withIds } from "./source.mjs";
 import { buildGuideFonts } from "./web/fonts.mjs";
@@ -42,22 +45,36 @@ const webOnly = process.argv.includes("--web");
 
 const sources = chapters();
 const figureList = sources.flatMap((s) => figuresIn(s.text));
-const figures = await import(pathToFileURL(join(HERE, "figures.mjs")).href);
+const figureModule = pathToFileURL(join(HERE, "figures.mjs"));
+const figures = await import(figureModule.href);
 const figureDir = join(OUT, "figures");
-await figures.writeFigures(figureList.map((f) => f.name), figureDir, Object.fromEntries(figureList.map((f) => [f.name, f.caption])));
-const cover = await figures.coverFigure();
+// Rendering and tracing are CPU-bound. Each worker writes a distinct set of figures.
+const workerCount = Math.min(availableParallelism(), 4);
+const batches = Array.from({ length: workerCount }, () => []);
+// The longer recovery and instrument-library renders are near the end of the book.
+figureList.toReversed().forEach((figure, i) => batches[i % workerCount].push(figure));
+const drawings = Promise.all(batches.map((batch) => new Promise((resolve, reject) => {
+  const worker = new Worker(figureModule, { workerData: { guideFigures: batch, figureDir } });
+  worker.once("error", reject);
+  worker.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`Guide figure worker exited with status ${code}`)));
+})));
+const [, cover, { RELEASE_MS }, generated] = await Promise.all([
+  drawings,
+  figures.coverFigure(),
+  import("../sidwave/dist/sidwaveLint.js"),
+  import("./reference.mjs").then((reference) => {
+    const both = (text) => ({ html: text, latex: text });
+    return {
+      "command-reference": both(reference.commandReference()),
+      "score-reference": both(reference.scoreReference()),
+      "instrument-reference": both(reference.libraryReference()),
+      "note-table": { html: reference.noteTable("html"), latex: reference.noteTable("latex") },
+    };
+  }),
+]);
 writeFileSync(join(figureDir, "cover.svg"), cover.svg("Three voices of Lantern Road"));
 writeFileSync(join(figureDir, "cover.tex"), cover.tikz());
-const { RELEASE_MS } = await import("../sidwave/dist/sidwaveLint.js");
 const table = { html: envelopeTable(RELEASE_MS, "html"), latex: envelopeTable(RELEASE_MS, "latex") };
-const reference = await import("./reference.mjs");
-const both = (text) => ({ html: text, latex: text });
-const generated = {
-  "command-reference": both(reference.commandReference()),
-  "score-reference": both(reference.scoreReference()),
-  "instrument-reference": both(reference.libraryReference()),
-  "note-table": { html: reference.noteTable("html"), latex: reference.noteTable("latex") },
-};
 const numbers = chapterNumbers(sources);
 
 function pandocRun(markdown, args) {

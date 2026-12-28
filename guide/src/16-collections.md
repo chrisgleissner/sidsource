@@ -14,9 +14,9 @@ sidwave compile 16-jukebox.yaml -o signals.sid
 sidwave play signals.sid --song 3
 ```
 
-`title` and `author` go into the header of the SID file, and each song becomes one tune of the file.
+`title` and `author` go into the header of the SID file, and each song becomes one tune of the file. The `author` field is where you credit the composer.
 
-**One thing to change:** put your own name in `author`.
+{{experiment faster-night}}
 
 ## The header
 

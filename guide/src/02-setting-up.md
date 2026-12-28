@@ -14,7 +14,7 @@ npx sidwave play chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-Save a change to the score while it plays. Press Ctrl-C to stop.
+Watch reloads the score when you save. Press Ctrl-C to stop.
 
 <!-- first-path -->
 ```sh
@@ -38,7 +38,9 @@ Save this score as `signal.yaml`. Keep the spaces at the start of each line.
 
 {{score 02-first-sound.yaml}}
 
-Run `npx sidwave watch signal.yaml`. Change the tempo and save to hear it at a different speed.
+Run `npx sidwave watch signal.yaml`.
+
+{{experiment watch-tempo}}
 
 ## When a score has a mistake
 

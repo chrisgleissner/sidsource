@@ -14,6 +14,8 @@ voice 2 replace `waveform: saw` with `instrument: bass`.
 
 {{score 05-waveform.yaml}}
 
+{{experiment named-instruments figure}}
+
 A voice repeats one shape many hundred times a second. How often gives the pitch. The shape, the *waveform*, gives the
 colour of the tone.
 
@@ -22,7 +24,7 @@ colour of the tone.
 The triangle is round and quiet. The sawtooth is bright and buzzing. The pulse jumps between high and low and
 can be tuned from hollow to thin. Noise has no pitch of its own and is the material of drums and wind.
 
-**One thing to change:** give `bass` the waveform `pulse`.
+{{experiment bass-pulse}}
 
 ## Envelope
 
@@ -43,8 +45,7 @@ The moment a note is released is called *gate off*: the gate is the switch that 
 The lead starts at once, settles and rings on after each note. The bass strikes at once, falls back further and stops
 sooner.
 
-**One thing to change:** raise the attack of the lead from 2 to 9: `adsr: [9, 9, 9, 8]`. Its shortest notes, about
-240 ms long, end before they reach full volume.
+{{experiment slow-attack}}
 
 ## Pulse width
 
@@ -55,7 +56,9 @@ square and sounds hollow. Narrower pulses sound thinner and more nasal.
 
 {{score 05-pulse-width.yaml}}
 
-**One thing to change:** try `0.5`, then `0.02`.
+{{experiment half-pulse}}
+
+{{experiment thin-pulse body}}
 
 ## A width that moves
 
@@ -72,7 +75,7 @@ keeps the width, so the movement runs on through the melody.
 
 {{figure pulse-motion: The pulse width of voice 1 during the first six seconds, read from the values the player writes to the chip.}}
 
-**One thing to change:** make both `add` values twice as large, `28` and `-28`. The colour moves twice as far.
+{{experiment wider-motion}}
 
 ## Vibrato
 
@@ -85,7 +88,7 @@ waits 18 frames, about a third of a second, so short notes stay plain. `fade` th
 
 {{figure vibrato: The pitch of the C5 in bar 2, in cents (hundredths of a semitone), read from the values the player writes.}}
 
-**One thing to change:** set `depth: 0.6`, then `delay: 0`.
+{{experiment early-vibrato}}
 
 ## Space between notes
 
@@ -98,7 +101,7 @@ than a release of `72 ms` needs. `gate_off: 4` releases every note 4 frames, abo
 
 The file `05-separate.yaml` is the tune with both instruments complete. Chapter 6 adds the drums to it.
 
-**One thing to change:** `gate_off: 8` makes the bass shorter still.
+{{experiment shorter-bass}}
 
 ::: depth
 ## In depth

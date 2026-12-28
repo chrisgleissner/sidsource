@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { workerData } from "node:worker_threads";
 import { parse as parseYaml } from "yaml";
 
 import { parseSidwave } from "../sidwave/dist/sidwave.js";
@@ -14,7 +15,11 @@ import { compileSidwaveBytes } from "../sidwave/dist/sidwaveOps.js";
 import { RELEASE_MS } from "../sidwave/dist/sidwaveLint.js";
 import { createLibsidplayfpEngine } from "../sidwave/dist/engine/libsidplayfp.js";
 import { exportEvents } from "../sidwave/dist/interchange/events.js";
+import { keepVoices } from "../sidwave/dist/interchange/stems.js";
 import { MODERN_LIBRARY } from "../sidwave/dist/sidwaveInstrumentLibrary.js";
+import { Cpu6502 } from "../sidwave/dist/sidwaveEmulator.js";
+import { compileSidwave } from "../sidwave/dist/sidwaveGame.js";
+import { changedScore, EXPERIMENTS } from "./experiments.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const SCORES = join(HERE, "scores");
@@ -74,21 +79,24 @@ class Drawing {
 // ---------------------------------------------------------------- sound
 
 const engine = createLibsidplayfpEngine({ emulation: "residfp" });
+// Register comparisons need the player's writes, so use the lighter synthesis model for those traces.
+const registerEngine = createLibsidplayfpEngine({ emulation: "sidlite" });
 
-function sidBytes(yaml) {
-  return compileSidwaveBytes(parseSidwave(yaml), { format: "sid" }).bytes;
+function sidBytes(yaml, song) {
+  return compileSidwaveBytes(typeof yaml === "string" ? parseSidwave(yaml) : yaml, { format: "sid", song }).bytes;
 }
 
-async function render(yaml, seconds) {
-  const { samples } = await engine.render({ sid: sidBytes(yaml), seconds, sampleRate: RATE, model: "8580" });
+async function render(yaml, seconds, song) {
+  const { samples } = await engine.render({ sid: sidBytes(yaml, song), seconds, sampleRate: RATE, model: "8580" });
   return samples;
 }
 
 /** Register writes as [time in seconds, register offset, value]. */
-async function trace(yaml, seconds) {
-  const result = await engine.trace({ sid: sidBytes(yaml), seconds, model: "8580" });
+async function trace(yaml, seconds, { song, sid = 0 } = {}) {
+  const result = await registerEngine.trace({ sid: sidBytes(yaml, song), seconds, model: "8580" });
   const writes = [];
   for (let i = 0; i < result.records.length; i += 4) {
+    if (result.records[i] !== sid) continue;
     writes.push([(result.records[i + 3] - result.originCycle) / PAL_HZ, result.records[i + 1] & 0x1f, result.records[i + 2]]);
   }
   return writes;
@@ -107,7 +115,7 @@ end: { hold_beats: 0 }`;
 }
 
 /** Largest deflection from the local middle in each of `count` windows, scaled to 0..1. */
-function envelope(samples, count) {
+function envelopePeaks(samples, count) {
   const size = Math.floor(samples.length / count);
   const out = [];
   for (let i = 0; i < count; i++) {
@@ -118,12 +126,18 @@ function envelope(samples, count) {
     }
     out.push((hi - lo) / 2);
   }
-  const peak = Math.max(...out, 1);
-  return out.map((v) => v / peak);
+  return out;
+}
+
+function envelope(samples, count) {
+  const peaks = envelopePeaks(samples, count);
+  const peak = Math.max(...peaks, 1);
+  return peaks.map((v) => v / peak);
 }
 
 function plot(drawing, values, x, y, w, h, colour, width = 0.3) {
-  drawing.line(values.map((v, i) => [x + (i / (values.length - 1)) * w, y + h - v * h]), colour, width);
+  const points = values.map((v, i) => [x + (i / (values.length - 1)) * w, y + h - v * h]);
+  drawing.line(visiblePoints(points), colour, width);
 }
 
 function filled(drawing, env, x, middle, w, half, colour) {
@@ -609,7 +623,203 @@ async function librarySounds() {
 // ---------------------------------------------------------------- list
 
 /** Figure name (as used in the text) → what draws it. */
+// ---------------------------------------------------------------- experiments
+
+const scoreSource = (file) => readFileSync(join(SCORES, file), "utf8");
+
+function convertedScore(format) {
+  const dir = mkdtempSync(join(tmpdir(), "sidwave-guide-conversion-"));
+  const module = `lantern.${format}`;
+  for (const args of [
+    ["convert", join(SCORES, "06-lantern-road.yaml"), module, "--verify"],
+    ["import", module, "-o", "round-trip.yaml"],
+  ]) {
+    const run = spawnSync(process.execPath, [BIN, ...args], { cwd: dir, encoding: "utf8" });
+    if (run.status !== 0) throw new Error(run.error?.message || run.stderr || run.stdout);
+  }
+  return readFileSync(join(dir, "round-trip.yaml"), "utf8");
+}
+
+/** Trace the actual game entry points, sampling the SID at each play call. */
+function effectTrace(yaml, name, seconds) {
+  const { combined, combinedOrigin, contract } = compileSidwave(parseSidwave(yaml), { target: "game", origin: 0x2000, measure: false });
+  const effect = contract.effects?.find((item) => item.name === name);
+  if (!effect) throw new Error(`Missing game effect: ${name}`);
+  const { init, play, sfx } = contract.entryPoints;
+  const address = contract.sidRegisters[0].address;
+  const mem = new Uint8Array(65536);
+  mem.set(combined, combinedOrigin);
+  const cpu = new Cpu6502(mem);
+  cpu.call(init, { a: 0, x: 0 });
+  cpu.call(sfx, { a: effect.index, y: effect.voices[0] });
+  if (cpu.c) throw new Error(`Game effect rejected: ${name}`);
+  const writes = [];
+  for (let call = 0; call / contract.playCallsPerSecond <= seconds; call++) {
+    if (call) cpu.call(play);
+    for (let r = 0; r < 21; r++) writes.push([call / contract.playCallsPerSecond, r, mem[address + r]]);
+  }
+  return writes;
+}
+
+function sampledRegisters(writes, from, seconds, count, read) {
+  const state = new Uint8Array(32);
+  let next = 0;
+  return Array.from({ length: count }, (_, i) => {
+    const time = from + seconds * i / (count - 1);
+    for (; next < writes.length && writes[next][0] <= time; next++) {
+      state[writes[next][1]] = writes[next][2];
+    }
+    return read(state);
+  });
+}
+
+async function experimentSeries(yaml, experiment) {
+  const { from = 0, seconds, song, pitch, wave, audio, pulse, cutoff, echo, digi, gate, effect, center } = experiment;
+  const end = from + seconds;
+  if (wave || audio) {
+    const voice = wave || audio;
+    const score = voice === true ? yaml : keepVoices(parseSidwave(yaml), new Set([voice]));
+    const samples = (await render(score, end + 0.02, song)).subarray(Math.round(from * RATE), Math.round(end * RATE));
+    if (audio) return envelopePeaks(samples, Math.min(450, Math.floor(samples.length / 12)));
+    const mean = samples.reduce((sum, value) => sum + value, 0) / samples.length;
+    return Array.from(samples, (value) => value - mean);
+  }
+  const voice = pitch || pulse || echo || gate || 1;
+  const base = ((voice - 1) % 3) * 7;
+  const writes = effect
+    ? effectTrace(yaml, effect, end)
+    : await trace(yaml, end + 0.02, { song, sid: Math.floor((voice - 1) / 3) });
+  return sampledRegisters(writes, from, seconds, 850, (state) => {
+    if (cutoff) return state[22] * 8 + (state[21] & 7);
+    if (digi) return state[24] & 15;
+    if (pulse) return ((state[base + 3] & 15) * 256 + state[base + 2]) * 100 / 4096;
+    const open = state[base + 4] & 1;
+    if (gate) return open;
+    if (echo) return open ? state[base + 6] >> 4 : 0;
+    const freq = state[base] + 256 * state[base + 1];
+    if (!open || !freq) return null;
+    const midi = 69 + 12 * Math.log2(freq * PAL_HZ / (2 ** 24 * 440));
+    return center === undefined ? midi : (midi - center) * 100;
+  });
+}
+
+function comparisonScale(values, { cutoff, pulse, center, pitch, wave, echo, digi, gate }) {
+  const lo = Math.min(...values), hi = Math.max(...values);
+  if (cutoff) return { label: "Cutoff", ticks: [0, 500, 1000, 1500, 2047] };
+  if (pulse) return { label: "Width (%)", ticks: [0, 25, 50, 75, 100] };
+  if (gate) return { label: "Gate", ticks: [0, 1], format: (value) => value ? "Open" : "Closed" };
+  if (echo) return { label: "Sustain", ticks: [0, 5, 10, 15] };
+  if (digi) return { label: "SID volume", ticks: [0, 5, 10, 15] };
+  if (center !== undefined) {
+    const limit = Math.max(10, Math.ceil(Math.max(-lo, hi) / 10) * 10);
+    return { label: `Pitch (cents from ${noteName(center)})`, ticks: [-limit, 0, limit] };
+  }
+  if (pitch) {
+    const bottom = Math.floor(lo + 0.05), top = Math.ceil(hi - 0.05);
+    const intervals = Math.min(top - bottom, 4);
+    const ticks = intervals === 0 ? [bottom] : Array.from({ length: intervals + 1 },
+      (_, i) => bottom + Math.round(i * (top - bottom) / intervals));
+    return { label: "Pitch", ticks, format: noteName, bounds: [bottom - 0.5, top + 0.5] };
+  }
+  const peak = Math.max(-lo, hi);
+  const unit = 10 ** Math.floor(Math.log10(peak));
+  const limit = Math.ceil(peak / unit) * unit;
+  return { label: wave ? "Signal (PCM)" : "Level (peak PCM)", ticks: wave ? [-limit, 0, limit] : [0, limit / 2, limit] };
+}
+
+export function assertDifferentSeries(before, after) {
+  if (before.length !== after.length || ![...before, ...after].every((value) => value === null || Number.isFinite(value))) {
+    throw new Error("Comparison needs equally sampled, finite series");
+  }
+  if (before.every((value, i) => value === after[i])) throw new Error("Before and After series are equal");
+}
+
+/** Omit samples within 0.08 mm of the drawn line to keep the web figures small. */
+function visiblePoints(points) {
+  if (points.length <= 2) return points;
+  const last = points.length - 1;
+  const keep = new Set([0, last]);
+  const spans = [[0, last]];
+  while (spans.length) {
+    const [start, end] = spans.pop();
+    const [x0, y0] = points[start], [x1, y1] = points[end];
+    let largest = 0.08, split = start;
+    for (let i = start + 1; i < end; i++) {
+      const [x, y] = points[i];
+      const error = Math.abs(y - (y0 + (y1 - y0) * (x - x0) / (x1 - x0)));
+      if (error > largest) {
+        largest = error;
+        split = i;
+      }
+    }
+    if (split !== start) {
+      keep.add(split);
+      spans.push([start, split], [split, end]);
+    }
+  }
+  return points.filter((_, i) => keep.has(i));
+}
+
+/** Two panels on the same time and value scales, with silence left blank in pitch traces. */
+async function experimentFigure(name, experiment) {
+  try {
+    const before = scoreSource(experiment.file);
+    const after = experiment.afterFile ? scoreSource(experiment.afterFile)
+      : experiment.conversion ? convertedScore(experiment.conversion)
+        : changedScore(before, experiment.edits);
+    const states = [];
+    for (const score of [before, after]) states.push(await experimentSeries(score, experiment));
+    assertDifferentSeries(...states);
+    const { label, ticks, format = String, bounds = [ticks[0], ticks.at(-1)] } =
+      comparisonScale(states.flat().filter((value) => value !== null), experiment);
+    const { from = 0, seconds, pitch, pulse, wave, audio, echo, gate, cutoff } = experiment;
+    const voice = pitch || pulse || wave || (audio === true ? undefined : audio) || echo || gate || (cutoff ? 2 : 1);
+    const colour = VOICE[(voice - 1) % 3 + 1] ?? VOICE[1];
+    const drawing = new Drawing(55);
+    const x0 = 14, right = WIDTH - 0.5, w = right - x0;
+    drawing.text(x0, 3, label, { bold: true, size: 8 });
+    const divisions = 4;
+    for (const [row, values] of states.entries()) {
+      const top = 9 + 23 * row, h = 17;
+      const y = (value) => top + h - 0.6 - ((value - bounds[0]) / (bounds[1] - bounds[0])) * (h - 1.2);
+      drawing.text(x0, top - 1.2, row ? "After" : "Before", { bold: true, colour, size: 7 });
+      drawing.rect(x0, top, w, h, PANEL);
+      for (const tick of ticks) {
+        drawing.line([[x0, y(tick)], [right, y(tick)]], RULE, 0.2);
+        drawing.text(x0 - 1.4, y(tick) + 0.75, format(tick), { anchor: "end", colour: MUTED, size: 6.5 });
+      }
+      for (let i = 0; i <= divisions; i++) {
+        const x = x0 + w * i / divisions;
+        drawing.line([[x, top], [x, top + h]], RULE, 0.18);
+      }
+      let points = [];
+      const flush = () => {
+        if (points.length > 1) drawing.line(visiblePoints(points), colour, 0.32);
+        points = [];
+      };
+      values.forEach((value, i) => {
+        if (value === null) { flush(); return; }
+        points.push([x0 + w * i / (values.length - 1), y(value)]);
+      });
+      flush();
+    }
+    const milliseconds = from + seconds < 1.5;
+    for (let i = 0; i <= divisions; i++) {
+      const time = from + seconds * i / divisions;
+      const unit = milliseconds ? "ms" : "s";
+      const value = Number((time * (milliseconds ? 1000 : 1)).toFixed(2));
+      drawing.text(x0 + w * i / divisions, 53, `${value} ${unit}`, {
+        colour: MUTED, size: 6.5, anchor: i === divisions ? "end" : i === 0 ? "start" : "middle",
+      });
+    }
+    return drawing;
+  } catch (error) {
+    throw new Error(`${name} (${experiment.file}): ${error.message}`, { cause: error });
+  }
+}
+
 export const FIGURES = {
+  ...Object.fromEntries(Object.entries(EXPERIMENTS).map(([name, experiment]) => [name, () => experimentFigure(name, experiment)])),
   "first-score": () => scoreFigure("04-bass.yaml", 4, [{ id: 1, pattern: "first", label: "Voice 1, the melody" }, { id: 2, pattern: "low", label: "Voice 2, the bass" }]),
   "first-voices": () => voiceTraces("04-bass.yaml", [{ id: 1, label: "Voice 1, rendered alone" }, { id: 2, label: "Voice 2, rendered alone" }], 4),
   "bar-error": () => terminal([["04-melody.yaml", "melody.yaml", (s) => s.replace("G4 ~ ~ C5 E5 ~ D5 C5", "G4 ~ ~ C5 E5 D5 C5")]], [["compile", "melody.yaml"]]),
@@ -651,4 +861,9 @@ export async function writeFigures(names, out, titles = {}) {
     writeFileSync(join(out, `${name}.svg`), drawing.svg(titles[name] ?? name));
     writeFileSync(join(out, `${name}.tex`), drawing.tikz());
   }
+}
+
+if (workerData?.guideFigures) {
+  const { guideFigures: batch, figureDir } = workerData;
+  await writeFigures(batch.map(({ name }) => name), figureDir, Object.fromEntries(batch.map(({ name, caption }) => [name, caption])));
 }

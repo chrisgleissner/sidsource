@@ -5,22 +5,20 @@ title: "Order List"
 tempo: { frames: [7, 5], row: 0.25 }          # funk tempo: 7 and 5
 #[show
 instruments:
-  arp:                                        # wave table: 0 4 7, loop
-    adsr: [0, 9, 8, 4]
-    wavetable: [{ note: "+0" }, { note: "+3" }, { note: "+7" }]
-    loop: 0
-    pulsetable: [{ set: 0.2 }, { add: 24, frames: 60 }]
-  bass:
-    waveform: saw
-    adsr: [0, 8, 6, 3]
-    hard_restart: { frames: 2, adsr: [0, 0, 0, 0], test: true }
+  arp: { adsr: [0, 9, 8, 4], loop: 0,
+         wavetable: [{ note: "+0" }, { note: "+3" }, { note: "+7" }],
+         pulsetable: [{ set: 0.2 }, { add: 24, frames: 60 }] }
+  bass: { waveform: saw, adsr: [0, 8, 6, 3],
+          hard_restart: { frames: 2, adsr: [0, 0, 0, 0], test: true } }
 voices:
   - id: 1
     instrument: arp
-    patterns: { p: { groove: "A3 - A3 A3 - A3 - A3 A3 - A3 - E4 - D4 -" } }
+    patterns: { p: { length: 0.25,
+                     groove: "A3 - A3 A3 - A3 - A3 A3 - A3 - E4 - D4 -" } }
   - id: 2
     instrument: bass
-    patterns: { p: { groove: "A1 A1 A2 A1 - A1 A2 - A1 A1 A2 A1 G1 - G2 -" } }
+    patterns: { p: { length: 0.25,
+                     groove: "A1 A1 A2 A1 - A1 A2 - A1 A1 A2 A1 G1 - G2 -" } }
 tracks:                                       # order list for each voice
   v1: { play: "p*2 p+5 p+7 p", loop_to: 1 }
   v2: { play: "p*2 p+5 p+7 p", loop_to: 1 }

@@ -19,7 +19,7 @@ The recovered score has no names: instruments are `i1` and `i2`, patterns `P1` a
 wrote, and the tempo is a figure that fits the player's calls, here 187.97, where the original score said 125.31. The
 report says it is a *strict match*: the score writes the same registers on every call as the tune.
 
-**One thing to change:** change the waveform of `i2` to `tri` and play the score.
+{{experiment recovered-triangle}}
 
 ## When the match is not exact
 

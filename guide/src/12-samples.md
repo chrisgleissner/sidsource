@@ -25,7 +25,7 @@ a rest. It takes none of the three SID voices, which is why the bass and the whi
 
 {{figure sample-drums: The first four seconds: the samples before the notes come in.}}
 
-**One thing to change:** write your own row, using `k`, `s` and `x`.
+{{experiment new-sample-row}}
 
 ## A sound made from numbers
 
@@ -40,7 +40,7 @@ sidwave play 12-workshop.yaml
 sidwave compile 12-workshop.yaml -o workshop.prg
 ```
 
-**One thing to change:** set the second frequency to `1397 * 2`, written as `2794`. The clang turns into a note.
+{{experiment harmonic-anvil}}
 
 ## What samples cost
 

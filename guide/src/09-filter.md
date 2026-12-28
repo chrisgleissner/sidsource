@@ -19,7 +19,7 @@ sidwave play 09-lowpass.yaml
 it; the horn and the drums pass by. `filter_env` holds the settings: a *low-pass*, the default, keeps what lies below
 `cutoff_base`.
 
-**One thing to change:** `cutoff_base: 1500`. The bass comes forward.
+{{experiment open-lowpass}}
 
 ## Opening it over a section
 
@@ -33,7 +33,7 @@ cutoff returns to the base.
 
 {{figure filter-sweep: The cutoff over the first 36 seconds, read from the values the player writes.}}
 
-**One thing to change:** reverse the two numbers. The bass now closes as it goes.
+{{experiment reverse-sweep}}
 
 ## A filter that moves with each note
 
@@ -47,7 +47,7 @@ table still needs to own the filter.
 
 {{figure filter-pluck: The cutoff over the first second: each bass note starts high and falls.}}
 
-**One thing to change:** make the fall slower: `add: -30, frames: 28`.
+{{experiment slow-filter-fall}}
 
 ## The whole piece
 
