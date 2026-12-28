@@ -239,7 +239,7 @@ test.describe("without JavaScript", () => {
 // Words a visitor reads: code, register values and the options of a list are not counted.
 test("the front page stays short and links to the longer guide", async ({ page }) => {
   await page.goto("./");
-  await expect(page.locator("#faq details")).toHaveCount(8);
+  await expect(page.locator("#faq details")).toHaveCount(9);
   await expect(page.locator("#tips h3")).toHaveCount(8);
   await expect(page.locator("#tips a")).toHaveAttribute("href", "guide/17-trouble.html");
   await expect(page.locator('#bring a[href="guide/03-from-your-tracker.html"]')).toBeVisible();

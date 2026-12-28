@@ -103,24 +103,27 @@
   </p>
   <p class="aside">Files stay in your browser.</p>
   <p class="status" id="bring-status" role="status"></p>
+  <button type="button" id="recover-cancel" hidden>Cancel recovery</button>
   <div id="sid-info" hidden>
     <dl class="terms" id="sid-fields"></dl>
     <p class="actions"><button type="button" class="main" id="sid-play">Play it</button></p>
     <p>Tunes that need C64 ROMs may stay silent.</p>
   </div>
   <div id="brought" hidden>
+    <p id="recovered-note" hidden></p>
+    <p class="actions">
+      <button type="button" class="main" id="brought-play">Play score</button>
+      <button type="button" id="brought-yaml">Download .yaml</button>
+<!--EXPORTS-->
+      <button type="button" data-build="prg">Download .prg</button>
+      <button type="button" data-build="sid">Download .sid</button>
+    </p>
     <div id="losses" hidden>
       <h3 id="losses-title">Changed or lost</h3>
       <ul id="loss-list"></ul>
       <button type="button" class="quiet" id="loss-all" hidden>Show all</button>
     </div>
     <textarea id="brought-score" aria-label="Your score" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="16"></textarea>
-    <p class="actions">
-      <button type="button" class="main" id="brought-play">Play</button>
-<!--EXPORTS-->
-      <button type="button" data-build="prg">Download .prg</button>
-      <button type="button" data-build="sid">Download .sid</button>
-    </p>
   </div>
 <!--FLOW-->
   <ul class="why">
@@ -243,10 +246,11 @@ npx sidwave play chiptune_drive.yaml</code></pre><button type="button" id="copy"
   <h2 id="h-faq">FAQ</h2>
   <details><summary>Do I need a C64?</summary><p>No. Play in your browser or on your computer.</p></details>
   <details><summary>Can I control every register and frame?</summary><p>No. Tables, multispeed, hard restart and <code>reg</code> steps reach far, but arbitrary register or memory writes are not possible.</p></details>
+  <details><summary>Can I open a SID file?</summary><p>Yes. Recover an editable score from the start song and switch between the score and the original.</p></details>
   <details><summary>Can I bring my tracker songs?</summary><p>The command line imports GoatTracker, SID-Wizard, CheeseCutter and SID Factory II files. The result still sounds different from the original.</p></details>
   <details><summary>Can I use my music in a game I sell?</summary><p>Yes. The Player Exception lets you ship the compiled player in your game under your own terms.</p></details>
   <details><summary>Does it sound like a real C64?</summary><p>reSIDfp models the SID chip. Real chips can sound different.</p></details>
-  <details><summary>Is my file uploaded?</summary><p>No. Your browser reads and converts it.</p></details>
+  <details><summary>Is my file uploaded?</summary><p>No. Your browser reads and recovers the score on your device.</p></details>
   <details><summary>Which systems?</summary><p>Use the command line on Linux, macOS or Windows. The PRG runs on a C64 or in VICE.</p></details>
   <details><summary>How much raster time does it need?</summary><p>Dense songs need a lot: “<!--HEADLINE-->” takes up to <!--RASTER--> in a frame. <code>sidwave check</code> measures yours.</p></details>
 </section>

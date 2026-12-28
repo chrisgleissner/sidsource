@@ -1,43 +1,11 @@
 // Parses and compiles scores and reads SID files with the repository's own compiler, off the page's thread.
-import { parseSidwave } from "../../sidwave/dist/sidwave.js";
-import { arrangeSidwave, compileSidwaveToPrg, compileSidwaveToSid } from "../../sidwave/dist/sidwaveCompiler.js";
+import { build } from "./build-score.js";
 import { parseSidFile } from "../../sidwave/dist/sidFile.js";
-import { scoreMap } from "./score-map.js";
 
-function build(source) {
-  const doc = parseSidwave(source);
-  const result = compileSidwaveToPrg(doc);
-  const { sid } = compileSidwaveToSid(doc, result.prg);
-  let map;
-  try {
-    map = scoreMap(doc, arrangeSidwave(doc));
-  } catch {
-    map = undefined; // the lit score is a view; the tune plays without it
-  }
-  const instrument = doc.voices.map((voice) => {
-    const first = doc.instruments?.[voice.instrument] ?? voice;
-    return { name: voice.name, adsr: first.adsr, waveform: first.waveform };
-  });
-  return {
-    title: doc.song.title,
-    prg: Uint8Array.from(result.prg),
-    sid: Uint8Array.from(sid),
-    duration: result.durationSeconds,
-    loops: !doc.end,
-    loopSeconds: result.loopTo === undefined ? 0 : result.loopTo / result.framesPerSecond,
-    cycles: result.worstCaseCyclesPerCall,
-    entry: result.entryAddress,
-    sids: doc.sids.length,
-    voices: instrument,
-    lint: (result.lint ?? []).map((f) => ({ code: f.code, message: f.message })),
-    map,
-  };
-}
-
-self.onmessage = async ({ data: { id, op, source, bytes, name, format } }) => {
+self.onmessage = async ({ data: { id, op, source, bytes, name, format, plain } }) => {
   try {
     let result;
-    if (op === "build") result = build(source);
+    if (op === "build") result = build(source, { plain });
     else if (op === "import") {
       const imported = await (await import("./convert.js")).importSong(bytes, name, format);
       result = { ...build(imported.source), source: imported.source, losses: imported.losses };

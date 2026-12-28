@@ -46,8 +46,8 @@ const registry = {
 const shim = (name) => join(site, "shim", `${name}.js`);
 await build({
   ...options,
-  entryPoints: [join(site, "src/compiler.worker.js")],
-  // The converters are a chunk of their own, loaded at the first file.
+  entryPoints: ["compiler.worker.js", "recover.worker.js"].map((f) => join(site, "src", f)),
+  // Load the converter and recovery code only when a file needs them.
   splitting: true,
   chunkNames: "chunks/[name]-[hash]",
   plugins: [registry],
@@ -184,7 +184,7 @@ const index = readFileSync(join(site, "src/index.html"), "utf8")
   .replace("<!--STEPS-->", () => stepsHtml)
   .replace("<!--BESIDE-->", () => html(beside()))
   .replace("<!--ACCEPT-->", accept())
-  .replace("<!--BRING-->", OPEN.length ? "Bring a song you know" : "Look inside a SID file")
+  .replace("<!--BRING-->", OPEN.length ? "Bring a song you know" : "Recover a score from a SID file")
   .replace("<!--EXPORTS-->", () => exportButtons())
   .replace("<!--FLOW-->", () => flow())
   .replace("<!--EXAMPLE-->", () => (sample ? `songs/example${LABELS[sample].extension}` : ""));
