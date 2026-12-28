@@ -10,7 +10,7 @@ import test from "#test/runner";
 
 import { FIGURES } from "../../../guide/figures.mjs";
 import { commands, libraryDescriptions, noteRows, referenceTables, scoreReference } from "../../../guide/reference.mjs";
-import { INDEX_TERMS, chapters, envelopeTable, figuresIn, mentions, scoresIn, shownLines, withIds } from "../../../guide/source.mjs";
+import { INDEX_ID, INDEX_TERMS, chapters, envelopeTable, figuresIn, mentions, scoresIn, shownLines, withIds } from "../../../guide/source.mjs";
 import { listingPlayback } from "../../../site/guide.mjs";
 import { RELEASE_MS } from "../../dist/sidwaveLint.js";
 import {
@@ -90,11 +90,13 @@ test("chapters from the second on end with a part in depth", () => {
 });
 
 test("links within the book and into the repository resolve", () => {
-  const ids = new Set(book.flatMap((c) => [...c.text.matchAll(/^#+ .*\{#([\w-]+)\}/gm)].map((m) => m[1])));
-  for (const { file, text } of book) {
+  const sources = [...book, { file: "score reference tables", text: scoreReference() }];
+  const ids = new Set([INDEX_ID, ...sources.flatMap(({ file, text }) =>
+    [...withIds(text, file).matchAll(/^#+ .*\{#([\w-]+)[ }]/gm)].map((m) => m[1]))]);
+  for (const { file, text } of sources) {
     for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
       if (target.startsWith("#")) assert.ok(ids.has(target.slice(1)), `${file}: ${target}`);
-      else if (target.startsWith("{{repo}}/")) assert.ok(existsSync(join(ROOT, target.slice("{{repo}}/".length))), `${file}: ${target}`);
+      else if (target.startsWith("{{repo}}/")) assert.ok(existsSync(join(ROOT, target.slice("{{repo}}/".length).split("#")[0])), `${file}: ${target}`);
       else assert.match(target, /^https:\/\//, `${file}: ${target}`);
     }
   }

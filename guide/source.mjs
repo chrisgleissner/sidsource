@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 const HERE = new URL(".", import.meta.url).pathname;
 export const REPO = "https://github.com/chrisgleissner/sidwave/blob/main";
+export const INDEX_ID = "word-index";
 
 export function chapters() {
   const dir = join(HERE, "src");
@@ -70,6 +71,7 @@ export const INDEX_TERMS = Object.fromEntries([
   "pulse table", "pulse width", "release", "resonance", "sample", "section", "SID file", "song", "sustain",
   "tempo", "timeline", "tracks", "transpose", "trill", "unison", "vibrato", "wave table", "waveform",
   "gate_off", "portamento", "detune", "pan", "extends", "jump", "kick", "PRG", "MIDI", "GoatTracker",
+  "order list", "multispeed", "filter table", "release_start", "call_rate", "sound effect",
 ].map((term) => [term, CODE_TERMS.has(term) ? new RegExp(`\`${term}\\b`) : new RegExp(`(?<![\\w-])${term}(s|es)?(?![\\w-])`, "i")]));
 
 export const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

@@ -20,7 +20,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { chapterNumbers, chapters, envelopeTable, expand, figuresIn, mentions, withIds } from "./source.mjs";
+import { INDEX_ID, chapterNumbers, chapters, envelopeTable, expand, figuresIn, mentions, withIds } from "./source.mjs";
 import { buildGuideFonts } from "./web/fonts.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
@@ -83,8 +83,13 @@ const parts = sources.map(({ file, text }, at) => {
     ids: headings.map((h) => /#([\w-]+)/.exec(h[3])[1]),
   };
 });
-parts.push({ number: "", file: "word-index.html", title: "Index", id: "word-index", sections: [], ids: ["word-index"] });
+parts.push({ number: "", file: `${INDEX_ID}.html`, title: "Index", id: INDEX_ID, sections: [], ids: [INDEX_ID] });
 const pageOf = new Map(parts.flatMap((p) => p.ids.map((id) => [id, p.file])));
+for (const [at, { text }] of sources.entries()) {
+  for (const [, name] of text.matchAll(/^\{\{([\w-]+-reference)\}\}$/gm)) {
+    for (const [, id] of generated[name].html.matchAll(/^### .* \{[^}]*#([\w-]+)/gm)) pageOf.set(id, parts[at].file);
+  }
+}
 const anchor = (id) => `${pageOf.get(id)}#${id}`;
 
 /** Links to headings on another page name that page. */
@@ -132,7 +137,7 @@ for (const [at, { file, text }] of sources.entries()) {
   }
 }
 const index = [...entries].sort(([a], [b]) => a.localeCompare(b, "en", { sensitivity: "base" })).map(([term, links]) => `${term}\n:   ${links.join(", ")}`).join("\n\n");
-page(parts.at(-1), `# Index {#word-index}\n\n${index}\n`);
+page(parts.at(-1), `# Index {#${INDEX_ID}}\n\n${index}\n`);
 await buildGuideFonts(pages, join(HERE, "latex", "fonts"), join(WEB, "fonts"));
 console.log(`web edition: ${join(WEB, "index.html")}`);
 
@@ -163,6 +168,7 @@ ${preamble}
 \\end{titlingpage}
 \\tableofcontents*
 ${body}
+\\renewcommand{\\preindexhook}{\\phantomsection\\label{${INDEX_ID}}}
 \\printindex
 \\end{document}
 `;

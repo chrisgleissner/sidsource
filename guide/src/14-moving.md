@@ -1,25 +1,25 @@
 # Moving music between editors {#moving}
 
-**What you will hear:** *Lantern Road* after a trip to a MIDI file and back: every note is there, and every sound is
-gone.
+**What you will hear** is *Lantern Road* after export to MIDI and import into a score. The pitches match,
+but the instruments sound different.
 
-SIDWave reads and writes the files of other programs. No format holds everything another one does, so each conversion
-reports what it leaves out. Listen to the result before you rely on it.
+SIDWave can convert between scores, tracker projects and formats such as MIDI, which stores note events.
+Read the conversion report and compare the result with the original.
 
 ## What can go where
 
 | Format | Read | Write | What gets lost |
 |----------------|------|-------|------------------------------------------------------------|
 | MIDI | yes | yes | Envelopes, waveforms, pulse width, ring, sync, filter. |
-| MusicXML | yes | yes | Instruments become General MIDI programs; no articulation. |
-| ABC | yes | no | Grace notes, decorations, lyrics, slurs; chords are split. |
+| MusicXML | yes | yes | Uses General MIDI instruments and omits articulations. |
+| ABC | yes | no | Omits grace notes, decorations, lyrics and slurs. Splits chords among voices. |
 | GoatTracker | yes | yes | Levels, volume, portamento, static filter. |
-| SID-Wizard | yes | yes | Drums on export; chords and most effects on import. |
+| SID-Wizard | yes | yes | Omits drums on export, and chords and most effects on import. |
 | CheeseCutter | yes | yes | Drums and glides on export. |
 | SID Factory II | yes | yes | Drums, filter tables, glides on export. |
 | Furnace | yes | yes | Filter, pulse modulation, vibrato, slides on export. |
-| ProTracker MOD | yes | no | Samples become SID waveforms; only three voices per SID. |
-| SID file | yes | yes | Reading is a recovery by tracing, approximate. |
+| ProTracker MOD | yes | no | Converts samples to SID waveforms and limits each SID to three voices. |
+| SID file | approximate | yes | Import recovers a score from register writes over a limited time. |
 
 `sidwave formats` prints the complete list with each format's losses.
 
@@ -27,49 +27,50 @@ reports what it leaves out. Listen to the result before you rely on it.
 
 {{figure midi-losses: The report of a conversion to MIDI.}}
 
-Each loss has a weight. `info` means nothing you would hear is missing, `approx` that something is close but not equal,
-and `lost` that it is not in the file. The command below shows the same report without writing a file:
+Use the complete `06-lantern-road.yaml` from chapter 6 in your terminal folder. Conversion reports mark items
+`info`, `approx` (approximated) or `lost` (omitted). The first command previews a GoatTracker export.
+The next two write a MIDI file and import it as a score.
 
 ``` sh
-sidwave convert lantern-road.yaml lantern.sng --dry-run
-sidwave convert lantern-road.yaml lantern.mid --verify
+sidwave convert 06-lantern-road.yaml lantern.sng --dry-run
+sidwave convert 06-lantern-road.yaml lantern.mid --verify
 sidwave import lantern.mid -o from-midi.yaml
 ```
 
-`--verify` reads the output again and counts how many notes came back. For this piece every note did, with no error in
-time. The voices do not keep their numbers, and the five instruments are not the ones that went in.
+`--verify` reimports the MIDI and compares it with the source score. Here the notes match and start at the same
+times. Durations, voice numbers and sounds can differ. Run `sidwave play from-midi.yaml` to hear the result.
 
-The import begins like this:
+The listing shows the start of the imported score.
 
 {{score 14-from-midi.yaml}}
 
-One `lead` instrument now stands where `lead` and `bass` were. The voices are numbered by the order in the file, the
-bass first. Sections and names of patterns are gone; the music is split into patterns of four bars. Before you go on,
-give the voices instruments again, copied from your original score.
+The import numbers voices in file order, bass first. It rebuilds patterns without the original section and
+pattern names. To restore SID sounds, copy the original instrument definitions and assign them to the matching
+parts by pitch and role.
 
 **One thing to change:** run the same commands with a `.sng` file in place of the `.mid`, and compare the reports.
 
 ## Into a tracker
 
 ``` sh
-sidwave export lantern-road.yaml --format goattracker -o lantern.sng
+sidwave export 06-lantern-road.yaml --format goattracker -o lantern.sng
 ```
 
-The report names what differs. For this piece the pulse table restarts on every note, the vibrato turns a little
-faster, and section levels are missing. GoatTracker keeps the hard restart envelope outside the file, so play it with
-`goattrk2 -A0000`. CheeseCutter and SID Factory II need a driver from their own distribution, given with `--driver`;
-SIDWave does not include one.
+Start GoatTracker with `goattrk2 -A0000` to match the example's restart ADSR, then open `lantern.sng`.
+For CheeseCutter or SID Factory II exports, pass a compatible project or player binary with `--driver`.
+The [interchange guide]({{repo}}/sidwave/doc/interchange.md) lists supported driver versions and conversion losses.
 
 ::: depth
 ## In depth
 
-`sidwave convert` detects the input by its content. `--strict` writes nothing when anything is lost, `--report` writes
-the whole report as JSON, `--keep-score` also keeps the score in between, `--voices` and `--sids` choose how many
-voices survive. `--grid` sets the quantisation of MIDI and MusicXML input, in quarter notes (default 0.25).
+`convert` detects the input format, or takes `--from`. `--strict` writes nothing on a `lost` report item.
+`--report report.json` saves the report. `--keep-score intermediate.yaml` saves the intermediate score.
+`--voices` and `--sids` limit imported voice lanes. `--grid` sets the MIDI or MusicXML timing grid in quarter
+notes (default 0.25).
 
-`sidwave export score.yaml -o run.dump` writes the register writes as VICE dumps them, one SID only, with exact cycle
-numbers. `.wav`, `.prg`, `.bas` and the event list are written and cannot be read back. A `.prg` has no title or author.
+`sidwave export 06-lantern-road.yaml --format vice-dump -o run.dump` writes a one-SID VICE dump with cycle
+deltas, register offsets and values. `convert` can recover an approximate score from a dump.
 
-No command changes its input, and an existing output file needs `--force`. Exit codes: 0 done, 1 a loss with
-`--strict`, 2 usage, 3 unreadable input, 4 an engine is missing, 5 a limit.
+`convert` needs `--force` to replace an output file. Exit codes are 0 for success, 1 for a strict-mode loss,
+2 for usage, 3 for bad input, 4 for an unavailable engine and 5 for a limit.
 :::

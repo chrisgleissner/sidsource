@@ -1,7 +1,8 @@
 # Instrument library {#app-instruments}
 
-Built-in instruments are used with `instrument: lib:<name>`, as `@lib:<name>` after a note, or through a `kit`. `extends`
-takes one of them as the start of your own.
+Use `instrument: lib:kick` for a voice's default, `C3@lib:kick` for one note or `kit: { k: "lib:kick" }` for a
+drum letter. Use `extends: lib:kick` in your own instrument to inherit its settings. The table gives the base
+waveform, the four ADSR values and the number of wave table steps, if any.
 
 {{instrument-reference}}
 

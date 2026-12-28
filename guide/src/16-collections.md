@@ -1,9 +1,8 @@
 # Tools for collections {#collections}
 
-**What you will hear:** three short station signals in one file: morning, noon and night.
+**What you will hear** is the third of three short tunes in one SID file.
 
-A collection of SID files needs names, lengths and notes on each tune. The commands of this chapter read and write them.
-They work on single files and, where it says so, on folders.
+Use these commands to read SID file metadata, edit header fields and look up tune lengths and notes.
 
 ## A file with three tunes
 
@@ -14,7 +13,8 @@ sidwave compile 16-jukebox.yaml -o signals.sid
 sidwave play signals.sid --song 3
 ```
 
-`title` and `author` go into the header of the SID file, and each song becomes one tune of the file.
+`title` and `author` go into the SID file header. Each song becomes a selectable *subtune*. Press Ctrl-C
+in the terminal to stop playback.
 
 **One thing to change:** put your own name in `author`.
 
@@ -22,30 +22,41 @@ sidwave play signals.sid --song 3
 
 {{figure sid-header: What a SID file says about itself.}}
 
-`sidwave sid info` also reads a folder, one line for each file. `sid edit` changes a field and writes a new file:
+Run `sidwave sid info signals.sid` to read the header. You can also pass a directory. The first command
+below previews a header edit. The second writes a copy with new release text.
 
 ``` sh
 sidwave sid edit signals.sid --released "2026 A. Listener" --dry-run
 sidwave sid edit signals.sid --released "2026 A. Listener" -o signals-2.sid
 ```
 
-With `--dry-run` it prints the changes and writes nothing. It changes only the bytes of the fields you name.
+`signals-2.sid` keeps the music data and has an updated header.
 
 ## Lengths, notes and players
 
-The High Voltage SID Collection (HVSC) keeps a database of song lengths, `Songlengths.md5`, and a file of notes,
-`STIL.txt`. SIDWave reads both, and can add a length to a database of your own:
+The High Voltage SID Collection (HVSC) keeps tune lengths in `Songlengths.md5` and notes in `STIL.txt`.
+Save an empty file called `lengths.md5` in the terminal folder. The commands add and look up its entry for `signals.sid`.
 
 ``` sh
 sidwave songlengths write lengths.md5 signals.sid \
     --path /TUNES/signals.sid --times 0:04,0:04,0:05
 sidwave songlengths lookup signals.sid --db lengths.md5
-sidwave stil query <file in the collection> --hvsc ~/C64Music
 ```
 
-The key of an entry is a checksum of the whole file. Every edit changes it, and `sid edit` prints the old and new key;
-`songlengths write --from-md5` moves an entry. `sid player --sidid <file>` names the player of a tune from a signature
-file that you supply.
+To look up notes, run:
+
+``` sh
+sidwave stil query /MUSICIANS/H/Hubbard_Rob/Commando.sid --hvsc ~/C64Music
+```
+
+Use a path from your installed collection and set `--hvsc` to its root. To identify the player with a SIDId signature file that you supply, run:
+
+``` sh
+sidwave sid player signals.sid --sidid sidid.cfg
+```
+
+A `.md5` database key identifies the whole file. A header edit changes the key. `sid edit` prints both keys.
+`songlengths write --from-md5` moves an entry to the key of the edited file.
 
 ## Many scores
 
@@ -55,18 +66,17 @@ sidwave diff old.yaml new.yaml
 sidwave transform song.yaml --transpose 2 -o song-d.yaml
 ```
 
-`format` writes every score the same way, so that differences between versions are differences of the music. `diff`
-lists changed values, `merge` joins two versions of one original, and `transform` transposes, changes the tempo or swaps
-an instrument.
+Use your own filenames in these examples. `format --check` checks formatting without editing. `diff` shows
+field changes. `transform --transpose 2` writes a new score raised by two semitones.
 
 ::: depth
 ## In depth
 
-Databases in the older form, `Songlengths.txt`, are read and written too; their key covers the music and some header
-fields, not the text fields. `songlengths verify` checks every entry of a database against the files below a folder.
+The older `Songlengths.txt` uses a key based on music data and playback fields, so title and author edits
+keep its key. `songlengths verify` checks entries with path comments against the collection.
 
-The header strings hold 32 characters in Windows-1252. `sid edit` raises the version of a file when a field needs it,
-and refuses a result that a player could not read. `--strict` also refuses a result that departs from the format
-specification. Input files over 65,662 bytes are refused unless `--max-bytes` says otherwise. The details are in the
+The header text fields hold 32 bytes each in Windows-1252. `sid edit` can raise the version for fields that
+need it. `--strict` rejects format warnings. `--max-bytes` changes the default SID input limit of 65,662 bytes.
+See the
 [collection guide]({{repo}}/sidwave/doc/hvsc.md).
 :::
