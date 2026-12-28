@@ -28,6 +28,7 @@ import { AUTHORING_COMMANDS } from "./cliAuthoringCommands.js";
 import { isAdvice } from "./sidwaveLint.js";
 import { fileMessage, plainMessage, unknownCommandMessage, usageHint } from "./cliAuthoring.js";
 import { SID_PAN_LAYOUTS, SID_PAN_MODES, type SidExportOptions } from "./sidV5.js";
+import { runLiveCli } from "./cliLive.js";
 import { runPlayCli, runWatchCli } from "./cliPlay.js";
 import { RUN_COMMANDS, flagName, takeRunFlag, type RunFlags } from "./cliVerify.js";
 import {
@@ -440,8 +441,9 @@ export function runCli(args: string[], caller: CliIo): number | Promise<number> 
     if (authoring) return authoring(rest, io);
     if (first === "play") return runPlayCli(rest, io);
     if (first === "watch") return runWatchCli(rest, io);
+    if (first === "live") return runLiveCli(rest, io);
     const command = name === "sidwave" ? undefined : COMMANDS[name];
-    if (!command) throw new UsageError(unknownCommandMessage(first, [...Object.keys(COMMANDS), ...Object.keys(INTERCHANGE_COMMANDS), ...Object.keys(AUTHORING_COMMANDS), "retarget", "complete", "sid", "songlengths", "stil", "play", "watch"]));
+    if (!command) throw new UsageError(unknownCommandMessage(first, [...Object.keys(COMMANDS), ...Object.keys(INTERCHANGE_COMMANDS), ...Object.keys(AUTHORING_COMMANDS), "retarget", "complete", "sid", "songlengths", "stil", "play", "watch", "live"]));
     const options = parseArgs(rest, name);
     if (options.help) { io.out(HELP); return EXIT_OK; }
     if (options.version) { io.out(`${packageVersion()}\n`); return EXIT_OK; }

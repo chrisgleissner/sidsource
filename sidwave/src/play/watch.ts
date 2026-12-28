@@ -6,15 +6,14 @@
 // so that an editor which replaces a file by renaming another one over it keeps being followed.
 
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
-import { parse as parseYaml } from "yaml";
 import { SidwaveOperationError, classifyError, type ErrorCategory } from "../cliCore.js";
 import { parseSidwave, SidwaveValidationError, type ParsedSidwave } from "../sidwave.js";
 import { isInfoCode, type SidwaveFinding } from "../sidwaveLint.js";
-import { libraryClosure, readImportEntries } from "../sidwaveLibs.js";
 import { confinedReadOptions, lintSidwave } from "../sidwaveOps.js";
+import { libraryFiles, watchFiles } from "./files.js";
 import { scoreLocator, type Position } from "./positions.js";
 import type { PlayTargetHandle } from "./session.js";
 import { buildPlayTune, type PlayTune, type TuneOptions } from "./source.js";
@@ -65,55 +64,6 @@ const contentOf = (path: string): string => {
   }
 };
 
-const signatureOf = (path: string): string => {
-  try {
-    const s = statSync(path);
-    return `${s.mtimeMs}:${s.ctimeMs}:${s.size}:${s.ino}`;
-  } catch {
-    return "missing";
-  }
-};
-
-/** Differs when a directory was removed and created again; undefined while there is none. */
-const directoryOf = (path: string): string | undefined => {
-  try {
-    const s = statSync(path);
-    return s.isDirectory() ? `${s.dev}:${s.ino}:${s.birthtimeMs}` : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-/**
- * The directories to watch for `file`: its own and, behind a symbolic link, that of the target. While a directory is
- * missing, the nearest one above it that exists is watched instead, which reports its return.
- */
-function directoriesOf(file: string): string[] {
-  const files = [file];
-  try { files.push(realpathSync(file)); } catch { /* missing */ }
-  return files.map((f) => {
-    let dir = dirname(f);
-    while (directoryOf(dir) === undefined && dirname(dir) !== dir) dir = dirname(dir);
-    return dir;
-  });
-}
-
-/** The files named by the `imports` of a score, directly and through other libraries, as far as they can be read. */
-function libraryFiles(text: string, scorePath: string, allowDirs: readonly string[]): string[] {
-  let raw: unknown;
-  try { raw = (parseYaml(text) as { imports?: unknown } | null)?.imports; } catch { return []; }
-  if (!Array.isArray(raw)) return [];
-  const direct = raw.flatMap((entry: unknown) => {
-    const from = (entry as { from?: unknown } | null)?.from;
-    return typeof from === "string" ? [resolve(dirname(scorePath), from)] : [];
-  });
-  try {
-    return [...direct, ...libraryClosure(scorePath, readImportEntries(raw), allowDirs).map((lib) => lib.file)];
-  } catch {
-    return direct;
-  }
-}
-
 /** Runs until `signal` aborts; then stops playback and resolves. */
 export async function watchScore(options: WatchOptions): Promise<WatchSummary> {
   const cwd = options.cwd ?? process.cwd();
@@ -123,8 +73,6 @@ export async function watchScore(options: WatchOptions): Promise<WatchSummary> {
   const debounce = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
   const summary: WatchSummary = { builds: 0, errors: 0, ok: false };
 
-  const signatures = new Map<string, string>();
-  const watchers = new Map<string, { watcher: FSWatcher; identity: string | undefined }>();
   /** The content of every file the last build read, as it was before the build read it. */
   let built = new Map<string, string>();
   let current: Playback | undefined;
@@ -140,19 +88,6 @@ export async function watchScore(options: WatchOptions): Promise<WatchSummary> {
 
   const emit = (event: WatchEvent) => { if (!ended) options.onEvent(event); };
 
-  /** True when a watched file differs from what was last seen. */
-  const changed = (): boolean => {
-    let any = false;
-    for (const [watched, signature] of signatures) {
-      const now = signatureOf(watched);
-      if (now !== signature) {
-        signatures.set(watched, now);
-        any = true;
-      }
-    }
-    return any;
-  };
-
   const schedule = () => {
     if (ended) return;
     changeSeen ??= performance.now();
@@ -160,48 +95,8 @@ export async function watchScore(options: WatchOptions): Promise<WatchSummary> {
     timer = setTimeout(run, debounce);
   };
 
-  const unwatch = (dir: string) => {
-    watchers.get(dir)?.watcher.close();
-    watchers.delete(dir);
-  };
-
-  /** Watches the directories of the followed files, also after one was removed and created again. */
-  const refresh = () => {
-    // The watcher of a removed directory reports nothing about its successor.
-    for (const [dir, { identity }] of watchers) if (directoryOf(dir) !== identity) unwatch(dir);
-    for (const dir of new Set([...signatures.keys()].flatMap(directoriesOf))) {
-      if (watchers.has(dir)) continue;
-      const identity = directoryOf(dir);
-      try {
-        // Every event of the directory leads to a look at the watched files only; other files are ignored that way.
-        const watcher = watch(dir, check);
-        watcher.on("error", (error) => {
-          if (dir === dirname(path)) fail(new SidwaveOperationError("input", `cannot watch ${dir}: ${error.message}`, { file: dir }));
-          // The directory of a sample or library went away; the next look at the files watches it again.
-          else unwatch(dir);
-        });
-        watchers.set(dir, { watcher, identity });
-      } catch (error) {
-        if (dir === dirname(path)) throw new SidwaveOperationError("input", `cannot watch ${dir}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`, { file: dir });
-      }
-    }
-  };
-
-  const check = () => {
-    if (ended) return;
-    try {
-      refresh();
-    } catch (error) {
-      fail(error);
-      return;
-    }
-    if (changed()) schedule();
-  };
-
-  const follow = (files: string[]) => {
-    for (const watched of files) if (!signatures.has(watched)) signatures.set(watched, signatureOf(watched));
-    refresh();
-  };
+  const files = watchFiles(path, schedule, (error) => fail(error));
+  const { check, follow } = files;
 
   /** Starts `tune` in place of what plays and returns the event that says so. */
   const startPlayback = async (tune: PlayTune, seen: number): Promise<WatchEvent | undefined> => {
@@ -336,7 +231,7 @@ export async function watchScore(options: WatchOptions): Promise<WatchSummary> {
   } finally {
     ended = true;
     clearTimeout(timer);
-    for (const { watcher } of watchers.values()) watcher.close();
+    files.close();
     // Stopping first releases a rebuild that waits for the player to start.
     const report = (error: unknown) => options.onEvent({ type: "playback-error", message: classifyError(error).message });
     const stopped = current;

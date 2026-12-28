@@ -94,6 +94,8 @@ export interface PlayTune {
   notes: string[];
   /** The result of the compiler, with its lint findings. */
   compiled?: CompileResult;
+  /** The part of the score that was compiled, and the number of each of its bars in the whole score. */
+  score?: { doc: ParsedSidwave; bars: number[] };
 }
 
 export interface TuneOptions extends ScoreSelection {
@@ -135,6 +137,7 @@ export function buildPlayTune(source: PlaySource, options: TuneOptions): PlayTun
   const tune: PlayTune = {
     title: doc.song.title, prg: compiled.prg, seconds: compiled.durationSeconds, skipSeconds: selected.skipSeconds, startBar: selected.startBar,
     loop, clock: doc.song.mode, sids: doc.sids.map(({ address, model }) => ({ address, ...(model ? { model } : {}) })), notes, compiled,
+    score: { doc, bars: selected.bars },
   };
   const toSid = (score: ParsedSidwave, prg: Uint8Array) => {
     const plan = planSidwaveSidExport(score);
