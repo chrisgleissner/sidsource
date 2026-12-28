@@ -89,8 +89,8 @@ npx sidwave compile chiptune_drive.yaml --format sid
 ::: depth
 ## In depth
 
-On a desktop computer, a change in the 88 bars of `chiptune_drive` was heard about 0.2 s after the save through
-`paplay`, and about 0.26 s through the browser. A longer score takes longer. `live` first compiles the sections around the
+On a desktop computer, a change in the 88 bars of `chiptune_drive` was heard about 0.21 s after the save through
+`paplay`, and about 0.25 s through the browser. A longer score takes longer. `live` first compiles the sections around the
 position, then the whole score. One emulated SID keeps running, and the new version takes over between two player calls.
 
 `play` uses reSIDfp. Use `--engine sidlite` for SIDLite or `--target vice` for an installed VICE.

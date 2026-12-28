@@ -100,12 +100,12 @@ starting `watch` takes 1 to 3 s. The target of 1.5 s is not met for scores that 
 from the write of the file to the first sound that differs from the unedited tune, in a recording of the sound
 device. It includes every buffer. The device was a PulseAudio null sink, so the delay of a real sound card is not
 included. Nine saves per row of `chiptune_drive` (88 bars, 154 s), three each of a note, a tempo and an instrument edit,
-on 8 cores at a load average of 5 to 8:
+on 8 cores at a load average of 4 to 7:
 
 | Output | Fastest | Median | Slowest |
 | --- | --- | --- | --- |
-| `paplay` | 183 ms | 200 ms | 223 ms |
-| Page in Chrome | 245 ms | 258 ms | 274 ms |
+| `paplay` | 192 ms | 209 ms | 222 ms |
+| Page in Chrome | 236 ms | 248 ms | 285 ms |
 
 `node scripts/measure-live.mjs paplay|browser` in the repository repeats the measurement on Linux.
 

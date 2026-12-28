@@ -106,8 +106,8 @@ another `Host` or a foreign `Origin` gets status 403. No file of the user is ser
 ## Measured reaction time
 
 `scripts/measure-live.mjs` plays into a PulseAudio null sink, records its monitor, and finds the first place
-that differs from the sound of the unedited score. The results are in [Performance](../performance.md#reaction-time-of-live): 183 to
-223 ms through `paplay` and 245 to 274 ms through Chrome, at a load average of 5 to 8.
+that differs from the sound of the unedited score. The results are in [Performance](../performance.md#reaction-time-of-live): 192 to
+222 ms through `paplay` and 236 to 285 ms through Chrome, at a load average of 4 to 7.
 
 | Step | Typical time |
 | --- | --- |
