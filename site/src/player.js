@@ -106,7 +106,7 @@ export function createPlayer() {
   }
 
   const request = (track, from) => ({
-    loop: track.loop, sid: track.sid, rate: context.sampleRate, engine: player.engine, start: from,
+    loop: track.loop, sid: track.sid, songIndex: track.songIndex, rate: context.sampleRate, engine: player.engine, start: from,
     stopAt: track.loops ? undefined : track.duration + 1.5,
   });
 

@@ -1,6 +1,6 @@
 # SIDWave
 
-Write Commodore 64 SID music as text and compile it to a C64 program or a SID file.
+Write Commodore 64 SID music as text, for one SID or up to ten, and compile it to a C64 program or a SID file.
 
 [![CI](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml)
 [![npm](https://img.shields.io/npm/v/sidwave?label=sidwave)](https://www.npmjs.com/package/sidwave)

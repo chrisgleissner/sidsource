@@ -15,7 +15,7 @@ const either = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} 
 
 export function beside() {
   const trackers = OPEN.filter((id) => id !== "midi").map((id) => LABELS[id].name);
-  if (!trackers.length) return "Write SID music as text. Hear it here, then take it to your C64.";
+  if (!trackers.length) return "Write a tune as text. Hear it here, then take it to your C64.";
   return `Works beside your tracker: open a ${either(trackers)} song, hear it, change it as text.`;
 }
 

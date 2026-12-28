@@ -46,8 +46,8 @@ const registry = {
 const shim = (name) => join(site, "shim", `${name}.js`);
 await build({
   ...options,
-  entryPoints: [join(site, "src/compiler.worker.js")],
-  // The converters are a chunk of their own, loaded at the first file.
+  entryPoints: ["compiler.worker.js", "recover.worker.js"].map((f) => join(site, "src", f)),
+  // Load the converter and recovery code only when a file needs them.
   splitting: true,
   chunkNames: "chunks/[name]-[hash]",
   plugins: [registry],
@@ -142,7 +142,7 @@ const row = (song) => `    <li>
       ${song.listen ? `<img class="print" src="songs/${song.name}.svg" loading="lazy" width="600" height="72" alt="Loudness of the three voices${song.sids > 1 ? " of the first SID" : ""} over the length of ${html(song.title)}">` : `<span class="print"></span>`}
       <p class="get"><a href="songs/${song.name}.prg" download aria-label="${html(song.title)}, PRG">.prg</a><a href="songs/${song.name}.sid" download aria-label="${html(song.title)}, SID">.sid</a><a href="songs/${song.name}.yaml" download aria-label="${html(song.title)}, score">score</a></p>
     </li>`;
-const FIRST = 5;
+const FIRST = 6;
 const list = (part) => `  <ul class="songs">\n${part.map(row).join("\n")}\n  </ul>`;
 const songsHtml = `${list(songs.slice(0, FIRST))}\n  <details>\n    <summary>Show all ${songs.length} songs</summary>\n${list(songs.slice(FIRST))}\n  </details>`;
 
@@ -184,7 +184,7 @@ const index = readFileSync(join(site, "src/index.html"), "utf8")
   .replace("<!--STEPS-->", () => stepsHtml)
   .replace("<!--BESIDE-->", () => html(beside()))
   .replace("<!--ACCEPT-->", accept())
-  .replace("<!--BRING-->", OPEN.length ? "Bring a song you know" : "Look inside a SID file")
+  .replace("<!--BRING-->", OPEN.length ? "Bring a song you know" : "Recover a score from a SID file")
   .replace("<!--EXPORTS-->", () => exportButtons())
   .replace("<!--FLOW-->", () => flow())
   .replace("<!--EXAMPLE-->", () => (sample ? `songs/example${LABELS[sample].extension}` : ""));

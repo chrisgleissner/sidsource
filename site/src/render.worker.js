@@ -16,10 +16,10 @@ let wake;
 
 const nextTask = () => new Promise((resolve) => setTimeout(resolve));
 
-async function open(sid, rate, kind, solo, startSeconds) {
+async function open(sid, rate, kind, solo, startSeconds, songIndex) {
   engineModule ??= await import(/* @vite-ignore */ new URL("./engine/index.js", self.location.href).href);
   const engine = new engineModule.SidAudioEngine({ sampleRate: rate, stereo: true, engine: kind });
-  await engine.loadSidBuffer(sid.slice());
+  await engine.loadSidBuffer(sid.slice(), songIndex);
   // Seeking reloads the tune, which unmutes every voice, so mute afterwards.
   if (startSeconds > 0) await engine.seekSeconds(startSeconds);
   if (solo !== undefined) {
@@ -31,8 +31,8 @@ async function open(sid, rate, kind, solo, startSeconds) {
 }
 
 /** The mix in the chosen engine; the three voices in SIDLite, which costs a tenth of reSIDfp. */
-function openAll(sid, rate, kind, start) {
-  return Promise.all([undefined, 0, 1, 2].map((solo) => open(sid, rate, solo === undefined ? kind : "sidlite", solo, start)));
+function openAll(sid, rate, kind, start, songIndex) {
+  return Promise.all([undefined, 0, 1, 2].map((solo) => open(sid, rate, solo === undefined ? kind : "sidlite", solo, start, songIndex)));
 }
 
 /** A queue of samples, so that the four engines, which return slightly different amounts per call, stay aligned. */
@@ -83,8 +83,8 @@ function chunk(queues, regs) {
 const buffers = (c) => [c.mix.buffer, ...c.voices.map((v) => v.buffer)];
 
 /** Engines for a tune and what they have rendered of it so far. */
-async function load({ sid, rate, engine, start }) {
-  const engines = await openAll(sid, rate, engine, start);
+async function load({ sid, rate, engine, start, songIndex }) {
+  const engines = await openAll(sid, rate, engine, start, songIndex);
   return { engines, queues: engines.map(fifo), rendered: [], alive: true };
 }
 
@@ -96,7 +96,7 @@ function advance(tune, frames) {
 }
 
 const drop = (tune) => tune?.engines.forEach((e) => e.dispose());
-const keyOf = ({ sid, rate, engine, start }) => [rate, engine, start, sid.length, sid.reduce((a, b) => (a * 31 + b) | 0, 0)].join();
+const keyOf = ({ sid, rate, engine, start, songIndex = 0 }) => [rate, engine, start, songIndex, sid.length, sid.reduce((a, b) => (a * 31 + b) | 0, 0)].join();
 
 // The tune the visitor is likely to ask for, loaded and rendered a moment ahead before the click.
 let warm;
