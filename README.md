@@ -1,6 +1,6 @@
 # SIDWave
 
-Write Commodore 64 SID music as text, for one SID or up to ten, and compile it to a C64 program or a SID file.
+**Your music on the Commodore 64.** Write notes as plain text, hear them on the SID chip, and take home a file that plays on a C64.
 
 [![CI](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml)
 [![npm](https://img.shields.io/npm/v/sidwave?label=sidwave)](https://www.npmjs.com/package/sidwave)
@@ -8,9 +8,59 @@ Write Commodore 64 SID music as text, for one SID or up to ten, and compile it t
 
 [![Three oscilloscope traces, one for each SID voice, above the notes each voice is playing](doc/media/sidwave.gif)](https://chrisgleissner.github.io/sidwave/)
 
-**[Hear it in your browser](https://chrisgleissner.github.io/sidwave/)**
+## Start here
 
-## Install and first tune
+No C64 needed, and nothing to install.
+
+| | |
+|---|---|
+| 🎵 **[Listen](https://chrisgleissner.github.io/sidwave/#songs)** | Play the example songs and see how they are written. |
+| ✏️ **[Your first tune in five minutes](https://chrisgleissner.github.io/sidwave/#first-tune)** | Interactive: play a note, make a melody, add drums and bass, download it. |
+| 📖 **[User's Guide](https://chrisgleissner.github.io/sidwave/guide/)** | The full tutorial, from first note to filters, drums and games. Press Play on the examples. |
+| 📄 **[User's Guide as PDF](https://chrisgleissner.github.io/sidwave/guide/sidwave-users-guide.pdf)** | The same book, to print or read offline. |
+
+| [![The interactive first tune lesson: three steps, a Play button and an editable score](doc/media/first-tune.png)](https://chrisgleissner.github.io/sidwave/#first-tune) | [![A chapter of the User's Guide with a playable listing](doc/media/users-guide.png)](https://chrisgleissner.github.io/sidwave/guide/04-first-tune.html) |
+|:-:|:-:|
+| Try it | Learn it |
+
+## Why compose with SIDWave
+
+**New to composing?**
+
+- A melody is a line of note names. You do not need to be a programmer.
+- Change one thing, press Play, and hear what it did.
+
+**Experienced, or coming from a tracker?**
+
+- Shape every sound: waveforms, envelopes, pulse width, filter, arpeggios, drums and samples.
+- Go from 3 voices on one SID to 30 voices on ten.
+- Bring your work: import MIDI, MusicXML, GoatTracker, SID-Wizard, CheeseCutter and SID Factory II files. Known losses are listed.
+- Hear each saved edit at once, at the same bar and beat.
+- Put music and sound effects into your own game, and release it under any terms.
+
+## This is a tune
+
+```yaml
+sidwave: 1.8
+title: A melody
+tempo: 107.41
+voices:
+  - id: 1
+    waveform: pulse
+    pulse_width: 0.4
+    adsr: [1, 6, 9, 6]   # attack, decay, sustain, release
+    patterns:
+      tune:
+        length: 1        # one beat for each entry
+        bars: 4
+        groove: "A4 C5 E5 ~ | D5 C5 B4 ~ | C5 A4 G4 A4 | E4 ~ ~ -"
+timeline:
+  - { section: Tune, bars: 4, layers: { v1: tune } }
+```
+
+`~` holds a note, `-` is a rest, `|` ends a bar.
+
+## Work on your own computer
 
 Use Node.js 22.12 or later. On Linux, if you have no audio player, install `aplay` (the `alsa-utils` package).
 
@@ -39,68 +89,16 @@ npx sidwave compile chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-## A score
+## Go further
 
-The opening of Beethoven's *Für Elise* for three voices:
+[Eight lessons](sidwave/doc/tutorial.md) · [Command line](sidwave/doc/command-line.md) · [Games](sidwave/doc/game.md) · [Import and export](sidwave/doc/interchange.md) · [Analysis](sidwave/doc/analysis.md) · [TypeScript library](sidwave/doc/library.md) · [Limitations](sidwave/doc/limitations.md)
 
-```yaml
-sidwave: 1.8
-title: "Für Elise (opening)"
-author: "Ludwig van Beethoven"
-tempo: 83.54
-mode: PAL
-voices:
-  - id: 1
-    name: Lead
-    waveform: triangle
-    adsr: [1, 4, 9, 4]
-    patterns:
-      theme:
-        groove: [E5, D#5, E5, D#5, E5, B4, D5, C5, A4, "-", A3, C4, E4, "-", A4, B4]
-  - id: 2
-    name: Harmony
-    waveform: triangle
-    adsr: [2, 5, 8, 5]
-    patterns:
-      accomp:
-        groove: ["-", "-", "-", "-", "-", "-", "-", "-", A2, E3, A3, E3, A2, E3, A3, E3]
-  - id: 3
-    name: Bass
-    waveform: triangle
-    adsr: [1, 3, 10, 5]
-    patterns:
-      bass:
-        groove: ["-", "-", "-", "-", "-", "-", "-", "-", A1, "-", "-", "-", A1, "-", "-", "-"]
-timeline:
-  - section: Theme
-    bars: 4
-    layers: { v1: theme, v2: accomp, v3: bass }
-```
-
-`-` is a rest. `~` holds the note before it. The timeline plays sections in order, then starts again.
-
-## What you can do
-
-- Learn to write scores in [eight lessons](sidwave/doc/tutorial.md).
-- Compile, check and play from the [command line](sidwave/doc/command-line.md).
-- Put music and sound effects [in a game](sidwave/doc/game.md).
-- Convert [MIDI, MusicXML and tracker files](sidwave/doc/interchange.md).
-- Compare and analyse [SID tunes](sidwave/doc/analysis.md).
-- Call the compiler from [TypeScript](sidwave/doc/library.md).
-
-## Limits
-
-- Before 1.0.0, a minor release may break things.
-- A PRG holds up to 10 SIDs and must end below `$D000`.
-- A SID file for more than three SIDs uses version 5, which older players cannot read.
-- Converting and reconstructing lose detail. See [all limitations](sidwave/doc/limitations.md).
-- CI runs on Linux only.
+Before 1.0.0, a minor release may break things.
 
 ## Standing on
 
 - By the same author: [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm), the SID emulation, and [6502-toolkit](6502-toolkit/README.md), the assembler of the player.
 - Built on: [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) (Simon White, Antti Lankila, Leandro Nini) with reSIDfp and SIDLite, from [reSID](https://github.com/libsidplayfp/resid) (Dag Lem), and [yaml](https://github.com/eemeli/yaml).
-- Works with files of [GoatTracker](https://sourceforge.net/projects/goattracker2/), [SID-Wizard](https://sourceforge.net/projects/sid-wizard/), [CheeseCutter](https://github.com/theyamo/CheeseCutter), [SID Factory II](https://github.com/Chordian/sidfactory2), [Furnace](https://github.com/tildearrow/furnace), [VICE](https://vice-emu.sourceforge.io/) and [HVSC](https://www.hvsc.c64.org/).
 
 ## Licence
 
