@@ -1,11 +1,13 @@
-// "Bring a song you know": a tracker or MIDI file becomes a score in the browser, plays, and is written again. A SID
-// file shows its header and plays.
-import { EXPORT, LABELS, OPEN } from "../offered.mjs";
+// Open files as editable scores and keep the original SID available for playback.
+import { LABELS, OPEN } from "../offered.mjs";
 import { createCode } from "./code.js";
 import { compilerCall, trackOf } from "./compiler-client.js";
 import { blocks, playingLines } from "./lines.js";
 
 const SHOWN = 5;
+const RECOVER_SECONDS = 10;
+const RECOVER_TIMEOUT = 30_000;
+const CLI = "try sidwave reconstruct --audible file.sid";
 
 export function createBring({ player, fail, download }) {
   const $ = (selector) => document.querySelector(selector);
@@ -15,27 +17,34 @@ export function createBring({ player, fail, download }) {
   const play = $("#brought-play");
   const sidPlay = $("#sid-play");
   const example = $("#example");
+  const cancel = $("#recover-cancel");
   let name = "song"; // of the opened file, without its extension
   let latest; // { source, built }
   let found;
   let asked = 0;
   let ownSid;
+  let recovery;
+  let typing;
+  let playRequest = 0;
 
   const say = (text, error = false) => {
     status.textContent = text;
     status.classList.toggle("error", error);
   };
 
-  function listLosses(losses, title) {
+  function listLosses(losses, title, empty = "The import reports no losses.") {
     const list = $("#loss-list");
     const all = $("#loss-all");
     $("#losses").hidden = false;
-    $("#losses-title").textContent = losses.length ? title : "The import reports no losses.";
+    $("#losses-title").textContent = losses.length ? title : empty;
     list.replaceChildren(...losses.map(({ severity, text }, i) => {
       const item = document.createElement("li");
       const word = document.createElement("b");
-      word.textContent = severity === "approx" ? "changed" : severity;
-      item.append(word, ` ${text}`);
+      if (severity) {
+        word.textContent = severity === "approx" ? "changed" : severity;
+        item.append(word, " ");
+      }
+      item.append(text);
       item.hidden = i >= SHOWN;
       return item;
     }));
@@ -62,48 +71,112 @@ export function createBring({ player, fail, download }) {
     row("Clock and SID", `${info.clock}, ${info.model}`);
     row("Load, init, play", `${hex(info.loadAddress)}, ${hex(info.initAddress)}, ${hex(info.playAddress)}`);
     if (info.warnings.length) row("Warnings", info.warnings.join("; "));
-    ownSid = { key: "own", sid: bytes, title: info.name || file, duration: 600, loops: false, loopSeconds: 0, meta: {} };
+    ownSid = { key: "own", sid: bytes, songIndex: info.startSong - 1, title: info.name || file, duration: 600, loops: false, loopSeconds: 0, meta: {} };
     $("#sid-info").hidden = false;
   }
 
-  async function open(bytes, file) {
+  function stopRecovery() {
+    if (!recovery) return;
+    recovery.worker.terminate();
+    clearTimeout(recovery.timer);
+    recovery = undefined;
+    cancel.hidden = true;
+  }
+
+  cancel.addEventListener("click", () => {
+    stopRecovery();
+    say("Recovery cancelled.");
+  });
+
+  function showScore(source, built) {
+    latest = { source, built };
+    editor.value = source;
+    // Recovery can produce thousands of lines. Use the native editor without per-frame line marks.
+    found = ownSid ? undefined : blocks(source);
+    $("#brought").hidden = false;
+    editor.scrollTop = 0;
+    editor.scrollLeft = 0;
+    code.mark("playing", []);
+  }
+
+  function recover(bytes, info) {
+    say(`Tracing the first ${RECOVER_SECONDS} seconds…`);
+    const worker = new Worker(new URL("recover.worker.js", import.meta.url), { type: "module" });
+    const ended = (message) => {
+      if (recovery?.worker !== worker) return;
+      stopRecovery();
+      say(message, true);
+    };
+    const failed = () => ended(`Score recovery failed, so ${CLI} on the command line.`);
+    const timer = setTimeout(() => ended(`Score recovery timed out, so ${CLI} on the command line.`), RECOVER_TIMEOUT);
+    recovery = { worker, timer };
+    cancel.hidden = false;
+    worker.onmessage = ({ data }) => {
+      if (recovery?.worker !== worker) return;
+      if (data.type === "progress") return say(data.text);
+      if (data.type !== "score") return failed();
+      stopRecovery();
+      const note = $("#recovered-note");
+      note.textContent = `First ${RECOVER_SECONDS} seconds of song ${info.startSong}. This score was recovered from playback without the composer’s source and can sound different.`;
+      note.hidden = false;
+      showScore(data.score, data.built);
+      listLosses(data.losses.map((text) => ({ text })), "Recovery limits", "The recovery report lists no losses.");
+      say("Score recovered.");
+    };
+    worker.onerror = (event) => {
+      event.preventDefault();
+      failed();
+    };
+    worker.onmessageerror = failed;
+    worker.postMessage({ bytes, seconds: RECOVER_SECONDS });
+  }
+
+  async function open(file, read) {
     const turn = ++asked;
+    playRequest++;
+    stopRecovery();
+    clearTimeout(typing);
     const dot = file.lastIndexOf(".");
     const extension = file.slice(dot).toLowerCase();
     const format = OPEN.find((id) => LABELS[id].extension === extension);
     if (["own", "brought"].includes(player.current?.key) && player.state !== "stopped") player.stop();
     $("#sid-info").hidden = true;
     $("#brought").hidden = true;
+    $("#recovered-note").hidden = true;
     ownSid = latest = undefined;
     if (!format && extension !== ".sid") {
       return say(`Choose a ${[OPEN.map((id) => LABELS[id].extension).join(", "), ".sid"].filter(Boolean).join(" or ")} file.`, true);
     }
     say(`Reading ${file}…`);
     try {
+      const bytes = new Uint8Array(await read());
+      if (turn !== asked) return;
+      name = file.slice(0, dot);
       if (!format) {
         const info = await compilerCall("header", { bytes });
         if (turn !== asked) return;
         showSid(info, bytes, file);
-        return say(`${file}: a SID file is a player with its data, so there is no score to show.`);
+        recover(bytes, info);
+        return;
       }
       const built = await compilerCall("import", { bytes, name: file, format });
       if (turn !== asked) return;
-      name = file.slice(0, dot);
-      latest = { source: built.source, built };
-      editor.value = built.source;
-      found = blocks(built.source);
-      $("#brought").hidden = false;
-      editor.scrollTop = 0;
-      code.mark("playing", []);
+      showScore(built.source, built);
       listLosses(built.losses, "Changed or lost on the way in");
       say(`${file} is now a score.`);
     } catch {
-      if (turn === asked) say(`SIDWave cannot read ${file} as a ${format ? LABELS[format].name : "SID"} file.`, true);
+      if (turn !== asked) return;
+      stopRecovery();
+      if (extension === ".sid") say(`Could not recover this SID file, so ${CLI} on the command line.`, true);
+      else say(`SIDWave cannot read ${file} as a ${LABELS[format].name} file.`, true);
     }
   }
 
-  const openFile = async (file) => file && open(new Uint8Array(await file.arrayBuffer()), file.name);
-  $("#song-file").addEventListener("change", (event) => openFile(event.target.files[0]));
+  const openFile = (file) => file && open(file.name, () => file.arrayBuffer());
+  $("#song-file").addEventListener("change", (event) => {
+    openFile(event.target.files[0]);
+    event.target.value = "";
+  });
   const zone = $("#bring");
   zone.addEventListener("dragover", (event) => { event.preventDefault(); });
   zone.addEventListener("drop", (event) => {
@@ -111,39 +184,41 @@ export function createBring({ player, fail, download }) {
     openFile(event.dataTransfer.files[0]);
   });
   example.hidden = !example.dataset.file;
-  example.addEventListener("click", async () => {
-    try {
-      const response = await fetch(example.dataset.file);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      await open(new Uint8Array(await response.arrayBuffer()), example.dataset.file.split("/").at(-1));
-    } catch {
-      say("The example could not be loaded; check the connection.", true);
-    }
-  });
+  example.addEventListener("click", () => open(example.dataset.file.split("/").at(-1), async () => {
+    const response = await fetch(example.dataset.file);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.arrayBuffer();
+  }));
 
   /** The score as it is in the editor, compiled; undefined, and why, when it has a mistake. */
   async function compile() {
+    const turn = asked;
     const source = editor.value;
     if (latest?.source === source) return latest.built;
     try {
-      const built = await compilerCall("build", { source });
-      if (source !== editor.value) return undefined;
+      const built = await compilerCall("build", { source, plain: Boolean(ownSid) });
+      if (turn !== asked || source !== editor.value) return undefined;
       latest = { source, built };
       say("Compiled.");
       return built;
     } catch (error) {
-      if (source === editor.value) say(`The compiler stopped: ${error.message.replace(/^Invalid SIDWAVE at /, "")}`, true);
+      if (turn === asked && source === editor.value) say(`The compiler stopped: ${error.message.replace(/^Invalid SIDWAVE at /, "")}`, true);
       return undefined;
     }
   }
 
   const sounding = (key) => player.current?.key === key && player.state !== "stopped";
   async function toggle(key, track) {
+    const request = ++playRequest;
     if (sounding(key)) return player.stop();
     try {
       player.unlock();
       const next = await track();
-      if (next) await player.play(next);
+      if (!next || request !== playRequest) return;
+      const comparing = ownSid && (sounding("own") || sounding("brought"));
+      const horizon = key === "brought" ? next.duration : latest?.built.duration;
+      const start = comparing && player.seconds < Math.min(RECOVER_SECONDS, horizon) ? player.seconds : 0;
+      await player.play(next, { start });
     } catch (error) {
       fail(error.message);
     }
@@ -155,9 +230,8 @@ export function createBring({ player, fail, download }) {
   play.addEventListener("click", () => toggle("brought", brought));
   sidPlay.addEventListener("click", () => toggle("own", async () => ownSid));
 
-  let typing;
   editor.addEventListener("input", () => {
-    found = blocks(editor.value);
+    if (!ownSid) found = blocks(editor.value);
     code.mark("playing", []);
     clearTimeout(typing);
     typing = setTimeout(async () => {
@@ -181,6 +255,7 @@ export function createBring({ player, fail, download }) {
       }
     });
   }
+  $("#brought-yaml").addEventListener("click", () => download(`${name}.yaml`, editor.value));
   for (const button of document.querySelectorAll("#brought [data-build]")) {
     button.addEventListener("click", async () => {
       const built = await compile();
@@ -190,10 +265,10 @@ export function createBring({ player, fail, download }) {
 
   player.onChange((kind) => {
     if (kind === "state") {
-      play.textContent = sounding("brought") ? "Stop" : "Play";
-      sidPlay.textContent = sounding("own") ? "Stop" : "Play it";
+      play.textContent = sounding("brought") ? "Stop score" : "Play score";
+      sidPlay.textContent = sounding("own") ? "Stop original" : "Play it";
       if (!sounding("brought")) code.mark("playing", []);
-    } else if (kind === "frame" && player.current?.key === "brought") {
+    } else if (kind === "frame" && found && player.current?.key === "brought") {
       code.mark("playing", playingLines(found, player.current.meta.map, player.seconds));
     }
   });

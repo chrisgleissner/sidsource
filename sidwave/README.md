@@ -3,7 +3,7 @@
 [![npm](https://img.shields.io/npm/v/sidwave)](https://www.npmjs.com/package/sidwave)
 [![Codecov](https://codecov.io/gh/chrisgleissner/sidwave/graph/badge.svg?flag=sidwave)](https://codecov.io/gh/chrisgleissner/sidwave)
 
-Write Commodore 64 SID music as text and compile it to a C64 program or a SID file.
+Write Commodore 64 SID music as text, for one SID or up to ten, and compile it to a C64 program or a SID file.
 
 [Hear it in your browser](https://chrisgleissner.github.io/sidwave/)
 

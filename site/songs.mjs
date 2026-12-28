@@ -6,6 +6,7 @@ export const HEADLINE = { name: "chiptune_drive", opensWith: "b" };
 // The example songs on the page.
 export const SONGS = [
   { name: "chiptune_drive" },
+  { name: "ultisid_orchestra" },
   { name: "funk_bass" },
   { name: "acid_line" },
   { name: "metal_sync" },
@@ -17,6 +18,5 @@ export const SONGS = [
   { name: "stereo_echo" },
   { name: "title_fanfare" },
   { name: "game_songs" },
-  { name: "ultisid_orchestra" },
   { name: "digi_groove", listen: false },
 ];

@@ -297,6 +297,7 @@ for (const format of ["prg", "sid"]) {
 }
 showStep(0);
 
+$("#take-yaml").addEventListener("click", () => download("tune.yaml", editor.value));
 createScorebook({ player, fail, download, fetchSong, headline: $("#hero-play").dataset.song });
 createBring({ player, fail, download });
 

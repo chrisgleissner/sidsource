@@ -187,6 +187,11 @@ export function createScorebook({ player, fail, download, fetchSong, headline })
     }));
   }
 
+  // The text as it stands, also when it does not compile.
+  $("#score-yaml").addEventListener("click", () => run(async () => {
+    download(`${shown ? `${headline}-step-${shown}` : headline}.yaml`, views[shown].source);
+  }));
+
   player.onChange((kind) => {
     if (!views) return;
     if (kind === "state") {
