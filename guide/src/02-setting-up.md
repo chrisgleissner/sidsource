@@ -16,15 +16,34 @@ npx sidwave play chiptune_drive.yaml
 <!-- /first-path -->
 
 The first command installs SIDWave here. The second saves an example as `chiptune_drive.yaml`. The third plays it
-once. Wait for playback to finish or press Ctrl-C. Then start `watch` with the command below.
+once. Wait for playback to finish or press Ctrl-C.
+
+## Compose while it plays {#live}
+
+`sidwave live` plays the score in a loop and follows the file while you edit it.
 
 <!-- first-path -->
 ```sh
-npx sidwave watch chiptune_drive.yaml
+npx sidwave live chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-Open `chiptune_drive.yaml` in a plain-text editor. Change the number after `tempo:` and save. Playback restarts.
+On macOS and Windows a page opens in your browser. Click *Start the sound* once and keep the page open. On Linux the
+sound starts at once if `paplay` is installed, otherwise the page opens there too.
+
+Open `chiptune_drive.yaml` in a plain-text editor. Change the number after `tempo:` and save. The new tempo is heard
+within a fraction of a second, and the tune goes on at the same bar and beat. A changed note or instrument works the
+same way, so you can adjust a bass line in bar 40 while bar 40 plays. A note that did not change sounds on.
+
+| To | Add |
+|------------------------------|----------------------------------------|
+| repeat one section while you work on it | `--loop-section chorus` |
+| start at a bar | `--from-bar 17` |
+| hear some voices only | `--solo 1,2` |
+
+`live` plays the SID voices through this computer. Digi samples and sampler voices are silent in it. `sidwave watch`
+starts the tune again on every save, and can also play it in VICE.
+
 Press Ctrl-C in the terminal. The next command makes the C64 program `chiptune_drive.prg`.
 
 <!-- first-path -->
@@ -42,14 +61,14 @@ Save this score as `signal.yaml` in the same folder. Keep the spaces at the star
 
 {{score 02-first-sound.yaml}}
 
-In the terminal, run `npx sidwave watch signal.yaml`. Press Ctrl-C when you finish.
+In the terminal, run `npx sidwave live signal.yaml`. Press Ctrl-C when you finish.
 
 {{experiment watch-tempo}}
 
 ## When a score has a mistake
 
-`watch` reports the error and gives the location when it can. If a version was already playing, it keeps playing
-while you fix the score.
+`live` reports the error with its line and column when it can. The last valid version keeps playing while you fix the
+score. The page in the browser shows the message too.
 
 ## Take it to a C64
 
@@ -69,6 +88,10 @@ npx sidwave compile chiptune_drive.yaml --format sid
 
 ::: depth
 ## In depth
+
+On a desktop computer, a change in the 88 bars of `chiptune_drive` was heard about 0.2 s after the save through
+`paplay`, and about 0.26 s through the browser. A longer score takes longer. `live` first compiles the sections around the
+position, then the whole score. One emulated SID keeps running, and the new version takes over between two player calls.
 
 `play` uses reSIDfp. Use `--engine sidlite` for SIDLite or `--target vice` for an installed VICE.
 :::

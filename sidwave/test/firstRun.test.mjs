@@ -20,7 +20,7 @@ const lines = (text) => text.replace(/\n$/, "").split("\n");
 
 const COMMANDS = ["validate", "compile", "lint", "lock", "bundle", "examples", "retarget", "complete", "sid", "songlengths", "stil",
   "transform", "format", "diff", "merge", "generate", "import", "export", "convert", "formats", "info", "render", "trace", "verify",
-  "play", "watch", "reconstruct", "analyze", "compare", "replica", "isolate", "preserve", "extract-instruments"];
+  "play", "watch", "live", "reconstruct", "analyze", "compare", "replica", "isolate", "preserve", "extract-instruments"];
 
 /** The options that the top help documented before it was split into one help per command. */
 const OPTIONS = ("a1-rules abx align-calls allow-changes allow-dir asm audible author bend budget-bytes budget-cycles channels check clock compile "
