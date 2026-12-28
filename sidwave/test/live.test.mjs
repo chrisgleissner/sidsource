@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.ts";
 import { Cpu6502 } from "../src/sidwaveEmulator.ts";
-import { readExampleScore } from "../src/sidwaveOps.ts";
+import { listSidwaveExamples, readExampleScore } from "../src/sidwaveOps.ts";
 import { parseSidwave } from "../src/sidwave.ts";
 import { runLiveCli } from "../src/cliLive.ts";
 import { playLive } from "../src/play/live/live.ts";
@@ -155,6 +155,36 @@ for (const name of ["arp_ballad", "title_fanfare"]) test(`the endless engine sou
     assert.ok(best > 0.9, `correlation ${best}`);
   } finally {
     pump.dispose();
+  }
+});
+
+test("every example with sections can be played, in part and whole, and both make the same sound", async () => {
+  const engine = await loadEngine("sidlite");
+  for (const { name } of listSidwaveExamples()) {
+    const doc = parseSidwave(readExampleScore(name));
+    if (doc.songs || doc.timeline.length < 3) continue;
+    const bar = Math.ceil(doc.song.length_bars / 2);
+    const tunes = [{}, { fromBar: bar, sections: 2 }].map((part) => buildPlayTune({ kind: "score", format: "sidwave", doc, notes: [] }, { target: "local", loop: true, noSamples: true, ...part }));
+    assert.equal(tunes[0].notes.some((note) => /digi samples are not heard/.test(note)), doc.samples !== undefined, name);
+    const states = tunes.map((tune) => {
+      const trace = new PlayerTrace(tune.sid, tune.clock);
+      trace.skipTo(callAt(mapOf(tune), { bar, beat: 1 }));
+      const log = new VersionLog(trace.call, trace.state());
+      log.add(trace.log(100));
+      const pump = new SidPump(engine, { sid: tune.sid, clock: tune.clock, sampleRate: RATE });
+      try {
+        let turn = registerChanges(pump.registers, log.registers);
+        const parts = Array.from({ length: 4 }, () => pump.render(0.05, () => { const events = [...turn, ...log.next()]; turn = []; return events; }));
+        assert.ok(loud(parts), `${name} is silent`);
+      } finally {
+        pump.dispose();
+      }
+      return log.registers;
+    });
+    // The part leaves out constant writes of voices that are silent in it, and starts without the state of earlier sections.
+    const shared = [...states[1]].filter(([address]) => states[0].has(address));
+    const same = shared.filter(([address, value]) => states[0].get(address) === value).length;
+    assert.ok(same >= shared.length * 0.8, `${name}: ${same} of ${shared.length} registers`);
   }
 });
 

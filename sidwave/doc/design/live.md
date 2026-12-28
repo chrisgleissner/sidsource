@@ -68,11 +68,11 @@ Another number, address or model of the SIDs, or another clock, needs a new engi
 
 1. The call that is rendered next gives the bar and the beat, through a table of the first call of each bar.
 2. The worker compiles two sections from the one that holds the bar, played once. It runs the player on the 6502
-   emulator up to two calls before the position. No sound is made, so this takes about 10 ms.
+   emulator up to the position. No sound is made, so this takes about 10 ms.
 3. It sends all registers at that place and the writes of the next 1.5 s, then more on request.
 4. The main thread skips the calls that have passed meanwhile and takes the new version over.
-5. 120 ms later, unless another save came, the worker compiles the whole score. It replaces the part at the same call. The
-   two can differ by one call because of rounding, so the call whose registers fit best is taken.
+5. 120 ms later, unless another save came, the worker compiles the whole score. It replaces the part at the same bar and
+   beat. On the bundled examples both make the same writes from there; only the constant writes of silent voices differ.
 
 If the whole compile finds a mistake that the part does not have, the last version that was compiled whole returns.
 
@@ -105,8 +105,8 @@ another `Host` or a foreign `Origin` gets status 403. No file of the user is ser
 
 ## Measured reaction time
 
-`scripts/measure-live.mjs` plays into a PulseAudio null sink, records its monitor, and finds the first sample that differs
-from the sound of the unedited score. The results are in [Performance](../performance.md#reaction-time-of-live): 183 to
+`scripts/measure-live.mjs` plays into a PulseAudio null sink, records its monitor, and finds the first place
+that differs from the sound of the unedited score. The results are in [Performance](../performance.md#reaction-time-of-live): 183 to
 223 ms through `paplay` and 245 to 274 ms through Chrome, at a load average of 5 to 8.
 
 | Step | Typical time |

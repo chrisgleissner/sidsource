@@ -1,7 +1,7 @@
 // Time from a save to changed sound, measured at the end of the chain: `sidwave live` plays into a PulseAudio null sink
 // of its own, whose monitor is recorded. The recording is compared with the sound of the unedited score, so the first
 // sample that differs is the first sound of the edit. Linux only. Usage, after `npm run build`:
-//   node scripts/measure-live.mjs [paplay|browser] [rounds]
+//   node scripts/measure-live.mjs [paplay|browser] [rounds] [seconds before the save]
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const { playLive } = await import("../sidwave/dist/play/index.js");
-const [route = "paplay", rounds = "3"] = process.argv.slice(2);
+const [route = "paplay", rounds = "3", wait = "8"] = process.argv.slice(2);
 const RATE = 44_100;
 const source = join(root, "sidwave/data/sound/examples/chiptune_drive.yaml");
 const EDITS = {
@@ -71,7 +71,7 @@ try {
       await page.goto(events[0].url);
       await page.click("#start");
     }
-    await delay(8000 + Math.random() * 1000);
+    await delay(Number(wait) * 1000 + Math.random() * 1000);
     const saved = performance.now();
     writeFileSync(score, edit(original));
     await delay(1500);
@@ -96,11 +96,20 @@ try {
       for (let i = 0; i < 4000 && error < best; i += 7) error += Math.abs(expected[at + i] - heard[mark + i]);
       if (error < best) { best = error; offset = at; }
     }
-    let first = mark;
-    while (first < heard.length && Math.abs(heard[first] - expected[offset + first - mark]) < 300) first++;
+    // The writes of two compiles of the same music can be a fraction of a millisecond apart, so one sample proves nothing:
+    // the change is where the mean difference of 3 ms exceeds that of the 300 ms before the save five times.
+    const block = 128;
+    const difference = (from) => {
+      let sum = 0;
+      for (let i = from; i < from + block; i++) sum += Math.abs(heard[i] - expected[offset + i - mark]);
+      return sum / block;
+    };
+    let usual = 100, first = mark;
+    for (; timeOf(first + block) < saved - 50; first += block) usual = Math.max(usual, difference(first));
+    while (first + block < heard.length && difference(first) < 5 * usual) first += block;
     if (events.some((event) => event.type === "error")) throw new Error(JSON.stringify(events.find((event) => event.type === "error")));
     const said = events.filter((event) => event.type === "playing").at(-1);
-    console.log(JSON.stringify({ route, edit: name, heardMs: Math.round(timeOf(first) - saved), commandSaysMs: said?.latencyMs, buildMs: said?.buildMs, underruns: events.at(-1)?.result?.underruns, match: Math.round(best / 572), load: Math.round(loadavg()[0]) }));
+    console.log(JSON.stringify({ route, edit: name, heardMs: Math.round(timeOf(first) - saved), commandSaysMs: said?.latencyMs, buildMs: said?.buildMs, underruns: events.at(-1)?.result?.underruns, usualDifference: Math.round(usual), load: Math.round(loadavg()[0]) }));
   }
 } finally {
   await browser?.close();

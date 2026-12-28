@@ -85,17 +85,6 @@ export class VersionLog {
     return events;
   }
 
-  /** Remembers this place; the returned function comes back to it. */
-  mark(): () => void {
-    const { call } = this, registers = [...this.registers], chunks = [...this.chunks];
-    return () => {
-      this.call = call;
-      this.registers.clear();
-      for (const [address, value] of registers) this.registers.set(address, value);
-      this.chunks.splice(0, this.chunks.length, ...chunks);
-    };
-  }
-
   /** Makes the calls before `call` without a use of their writes. False when they are not all known. */
   skipTo(call: number): boolean {
     while (this.call < call) if (!this.next()) return false;

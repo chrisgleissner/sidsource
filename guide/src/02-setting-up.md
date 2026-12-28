@@ -36,8 +36,8 @@ within a fraction of a second, and the tune goes on at the same bar and beat. A 
 same way, so you can adjust a bass line in bar 40 while bar 40 plays. A note that did not change sounds on.
 
 | To | Add |
-|------------------------------|----------------------------------------|
-| repeat one section while you work on it | `--loop-section chorus` |
+|------------------------|----------------------------------------|
+| repeat one section | `--loop-section chorus` |
 | start at a bar | `--from-bar 17` |
 | hear some voices only | `--solo 1,2` |
 

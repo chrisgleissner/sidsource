@@ -123,19 +123,7 @@ export async function playLive(options: LiveOptions): Promise<LiveSummary> {
       // A version that has played before may be in a later pass.
       if (map.loopCall !== undefined && call < version.log.call - 2) call += Math.ceil((version.log.call - 2 - call) / (map.calls - map.loopCall)) * (map.calls - map.loopCall);
       call = Math.max(call, version.log.call);
-      if (!version.log.skipTo(Math.max(version.log.call, call - 1))) return false;
-      // The same music compiled whole and in part can be one call apart: take the call whose registers fit best.
-      if (current && version.message.id === current.message.id) {
-        const registers = current.log.registers;
-        let best = Infinity;
-        let choose = version.log.mark();
-        for (let candidate = version.log.call; candidate <= call + 1; candidate++) {
-          const distance = registerChanges(registers, version.log.registers).length;
-          if (distance < best) { best = distance; choose = version.log.mark(); }
-          if (!version.log.next()) break;
-        }
-        choose();
-      } else if (!version.log.skipTo(call)) return false;
+      if (!version.log.skipTo(call)) return false;
     }
     const key = `${clock} ${chipKey(sid)}`;
     if (!pump || key !== chips) {

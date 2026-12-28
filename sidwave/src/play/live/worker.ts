@@ -83,7 +83,7 @@ function parse(text: string, files: Map<string, string>): ParsedSidwave {
 function compile(doc: ParsedSidwave, text: string, stage: "part" | "whole", at: MusicalPosition): Omit<VersionMessage, "id" | "buildMs"> & { trace: PlayerTrace; calls: number } {
   const { fromBar: _start, ...selection } = setup.selection;
   const part = stage === "part" ? { fromBar: at.bar, sections: PART_SECTIONS } : {};
-  const tune = buildPlayTune({ kind: "score", format: "sidwave", doc, notes: [] }, { ...selection, ...part, target: "local", loop: setup.loop });
+  const tune = buildPlayTune({ kind: "score", format: "sidwave", doc, notes: [] }, { ...selection, ...part, target: "local", loop: setup.loop, noSamples: true });
   if (!tune.sid) throw new Error(tune.sidUnavailable ?? "the score cannot be a SID file");
   const { doc: played, bars } = tune.score!;
   const map = barMap(played, bars, tune.loop);
