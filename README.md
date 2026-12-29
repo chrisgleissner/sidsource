@@ -2,6 +2,8 @@
 
 **Compose for the Commodore 64.** Write your notes as plain text, hear them on your computer, and play the finished tune on a C64.
 
+**[Listen](https://chrisgleissner.github.io/sidsource/#songs)** · **[First tune](https://chrisgleissner.github.io/sidsource/#first-tune)** · **[User's Guide](https://chrisgleissner.github.io/sidsource/guide/)** · **[Cheat sheet](sidsource/data/sound/sidsource-quick.md)** · **[Language specification](sidsource/data/sound/sidsource.md)**
+
 SIDSource was called SIDWave up to version 0.17.0. Existing scores still work.
 
 [![CI](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml)
@@ -9,8 +11,6 @@ SIDSource was called SIDWave up to version 0.17.0. Existing scores still work.
 [![Licence: GPL-2.0-or-later with the SIDSource Player Exception](https://img.shields.io/badge/licence-GPL--2.0%2B%20with%20Player%20Exception-blue.svg)](sidsource/LICENSE-EXCEPTION.md)
 
 [![Three oscilloscope traces, one for each SID voice, above the notes each voice is playing](doc/media/sidsource.gif)](https://chrisgleissner.github.io/sidsource/)
-
-**[Listen](https://chrisgleissner.github.io/sidsource/#songs)** · **[First tune](https://chrisgleissner.github.io/sidsource/#first-tune)** · **[User's Guide](https://chrisgleissner.github.io/sidsource/guide/)** · **[Cheat sheet](sidsource/data/sound/sidsource-quick.md)** · **[Language specification](sidsource/data/sound/sidsource.md)**
 
 ## Start here
 
