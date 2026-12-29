@@ -146,9 +146,9 @@ Your editor can use the [JSON schema](sidsource/data/sound/sidsource.schema.json
 
 Tell me what you are composing, what is missing or what broke: [report a problem or request a feature](https://github.com/chrisgleissner/sidsource/issues/new/choose). To work on SIDSource itself, see [development](doc/development.md).
 
-## Standing on
+## Acknowledgements
 
-SIDSource builds on [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) (Simon White, Antti Lankila, Leandro Nini) with reSIDfp and SIDLite, from [reSID](https://github.com/libsidplayfp/resid) (Dag Lem), on [yaml](https://github.com/eemeli/yaml), and on two libraries by the same author: [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm) and [6502-toolkit](6502-toolkit/README.md) (MIT).
+SIDSource is built with [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) (Simon White, Antti Lankila, Leandro Nini) and its reSIDfp and SIDLite engines, [reSID](https://github.com/libsidplayfp/resid) (Dag Lem), [yaml](https://github.com/eemeli/yaml), [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm) and [6502-toolkit](6502-toolkit/README.md).
 
 ## Licence
 

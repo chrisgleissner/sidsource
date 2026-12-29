@@ -87,7 +87,7 @@ test("the page and the README credit every dependency of the package", () => {
   const { dependencies } = JSON.parse(read("sidsource/package.json"));
   const page = read("site/src/index.html");
   const credits = page.slice(page.indexOf('id="credits"'), page.indexOf("</main>"));
-  const standing = read("README.md").split("## Standing on")[1]?.split("\n## ")[0] ?? "";
+  const standing = read("README.md").split("## Acknowledgements")[1]?.split("\n## ")[0] ?? "";
   for (const name of Object.keys(dependencies)) {
     assert.ok(credits.includes(`>${name}</a>`), `the page credits ${name}`);
     assert.ok(standing.includes(`[${name}]`), `the README credits ${name}`);
