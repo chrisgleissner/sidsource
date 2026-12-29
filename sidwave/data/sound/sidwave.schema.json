@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chrisgleissner/sidsource/main/sidwave/data/sound/sidwave.schema.json",
+  "description": "The former URL of the SIDSource schema. Editors that are configured with it keep validating.",
+  "$ref": "https://raw.githubusercontent.com/chrisgleissner/sidsource/main/sidsource/data/sound/sidsource.schema.json"
+}
