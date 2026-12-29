@@ -1,4 +1,4 @@
-# <img src="site/assets/icon.svg" alt="" width="34" height="34" align="top"> SIDSource
+# <img src="doc/media/mark.svg" alt="" width="20" height="20"> SIDSource
 
 **Compose for the Commodore 64.** Write your notes as plain text, hear them on your computer, and play the finished tune on a C64.
 
