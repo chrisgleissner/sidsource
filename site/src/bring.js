@@ -7,7 +7,7 @@ import { blocks, playingLines } from "./lines.js";
 const SHOWN = 5;
 const RECOVER_SECONDS = 10;
 const RECOVER_TIMEOUT = 30_000;
-const CLI = "try sidwave reconstruct --audible file.sid";
+const CLI = "try sidsource reconstruct --audible file.sid";
 
 export function createBring({ player, fail, download }) {
   const $ = (selector) => document.querySelector(selector);
@@ -168,7 +168,7 @@ export function createBring({ player, fail, download }) {
       if (turn !== asked) return;
       stopRecovery();
       if (extension === ".sid") say(`Could not recover this SID file, so ${CLI} on the command line.`, true);
-      else say(`SIDWave cannot read ${file} as a ${LABELS[format].name} file.`, true);
+      else say(`SIDSource cannot read ${file} as a ${LABELS[format].name} file.`, true);
     }
   }
 
@@ -202,7 +202,7 @@ export function createBring({ player, fail, download }) {
       say("Compiled.");
       return built;
     } catch (error) {
-      if (turn === asked && source === editor.value) say(`The compiler stopped: ${error.message.replace(/^Invalid SIDWAVE at /, "")}`, true);
+      if (turn === asked && source === editor.value) say(`The compiler stopped: ${error.message.replace(/^Invalid SIDSOURCE at /, "")}`, true);
       return undefined;
     }
   }

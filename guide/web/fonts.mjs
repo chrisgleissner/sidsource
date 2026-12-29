@@ -34,7 +34,7 @@ export async function writeWoff2(input, output, subset, family) {
 }
 
 export async function buildGuideFonts(pages, source, target) {
-  const siteText = "Skip to the text SIDWave User's Guide First tune GitHub Contents PDF Player Play the whole tune Stop Playing Loading the compiler and the SID engine… The sound engine stopped could not be loaded";
+  const siteText = "Skip to the text SIDSource User's Guide First tune GitHub Contents PDF Player Play the whole tune Stop Playing Loading the compiler and the SID engine… The sound engine stopped could not be loaded";
   const subset = characterSet(siteText + pages.flatMap((html) => [...visibleText(parse(html))]).join(""));
   mkdirSync(target, { recursive: true });
   cpSync(join(source, "LICENSE.txt"), join(target, "LICENSE.txt"));
@@ -45,7 +45,7 @@ export async function buildGuideFonts(pages, source, target) {
   })) {
     for (const style of styles) {
       await writeWoff2(join(source, `IBMPlex${face}-${style}.ttf`),
-        join(target, `guide-${face.toLowerCase()}-${style.toLowerCase()}.woff2`), subset, `SIDWave Guide ${face}`);
+        join(target, `guide-${face.toLowerCase()}-${style.toLowerCase()}.woff2`), subset, `SIDSource Guide ${face}`);
     }
   }
 }

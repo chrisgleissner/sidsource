@@ -11,7 +11,7 @@ This is an *arpeggio*.
 {{score 08-arpeggio.yaml}}
 
 ``` sh
-sidwave play 08-arpeggio.yaml
+sidsource play 08-arpeggio.yaml
 ```
 
 `D4:m` plays a D minor chord rooted at D4. After the colon, `m` means minor and an empty suffix means major.
@@ -58,7 +58,7 @@ pattern length for that entry. `bend` moves to one pitch or through a series of 
 from a given pitch to the written note. `trill` alternates with another note at `rate` notes per beat.
 
 ``` sh
-sidwave play 08-harbour-lights.yaml
+sidsource play 08-harbour-lights.yaml
 ```
 
 {{experiment fast-trill}}
@@ -77,7 +77,7 @@ tempo.
 
 A wave table step with a relative pitch can keep pitch modulation. An absolute pitch suppresses vibrato and slides
 for that step. `MOD-DEAD` flags modulation on a table that ends on a fixed pitch. The reference lists the
-restrictions for [bends and slides]({{repo}}/sidwave/data/sound/sidwave.md#grace-notes-trills-rolls-and-bends).
+restrictions for [bends and slides]({{repo}}/sidsource/data/sound/sidsource.md#grace-notes-trills-rolls-and-bends).
 
 `depth` of a vibrato is in semitones, 0.03 to 6. On the highest notes of the chip the limit is smaller: 0.54 on A#7
 on PAL.

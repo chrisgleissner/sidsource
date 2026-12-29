@@ -81,10 +81,10 @@ function version(song, step) {
     .filter(([name]) => used.has(name)).map(([name, instrument]) => [name, keep(instrument, step)]));
   const section = keep(whole.sections[PASSAGE], step);
   section.layers = Object.fromEntries(Object.entries(section.layers).filter(([key]) => step > 1 || key === "v3"));
-  const { sidwave, title, tempo, mode, speed } = whole;
+  const { sidsource, title, tempo, mode, speed } = whole;
   const sids = whole.sids.map((sid) => keep(sid, step));
   return {
-    sidwave, title, tempo, mode, speed, sids, instruments,
+    sidsource, title, tempo, mode, speed, sids, instruments,
     ...(step >= 4 ? { kit: Object.fromEntries(Object.entries(kit).filter(([, name]) => used.has(name))) } : {}),
     voices, sections: { [PASSAGE]: section }, timeline: whole.timeline,
   };

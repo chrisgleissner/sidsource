@@ -1,21 +1,21 @@
-import { parseSidwave } from "../../sidwave/dist/sidwave.js";
-import { arrangeSidwave, compileSidwaveToPrg, compileSidwaveToSid, planSidwaveSidExport } from "../../sidwave/dist/sidwaveCompiler.js";
+import { parseSidSource } from "../../sidsource/dist/sidsource.js";
+import { arrangeSidSource, compileSidSourceToPrg, compileSidSourceToSid, planSidSourceSidExport } from "../../sidsource/dist/sidSourceCompiler.js";
 import { scoreMap } from "./score-map.js";
 
 export function build(source, { plain = false } = {}) {
-  const doc = parseSidwave(source);
-  const result = compileSidwaveToPrg(doc);
+  const doc = parseSidSource(source);
+  const result = compileSidSourceToPrg(doc);
   let sid;
   if (plain) {
-    const plan = planSidwaveSidExport(doc);
-    const prg = plan.doc === doc ? result.prg : compileSidwaveToPrg(plan.doc).prg;
-    ({ sid } = compileSidwaveToSid(plan.doc, prg, { plan }));
+    const plan = planSidSourceSidExport(doc);
+    const prg = plan.doc === doc ? result.prg : compileSidSourceToPrg(plan.doc).prg;
+    ({ sid } = compileSidSourceToSid(plan.doc, prg, { plan }));
   } else {
-    ({ sid } = compileSidwaveToSid(doc, result.prg));
+    ({ sid } = compileSidSourceToSid(doc, result.prg));
   }
   let map;
   try {
-    if (!plain) map = scoreMap(doc, arrangeSidwave(doc));
+    if (!plain) map = scoreMap(doc, arrangeSidSource(doc));
   } catch {
     map = undefined; // the lit score is a view; the tune plays without it
   }

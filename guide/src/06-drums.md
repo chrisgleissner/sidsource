@@ -74,8 +74,8 @@ The intro plays bass alone. The ending plays without drums. `end` holds notes th
 beats, releases them and stops. Run these commands with the full file.
 
 ``` sh
-sidwave play 06-lantern-road.yaml
-sidwave compile 06-lantern-road.yaml -o lantern-road.prg
+sidsource play 06-lantern-road.yaml
+sidsource compile 06-lantern-road.yaml -o lantern-road.prg
 ```
 
 ::: depth

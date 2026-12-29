@@ -14,11 +14,11 @@ The [score reference](#score-ultimate-audio-sampler) describes it.
 {{score 12-drums.yaml defs}}
 
 ``` sh
-sidwave play 12-drums.yaml
+sidsource play 12-drums.yaml
 ```
 
 `rate` counts values per second. `defs` names the samples. Inside a definition, `kit: kick` selects a sound
-SIDWave generates. To use a recording, replace `{ kit: hat }` with `{ file: anvil.wav }` and save the WAV
+SIDSource generates. To use a recording, replace `{ kit: hat }` with `{ file: anvil.wav }` and save the WAV
 beside the score. The top-level `kit` maps letters to the named samples.
 
 {{score 12-drums.yaml voice}}
@@ -39,8 +39,8 @@ beside the score. The top-level `kit` maps letters to the named samples.
 Sustain (`s`) ranges from 0 to 1.
 
 ``` sh
-sidwave play 12-workshop.yaml
-sidwave compile 12-workshop.yaml -o workshop.prg
+sidsource play 12-workshop.yaml
+sidsource compile 12-workshop.yaml -o workshop.prg
 ```
 
 {{experiment harmonic-anvil}}

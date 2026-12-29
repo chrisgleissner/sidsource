@@ -5,7 +5,7 @@ import { createPlayer } from "./player.js";
 
 const player = createPlayer();
 // Read by the tests: they need to know that something audible left the output.
-window.sidwavePlayer = player;
+window.sidSourcePlayer = player;
 
 const entries = new Map(); // listing id → { button, status, label, name, score }
 let wanted; // the listing clicked last; an earlier one that is still compiling is dropped

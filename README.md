@@ -1,12 +1,14 @@
-# SIDWave
+# SIDSource
 
 **Compose for the Commodore 64.** Write your notes as plain text, hear them on your computer, and play the finished tune on a C64.
 
-[![CI](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml)
-[![npm](https://img.shields.io/npm/v/sidwave?label=sidwave)](https://www.npmjs.com/package/sidwave)
-[![Licence: GPL-2.0-or-later with the SIDWave Player Exception](https://img.shields.io/badge/licence-GPL--2.0%2B%20with%20Player%20Exception-blue.svg)](sidwave/LICENSE-EXCEPTION.md)
+SIDSource was called SIDWave up to version 0.17.0. Existing scores still work.
 
-[![Three oscilloscope traces, one for each SID voice, above the notes each voice is playing](doc/media/sidwave.gif)](https://chrisgleissner.github.io/sidwave/)
+[![CI](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml)
+[![npm](https://img.shields.io/npm/v/sidsource?label=sidsource)](https://www.npmjs.com/package/sidsource)
+[![Licence: GPL-2.0-or-later with the SIDSource Player Exception](https://img.shields.io/badge/licence-GPL--2.0%2B%20with%20Player%20Exception-blue.svg)](sidsource/LICENSE-EXCEPTION.md)
+
+[![Three oscilloscope traces, one for each SID voice, above the notes each voice is playing](doc/media/sidsource.gif)](https://chrisgleissner.github.io/sidsource/)
 
 ## Start here
 
@@ -14,16 +16,16 @@ No C64 needed, and nothing to install.
 
 | | |
 |---|---|
-| 🎵 **[Listen](https://chrisgleissner.github.io/sidwave/#songs)** | Play the example songs and see how they are written. |
-| ✏️ **[Your first tune in five minutes](https://chrisgleissner.github.io/sidwave/#first-tune)** | Interactive: play a note, make a melody, add drums and bass, download it. |
-| 📖 **[User's Guide](https://chrisgleissner.github.io/sidwave/guide/)** | The full tutorial, from first note to filters, drums and games. Press Play on the examples. |
-| 📄 **[User's Guide as PDF](https://chrisgleissner.github.io/sidwave/guide/sidwave-users-guide.pdf)** | The same book, to print or read offline. |
+| 🎵 **[Listen](https://chrisgleissner.github.io/sidsource/#songs)** | Play the example songs and see how they are written. |
+| ✏️ **[Your first tune in five minutes](https://chrisgleissner.github.io/sidsource/#first-tune)** | Interactive: play a note, make a melody, add drums and bass, download it. |
+| 📖 **[User's Guide](https://chrisgleissner.github.io/sidsource/guide/)** | The full tutorial, from first note to filters, drums and games. Press Play on the examples. |
+| 📄 **[User's Guide as PDF](https://chrisgleissner.github.io/sidsource/guide/sidsource-users-guide.pdf)** | The same book, to print or read offline. |
 
-| [![The interactive first tune lesson: three steps, a Play button and an editable score](doc/media/first-tune.png)](https://chrisgleissner.github.io/sidwave/#first-tune) | [![A chapter of the User's Guide with a playable listing](doc/media/users-guide.png)](https://chrisgleissner.github.io/sidwave/guide/04-first-tune.html) |
+| [![The interactive first tune lesson: three steps, a Play button and an editable score](doc/media/first-tune.png)](https://chrisgleissner.github.io/sidsource/#first-tune) | [![A chapter of the User's Guide with a playable listing](doc/media/users-guide.png)](https://chrisgleissner.github.io/sidsource/guide/04-first-tune.html) |
 |:-:|:-:|
 | Try it | Learn it |
 
-## Why compose with SIDWave
+## Why compose with SIDSource
 
 **New to composing?**
 
@@ -41,7 +43,7 @@ No C64 needed, and nothing to install.
 ## This is a tune
 
 ```yaml
-sidwave: 1.8
+sidsource: 1.8
 title: A melody
 tempo: 107.41
 voices:
@@ -66,9 +68,9 @@ Use Node.js 22.12 or later. On Linux, if you have no audio player, install `apla
 
 <!-- first-path -->
 ```sh
-npm install sidwave
-npx sidwave examples chiptune_drive -o .
-npx sidwave play chiptune_drive.yaml
+npm install sidsource
+npx sidsource examples chiptune_drive -o .
+npx sidsource play chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
@@ -77,7 +79,7 @@ and beat. On macOS and Windows, click "Start the sound" on the page that opens. 
 
 <!-- first-path -->
 ```sh
-npx sidwave live chiptune_drive.yaml
+npx sidsource live chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
@@ -85,13 +87,13 @@ Make `chiptune_drive.prg` for a C64 or VICE.
 
 <!-- first-path -->
 ```sh
-npx sidwave compile chiptune_drive.yaml
+npx sidsource compile chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
 ## Go further
 
-[Eight lessons](sidwave/doc/tutorial.md) · [Command line](sidwave/doc/command-line.md) · [Games](sidwave/doc/game.md) · [Import and export](sidwave/doc/interchange.md) · [Analysis](sidwave/doc/analysis.md) · [TypeScript library](sidwave/doc/library.md) · [Limitations](sidwave/doc/limitations.md)
+[Eight lessons](sidsource/doc/tutorial.md) · [Command line](sidsource/doc/command-line.md) · [Games](sidsource/doc/game.md) · [Import and export](sidsource/doc/interchange.md) · [Analysis](sidsource/doc/analysis.md) · [TypeScript library](sidsource/doc/library.md) · [Limitations](sidsource/doc/limitations.md)
 
 Before 1.0.0, a minor release may break things.
 
@@ -102,6 +104,6 @@ Before 1.0.0, a minor release may break things.
 
 ## Licence
 
-`sidwave` is GPL-2.0-or-later with the [SIDWave Player Exception](sidwave/LICENSE-EXCEPTION.md): you may release compiled tunes and games under any terms. Read the [licensing notes](sidwave/doc/licensing.md). The [6502-toolkit](6502-toolkit/README.md) is MIT. See [LICENSES.md](LICENSES.md).
+`sidsource` is GPL-2.0-or-later with the [SIDSource Player Exception](sidsource/LICENSE-EXCEPTION.md): you may release compiled tunes and games under any terms. Read the [licensing notes](sidsource/doc/licensing.md). The [6502-toolkit](6502-toolkit/README.md) is MIT. See [LICENSES.md](LICENSES.md).
 
-To work on SIDWave, see [development](doc/development.md).
+To work on SIDSource, see [development](doc/development.md).

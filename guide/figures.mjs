@@ -10,20 +10,20 @@ import { join } from "node:path";
 import { workerData } from "node:worker_threads";
 import { parse as parseYaml } from "yaml";
 
-import { parseSidwave } from "../sidwave/dist/sidwave.js";
-import { compileSidwaveBytes } from "../sidwave/dist/sidwaveOps.js";
-import { RELEASE_MS } from "../sidwave/dist/sidwaveLint.js";
-import { createLibsidplayfpEngine } from "../sidwave/dist/engine/libsidplayfp.js";
-import { exportEvents } from "../sidwave/dist/interchange/events.js";
-import { keepVoices } from "../sidwave/dist/interchange/stems.js";
-import { MODERN_LIBRARY } from "../sidwave/dist/sidwaveInstrumentLibrary.js";
-import { Cpu6502 } from "../sidwave/dist/sidwaveEmulator.js";
-import { compileSidwave } from "../sidwave/dist/sidwaveGame.js";
+import { parseSidSource } from "../sidsource/dist/sidsource.js";
+import { compileSidSourceBytes } from "../sidsource/dist/sidSourceOps.js";
+import { RELEASE_MS } from "../sidsource/dist/sidSourceLint.js";
+import { createLibsidplayfpEngine } from "../sidsource/dist/engine/libsidplayfp.js";
+import { exportEvents } from "../sidsource/dist/interchange/events.js";
+import { keepVoices } from "../sidsource/dist/interchange/stems.js";
+import { MODERN_LIBRARY } from "../sidsource/dist/sidSourceInstrumentLibrary.js";
+import { Cpu6502 } from "../sidsource/dist/sidSourceEmulator.js";
+import { compileSidSource } from "../sidsource/dist/sidSourceGame.js";
 import { changedScore, EXPERIMENTS } from "./experiments.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const SCORES = join(HERE, "scores");
-const BIN = join(HERE, "..", "sidwave", "bin", "sidwave.js");
+const BIN = join(HERE, "..", "sidsource", "bin", "sidsource.js");
 
 export const VOICE = { 1: "#1F6FA5", 2: "#BD5F14", 3: "#8A3D78" };
 const INK = "#1C1B19", MUTED = "#6E6A61", RULE = "#DCD6CA", PANEL = "#F3EFE6";
@@ -83,7 +83,7 @@ const engine = createLibsidplayfpEngine({ emulation: "residfp" });
 const registerEngine = createLibsidplayfpEngine({ emulation: "sidlite" });
 
 function sidBytes(yaml, song) {
-  return compileSidwaveBytes(typeof yaml === "string" ? parseSidwave(yaml) : yaml, { format: "sid", song }).bytes;
+  return compileSidSourceBytes(typeof yaml === "string" ? parseSidSource(yaml) : yaml, { format: "sid", song }).bytes;
 }
 
 async function render(yaml, seconds, song) {
@@ -104,7 +104,7 @@ async function trace(yaml, seconds, { song, sid = 0 } = {}) {
 
 /** One held note on voice 1 with the given instrument fields. */
 function note(instrument, pitch, beats, rest = 0, lead = 0) {
-  return `sidwave: 1.8
+  return `sidsource: 1.8
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580" }]
 player: { soft_start: false }
@@ -154,7 +154,7 @@ const noteName = (midi) => `${NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
 function scoreFigure(file, bars, voices) {
   const yaml = readFileSync(join(SCORES, file), "utf8");
   const raw = parseYaml(yaml);
-  const events = exportEvents(parseSidwave(yaml));
+  const events = exportEvents(parseSidSource(yaml));
   const left = 0, barWidth = (WIDTH - left) / bars;
   const panel = 27;
   const drawing = new Drawing(voices.length * (panel + 7) + 4);
@@ -203,7 +203,7 @@ async function voiceTraces(file, voices, seconds, from = 0) {
 
 /** Each voice of a score as `render --stems` writes it: for copies, which are silent without their source. */
 function stemTraces(file, voices, seconds, from = 0) {
-  const dir = mkdtempSync(join(tmpdir(), "sidwave-guide-"));
+  const dir = mkdtempSync(join(tmpdir(), "sidsource-guide-"));
   const run = spawnSync(process.execPath, [BIN, "render", join(SCORES, file), "--stems", "-o", dir, "--seconds", String(from + seconds)], { encoding: "utf8" });
   if (run.status !== 0) throw new Error(run.stderr);
   const drawing = new Drawing(voices.length * 19 + 6);
@@ -439,7 +439,7 @@ function drumGrid() {
  * first and are not shown; `keep` limits the lines shown for each command.
  */
 function terminal(files, commands, { setup = [], keep = Infinity, drop } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "sidwave-guide-"));
+  const dir = mkdtempSync(join(tmpdir(), "sidsource-guide-"));
   for (const [from, to, edit] of files) {
     if (edit) writeFileSync(join(dir, to), edit(readFileSync(join(SCORES, from), "utf8")));
     else copyFileSync(join(SCORES, from), join(dir, to));
@@ -448,7 +448,7 @@ function terminal(files, commands, { setup = [], keep = Infinity, drop } = {}) {
   for (const args of setup) tool(args);
   const lines = [];
   for (const args of commands) {
-    lines.push({ text: `$ sidwave ${args.join(" ")}`, bold: true });
+    lines.push({ text: `$ sidsource ${args.join(" ")}`, bold: true });
     const run = tool(args);
     const output = `${run.stdout}${run.stderr}`.replaceAll(`${realpathSync(dir)}/`, "").replaceAll(`${dir}/`, "").trimEnd().split("\n");
     const shown = output.filter((line) => !drop?.test(line));
@@ -628,7 +628,7 @@ async function librarySounds() {
 const scoreSource = (file) => readFileSync(join(SCORES, file), "utf8");
 
 function convertedScore(format) {
-  const dir = mkdtempSync(join(tmpdir(), "sidwave-guide-conversion-"));
+  const dir = mkdtempSync(join(tmpdir(), "sidsource-guide-conversion-"));
   const module = `lantern.${format}`;
   for (const args of [
     ["convert", join(SCORES, "06-lantern-road.yaml"), module, "--verify"],
@@ -642,7 +642,7 @@ function convertedScore(format) {
 
 /** Trace the actual game entry points, sampling the SID at each play call. */
 function effectTrace(yaml, name, seconds) {
-  const { combined, combinedOrigin, contract } = compileSidwave(parseSidwave(yaml), { target: "game", origin: 0x2000, measure: false });
+  const { combined, combinedOrigin, contract } = compileSidSource(parseSidSource(yaml), { target: "game", origin: 0x2000, measure: false });
   const effect = contract.effects?.find((item) => item.name === name);
   if (!effect) throw new Error(`Missing game effect: ${name}`);
   const { init, play, sfx } = contract.entryPoints;
@@ -712,7 +712,7 @@ async function experimentSeries(yaml, experiment) {
   }
   if (wave || audio || spectrum) {
     const voice = wave || audio || spectrum;
-    const score = voice === true ? yaml : keepVoices(parseSidwave(yaml), new Set([voice].flat()));
+    const score = voice === true ? yaml : keepVoices(parseSidSource(yaml), new Set([voice].flat()));
     const samples = (await render(score, end + 0.02, song)).subarray(Math.round(from * RATE), Math.round(end * RATE));
     const colourVoice = voice === true ? 1 : [voice].flat().at(-1);
     if (spectrum) return [{ voice: colourVoice, values: bandLevels(samples, range) }];

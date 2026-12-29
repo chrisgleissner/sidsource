@@ -3,9 +3,9 @@ flags:
     paths:
       - 6502-toolkit/src/
     carryforward: true
-  sidwave:
+  sidsource:
     paths:
-      - sidwave/src/
+      - sidsource/src/
     carryforward: true
 
 coverage:

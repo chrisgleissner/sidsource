@@ -7,9 +7,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const docs = ["README.md", "sidwave/README.md", "guide/src/02-setting-up.md", "site/src/index.html"];
+const docs = ["README.md", "sidsource/README.md", "guide/src/02-setting-up.md", "site/src/index.html"];
 const win = process.platform === "win32";
-const work = mkdtempSync(join(tmpdir(), "sidwave-first-"));
+const work = mkdtempSync(join(tmpdir(), "sidsource-first-"));
 const bin = join(work, "bin");
 
 function commands(doc) {
@@ -44,7 +44,7 @@ using System.Diagnostics;
 using System.IO;
 class Capture {
   static void Main() {
-    string path = Path.Combine(Environment.GetEnvironmentVariable("SIDWAVE_CAPTURE"), Process.GetCurrentProcess().Id + ".pcm");
+    string path = Path.Combine(Environment.GetEnvironmentVariable("SIDSOURCE_CAPTURE"), Process.GetCurrentProcess().Id + ".pcm");
     using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) {
       var input = Console.OpenStandardInput();
       var buffer = new byte[8192];
@@ -62,7 +62,7 @@ class Capture {
     writeFileSync(join(bin, "paplay"), `#!/usr/bin/env node
 const fs = require("node:fs");
 const path = require("node:path");
-process.stdin.pipe(fs.createWriteStream(path.join(process.env.SIDWAVE_CAPTURE, process.pid + ".pcm")));
+process.stdin.pipe(fs.createWriteStream(path.join(process.env.SIDSOURCE_CAPTURE, process.pid + ".pcm")));
 `, { mode: 0o755 });
   }
 }
@@ -87,7 +87,7 @@ async function checkLive(command, cwd, env) {
 }\n`);
   const child = spawn(command, {
     // The stand-in for an audio program is used on every system; scripts/check-live.mjs covers the page.
-    cwd, shell: true, env: { ...env, SIDWAVE_PLAYER: "paplay", NODE_OPTIONS: `--require "${stop.replaceAll("\\", "/")}"` }, stdio: ["pipe", "pipe", "pipe"],
+    cwd, shell: true, env: { ...env, SIDSOURCE_PLAYER: "paplay", NODE_OPTIONS: `--require "${stop.replaceAll("\\", "/")}"` }, stdio: ["pipe", "pipe", "pipe"],
   });
   let output = "";
   child.stdout.setEncoding("utf8").on("data", (part) => { output += part; });
@@ -107,14 +107,14 @@ async function checkLive(command, cwd, env) {
     throw new Error(`live gave no ${what}: ${output}`);
   };
   try {
-    await waitFor(() => soundingFiles(env.SIDWAVE_CAPTURE) === 1, "sound");
+    await waitFor(() => soundingFiles(env.SIDSOURCE_CAPTURE) === 1, "sound");
     const score = join(cwd, command.split(" ").at(-1));
     const text = readFileSync(score, "utf8");
     const edited = text.replace(/^title:.*$/m, 'title: "Edited first path"');
     assert.notEqual(edited, text);
     writeFileSync(score, edited);
     await waitFor(() => /updated: Edited first path, bar /.test(output), "new version");
-    assert.equal(soundingFiles(env.SIDWAVE_CAPTURE), 1, "the stream was opened again");
+    assert.equal(soundingFiles(env.SIDSOURCE_CAPTURE), 1, "the stream was opened again");
   } finally {
     child.stdin.end();
     const timer = setTimeout(() => child.kill(), 10_000);
@@ -127,28 +127,28 @@ try {
   const first = commands(docs[0]);
   for (const doc of docs.slice(1)) assert.deepEqual(commands(doc), first, doc);
   if (win || process.platform === "darwin") {
-    const { findAudioPlayer } = await import("../sidwave/dist/play/local.js");
+    const { findAudioPlayer } = await import("../sidsource/dist/play/local.js");
     const native = findAudioPlayer(undefined, { env: { PATH: "", SystemRoot: process.env.SystemRoot } });
     assert.equal(native.name, win ? "powershell" : "afplay");
   }
   makePlayer();
   const env = { ...process.env, PATH: bin + delimiter + process.env.PATH, npm_config_audit: "false", npm_config_fund: "false" };
-  delete env.SIDWAVE_PLAYER;
+  delete env.SIDSOURCE_PLAYER;
   const [packed] = JSON.parse(checked(spawnSync(`npm pack --json --pack-destination "${work}"`, {
-    cwd: join(root, "sidwave"), shell: true, encoding: "utf8", env,
+    cwd: join(root, "sidsource"), shell: true, encoding: "utf8", env,
   })));
   const cwd = join(work, "project");
   mkdirSync(cwd);
   for (const [i, command] of first.entries()) {
-    env.SIDWAVE_CAPTURE = join(cwd, `audio-${i}`);
-    mkdirSync(env.SIDWAVE_CAPTURE);
-    if (command.startsWith("npx sidwave live ")) {
+    env.SIDSOURCE_CAPTURE = join(cwd, `audio-${i}`);
+    mkdirSync(env.SIDSOURCE_CAPTURE);
+    if (command.startsWith("npx sidsource live ")) {
       await checkLive(command, cwd, env);
     } else {
-      const run = command === "npm install sidwave" ? `npm install "${join(work, packed.filename)}"` : command;
+      const run = command === "npm install sidsource" ? `npm install "${join(work, packed.filename)}"` : command;
       checked(spawnSync(run, { cwd, shell: true, encoding: "utf8", env, timeout: 300_000 }));
-      if (command.startsWith("npx sidwave play ")) assert.ok(soundingFiles(env.SIDWAVE_CAPTURE), `Silent audio: ${command}`);
-      if (command.startsWith("npx sidwave compile ")) {
+      if (command.startsWith("npx sidsource play ")) assert.ok(soundingFiles(env.SIDSOURCE_CAPTURE), `Silent audio: ${command}`);
+      if (command.startsWith("npx sidsource compile ")) {
         const score = command.split(" ").at(-1);
         assert.ok(readFileSync(join(cwd, score.replace(/\.yaml$/, ".prg"))).length > 2);
       }

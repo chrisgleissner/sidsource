@@ -10,7 +10,7 @@ const $$ = (selector) => [...document.querySelectorAll(selector)];
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const player = createPlayer();
 // Read by the tests: they need to know that something audible left the output.
-window.sidwavePlayer = player;
+window.sidSourcePlayer = player;
 
 // ---- the stage in the first view ------------------------------------------------------
 
@@ -238,7 +238,7 @@ async function compileEditor() {
     if (mine !== step || source !== editor.value) return undefined;
     status.classList.add("error");
     const where = error.path ? ` at ${error.path.replace(/^\$\.?/, "") || "the top of the score"}` : "";
-    const message = error.message.replace(/^Invalid SIDWAVE at [^:]*:\s*/, "");
+    const message = error.message.replace(/^Invalid SIDSOURCE at [^:]*:\s*/, "");
     status.textContent = `The compiler stopped${where}: ${message}. Correct that place, or press “Undo my changes”.`;
     return undefined;
   }
@@ -339,7 +339,7 @@ function noteValues() {
   noteFields();
 }
 
-const noteScore = () => `sidwave: 1.8
+const noteScore = () => `sidsource: 1.8
 title: One bass note
 tempo: 60
 sids:
@@ -416,7 +416,7 @@ drawNote();
 
 const FRAMES = [25, 12, 6, 3, 2, 1];
 const chordLine = () => `chord: { type: arpeggio, notes: [C4, E4, G4], frame_rate: ${FRAMES[slider("speed")]} }`;
-const chordScore = () => `sidwave: 1.8
+const chordScore = () => `sidsource: 1.8
 title: One voice, a chord
 tempo: 60
 voices:

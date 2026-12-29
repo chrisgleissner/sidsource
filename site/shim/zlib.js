@@ -6,5 +6,5 @@ export const inflateSync = (bytes) => Buffer.from(unzlibSync(bytes));
 export const deflateSync = (bytes) => Buffer.from(zlibSync(bytes));
 export const inflateRawSync = (bytes) => Buffer.from(inflateRaw(bytes));
 export const crc32 = () => {
-  throw new Error("This feature needs the sidwave command line tool.");
+  throw new Error("This feature needs the sidsource command line tool.");
 };

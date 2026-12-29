@@ -11,7 +11,7 @@ A pulse table changes pulse width. A filter table controls the shared filter.
 {{score 10-wavetable.yaml}}
 
 ``` sh
-sidwave play 10-wavetable.yaml
+sidsource play 10-wavetable.yaml
 ```
 
 Each step holds its pitch for `frames` frames. `"+3"` is three semitones above the written note, and `loop: 0`
@@ -45,7 +45,7 @@ The bass line has a drum in it: `k&G1` plays the attack of the kit letter `k`, t
 on the same voice.
 
 ``` sh
-sidwave play 10-clockwork.yaml
+sidsource play 10-clockwork.yaml
 ```
 
 {{experiment skip-layered-kick}}

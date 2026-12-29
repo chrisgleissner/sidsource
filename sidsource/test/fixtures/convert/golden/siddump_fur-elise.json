@@ -1,0 +1,772 @@
+{
+ "siddump:fur-elise -> sidsource": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 172
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 172,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   }
+  ]
+ },
+ "siddump:fur-elise -> sid": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   }
+  ]
+ },
+ "siddump:fur-elise -> midi": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.989,
+    "compared": 174
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 174,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+   }
+  ]
+ },
+ "siddump:fur-elise -> musicxml": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.989,
+    "compared": 174
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 174,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend, glides, slides and vibrato are not written."
+   },
+   {
+    "stage": "write",
+    "code": "notation.durations",
+    "severity": "info",
+    "count": 1,
+    "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "A note that crosses a bar line is written as tied notes."
+   }
+  ]
+ },
+ "siddump:fur-elise -> goattracker": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.994,
+    "compared": 173
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 173,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "The note starts do not fall on a grid of 1 to 32 rows per beat; rows of 3 calls are used (5.333 rows per beat), and note starts and ends move by up to one call."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "info",
+    "count": 1,
+    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+   }
+  ]
+ },
+ "siddump:fur-elise -> furnace": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.994,
+    "compared": 173
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 173,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "siddump:fur-elise -> wav": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 17,
+    "message": "Only the first 1 s (17 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 21,
+    "message": "F-diff: the recovered score differs from the tune in 21 register-class differences over 17 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "audio.rendered",
+    "severity": "lost",
+    "count": 1,
+    "message": "The score is rendered to 1 s of audio; no notes, instruments or tempo remain in the file."
+   }
+  ]
+ },
+ "siddump:fur-elise -> prg": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   }
+  ]
+ },
+ "siddump:fur-elise -> events": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   }
+  ]
+ },
+ "siddump:fur-elise -> basic": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 13,
+    "message": "13 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.jiffy",
+    "severity": "approx",
+    "count": 7,
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 5 ms mean, 8 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 5 gate-offs shortly before the next note of a voice are written together with that note."
+   }
+  ]
+ },
+ "siddump:fur-elise -> cheesecutter": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.977,
+    "compared": 174
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 174,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 5,
+    "message": "The beat is not a whole number of rows of whole frames: the song uses a speed list of 5 row lengths (3, 3, 4, 3, 3 frames) with the mean 3.2 frames per row."
+   }
+  ]
+ },
+ "siddump:fur-elise -> sf2": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.977,
+    "compared": 174
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 174,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 5,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 5 row lengths (3, 3, 4, 3, 3 frames) with the mean 3.2 frames per row."
+   }
+  ]
+ },
+ "siddump:fur-elise -> sidwizard": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.994,
+    "compared": 173
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 173,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 25,
+    "message": "Only the first 4 s (25 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 41,
+    "message": "F-diff: the recovered score differs from the tune in 41 register-class differences over 25 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "write",
+    "code": "rows.one-call",
+    "severity": "info",
+    "count": 1,
+    "message": "Rows are one player call long (note starts and ends fall on odd calls): the module is correct but large and uses the fastest tempo."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "approx",
+    "count": 1,
+    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
+   }
+  ]
+ },
+ "siddump:fur-elise -> vice-dump": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "reconstruct.horizon",
+    "severity": "approx",
+    "count": 17,
+    "message": "Only the first 1 s (17 player calls) of the siddump trace were analysed."
+   },
+   {
+    "stage": "read",
+    "code": "reconstruct.fdiff",
+    "severity": "approx",
+    "count": 21,
+    "message": "F-diff: the recovered score differs from the tune in 21 register-class differences over 17 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "read",
+    "code": "trace.approximate",
+    "severity": "approx",
+    "count": 1,
+    "message": "siddump samples the registers once per frame: the order and cycles of writes inside a frame are invented, so hard restarts and short gate pulses are lost."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "trace.cycles",
+    "severity": "info",
+    "count": 1,
+    "message": "Cycle numbers are those of SIDSource's engine; a real VICE run of the same SID file starts with its own power-on delay."
+   }
+  ]
+ }
+}

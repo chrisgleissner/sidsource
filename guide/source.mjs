@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { EXPERIMENTS, experimentText } from "./experiments.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
-export const REPO = "https://github.com/chrisgleissner/sidwave/blob/main";
+export const REPO = "https://github.com/chrisgleissner/sidsource/blob/main";
 export const INDEX_ID = "word-index";
 
 export function chapters() {

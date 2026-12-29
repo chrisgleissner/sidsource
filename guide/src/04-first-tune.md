@@ -11,10 +11,10 @@ in the terminal. Leave it running while you edit the score. Each save is heard a
 {{score 04-melody.yaml}}
 
 ``` sh
-npx sidwave live melody.yaml
+npx sidsource live melody.yaml
 ```
 
-`sidwave: 1.8` names the score language version. `title` names the piece. `tempo` counts beats per minute.
+`sidsource: 1.8` names the score language version. `title` names the piece. `tempo` counts beats per minute.
 A *beat* is the steady pulse you tap your foot to. `sids` specifies one chip at the standard address `$D400`,
 using the newer SID model, `8580`.
 
@@ -40,7 +40,7 @@ So the first bar, `E5 ~ ~ A4 C5 ~ B4 A4`, is a long E lasting three entries, a s
 
 {{figure first-score: The first four bars. Above each bar is the text of the score, below it the notes the compiler made from it: a higher block is a higher note, a longer block a longer note.}}
 
-With bar lines present, SIDWave checks each bar's length. Delete one `~` in the third bar of `first` and save.
+With bar lines present, SIDSource checks each bar's length. Delete one `~` in the third bar of `first` and save.
 The terminal reports `group 3`, the third bar of that pattern. Restore the `~` and save before continuing.
 
 {{figure bar-error: The message for a bar that is half a beat short.}}
@@ -90,10 +90,10 @@ music: `mf` is medium loud and `ff` very loud. The answer is louder than the ope
 Save `melody.yaml` to hear the eight-bar tune. Press Ctrl-C in the terminal, then run the command below.
 
 ``` sh
-npx sidwave compile melody.yaml
+npx sidsource compile melody.yaml
 ```
 
-SIDWave writes `melody.prg` in the same folder. Open it in VICE or use the C64 steps in [Setting up](#setting-up)
+SIDSource writes `melody.prg` in the same folder. Open it in VICE or use the C64 steps in [Setting up](#setting-up)
 with this file.
 
 ## One thing to change {.unlisted}
@@ -109,7 +109,7 @@ A4 = 440 Hz is register 7493 (`$1D45`). Notes run from C0 to B7. The highest one
 A voice without instrument fields plays a pulse wave of width 2048, half of the 4096 steps, with ADSR `22A3`. Before
 each new note the player runs a hard restart of 2 frames. One PAL frame is 19.95 ms.
 
-At `tempo: 125.31` a beat is 24 frames and an entry of `length: 0.5` is 12 frames. SIDWave starts notes on player
+At `tempo: 125.31` a beat is 24 frames and an entry of `length: 0.5` is 12 frames. SIDSource starts notes on player
 calls. `lint` reports when a quarter of a beat does not fit a whole number of calls and gives nearby tempos that do.
 
 A level scales the sustain value that is written when a note starts: `mf` multiplies it by 10/15 and `ff` leaves it

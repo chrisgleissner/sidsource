@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { EXPORT, LABELS, OPEN } from "../offered.mjs";
-import { convert } from "../../sidwave/dist/interchange/convert.js";
-import { lossLines } from "../../sidwave/dist/interchange/lossLines.js";
+import { convert } from "../../sidsource/dist/interchange/convert.js";
+import { lossLines } from "../../sidsource/dist/interchange/lossLines.js";
 import { fixture } from "./fixtures.mjs";
 
 test.describe("the converters in the browser give the score of the command line", () => {
@@ -31,11 +31,11 @@ test.describe("bring a song you know", () => {
   opens("the example becomes a score that plays and is written again", async ({ page }) => {
     await page.goto("./");
     await page.locator("#example").click();
-    await expect(page.locator("#brought-score")).toHaveValue(/^sidwave: /m);
+    await expect(page.locator("#brought-score")).toHaveValue(/^sidsource: /m);
     await expect(page.locator("#losses-title")).toBeVisible();
     await page.locator("#brought-play").click();
     await expect.poll(() => page.evaluate(() => {
-      const player = window.sidwavePlayer;
+      const player = window.sidSourcePlayer;
       return player.current?.key === "brought" && player.state === "playing" && (player.frame?.peak ?? 0) > 0.01;
     })).toBe(true);
     const download = page.waitForEvent("download");
@@ -49,7 +49,7 @@ test.describe("bring a song you know", () => {
 
   opens("lists what a file loses on the way in, lost first and five at a time", async ({ page }) => {
     const { name, bytes } = await fixture("midi");
-    const { losses } = await convert(Uint8Array.from(bytes), { from: "midi", to: "sidwave", inputName: name });
+    const { losses } = await convert(Uint8Array.from(bytes), { from: "midi", to: "sidsource", inputName: name });
     const expected = lossLines(losses);
     expect(expected.length).toBeGreaterThan(0);
     await page.goto("./");
@@ -85,7 +85,7 @@ test.describe("bring a song you know", () => {
       await expect(page.locator("#bring-status")).toHaveText(`${name} is now a score.`);
     }
     await page.locator("#song-file").setInputFiles({ name: "broken.sng", mimeType: "application/octet-stream", buffer: Buffer.from("not a song") });
-    await expect(page.locator("#bring-status")).toHaveText("SIDWave cannot read broken.sng as a GoatTracker file.");
+    await expect(page.locator("#bring-status")).toHaveText("SIDSource cannot read broken.sng as a GoatTracker file.");
     await expect(page.locator("#brought")).toBeHidden();
     await page.locator("#song-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
     await expect(page.locator("#bring-status")).toContainText("Choose a .sng");

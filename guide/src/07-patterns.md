@@ -8,7 +8,7 @@ original pitch range.
 {{score 07-sequences.yaml}}
 
 ``` sh
-sidwave play 07-sequences.yaml
+sidsource play 07-sequences.yaml
 ```
 
 The timeline can reuse a named section. `"verse+3"` raises the section `verse` by three semitones. Changing
@@ -34,7 +34,7 @@ section ends.
 {{score 07-tracks.yaml}}
 
 ``` sh
-sidwave play 07-tracks.yaml --loop
+sidsource play 07-tracks.yaml --loop
 ```
 
 Each voice loops on its own. `loop_to: 3` returns to `call`, the third item after expanding the two rests in
@@ -50,12 +50,12 @@ the filter with `set` on held notes.
 {{score 07-songs.yaml}}
 
 ``` sh
-sidwave play 07-songs.yaml --song 2
+sidsource play 07-songs.yaml --song 2
 ```
 
 `play --song 2` selects the second song. A song with `loop: false` plays once and stops. Each song can set its
 own `tempo`. A SID file from this score contains three selectable tunes. To make a PRG that plays the second
-one, run `sidwave compile 07-songs.yaml --song 1`. The compile index starts at 0.
+one, run `sidsource compile 07-songs.yaml --song 1`. The compile index starts at 0.
 
 {{experiment slower-ending}}
 

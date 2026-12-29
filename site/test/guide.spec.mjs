@@ -2,8 +2,8 @@
 import { expect, test } from "@playwright/test";
 import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { compileSidwaveBytes } from "../../sidwave/dist/sidwaveOps.js";
-import { parseSidwave } from "../../sidwave/dist/sidwave.js";
+import { compileSidSourceBytes } from "../../sidsource/dist/sidSourceOps.js";
+import { parseSidSource } from "../../sidsource/dist/sidsource.js";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 const PAGES = readdirSync(`${DIST}guide`).filter((f) => f.endsWith(".html"));
@@ -27,7 +27,7 @@ test.beforeEach(({ page, context, baseURL }) => {
 test.afterEach(() => expect(problems).toEqual([]));
 
 const sounding = (page, key) => expect.poll(() => page.evaluate(() => {
-  const player = window.sidwavePlayer;
+  const player = window.sidSourcePlayer;
   return player.state === "playing" && (player.frame?.peak ?? 0) > 0.01 ? player.current.key : "";
 })).toBe(key);
 
@@ -41,7 +41,7 @@ test("a listing plays and stops, and nothing of the engine is loaded before", as
   expect(requests.filter((url) => HEAVY.test(url)).length).toBeGreaterThan(2);
   await expect(page.locator(".now")).toBeVisible();
   await page.getByRole("button", { name: "Stop 01-four-notes.yaml" }).click();
-  expect(await page.evaluate(() => window.sidwavePlayer.state)).toBe("stopped");
+  expect(await page.evaluate(() => window.sidSourcePlayer.state)).toBe("stopped");
   await expect(page.locator(".now")).toBeHidden();
   await expect(button).toHaveText("Play");
 });
@@ -60,7 +60,7 @@ test("a second listing replaces the first, and the fixed stop stops it", async (
   await expect(melody).toBeVisible();
   await expect(page.locator(".play.playing")).toHaveCount(1);
   await page.locator(".now button").click();
-  expect(await page.evaluate(() => window.sidwavePlayer.state)).toBe("stopped");
+  expect(await page.evaluate(() => window.sidSourcePlayer.state)).toBe("stopped");
   await expect(bass).toBeFocused();
   await expect(bass).toHaveText("Play the whole tune");
 });
@@ -89,8 +89,8 @@ test("every playable listing links to a complete compilable score", async ({ pag
       if (checked.has(score)) continue;
       const response = await request.get(`./guide/${score}`);
       expect(response.ok(), score).toBe(true);
-      const doc = parseSidwave(await response.text());
-      for (const format of ["prg", "sid"]) expect(compileSidwaveBytes(doc, { format }).bytes.length, score).toBeGreaterThan(0);
+      const doc = parseSidSource(await response.text());
+      for (const format of ["prg", "sid"]) expect(compileSidSourceBytes(doc, { format }).bytes.length, score).toBeGreaterThan(0);
       checked.add(score);
     }
   }
@@ -140,11 +140,11 @@ test("page and guide link to each other", async ({ page }) => {
     await expect(page.locator(where).getByRole("link", { name: "User's Guide", exact: true })).toHaveAttribute("href", "guide/");
   }
   await expect(page.locator('#lesson-take a[href="guide/04-first-tune.html"]')).toHaveText("First tune guide");
-  await expect(page.locator('a[href$=".pdf"]')).toHaveCount(existsSync(`${DIST}guide/sidwave-users-guide.pdf`) ? 1 : 0);
+  await expect(page.locator('a[href$=".pdf"]')).toHaveCount(existsSync(`${DIST}guide/sidsource-users-guide.pdf`) ? 1 : 0);
   await page.locator("header nav").getByRole("link", { name: "User's Guide" }).click();
-  await expect(page).toHaveURL(/\/sidwave\/guide\/$/);
+  await expect(page).toHaveURL(/\/sidsource\/guide\/$/);
   await page.locator(".site-top .mark").click();
-  await expect(page).toHaveURL(/\/sidwave\/$/);
+  await expect(page).toHaveURL(/\/sidsource\/$/);
 });
 
 test("every link of the page and the guide is relative or external, and the internal ones resolve", async ({ page, request, baseURL }) => {

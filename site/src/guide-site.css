@@ -1,35 +1,35 @@
 /* What the guide gets as a part of the page: the header of the page and the play buttons. The book's own look is in
    guide.css and stays. */
-@font-face { font-family: "SIDWave Guide Mark"; src: url("fonts/guide-mark.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "SIDSource Guide Mark"; src: url("fonts/guide-mark.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 
 body { padding-top: 0; }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 1rem; top: 0.5rem; z-index: 5; background: #fff; padding: 0.5rem 1rem; }
 /* The night band of the page, across the whole window. */
-.site-top { margin: 0 calc(50% - 50vw) 1.25rem; padding: 0 calc(50vw - 50%); background: #0a0e1d; box-shadow: 0 3px 0 #2a3360; font-family: "SIDWave Guide Sans", system-ui, sans-serif; }
+.site-top { margin: 0 calc(50% - 50vw) 1.25rem; padding: 0 calc(50vw - 50%); background: #0a0e1d; box-shadow: 0 3px 0 #2a3360; font-family: "SIDSource Guide Sans", system-ui, sans-serif; }
 .site-top > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5rem; padding: 0.5rem 0; }
 .site-top a { display: inline-flex; align-items: center; min-height: 2.75rem; color: #ffcf8a; }
-.site-top .mark { gap: 0.6rem; font: 600 1.35rem "SIDWave Guide Mark", Georgia, serif; color: #ede7da; text-decoration: none; }
+.site-top .mark { gap: 0.6rem; font: 600 1.35rem "SIDSource Guide Mark", Georgia, serif; color: #ede7da; text-decoration: none; }
 .site-top nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; font-size: 0.95rem; }
 .bars { display: inline-flex; flex-direction: column; gap: 3px; width: 1.1rem; }
 .bars i { height: 3px; border-radius: 2px; background: #ff8597; }
 .bars i:nth-child(2) { background: #63e2bd; width: 75%; }
 .bars i:nth-child(3) { background: #93b1ff; width: 50%; }
-.site-foot { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); font: 0.9rem/1.8 "SIDWave Guide Sans", system-ui, sans-serif; color: var(--muted); }
+.site-foot { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); font: 0.9rem/1.8 "SIDSource Guide Sans", system-ui, sans-serif; color: var(--muted); }
 a:focus-visible, button:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
-.pdf { font-family: "SIDWave Guide Sans", system-ui, sans-serif; }
+.pdf { font-family: "SIDSource Guide Sans", system-ui, sans-serif; }
 
 figure.listing figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; }
 figure.listing figcaption a { min-width: 0; overflow-wrap: anywhere; }
-.play, .now button { font: 600 0.95rem "SIDWave Guide Sans", system-ui, sans-serif; min-width: 5.5rem; min-height: 2.75rem; padding: 0.35rem 1.2rem; border-radius: 2rem; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+.play, .now button { font: 600 0.95rem "SIDSource Guide Sans", system-ui, sans-serif; min-width: 5.5rem; min-height: 2.75rem; padding: 0.35rem 1.2rem; border-radius: 2rem; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
 .play::before { content: "\25B6\00a0\00a0" / ""; font-size: 0.75em; }
 .play.playing, .now button { background: var(--ink); color: #fff; }
 .play.playing::before { content: "\25A0\00a0\00a0" / ""; }
-.play-status { margin: 0; padding: 0.35rem 1rem; border-top: 1px solid var(--rule); font: 0.9rem/1.5 "SIDWave Guide Sans", system-ui, sans-serif; color: var(--muted); }
+.play-status { margin: 0; padding: 0.35rem 1rem; border-top: 1px solid var(--rule); font: 0.9rem/1.5 "SIDSource Guide Sans", system-ui, sans-serif; color: var(--muted); }
 .play-status.empty { padding: 0; border: 0; }
 .play-status.error { color: #9b1c1c; font-weight: 600; }
 body.with-now { padding-bottom: 6rem; }
-.now { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 1rem; padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); background: #0a0e1d; font-family: "SIDWave Guide Sans", system-ui, sans-serif; }
+.now { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 1rem; padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); background: #0a0e1d; font-family: "SIDSource Guide Sans", system-ui, sans-serif; }
 .now[hidden] { display: none; }
 .now a { min-width: 0; overflow-wrap: anywhere; color: #ede7da; }
 .now button { border-color: #ffcf8a; background: #ffcf8a; color: #1b1206; }

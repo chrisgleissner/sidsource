@@ -3,8 +3,8 @@
 An assembler and a disassembler for the NMOS 6502 and 6510 (Commodore 64), written in TypeScript, with all 256 opcodes, PRG output and PETSCII text.
 
 [![npm](https://img.shields.io/npm/v/6502-toolkit)](https://www.npmjs.com/package/6502-toolkit)
-[![CI](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml/badge.svg)](https://github.com/chrisgleissner/sidwave/actions/workflows/ci.yaml)
-[![Codecov](https://codecov.io/gh/chrisgleissner/sidwave/graph/badge.svg?flag=6502-toolkit)](https://codecov.io/gh/chrisgleissner/sidwave)
+[![CI](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml/badge.svg)](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml)
+[![Codecov](https://codecov.io/gh/chrisgleissner/sidsource/graph/badge.svg?flag=6502-toolkit)](https://codecov.io/gh/chrisgleissner/sidsource)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ## Why this one
@@ -182,7 +182,7 @@ The README of @moonbase-machines/mos6502 describes its assembler as one "for Moo
 
 ## Used by
 
-[SIDWave](https://github.com/chrisgleissner/sidwave) (package `sidwave`) uses the assembler to build its music player. The assembler was extracted from [c64bridge](https://github.com/chrisgleissner/c64bridge).
+[SIDSource](https://github.com/chrisgleissner/sidsource) (package `sidsource`) uses the assembler to build its music player. The assembler was extracted from [c64bridge](https://github.com/chrisgleissner/c64bridge).
 
 ## Versioning and support
 

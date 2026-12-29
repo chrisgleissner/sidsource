@@ -12,7 +12,7 @@ emphasises frequencies near the cutoff.
 {{score 09-lowpass.yaml}}
 
 ``` sh
-sidwave play 09-lowpass.yaml
+sidsource play 09-lowpass.yaml
 ```
 
 `filter` belongs to the chip. `owner: v2` lets voice 2 control it. `route: [2]` sends only channel 2, the bass,
@@ -55,8 +55,8 @@ The first and third sections raise the cutoff offset. The third also sets resona
 the cutoff offset.
 
 ``` sh
-sidwave play 09-night-ferry.yaml
-sidwave play 09-night-ferry.yaml --model 6581
+sidsource play 09-night-ferry.yaml
+sidsource play 09-night-ferry.yaml --model 6581
 ```
 
 The second command emulates the older 6581. The filter responds differently on that model.

@@ -1,19 +1,19 @@
 {
-  "name": "sidwave-monorepo",
+  "name": "sidsource-monorepo",
   "private": true,
   "version": "0.0.0",
-  "description": "Workspace root of the SIDWave repository: packages sidwave and 6502-toolkit",
+  "description": "Workspace root of the SIDSource repository: packages sidsource and 6502-toolkit",
   "type": "module",
   "author": "Christian Gleissner",
   "workspaces": [
-    "sidwave",
+    "sidsource",
     "6502-toolkit"
   ],
   "engines": {
     "node": ">=22.12"
   },
   "scripts": {
-    "build": "tsc -b 6502-toolkit sidwave",
+    "build": "tsc -b 6502-toolkit sidsource",
     "guide": "node guide/build.mjs",
     "test": "npm run build && npm run test --workspaces",
     "test:bun": "npm run build && npm run test:bun --workspaces",
@@ -41,10 +41,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chrisgleissner/sidwave.git"
+    "url": "git+https://github.com/chrisgleissner/sidsource.git"
   },
-  "homepage": "https://github.com/chrisgleissner/sidwave#readme",
+  "homepage": "https://github.com/chrisgleissner/sidsource#readme",
   "bugs": {
-    "url": "https://github.com/chrisgleissner/sidwave/issues"
+    "url": "https://github.com/chrisgleissner/sidsource/issues"
   }
 }

@@ -8,7 +8,7 @@ fixing errors.
 {{score 17-last-orders.yaml}}
 
 ``` sh
-sidwave live slow.yaml
+sidsource live slow.yaml
 ```
 
 Make one change below and save. Read the terminal message, then undo the change and save.
@@ -38,7 +38,7 @@ restart together. `lint` lists up to 12 findings, the most severe first.
 
 | Sign | Likely cause | Do this |
 |------------------------|------------------------|----------------------------------------|
-| Play reports no audio program on Linux | No supported player is on the search path | Install `aplay` from `alsa-utils`, or use `sidwave render` to make a WAV |
+| Play reports no audio program on Linux | No supported player is on the search path | Install `aplay` from `alsa-utils`, or use `sidsource render` to make a WAV |
 | `live` opens a page but stays silent | The browser waits for a click | Click *Start the sound*, and keep the page open |
 | A voice is silent | Its layer is missing from the section | Add it to `layers` |
 | A voice is very quiet | A low-pass cutoff below its notes | Raise the cutoff or take the voice out of the filter route |
@@ -51,7 +51,7 @@ restart together. `lint` lists up to 12 findings, the most severe first.
 
 ## When the text is read differently
 
-SIDWave scores use YAML. A hyphen followed by a space at the start of a line introduces a list item.
+SIDSource scores use YAML. A hyphen followed by a space at the start of a line introduces a list item.
 In unquoted text, a space before `#` starts a comment. Write `C#4` for C sharp and quote rest tokens inside
 bracketed lists. Keep fields at the indentation shown in the listing.
 
@@ -64,9 +64,9 @@ With only `E2 B2 E3 |` in the first bar of `floor`, the compiler reports a missi
 
 Exit codes are 0 for success, 1 for a failed judgement, 2 for wrong usage, 3 for input that cannot be read or is not
 valid, 4 for a missing player or engine, 5 for a limit. `--json` prints `{ ok, command, result }` or the error with its
-category, for tools that drive `sidwave`.
+category, for tools that drive `sidsource`.
 
-`sidwave validate` checks a score without compiling it. `lint --strict` returns 1 when there is a finding that is not
+`sidsource validate` checks a score without compiling it. `lint --strict` returns 1 when there is a finding that is not
 only information, which suits a continuous integration check.
 
 A standalone C64 program must end below `$D000`. If the compiled data exceeds that limit, shorten the

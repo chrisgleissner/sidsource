@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 //
-// Deterministic selection of the SIDWave reconstruction corpus (design: S5 reconstruction, section "Corpus (S5a)").
+// Deterministic selection of the SIDSource reconstruction corpus (design: S5 reconstruction, section "Corpus (S5a)").
 //
 //   HVSC_DIR=/path/to/C64Music node scripts/select-corpus.mjs [options]
 //
@@ -10,7 +10,7 @@
 // candidates traced on SIDLite for up to 60 s, header and trace features, SIDFlow style features when the data
 // release is present, greedy bin cover (two tunes per bin, at most two per composer), groups, 24/6 split, manifest.
 // The manifest holds no SID data. Traces and features are cached by content, so a rerun only traces what is missing.
-// Run it after `npm run build`; it imports the built `sidwave` package.
+// Run it after `npm run build`; it imports the built `sidsource` package.
 
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createGunzip, gzipSync } from "node:zlib";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { createLibsidplayfpEngine, SidAbortError, SidLoadError, TraceOverflowError } from "sidwave/engine";
+import { createLibsidplayfpEngine, SidAbortError, SidLoadError, TraceOverflowError } from "sidsource/engine";
 import {
   buildIr,
   extractFeatures,
@@ -33,9 +33,9 @@ import {
   IR_CODE_VERSION,
   styleBins,
   styleFromSidflow,
-} from "sidwave/reconstruct";
-import { effectiveInitAddress, md5ForSonglengths, parseSidFile } from "sidwave/sid-file";
-import { parseSonglengthsWithPaths } from "sidwave/songlengths";
+} from "sidsource/reconstruct";
+import { effectiveInitAddress, md5ForSonglengths, parseSidFile } from "sidsource/sid-file";
+import { parseSonglengthsWithPaths } from "sidsource/songlengths";
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const DEFAULTS = {
@@ -347,7 +347,7 @@ async function main() {
   const { values } = parseArgs({
     options: {
       hvsc: { type: "string" },
-      out: { type: "string", default: "sidwave/data/reconstruct/corpus-manifest.json" },
+      out: { type: "string", default: "sidsource/data/reconstruct/corpus-manifest.json" },
       cache: { type: "string" },
       sidflow: { type: "string" },
       "no-sidflow": { type: "boolean", default: false },
@@ -367,8 +367,8 @@ async function main() {
   const hvscDir = values.hvsc ?? process.env.HVSC_DIR;
   if (!hvscDir) throw new Error("Set HVSC_DIR (or pass --hvsc) to the HVSC directory");
   const { root, songlengths } = await locateHvsc(hvscDir);
-  const cacheDir = values.cache ?? process.env.CORPUS_CACHE_DIR ?? path.join(homedir(), ".c64bridge", "sidwave-standalone", "corpus-cache");
-  const sidflowDir = values["no-sidflow"] ? undefined : (values.sidflow ?? path.join(homedir(), ".c64bridge", "sidwave-standalone", "sidflow-data"));
+  const cacheDir = values.cache ?? process.env.CORPUS_CACHE_DIR ?? path.join(homedir(), ".c64bridge", "sidsource-standalone", "corpus-cache");
+  const sidflowDir = values["no-sidflow"] ? undefined : (values.sidflow ?? path.join(homedir(), ".c64bridge", "sidsource-standalone", "sidflow-data"));
   await mkdir(cacheDir, { recursive: true });
 
   const engineVersion = createRequire(import.meta.url)("libsidplayfp-wasm/package.json").version;

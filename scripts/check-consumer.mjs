@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Clean-consumer check. Packs 6502-toolkit and sidwave, installs the two tarballs in an empty project with npm,
+ * Clean-consumer check. Packs 6502-toolkit and sidsource, installs the two tarballs in an empty project with npm,
  * then parses and compiles an example score to PRG and PSID with an ESM program on Node and on Bun, and with the
- * installed `sidwave` command. The byte hashes must agree between runtimes and, with --baseline, equal the
+ * installed `sidsource` command. The byte hashes must agree between runtimes and, with --baseline, equal the
  * values recorded for that example in the S0 baseline file.
  *
- *   node scripts/check-consumer.mjs [--baseline <sidwave-baseline.json>] [--example <name>] [--out <result.json>]
+ *   node scripts/check-consumer.mjs [--baseline <sidsource-baseline.json>] [--example <name>] [--out <result.json>]
  *
  * This file lives in packages/scripts and refers only to its parent directory, so it runs in c64bridge and in the
  * standalone repository. Run the build first (npm run build); the script does not build.
@@ -31,11 +31,11 @@ function run(cmd, cmdArgs, opts = {}) {
 }
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-const work = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-consumer-"));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "sidsource-consumer-"));
 const result = { example, runtimes: {}, checks: [] };
 try {
   const tarballs = [];
-  for (const dir of ["6502-toolkit", "sidwave"]) {
+  for (const dir of ["6502-toolkit", "sidsource"]) {
     const pkgDir = path.join(packagesRoot, dir);
     if (!fs.existsSync(path.join(pkgDir, "dist"))) throw new Error(`${dir}/dist is missing; run the build first`);
     const [info] = JSON.parse(run("npm", ["pack", "--json", "--pack-destination", work], { cwd: pkgDir }));
@@ -47,7 +47,7 @@ try {
   fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module" }));
   run("npm", ["install", "--no-audit", "--no-fund", "--no-package-lock", ...tarballs], { cwd: consumer });
 
-  for (const name of ["sidwave", "6502-toolkit"]) {
+  for (const name of ["sidsource", "6502-toolkit"]) {
     const dir = path.join(consumer, "node_modules", name);
     if (fs.lstatSync(dir).isSymbolicLink()) throw new Error(`${name} is a symbolic link in the consumer project`);
     const stack = [dir];
@@ -62,31 +62,31 @@ try {
   }
   result.checks.push({ installed: "no symbolic links, no absolute home paths" });
 
-  const scoreFile = path.join(consumer, "node_modules", "sidwave", "data", "sound", "examples", `${example}.yaml`);
+  const scoreFile = path.join(consumer, "node_modules", "sidsource", "data", "sound", "examples", `${example}.yaml`);
   fs.writeFileSync(path.join(consumer, "compile.mjs"), `
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { parseSidwave, compileSidwaveToPrg, compileSidwaveToSid } from "sidwave";
+import { parseSidSource, compileSidSourceToPrg, compileSidSourceToSid } from "sidsource";
 const sha = (b) => createHash("sha256").update(b).digest("hex");
-const doc = parseSidwave(readFileSync(process.argv[2], "utf8"));
+const doc = parseSidSource(readFileSync(process.argv[2], "utf8"));
 const out = {};
 for (const loop of [true, false]) {
-  const r = compileSidwaveToPrg(doc, { loop });
-  out["loop_" + loop] = { prg_sha256: sha(r.prg), prg_length: r.prg.length, psid_sha256: sha(compileSidwaveToSid(doc, r.prg).sid) };
+  const r = compileSidSourceToPrg(doc, { loop });
+  out["loop_" + loop] = { prg_sha256: sha(r.prg), prg_length: r.prg.length, psid_sha256: sha(compileSidSourceToSid(doc, r.prg).sid) };
 }
 console.log(JSON.stringify(out));
 `);
   for (const runtime of ["node", "bun"]) {
     const hashes = JSON.parse(run(runtime, ["compile.mjs", scoreFile], { cwd: consumer }));
     const version = run(runtime, ["--version"]).trim();
-    const bin = path.join(consumer, "node_modules", "sidwave", "dist", "bin.js");
+    const bin = path.join(consumer, "node_modules", "sidsource", "dist", "bin.js");
     const cliDir = path.join(consumer, `cli-${runtime}`);
     fs.mkdirSync(cliDir);
     const summary = JSON.parse(run(runtime, [bin, "compile", scoreFile, "--json"], { cwd: cliDir }));
     const sid = JSON.parse(run(runtime, [bin, "compile", scoreFile, "--format", "sid", "--json"], { cwd: cliDir }));
     const cliPrg = sha(fs.readFileSync(path.join(cliDir, `${example}.prg`)));
     const cliSid = sha(fs.readFileSync(path.join(cliDir, `${example}.sid`)));
-    if (cliPrg !== hashes.loop_true.prg_sha256 || cliSid !== hashes.loop_true.psid_sha256) throw new Error(`${runtime}: the sidwave command and the library disagree`);
+    if (cliPrg !== hashes.loop_true.prg_sha256 || cliSid !== hashes.loop_true.psid_sha256) throw new Error(`${runtime}: the sidsource command and the library disagree`);
     result.runtimes[runtime] = { version, ...hashes, cli: { prg_sha256: cliPrg, psid_sha256: cliSid, prgBytes: summary.outputBytes, sidBytes: sid.outputBytes } };
   }
   const { node, bun } = result.runtimes;
@@ -95,8 +95,8 @@ console.log(JSON.stringify(out));
   }
   result.checks.push({ nodeEqualsBun: true });
   // The sound engine is installed with the package: a render needs nothing else.
-  run("node", [path.join(consumer, "node_modules", "sidwave", "dist", "bin.js"), "render", scoreFile, "--seconds", "1", "-o", "check.wav"], { cwd: consumer });
-  if (fs.statSync(path.join(consumer, "check.wav")).size <= 44) throw new Error("the installed sidwave command rendered no audio");
+  run("node", [path.join(consumer, "node_modules", "sidsource", "dist", "bin.js"), "render", scoreFile, "--seconds", "1", "-o", "check.wav"], { cwd: consumer });
+  if (fs.statSync(path.join(consumer, "check.wav")).size <= 44) throw new Error("the installed sidsource command rendered no audio");
   result.checks.push({ render: "without further installs" });
   if (baselinePath) {
     const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8")).scores[`data/sound/examples/${example}.yaml`]?.prg;

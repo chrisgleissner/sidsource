@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 //
-// Corpus development run of SIDWave reconstruction (design: S5 reconstruction, work package S5d).
+// Corpus development run of SIDSource reconstruction (design: S5 reconstruction, work package S5d).
 //
 //   HVSC_DIR=/path/to/C64Music nice -n 10 node scripts/reconstruct-corpus.mjs [options]
 //
-// For each development tune of sidwave/data/reconstruct/corpus-manifest.json: reconstruct at the design horizon
+// For each development tune of sidsource/data/reconstruct/corpus-manifest.json: reconstruct at the design horizon
 // (the Songlengths length or 180 s, whichever is shorter), recompile, strict F-diff, registerStateExact, A1 (approximate
 // status) when ROMs are available, score size and run time. A shorter horizon is declared per tune and never silent.
 // Held-out tunes are never run. Results are cached by the content hash of the input, the settings and the code
@@ -23,7 +23,7 @@ import { parseArgs } from "node:util";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
-const dist = path.join(root, "sidwave", "dist");
+const dist = path.join(root, "sidsource", "dist");
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const MAX_WORKERS = 4;
 const DESIGN_HORIZON = 180;
@@ -31,11 +31,11 @@ const SCRIPT_VERSION = 4;
 
 const { values: args } = parseArgs({
   options: {
-    manifest: { type: "string", default: path.join(root, "sidwave/data/reconstruct/corpus-manifest.json") },
-    out: { type: "string", default: path.join(root, "sidwave/data/reconstruct/dev-report.json") },
+    manifest: { type: "string", default: path.join(root, "sidsource/data/reconstruct/corpus-manifest.json") },
+    out: { type: "string", default: path.join(root, "sidsource/data/reconstruct/dev-report.json") },
     md: { type: "string" },
-    cache: { type: "string", default: path.join(homedir(), ".c64bridge/sidwave-standalone/recon-cache") },
-    roms: { type: "string", default: path.join(homedir(), ".c64bridge/sidwave-standalone/open-roms") },
+    cache: { type: "string", default: path.join(homedir(), ".c64bridge/sidsource-standalone/recon-cache") },
+    roms: { type: "string", default: path.join(homedir(), ".c64bridge/sidsource-standalone/open-roms") },
     "no-a1": { type: "boolean", default: false },
     "max-horizon": { type: "string" },
     only: { type: "string" },
@@ -52,9 +52,9 @@ const { values: args } = parseArgs({
 });
 
 /**
- * Identity of the code that produced a result: SHA-256 over the path and bytes of every .js file of sidwave/dist, so that a
+ * Identity of the code that produced a result: SHA-256 over the path and bytes of every .js file of sidsource/dist, so that a
  * change in any module (not only in the reconstruction modules) gives other cache keys. A stale or partial build changes
- * the value; rebuild with `rm -rf sidwave/dist && npm run build` before a report run.
+ * the value; rebuild with `rm -rf sidsource/dist && npm run build` before a report run.
  */
 function codeVersion() {
   const files = [];
@@ -76,11 +76,11 @@ function codeVersion() {
   return { code: h.digest("hex").slice(0, 16), engine: engineVersion, distFiles: files.length };
 }
 
-/** The git revision of the working tree and whether sidwave/src, scripts or data differ from it. */
+/** The git revision of the working tree and whether sidsource/src, scripts or data differ from it. */
 function sourceRevision() {
   const git = (...a) => spawnSync("git", ["-C", root, ...a], { encoding: "utf8" });
   const head = git("rev-parse", "HEAD");
-  const status = git("status", "--porcelain", "--", "sidwave/src", "sidwave/data", "scripts");
+  const status = git("status", "--porcelain", "--", "sidsource/src", "sidsource/data", "scripts");
   return { commit: head.status === 0 ? head.stdout.trim() : "unknown", dirty: status.status === 0 ? status.stdout.trim().length > 0 : null };
 }
 
@@ -160,10 +160,10 @@ function cachingEngine(engine, original, engineVersion) {
 async function runOne(tune) {
   const sidPath = path.join(hvsc, tune.path);
   const sidBytes = new Uint8Array(readFileSync(sidPath));
-  const { createLibsidplayfpEngine } = await import("sidwave/engine");
-  const { reconstructSid } = await import("sidwave/reconstruct");
-  const { verifySid, loadA1Rules } = await import("sidwave/verify");
-  const { md5ForSonglengths } = await import("sidwave/sid-file");
+  const { createLibsidplayfpEngine } = await import("sidsource/engine");
+  const { reconstructSid } = await import("sidsource/reconstruct");
+  const { verifySid, loadA1Rules } = await import("sidsource/verify");
+  const { md5ForSonglengths } = await import("sidsource/sid-file");
   const md5 = md5ForSonglengths(sidBytes);
   if (md5 !== tune.md5) throw new Error(`MD5 of ${tune.path} is ${md5}, the manifest has ${tune.md5}`);
   const horizon = horizonOf(tune);
@@ -363,7 +363,7 @@ function buildReport(results, versions) {
 function markdown(report) {
   const s = report.summary;
   const L = [];
-  L.push(`# SIDWave reconstruction: development corpus report${report.label ? ` (${report.label})` : ""}`, "");
+  L.push(`# SIDSource reconstruction: development corpus report${report.label ? ` (${report.label})` : ""}`, "");
   L.push(`Development tunes only (${s.tunes}); held-out tunes are not run. Manifest SHA-256 ${report.manifestSha256.slice(0, 16)}, code ${report.versions.code}, engine libsidplayfp-wasm ${report.versions.engine}.`, "");
   L.push(`- Strict exact: ${s.strictExact} of ${s.tunes}`);
   L.push(`- Register state exact (secondary, weaker): ${s.registerStateExact} of ${s.tunes}`);

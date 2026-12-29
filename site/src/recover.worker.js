@@ -1,6 +1,6 @@
 // Use the CLI's tracer, emulation, and recovery defaults on the uploaded bytes.
-import { createLibsidplayfpEngine } from "../../sidwave/dist/engine/libsidplayfp.js";
-import { reconstructSid } from "../../sidwave/dist/reconstruct/reconstruct.js";
+import { createLibsidplayfpEngine } from "../../sidsource/dist/engine/libsidplayfp.js";
+import { reconstructSid } from "../../sidsource/dist/reconstruct/reconstruct.js";
 import { build } from "./build-score.js";
 
 const engine = createLibsidplayfpEngine({

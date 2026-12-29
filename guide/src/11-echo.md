@@ -9,7 +9,7 @@ A voice can copy another voice. A copy has no patterns, and the timeline does no
 {{score 11-echo.yaml}}
 
 ``` sh
-sidwave play 11-echo.yaml
+sidsource play 11-echo.yaml
 ```
 
 Voice 2 copies voice 1 three quarters of a beat later (`delay_beats: 0.75`). `volume: 0.45` scales the echo's
@@ -44,8 +44,8 @@ later, two octaves higher and at a lower level.
 Voice 6 plays one long, slow-attack note per bar wherever the layer uses `sky`.
 
 ``` sh
-sidwave play 11-mirror-lake.yaml
-sidwave compile 11-mirror-lake.yaml -o mirror-lake.sid
+sidsource play 11-mirror-lake.yaml
+sidsource compile 11-mirror-lake.yaml -o mirror-lake.sid
 ```
 
 Standard versions 2 to 4 of the SID file hold up to three SIDs. More SIDs require version 5 and a compatible
@@ -64,7 +64,7 @@ A `follow` does not copy drum letters, built-in drums or the voices of a `role: 
 second chip copies a voice at the same pitch. Use a TEST hard restart for phase-matched copies. Ring modulation
 and sync use the preceding channel on the same chip, wrapping from channel 1 to channel 3.
 
-`sidwave play` does not change the settings of a device. The addresses of the score and those of the machine have to
+`sidsource play` does not change the settings of a device. The addresses of the score and those of the machine have to
 agree, or the voices are silent there.
 
 Each SID adds register writes. `compile --json` reports `worstCaseCyclesPerCall`. If the player exceeds its

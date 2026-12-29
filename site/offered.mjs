@@ -1,5 +1,5 @@
 // The one list of the formats the page offers. The texts, the picture of the formats and the tests follow it: remove a
-// format here to stop offering it. Ids are those of `sidwave formats --json`.
+// format here to stop offering it. Ids are those of `sidsource formats --json`.
 
 /**
  * Files the page opens and turns into a score. Empty until opened songs sound close enough to their editor; the page then

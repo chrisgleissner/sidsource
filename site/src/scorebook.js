@@ -153,7 +153,7 @@ export function createScorebook({ player, fail, download, fetchSong, headline })
       if (source === views[i].source && i === shown) {
         status.classList.add("error");
         const where = error.path ? ` at ${error.path.replace(/^\$\.?/, "") || "the top of the score"}` : "";
-        status.textContent = `The compiler stopped${where}: ${error.message.replace(/^Invalid SIDWAVE at [^:]*:\s*/, "")}.`;
+        status.textContent = `The compiler stopped${where}: ${error.message.replace(/^Invalid SIDSOURCE at [^:]*:\s*/, "")}.`;
       }
       return undefined;
     }

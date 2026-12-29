@@ -7,16 +7,16 @@ on:
   pull_request:
     paths:
       - "guide/**"
-      - "sidwave/src/**"
-      - "sidwave/package.json"
+      - "sidsource/src/**"
+      - "sidsource/package.json"
       - "package-lock.json"
       - ".github/workflows/guide.yaml"
   push:
     branches: [main]
     paths:
       - "guide/**"
-      - "sidwave/src/**"
-      - "sidwave/package.json"
+      - "sidsource/src/**"
+      - "sidsource/package.json"
       - "package-lock.json"
       - ".github/workflows/guide.yaml"
 
@@ -46,16 +46,16 @@ jobs:
       - name: Check the PDF
         run: |
           set -euo pipefail
-          pdf=guide/out/sidwave-users-guide.pdf
+          pdf=guide/out/sidsource-users-guide.pdf
           pdfinfo "$pdf" | grep -E '^Pages'
           pdffonts "$pdf" | grep -q IBMPlex
       - uses: actions/upload-artifact@v4
         with:
-          name: sidwave-users-guide
-          path: guide/out/sidwave-users-guide.pdf
+          name: sidsource-users-guide
+          path: guide/out/sidsource-users-guide.pdf
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: sidwave-users-guide-web
+          name: sidsource-users-guide-web
           path: guide/out/web
           if-no-files-found: error

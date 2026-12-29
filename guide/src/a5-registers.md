@@ -38,5 +38,5 @@ The source channel for 1 is 3, for 2 is 1 and for 3 is 2, all on the same SID.
 | `$D41B` | Output of the oscillator of voice 3, read only. |
 | `$D41C` | Envelope of voice 3, read only. |
 
-`sidwave trace 04-bass.yaml --seconds 1 -o writes.csv` saves chip index, register offset, value and cycle.
+`sidsource trace 04-bass.yaml --seconds 1 -o writes.csv` saves chip index, register offset, value and cycle.
 Chip indexes start at 0. Register offset 24 is the volume and filter mode register (`$D418` on the first SID).

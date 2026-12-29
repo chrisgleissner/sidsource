@@ -3,13 +3,13 @@
 | Path | Contents |
 | --- | --- |
 | `LICENSES.md` | Which licence applies to which directory. `COPYING` holds the GPL-2.0 text. |
-| `README.md` | Short overview: install, a first tune, what SIDWave does and its limits. |
+| `README.md` | Short overview: install, a first tune, what SIDSource does and its limits. |
 | `CHANGELOG.md` | Changes by release. |
-| `sidwave/` | npm package `sidwave`: language, parser, lint, compiler, generator, examples, CLI `sidwave`. |
-| `sidwave/doc/` | Package documentation, including `licensing.md`. |
+| `sidsource/` | npm package `sidsource`: language, parser, lint, compiler, generator, examples, CLI `sidsource`. |
+| `sidsource/doc/` | Package documentation, including `licensing.md`. |
 | `6502-toolkit/` | npm package `6502-toolkit` (MIT): 6502 assembler, disassembler, opcode table, PETSCII, I/O range and PRG helpers. |
 | `scripts/` | Repository scripts: coverage gate, clean-consumer, consumer type and fresh-clone checks, performance measurement, A1 calibration, composer evaluation and the reconstruction corpus. |
-| `package.json` | Private workspace root (`sidwave`, `6502-toolkit`): `build`, `test`, `test:bun`, `coverage`, `pack`, `check:consumer`, `check:types`, `check:fresh-clone`. |
+| `package.json` | Private workspace root (`sidsource`, `6502-toolkit`): `build`, `test`, `test:bun`, `coverage`, `pack`, `check:consumer`, `check:types`, `check:fresh-clone`. |
 | `.github/workflows/ci.yaml` | CI: tests on Node 22 and 24 and on Bun, coverage gate, pack and clean-install smoke test. |
 | `.github/workflows/release.yaml` | Publishes one package to npm when a tag `<package>@<version>` is pushed. |
 | `doc/` | Repository-level documentation: this file and [development](development.md). |

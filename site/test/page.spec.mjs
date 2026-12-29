@@ -2,9 +2,9 @@ import { OPEN } from "../offered.mjs";
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { SIDWAVE_LATEST_VERSION, parseSidwave } from "../../sidwave/dist/sidwave.js";
-import { compileSidwaveToPrg, compileSidwaveToSid } from "../../sidwave/dist/sidwaveCompiler.js";
-import { parseSidFile } from "../../sidwave/dist/sidFile.js";
+import { SIDSOURCE_LATEST_VERSION, parseSidSource } from "../../sidsource/dist/sidsource.js";
+import { compileSidSourceToPrg, compileSidSourceToSid } from "../../sidsource/dist/sidSourceCompiler.js";
+import { parseSidFile } from "../../sidsource/dist/sidFile.js";
 import { LESSONS } from "../src/lessons.js";
 import { HEADLINE } from "../songs.mjs";
 
@@ -21,7 +21,7 @@ test.beforeEach(({ page, baseURL }) => {
 test.afterEach(() => expect(problems).toEqual([]));
 
 const state = (page) => page.evaluate(() => {
-  const player = window.sidwavePlayer;
+  const player = window.sidSourcePlayer;
   return { state: player.state, key: player.current?.key, peak: player.frame?.peak ?? 0 };
 });
 const sounding = (page, key) => expect.poll(async () => {
@@ -31,7 +31,7 @@ const sounding = (page, key) => expect.poll(async () => {
 
 /** How often voice 1 crosses its mean in the reported window: a measure of its pitch. */
 const crossings = (page) => page.evaluate(() => {
-  const samples = window.sidwavePlayer.frame?.voices[0];
+  const samples = window.sidSourcePlayer.frame?.voices[0];
   if (!samples) return 0;
   const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
   return samples.reduce((n, s, i) => n + (i && (samples[i - 1] <= mean) !== (s <= mean) ? 1 : 0), 0);
@@ -39,14 +39,14 @@ const crossings = (page) => page.evaluate(() => {
 
 test("every score of the tutorial compiles", () => {
   for (const { title, score } of LESSONS) {
-    const doc = parseSidwave(score);
-    const { prg } = compileSidwaveToPrg(doc);
-    expect(compileSidwaveToSid(doc, prg).sid.length, title).toBeGreaterThan(prg.length);
+    const doc = parseSidSource(score);
+    const { prg } = compileSidSourceToPrg(doc);
+    expect(compileSidSourceToSid(doc, prg).sid.length, title).toBeGreaterThan(prg.length);
   }
 });
 
 test("every score on the page declares the latest language version", async ({ page, request }) => {
-  const header = `sidwave: ${SIDWAVE_LATEST_VERSION}\n`;
+  const header = `sidsource: ${SIDSOURCE_LATEST_VERSION}\n`;
   await page.goto("./");
   expect(await page.locator("#score").inputValue()).toContain(header);
   const built = await (await request.get("score.json")).json();
@@ -62,7 +62,7 @@ test("plays a tune with three different voice traces", async ({ page }) => {
   await sounding(page, "hero");
   await expect(page.locator("#stage")).toHaveClass(/on/);
   await expect.poll(() => page.evaluate(() => {
-    const voices = window.sidwavePlayer.frame?.voices ?? [];
+    const voices = window.sidSourcePlayer.frame?.voices ?? [];
     const differs = (a, b) => a.some((sample, i) => Math.abs(sample - b[i]) > 0.01);
     return voices.length === 3 && differs(voices[0], voices[1]) && differs(voices[1], voices[2]);
   })).toBe(true);
@@ -70,14 +70,14 @@ test("plays a tune with three different voice traces", async ({ page }) => {
 });
 
 test("the first view and every first command play the headline song", async ({ page }) => {
-  const title = parseSidwave(readFileSync(new URL(`../../sidwave/data/sound/examples/${HEADLINE.name}.yaml`, import.meta.url), "utf8")).song.title;
+  const title = parseSidSource(readFileSync(new URL(`../../sidsource/data/sound/examples/${HEADLINE.name}.yaml`, import.meta.url), "utf8")).song.title;
   await page.goto("./");
   await expect(page.locator("#hero-play")).toHaveText(`Play “${title}”`);
   await expect(page.locator("#hero-play")).toHaveAttribute("data-song", HEADLINE.name);
-  for (const path of ["README.md", "sidwave/README.md", "guide/src/02-setting-up.md", "site/src/index.html"]) {
+  for (const path of ["README.md", "sidsource/README.md", "guide/src/02-setting-up.md", "site/src/index.html"]) {
     const text = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
     const paths = [...text.matchAll(/<!-- first-path -->([\s\S]*?)<!-- \/first-path -->/g)].map((m) => m[1]).join("");
-    const named = [...paths.matchAll(/npx sidwave (?:examples|play|watch|live|compile) ([\w-]+)/g)].map((m) => m[1]);
+    const named = [...paths.matchAll(/npx sidsource (?:examples|play|watch|live|compile) ([\w-]+)/g)].map((m) => m[1]);
     expect(named, path).toEqual([HEADLINE.name, HEADLINE.name, HEADLINE.name, HEADLINE.name]);
   }
 });
@@ -93,7 +93,7 @@ test.describe("sound and picture", () => {
     await page.mouse.move(100, 100);
     await page.mouse.move(300, 300, { steps: 4 });
     // The engine is loaded and the start of the tune rendered: how long that takes depends on the machine.
-    await expect.poll(() => page.evaluate(() => window.sidwavePlayer.warmed)).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.sidSourcePlayer.warmed)).toBe(true);
     await page.locator("#hero-play").click();
     await expect.poll(() => page.evaluate(() => window.__probe.frames.filter((f) => f.moving).length)).toBeGreaterThan(5);
     const { sound, trace } = await page.evaluate(() => window.__probe.report());
@@ -107,7 +107,7 @@ test.describe("sound and picture", () => {
     await page.addInitScript({ path: probe });
     await page.goto("./");
     await page.locator("#hero-play").click();
-    await expect.poll(() => page.evaluate(() => window.sidwavePlayer.seconds), { timeout: 60_000 }).toBeGreaterThan(3);
+    await expect.poll(() => page.evaluate(() => window.sidSourcePlayer.seconds), { timeout: 60_000 }).toBeGreaterThan(3);
     const { ahead, aheadLow, aheadHigh } = await page.evaluate(() => window.__probe.report());
     expect(Math.abs(ahead)).toBeLessThan(40);
     expect(aheadLow).toBeGreaterThan(-120);
@@ -163,7 +163,7 @@ test("downloads the edited score as YAML", async ({ page }) => {
   };
   await page.locator("#the-score").scrollIntoViewIfNeeded();
   const whole = page.locator("#song-score");
-  await expect(whole).toHaveValue(/^sidwave: /m);
+  await expect(whole).toHaveValue(/^sidsource: /m);
   const edited = `${await whole.inputValue()}# my change\n`;
   await whole.fill(edited);
   await saved("#score-yaml", `${HEADLINE.name}.yaml`, edited);

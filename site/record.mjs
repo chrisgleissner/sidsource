@@ -1,7 +1,7 @@
 // Renews the recordings from the running page: `npm run build:site && npm run record:site`, then build again to copy
 // them into the page. Needs Chromium (Playwright) and ffmpeg.
 //
-// Writes site/assets/hero-{wide,narrow}.{webm,mp4,jpg}, site/assets/social.png and doc/media/sidwave.gif.
+// Writes site/assets/hero-{wide,narrow}.{webm,mp4,jpg}, site/assets/social.png and doc/media/sidsource.gif.
 import { chromium } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const site = dirname(fileURLToPath(import.meta.url));
 const assets = join(site, "assets");
 const media = join(site, "../doc/media");
-const work = process.env.RECORD_DIR ?? mkdtempSync(join(tmpdir(), "sidwave-record-"));
+const work = process.env.RECORD_DIR ?? mkdtempSync(join(tmpdir(), "sidsource-record-"));
 mkdirSync(media, { recursive: true });
 mkdirSync(work, { recursive: true });
 const PORT = 4179;
@@ -26,11 +26,11 @@ const ffmpeg = (...args) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", 
 
 async function open(viewport, scale = 1) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: scale, bypassCSP: true });
-  await page.goto(`http://127.0.0.1:${PORT}/sidwave/`);
+  await page.goto(`http://127.0.0.1:${PORT}/sidsource/`);
   await page.click("#hero-play");
   // The first picture of a recording is its still image, so it starts where all three voices are sounding.
   await page.waitForFunction(() => {
-    const player = window.sidwavePlayer;
+    const player = window.sidSourcePlayer;
     const loud = (samples) => {
       const last = samples.subarray(-1024);
       return Math.max(...last) - Math.min(...last) > 0.15;
@@ -68,7 +68,7 @@ async function record(name, viewport) {
   ffmpeg(...input, "-vf", cut, "-c:v", "libx264", "-crf", "34", "-preset", "veryslow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", join(assets, `hero-${name}.mp4`));
   ffmpeg(...input, "-vf", cut, "-frames:v", "1", "-q:v", "6", join(assets, `hero-${name}.jpg`));
   if (name === "wide") {
-    ffmpeg(...input, "-vf", `${cut.replace(`fps=${FPS}`, "fps=10")},split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none`, join(media, "sidwave.gif"));
+    ffmpeg(...input, "-vf", `${cut.replace(`fps=${FPS}`, "fps=10")},split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none`, join(media, "sidsource.gif"));
   }
   console.log(`${name}: ${clip.width} x ${clip.height}, ${frames.length} frames captured`);
   await page.close();

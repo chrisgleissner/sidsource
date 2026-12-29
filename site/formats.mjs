@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { EXPORT, LABELS, OPEN } from "./offered.mjs";
 
-const cli = fileURLToPath(new URL("../sidwave/bin/sidwave.js", import.meta.url));
+const cli = fileURLToPath(new URL("../sidsource/bin/sidsource.js", import.meta.url));
 const html = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 export function formats() {

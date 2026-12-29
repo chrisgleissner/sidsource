@@ -1,4 +1,4 @@
-// A static server for the built page under /sidwave/, the path it has on GitHub Pages: `npm run serve:site`.
+// A static server for the built page under /sidsource/, the path it has on GitHub Pages: `npm run serve:site`.
 import { createReadStream, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
@@ -17,11 +17,11 @@ createServer((request, response) => {
   const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   // The audio tap of the tests and of measure.mjs is not part of the page. It needs a real address: WebKit loads no
   // worklet from a blob, and Chromium does not let Playwright answer for one.
-  const tap = path === "/sidwave/probe-tap.js";
-  const file = tap ? join(root, "../test/tap.js") : normalize(join(root, path.replace(/^\/sidwave\//, ""), path.endsWith("/") ? "index.html" : ""));
+  const tap = path === "/sidsource/probe-tap.js";
+  const file = tap ? join(root, "../test/tap.js") : normalize(join(root, path.replace(/^\/sidsource\//, ""), path.endsWith("/") ? "index.html" : ""));
   let size;
   try {
-    if (!tap && (!path.startsWith("/sidwave/") || !file.startsWith(root + sep))) throw new Error("outside");
+    if (!tap && (!path.startsWith("/sidsource/") || !file.startsWith(root + sep))) throw new Error("outside");
     const stat = statSync(file);
     if (!stat.isFile()) throw new Error("not a file");
     size = stat.size;
@@ -40,4 +40,4 @@ createServer((request, response) => {
     response.writeHead(200, { ...headers, "content-length": size });
     createReadStream(file).pipe(response);
   }
-}).listen(port, "127.0.0.1", () => console.log(`http://127.0.0.1:${port}/sidwave/`));
+}).listen(port, "127.0.0.1", () => console.log(`http://127.0.0.1:${port}/sidsource/`));

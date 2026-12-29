@@ -32,7 +32,7 @@ try {
       await session.send("Emulation.setCPUThrottlingRate", { rate: slow });
       await page.addInitScript(`window.__latency = ${LATENCY}`);
       await page.addInitScript({ path: join(site, "test/probe.js") });
-      await page.goto(`http://127.0.0.1:${PORT}/sidwave/`);
+      await page.goto(`http://127.0.0.1:${PORT}/sidsource/`);
       await page.waitForTimeout(WAIT);
       // The first view before any sign of a visitor, compressed as GitHub Pages serves it.
       let bytes = 0;

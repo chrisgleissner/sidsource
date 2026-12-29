@@ -1,10 +1,10 @@
 # Welcome and two routes {#welcome}
 
 The Commodore 64 (C64) makes sound with a chip called the SID. One SID can play three notes at once, one on each of
-its three voices. With SIDWave you write a *score*, a text file that says what the voices play and how they sound.
-SIDWave turns the score into a C64 program or a SID file for players that can run C64 music.
+its three voices. With SIDSource you write a *score*, a text file that says what the voices play and how they sound.
+SIDSource turns the score into a C64 program or a SID file for players that can run C64 music.
 
-Think of a score as sheet music for the SID. It holds the notes, and also the sound of each note, so SIDWave can turn
+Think of a score as sheet music for the SID. It holds the notes, and also the sound of each note, so SIDSource can turn
 it into a C64 program. You can write a tune directly as text. If you find melodies by playing, work them out at an
 instrument first and import the MIDI file.
 
@@ -12,12 +12,12 @@ The score below repeats four notes.
 
 {{score 01-four-notes.yaml}}
 
-## Why use SIDWave {#why}
+## Why use SIDSource {#why}
 
 A tune written as text can be read, searched, compared and shared like any other text file. One score holds the whole
 tune and builds the same music every time.
 
-- **Compose while the tune plays.** With `sidwave live`, a saved change is heard within a fraction of a second, and the
+- **Compose while the tune plays.** With `sidsource live`, a saved change is heard within a fraction of a second, and the
   tune goes on at the same bar and beat. See [Compose while it plays](#live).
 - **Shape the whole SID sound.** Set waveforms, envelopes, pulse width, filter, vibrato and arpeggios. Add drums and samples.
 - **Go beyond three voices.** Use up to 10 SIDs, or 30 voices. A SID file with more than three SIDs uses SID file version 5
@@ -51,7 +51,7 @@ You already write SID music
 ## How the chapters are built
 
 A listing is a block of score text. It may show only the lines being discussed. In the web guide, click its filename
-for the complete file. In print, find that filename in the [guide scores](https://github.com/chrisgleissner/sidwave/tree/main/guide/scores).
+for the complete file. In print, find that filename in the [guide scores](https://github.com/chrisgleissner/sidsource/tree/main/guide/scores).
 
 Times assume a PAL C64 (the video standard used in Europe), unless stated otherwise. **In depth** covers timing,
 registers and limits.

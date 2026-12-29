@@ -67,7 +67,7 @@
   };
   let last = "";
   const read = () => {
-    const player = window.sidwavePlayer;
+    const player = window.sidSourcePlayer;
     if (drawn && player && probe.context && probe.click !== undefined) {
       const shapes = [...drawn.shapes.values()];
       const picture = shapes.map((s) => Math.round(s.sum)).join();

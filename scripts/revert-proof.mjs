@@ -20,7 +20,7 @@
  *    there are none, the command fails.
  * 4. It checks out HEAD in a temporary git worktree, replaces each behaviour-bearing path that the pull request changed
  *    by its state at the base commit (a path that did not exist there is removed), builds both packages in the worktree
- *    (so that sidwave and 6502-toolkit resolve to the worktree and 6502-toolkit/dist comes from the reverted sources),
+ *    (so that sidsource and 6502-toolkit resolve to the worktree and 6502-toolkit/dist comes from the reverted sources),
  *    and runs the selected test files there with the Node test runner and the TAP reporter.
  * 5. The proof holds when at least one test failed because an assertion failed (error code ERR_ASSERTION). A run in
  *    which tests fail for another reason (timeouts, a module that cannot be loaded, a build error) and none fails an
@@ -35,7 +35,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export const PACKAGES = ["sidwave", "6502-toolkit"];
+export const PACKAGES = ["sidsource", "6502-toolkit"];
 const REVERT_DIRS = ["src", "data", "scripts"];
 
 /** True when two package.json texts differ only in the "version" field. */
@@ -162,7 +162,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       if (spawnSync("git", ["cat-file", "-e", `${mergeBase}:${item}`], { cwd: root }).status === 0) git(["checkout", mergeBase, "--", item], work);
     }
     linkModules(root, work);
-    const build = spawnSync(process.execPath, [path.join(work, "node_modules", "typescript", "bin", "tsc"), "-b", "6502-toolkit", "sidwave"], { cwd: work, stdio: "inherit" });
+    const build = spawnSync(process.execPath, [path.join(work, "node_modules", "typescript", "bin", "tsc"), "-b", "6502-toolkit", "sidsource"], { cwd: work, stdio: "inherit" });
     if (build.status !== 0) {
       console.error("revert-proof: inconclusive: the packages do not build with the base sources");
       process.exitCode = 2;

@@ -8,8 +8,8 @@
 //
 // Reruns N development tunes with an empty cache in a temporary directory (the cache is never reused, so a stale entry cannot
 // hide a difference) and compares each result with the committed report: verdicts, differing calls, first difference and
-// the score hash. The code identity (SHA-256 of sidwave/dist) must also match the report. Exit 0 when every compared field
-// is equal, 1 when a field differs, 2 when the check could not run. Rebuild first: `rm -rf sidwave/dist && npm run build`.
+// the score hash. The code identity (SHA-256 of sidsource/dist) must also match the report. Exit 0 when every compared field
+// is equal, 1 when a field differs, 2 when the check could not run. Rebuild first: `rm -rf sidsource/dist && npm run build`.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -22,7 +22,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { values: args } = parseArgs({
   options: {
     count: { type: "string", default: "3" },
-    report: { type: "string", default: path.join(root, "sidwave/data/reconstruct/dev-report.json") },
+    report: { type: "string", default: path.join(root, "sidsource/data/reconstruct/dev-report.json") },
     only: { type: "string" },
     "max-horizon": { type: "string" },
   },
@@ -51,7 +51,7 @@ function main() {
   // An even spread over the report, so that early and late tunes are both covered.
   const count = Math.min(pool.length, Math.max(1, Number(args.count)));
   const picked = Array.from({ length: count }, (_, i) => pool[Math.floor((i * pool.length) / count)]);
-  const dir = mkdtempSync(path.join(tmpdir(), "sidwave-repro-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "sidsource-repro-"));
   try {
     const out = path.join(dir, "rerun.json");
     const run = spawnSync(process.execPath, [

@@ -13,24 +13,24 @@ with your filename in place of `mysong`.
 
 | Tracker | File | Command |
 |---|---|---|
-| GoatTracker 2 | `.sng` | `sidwave import mysong.sng` |
-| SID-Wizard | `.swm` | `sidwave import mysong.swm` |
-| CheeseCutter | `.ct` | `sidwave import mysong.ct` |
-| SID Factory II | `.sf2` | `sidwave import mysong.sf2` |
+| GoatTracker 2 | `.sng` | `sidsource import mysong.sng` |
+| SID-Wizard | `.swm` | `sidsource import mysong.swm` |
+| CheeseCutter | `.ct` | `sidsource import mysong.ct` |
+| SID Factory II | `.sf2` | `sidsource import mysong.sf2` |
 
 The command writes `mysong.yaml` in the current folder and prints what it had to leave out. Play the score, or compile it
 into a C64 program with these commands.
 
 ``` sh
-sidwave play mysong.yaml
-sidwave compile mysong.yaml
+sidsource play mysong.yaml
+sidsource compile mysong.yaml
 ```
 
 Compare the imported score with the original in the tracker. The import may approximate or omit commands.
 GoatTracker files omit the player's speed multiplier and hard restart ADSR. Pass the settings you used to play
-the original, for example `sidwave import mysong.sng --speed 2 --hard-restart-adsr 0000`.
+the original, for example `sidsource import mysong.sng --speed 2 --hard-restart-adsr 0000`.
 
-The [interchange document]({{repo}}/sidwave/doc/interchange.md) describes each format and how to export a score back to a
+The [interchange document]({{repo}}/sidsource/doc/interchange.md) describes each format and how to export a score back to a
 tracker file.
 
 ## The same ideas in a score {#in-a-score}
@@ -41,7 +41,7 @@ pulse width changes during each note.
 {{score 03-order-list.yaml}}
 
 ``` sh
-sidwave play 03-order-list.yaml --loop
+sidsource play 03-order-list.yaml --loop
 ```
 
 The compiler builds a playroutine for the features the score uses.
@@ -114,7 +114,7 @@ beats per minute. With `speed: 2`, each frame of a table, delay or hard restart 
 
 The standalone PRG calls the player from a CIA 1 timer interrupt. Without `call_rate`, it runs `speed` times
 per frame. PAL gives 19656 cycles per frame before system overhead. Run
-`sidwave compile 03-order-list.yaml --json -o order-list.prg` for `worstCaseCyclesPerCall`.
+`sidsource compile 03-order-list.yaml --json -o order-list.prg` for `worstCaseCyclesPerCall`.
 
 Each table kind has room for 255 compiled steps across all instruments. References, jumps and multispeed can
 change the compiled count. In a 1.8 score, the note before a restart needs room for the restart plus one player call.

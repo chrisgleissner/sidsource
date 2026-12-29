@@ -1,6 +1,6 @@
 # Setting up {#setting-up}
 
-## Install SIDWave and play
+## Install SIDSource and play
 
 Install Node.js 22.12 or later, which includes `npm` and `npx`. On Linux, if playback reports no audio player,
 install `aplay` from your distribution's `alsa-utils` package.
@@ -9,22 +9,22 @@ Create a folder for the guide and open a terminal in it. Run the commands below.
 
 <!-- first-path -->
 ```sh
-npm install sidwave
-npx sidwave examples chiptune_drive -o .
-npx sidwave play chiptune_drive.yaml
+npm install sidsource
+npx sidsource examples chiptune_drive -o .
+npx sidsource play chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
-The first command installs SIDWave here. The second saves an example as `chiptune_drive.yaml`. The third plays it
+The first command installs SIDSource here. The second saves an example as `chiptune_drive.yaml`. The third plays it
 once. Wait for playback to finish or press Ctrl-C.
 
 ## Compose while it plays {#live}
 
-`sidwave live` plays the score in a loop and follows the file while you edit it.
+`sidsource live` plays the score in a loop and follows the file while you edit it.
 
 <!-- first-path -->
 ```sh
-npx sidwave live chiptune_drive.yaml
+npx sidsource live chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
@@ -41,19 +41,19 @@ same way, so you can adjust a bass line in bar 40 while bar 40 plays. A note tha
 | start at a bar | `--from-bar 17` |
 | hear some voices only | `--solo 1,2` |
 
-`live` plays the SID voices through this computer. Digi samples and sampler voices are silent in it. `sidwave watch`
+`live` plays the SID voices through this computer. Digi samples and sampler voices are silent in it. `sidsource watch`
 starts the tune again on every save, and can also play it in VICE.
 
 Press Ctrl-C in the terminal. The next command makes the C64 program `chiptune_drive.prg`.
 
 <!-- first-path -->
 ```sh
-npx sidwave compile chiptune_drive.yaml
+npx sidsource compile chiptune_drive.yaml
 ```
 <!-- /first-path -->
 
 Run later terminal commands from this folder. Save the named example file there first. In terminal figures, `$`
-is the prompt. Type the command after it. Use `npx sidwave` for commands printed as `sidwave`.
+is the prompt. Type the command after it. Use `npx sidsource` for commands printed as `sidsource`.
 
 ## Write a score
 
@@ -61,7 +61,7 @@ Save this score as `signal.yaml` in the same folder. Keep the spaces at the star
 
 {{score 02-first-sound.yaml}}
 
-In the terminal, run `npx sidwave live signal.yaml`. Press Ctrl-C when you finish.
+In the terminal, run `npx sidsource live signal.yaml`. Press Ctrl-C when you finish.
 
 {{experiment watch-tempo}}
 
@@ -83,7 +83,7 @@ RUN
 Use the name and device number shown by your drive. To make a SID file for a SID player, run this in the terminal:
 
 ``` sh
-npx sidwave compile chiptune_drive.yaml --format sid
+npx sidsource compile chiptune_drive.yaml --format sid
 ```
 
 ::: depth

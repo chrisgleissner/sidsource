@@ -10,7 +10,7 @@ Bar
 :   A group of beats, four unless `meter` says otherwise.
 
 Beat
-:   The unit that `tempo` counts per minute. In SIDWave, one beat is one quarter note.
+:   The unit that `tempo` counts per minute. In SIDSource, one beat is one quarter note.
 
 Cutoff
 :   The frequency around which the filter changes the sound. The SID register scale is 0 to 2047.
@@ -28,7 +28,7 @@ Gate
 :   The control bit that starts attack when raised and starts release when cleared.
 
 Hard restart
-:   A gate and envelope reset before an attack. SIDWave defaults to two frames with ADSR `0000`.
+:   A gate and envelope reset before an attack. SIDSource defaults to two frames with ADSR `0000`.
 
 Kit
 :   Letters that stand for drum instruments.

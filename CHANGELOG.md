@@ -2,7 +2,7 @@
 
 Changes to the two npm packages are listed in their own changelogs:
 
-- [`sidwave/CHANGELOG.md`](sidwave/CHANGELOG.md)
+- [`sidsource/CHANGELOG.md`](sidsource/CHANGELOG.md)
 - [`6502-toolkit/CHANGELOG.md`](6502-toolkit/CHANGELOG.md)
 
 This file lists repository-level changes (CI, licences, documentation of the repository).

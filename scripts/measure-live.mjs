@@ -1,4 +1,4 @@
-// Time from a save to changed sound, measured at the end of the chain: `sidwave live` plays into a PulseAudio null sink
+// Time from a save to changed sound, measured at the end of the chain: `sidsource live` plays into a PulseAudio null sink
 // of its own, whose monitor is recorded. The recording is compared with the sound of the unedited score, so the first
 // sample that differs is the first sound of the edit. Linux only. Usage, after `npm run build`:
 //   node scripts/measure-live.mjs [paplay|browser] [rounds] [seconds before the save]
@@ -10,16 +10,16 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const { playLive } = await import("../sidwave/dist/play/index.js");
+const { playLive } = await import("../sidsource/dist/play/index.js");
 const [route = "paplay", rounds = "3", wait = "8"] = process.argv.slice(2);
 const RATE = 44_100;
-const source = join(root, "sidwave/data/sound/examples/chiptune_drive.yaml");
+const source = join(root, "sidsource/data/sound/examples/chiptune_drive.yaml");
 const EDITS = {
   note: (text) => text.replaceAll(/\bA(\d)\b/g, "B$1"),
   tempo: (text) => text.replace(/^tempo: .*$/m, "tempo: 130"),
   instrument: (text) => text.replaceAll(/adsr: \[0, /g, "adsr: [4, "),
 };
-const work = mkdtempSync(join(tmpdir(), "sidwave-measure-"));
+const work = mkdtempSync(join(tmpdir(), "sidsource-measure-"));
 const score = join(work, "song.yaml");
 copyFileSync(source, score);
 const original = readFileSync(source, "utf8");
@@ -40,7 +40,7 @@ async function reference(seconds) {
   return out;
 }
 
-const sink = `sidwave_measure_${process.pid}`;
+const sink = `sidsource_measure_${process.pid}`;
 const loaded = spawnSync("pactl", ["load-module", "module-null-sink", `sink_name=${sink}`, `rate=${RATE}`, "channels=2", "format=s16le"], { encoding: "utf8" });
 if (loaded.status !== 0) throw new Error(loaded.stderr);
 let browser;
@@ -55,7 +55,7 @@ try {
     const recorder = spawn("parec", ["-d", `${sink}.monitor`, "--raw", "--format=s16le", `--rate=${RATE}`, "--channels=1", "--latency-msec=5"], { stdio: ["ignore", "pipe", "ignore"] });
     const chunks = [];
     recorder.stdout.on("data", (data) => chunks.push({ at: performance.now(), data }));
-    const live = spawn(process.execPath, [join(root, "sidwave/bin/sidwave.js"), "live", score, "--json", ...(route === "browser" ? ["--browser", "--no-open"] : ["--player", "paplay"])],
+    const live = spawn(process.execPath, [join(root, "sidsource/bin/sidsource.js"), "live", score, "--json", ...(route === "browser" ? ["--browser", "--no-open"] : ["--player", "paplay"])],
       { env: { ...process.env, PULSE_SINK: sink }, stdio: ["ignore", "pipe", "inherit"] });
     const events = [];
     let rest = "";

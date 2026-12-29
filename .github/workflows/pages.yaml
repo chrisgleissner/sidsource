@@ -1,4 +1,4 @@
-# The GitHub page of SIDWave (site/): built and tested in every pull request, published from main only.
+# The GitHub page of SIDSource (site/): built and tested in every pull request, published from main only.
 # One-time setup in the repository: Settings > Pages > Source: "GitHub Actions".
 name: Pages
 

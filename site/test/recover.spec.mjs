@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { parseSidwave } from "../../sidwave/dist/sidwave.js";
-import { compileSidwaveToPrg, compileSidwaveToSid } from "../../sidwave/dist/sidwaveCompiler.js";
+import { parseSidSource } from "../../sidsource/dist/sidsource.js";
+import { compileSidSourceToPrg, compileSidSourceToSid } from "../../sidsource/dist/sidSourceCompiler.js";
 
-const doc = parseSidwave(`sidwave: 1.8
+const doc = parseSidSource(`sidsource: 1.8
 title: Recovery fixture
 tempo: 120
 voices:
@@ -17,13 +17,13 @@ songs:
   - { name: Low, timeline: [{ bars: 1, layers: { v1: low } }] }
   - { name: High, timeline: [{ bars: 1, layers: { v1: high } }] }
 `);
-const { prg } = compileSidwaveToPrg(doc, { song: 1 });
-const { sid } = compileSidwaveToSid(doc, prg, { startSong: 1 });
+const { prg } = compileSidSourceToPrg(doc, { song: 1 });
+const { sid } = compileSidSourceToSid(doc, prg, { startSong: 1 });
 const upload = (page, buffer = sid) => page.locator("#song-file").setInputFiles({
   name: "fixture.sid", mimeType: "application/octet-stream", buffer,
 });
 const sounding = (page, key) => expect.poll(() => page.evaluate((wanted) => {
-  const player = window.sidwavePlayer;
+  const player = window.sidSourcePlayer;
   const freq = player.frame?.regs?.[0] + 256 * player.frame?.regs?.[1];
   return player.current?.key === wanted && player.state === "playing" && player.frame?.peak > 0.01 && freq > 6000;
 }, key)).toBe(true);
@@ -37,7 +37,7 @@ test("recovers the start song, plays both versions, and exports the edited score
   const start = Date.now();
   await upload(page);
   const editor = page.locator("#brought-score");
-  await expect(editor).toHaveValue(/^sidwave: /);
+  await expect(editor).toHaveValue(/^sidsource: /);
   info.annotations.push({ type: "recovery time", description: `${Date.now() - start} ms` });
   await expect(page.locator("#recovered-note")).toContainText("First 10 seconds of song 2");
   await expect(page.locator("#losses-title")).toBeVisible();
@@ -70,7 +70,7 @@ test("recovers the start song, plays both versions, and exports the edited score
   await page.locator('#brought [data-build="prg"]').click();
   const prgFile = await program;
   expect(prgFile.suggestedFilename()).toBe("fixture.prg");
-  expect(readFileSync(await prgFile.path())).toEqual(compileSidwaveToPrg(parseSidwave(edited)).prg);
+  expect(readFileSync(await prgFile.path())).toEqual(compileSidSourceToPrg(parseSidSource(edited)).prg);
   expect(uploads).toEqual([]);
 });
 
@@ -85,7 +85,7 @@ test("gives the command-line alternative when a SID produces no recoverable trac
   await page.goto("./");
   await upload(page, silent);
   await expect(page.locator("#sid-play")).toBeVisible();
-  await expect(page.locator("#bring-status")).toHaveText(/^Score recovery failed,.*sidwave reconstruct --audible file\.sid.*\.$/);
+  await expect(page.locator("#bring-status")).toHaveText(/^Score recovery failed,.*sidsource reconstruct --audible file\.sid.*\.$/);
   await expect(page.locator("#brought")).toBeHidden();
   await expect(page.locator("#recover-cancel")).toBeHidden();
 });
@@ -107,7 +107,7 @@ test("cancels recovery and can open the same file again", async ({ page }) => {
   await expect(page.locator("#sid-play")).toBeVisible();
   await expect(page.locator("#brought")).toBeHidden();
   await upload(page);
-  await expect(page.locator("#brought-score")).toHaveValue(/^sidwave: /);
+  await expect(page.locator("#brought-score")).toHaveValue(/^sidsource: /);
 });
 
 test("replaces a running recovery and reports a timeout", async ({ page }) => {
@@ -139,7 +139,7 @@ test("replaces a running recovery and reports a timeout", async ({ page }) => {
   await upload(page);
   await expect.poll(() => page.evaluate(() => window.recoveries.map((worker) => Boolean(worker.terminated)))).toEqual([true, false]);
   await page.clock.fastForward(31_000);
-  await expect(page.locator("#bring-status")).toHaveText(/^Score recovery timed out,.*sidwave reconstruct --audible file\.sid.*\.$/);
+  await expect(page.locator("#bring-status")).toHaveText(/^Score recovery timed out,.*sidsource reconstruct --audible file\.sid.*\.$/);
   expect(await page.evaluate(() => window.recoveries.every((worker) => worker.terminated))).toBe(true);
   await expect(page.locator("#sid-play")).toBeVisible();
   await expect(page.locator("#brought")).toBeHidden();

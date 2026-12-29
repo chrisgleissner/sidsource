@@ -1,6 +1,6 @@
 // Parses and compiles scores and reads SID files with the repository's own compiler, off the page's thread.
 import { build } from "./build-score.js";
-import { parseSidFile } from "../../sidwave/dist/sidFile.js";
+import { parseSidFile } from "../../sidsource/dist/sidFile.js";
 
 self.onmessage = async ({ data: { id, op, source, bytes, name, format, plain } }) => {
   try {

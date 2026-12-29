@@ -7,7 +7,7 @@
 {{score 13-songs.yaml}}
 
 ``` sh
-sidwave play 13-songs.yaml --song 2
+sidsource play 13-songs.yaml --song 2
 ```
 
 `--song 2` plays the cave music with bass and drums. Song 1 is the title and song 3 is the slower ending.
@@ -38,17 +38,17 @@ the routine addresses. The calls below initialise song index 1, play a frame and
 ``` asm
         lda #1              ; song 1: the cave
         ldx #0
-        jsr sidwave_init
+        jsr sidsource_init
         ...
-        jsr sidwave_play    ; once in every frame
+        jsr sidsource_play    ; once in every frame
         ...
-        lda #sidwave_fx_coin
+        lda #sidsource_fx_coin
         ldy #$ff            ; any voice the effect allows
-        jsr sidwave_sfx
+        jsr sidsource_sfx
 ```
 
-`sidwave_stop` silences the voices. With `--format asm --asm 64tass`, the game build writes a source include
-file containing the player and data. The [game player guide]({{repo}}/sidwave/doc/game.md) describes integration and
+`sidsource_stop` silences the voices. With `--format asm --asm 64tass`, the game build writes a source include
+file containing the player and data. The [game player guide]({{repo}}/sidsource/doc/game.md) describes integration and
 the ACME, KickAssembler and ca65 targets.
 
 {{experiment longer-coin}}

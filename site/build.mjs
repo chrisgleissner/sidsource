@@ -4,13 +4,13 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseSidwave } from "../sidwave/dist/sidwave.js";
-import { arrangeSidwave, compileSidwaveToPrg, compileSidwaveToSid } from "../sidwave/dist/sidwaveCompiler.js";
+import { parseSidSource } from "../sidsource/dist/sidsource.js";
+import { arrangeSidSource, compileSidSourceToPrg, compileSidSourceToSid } from "../sidsource/dist/sidSourceCompiler.js";
 import { buildup } from "./buildup.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { accept, beside, exportButtons, flow } from "./formats.mjs";
 import { EXPORT, LABELS, OPEN } from "./offered.mjs";
-import { convert } from "../sidwave/dist/interchange/convert.js";
+import { convert } from "../sidsource/dist/interchange/convert.js";
 import { buildGuide } from "./guide.mjs";
 import { scoreMap } from "./src/score-map.js";
 import { HEADLINE, SONGS } from "./songs.mjs";
@@ -75,9 +75,9 @@ const notice = (name, path) => `\n\n==== ${name} ====\n\n${readFileSync(path, "u
 const packageFile = (name, file) => join(root, "node_modules", name, file);
 writeFileSync(join(out, "THIRD-PARTY.txt"), [
   "Software and fonts on this page, with their licences.\n",
-  "SIDWave: https://github.com/chrisgleissner/sidwave (source of this page and of its compiler).",
-  notice("SIDWave", join(root, "sidwave/LICENSE")),
-  notice("SIDWave Player Exception", join(root, "sidwave/LICENSE-EXCEPTION.md")),
+  "SIDSource: https://github.com/chrisgleissner/sidsource (source of this page and of its compiler).",
+  notice("SIDSource", join(root, "sidsource/LICENSE")),
+  notice("SIDSource Player Exception", join(root, "sidsource/LICENSE-EXCEPTION.md")),
   notice("6502-toolkit", join(root, "6502-toolkit/LICENSE")),
   notice("yaml", packageFile("yaml", "LICENSE")),
   notice("buffer", packageFile("buffer", "LICENSE")),
@@ -92,13 +92,13 @@ writeFileSync(join(out, "THIRD-PARTY.txt"), [
 
 // ---- the example songs, compiled once, so that listening and downloading need no compiler ----
 const html = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const example = (name) => readFileSync(join(root, "sidwave/data/sound/examples", `${name}.yaml`), "utf8");
+const example = (name) => readFileSync(join(root, "sidsource/data/sound/examples", `${name}.yaml`), "utf8");
 
 /** Compiles `source` to songs/<key>.sid and what the player and the score view need to know about it. */
 function compile(key, source) {
-  const doc = parseSidwave(source);
-  const result = compileSidwaveToPrg(doc);
-  const { sid } = compileSidwaveToSid(doc, result.prg);
+  const doc = parseSidSource(source);
+  const result = compileSidSourceToPrg(doc);
+  const { sid } = compileSidSourceToSid(doc, result.prg);
   const meta = {
     title: doc.song.title,
     duration: result.durationSeconds,
@@ -107,7 +107,7 @@ function compile(key, source) {
     sids: doc.sids.length,
     cycles: result.worstCaseCyclesPerCall,
     calls: Math.round(result.framesPerSecond / 50.12),
-    map: scoreMap(doc, arrangeSidwave(doc)),
+    map: scoreMap(doc, arrangeSidSource(doc)),
   };
   writeFileSync(join(out, "songs", `${key}.sid`), sid);
   writeFileSync(join(out, "songs", `${key}.json`), JSON.stringify(meta));
@@ -155,7 +155,7 @@ const steps = buildup(example(HEADLINE.name)).map(({ name, line, source }, i) =>
 // The file behind "Try with an example": the headline song, written by the package's own exporter.
 const sample = EXPORT.find((id) => OPEN.includes(id));
 if (sample) {
-  const { output } = await convert(Buffer.from(example(HEADLINE.name)), { from: "sidwave", to: sample });
+  const { output } = await convert(Buffer.from(example(HEADLINE.name)), { from: "sidsource", to: sample });
   writeFileSync(join(out, "songs", `example${LABELS[sample].extension}`), output);
 }
 const stepsHtml = `  <ol class="build" id="build" aria-label="Eight bars, built up">${steps.map(({ name, line }, i) =>
@@ -165,14 +165,14 @@ const count = (n) => n.toLocaleString("en-US");
 const FACTS = [
   ["PRG", `${count(whole.result.prg.length)} bytes`],
   ["Calls", `${Math.round(whole.result.framesPerSecond)} a second`],
-  ["Instruments", Object.keys(parseSidwave(example(HEADLINE.name)).instruments).length],
+  ["Instruments", Object.keys(parseSidSource(example(HEADLINE.name)).instruments).length],
 ];
 const factsHtml = `  <dl class="tune-facts">${FACTS.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
 
 const lines = `${Math.ceil((whole.meta.cycles * whole.meta.calls) / 63)} of 312 raster lines`;
 
 const guide = await buildGuide(out);
-const pdfLink = guide.hasPdf ? ' · <a href="guide/sidwave-users-guide.pdf">PDF</a>' : "";
+const pdfLink = guide.hasPdf ? ' · <a href="guide/sidsource-users-guide.pdf">PDF</a>' : "";
 
 const index = readFileSync(join(site, "src/index.html"), "utf8")
   .replaceAll("<!--GUIDE-PDF-->", pdfLink)

@@ -1,21 +1,21 @@
 // The appendices that are made from the tool and the language reference, so that they cannot drift from them: the
-// commands (from `sidwave --help`), the fields of a score (from the tables of the language reference), the built-in
+// commands (from `sidsource --help`), the fields of a score (from the tables of the language reference), the built-in
 // instruments (from the compiler's library) and the note table (from the compiler's frequency conversion).
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HELP } from "../sidwave/dist/cli.js";
-import { midiToHz } from "../sidwave/dist/sidwave.js";
-import { hzToSidFrequency } from "../sidwave/dist/sidwaveCompiler.js";
-import { MODERN_LIBRARY } from "../sidwave/dist/sidwaveInstrumentLibrary.js";
+import { HELP } from "../sidsource/dist/cli.js";
+import { midiToHz } from "../sidsource/dist/sidsource.js";
+import { hzToSidFrequency } from "../sidsource/dist/sidSourceCompiler.js";
+import { MODERN_LIBRARY } from "../sidsource/dist/sidSourceInstrumentLibrary.js";
 import { REPO, slug } from "./source.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const BIN = join(ROOT, "sidwave", "bin", "sidwave.js");
+const BIN = join(ROOT, "sidsource", "bin", "sidsource.js");
 
-export const specText = () => readFileSync(join(ROOT, "sidwave", "data", "sound", "sidwave.md"), "utf8");
+export const specText = () => readFileSync(join(ROOT, "sidsource", "data", "sound", "sidsource.md"), "utf8");
 
 /** Text as Markdown shows it: every punctuation mark is literal. */
 const literal = (text) => text.replace(/[!-/:-@[-`{-~]/g, "\\$&");
@@ -43,28 +43,28 @@ export function commands() {
   const listing = HELP.slice(HELP.indexOf("\nWrite "), HELP.indexOf("\nOptions:"));
   const names = listing.trim().split("\n").flatMap((line) =>
     line.replace(/^[A-Z][A-Za-z]+\s{2,}/, "").trim().split(/ {2,}/).filter(Boolean).map((item) => item.split(" ")[0]));
-  const start = HELP.split("\n").filter((line) => /^  sidwave /.test(line)).map((line) => line.trim().split(" ")[1]);
+  const start = HELP.split("\n").filter((line) => /^  sidsource /.test(line)).map((line) => line.trim().split(" ")[1]);
   return [...new Set([...start, ...names])].map((command) => {
     const help = spawnSync(process.execPath, [BIN, command, "--help"], { encoding: "utf8" });
-    if (help.status !== 0) throw new Error(`Cannot read help for sidwave ${command}`);
+    if (help.status !== 0) throw new Error(`Cannot read help for sidsource ${command}`);
     const [first, ...lines] = help.stdout.trim().split("\n");
     const usageStart = lines.findIndex((line) => /^Usage:/.test(line));
     const usageLines = usageStart === -1 ? [first, ...lines] : lines.slice(usageStart + 1);
     const usage = [];
     for (const line of usageLines) {
-      if (line.trim().startsWith(`sidwave ${command} `)) usage.push(line.trim());
+      if (line.trim().startsWith(`sidsource ${command} `)) usage.push(line.trim());
       else if (usage.length) break;
     }
-    const text = first.startsWith(`sidwave ${command}: `)
+    const text = first.startsWith(`sidsource ${command}: `)
       ? first.slice(command.length + 10)
       : lines.map((line) => line.trim()).find((line) => /^[A-Z][a-z].*\.$/.test(line)) ?? "";
-    return { command, usage: (usage.length ? usage : [`sidwave ${command} --help`]).flatMap((line) => wrap(line)), text };
+    return { command, usage: (usage.length ? usage : [`sidsource ${command} --help`]).flatMap((line) => wrap(line)), text };
   });
 }
 
 export function commandReference() {
   return commands()
-    .map(({ command, usage, text }) => `### sidwave ${command} {.unlisted #cmd-${command}}\n\n\`\`\` sh\n${usage.join("\n")}\n\`\`\`\n\n${literal(text ?? "")}`)
+    .map(({ command, usage, text }) => `### sidsource ${command} {.unlisted #cmd-${command}}\n\n\`\`\` sh\n${usage.join("\n")}\n\`\`\`\n\n${literal(text ?? "")}`)
     .join("\n\n");
 }
 
@@ -96,7 +96,7 @@ export function referenceTables(spec = specText()) {
 export function scoreReference() {
   const out = [];
   const tables = referenceTables();
-  const specUrl = `${REPO}/sidwave/data/sound/sidwave.md`;
+  const specUrl = `${REPO}/sidsource/data/sound/sidsource.md`;
   const ids = new Map(tables.map(({ heading }) => [`#${slug(heading)}`, `#score-${slug(heading)}`]));
   let last;
   for (const { heading, rows } of tables) {

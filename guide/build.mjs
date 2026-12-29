@@ -1,4 +1,4 @@
-// Builds the SIDWave User's Guide: one Markdown source, a print edition (PDF, LuaLaTeX) and a web edition (plain HTML
+// Builds the SIDSource User's Guide: one Markdown source, a print edition (PDF, LuaLaTeX) and a web edition (plain HTML
 // that works below any path).
 //
 //   npm run guide              both editions, into guide/out/
@@ -28,9 +28,9 @@ import { buildGuideFonts } from "./web/fonts.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const OUT = join(HERE, "out");
-const PDF = join(OUT, "sidwave-users-guide.pdf");
+const PDF = join(OUT, "sidsource-users-guide.pdf");
 const WEB = join(OUT, "web");
-const TITLE = "SIDWave User's Guide";
+const TITLE = "SIDSource User's Guide";
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 1 << 26, ...options });
@@ -40,7 +40,7 @@ function run(command, args, options = {}) {
 }
 
 const pandoc = process.env.PANDOC ?? (existsSync(join(HERE, "latex", "bin", "pandoc")) ? join(HERE, "latex", "bin", "pandoc") : "pandoc");
-const version = JSON.parse(readFileSync(join(HERE, "..", "sidwave", "package.json"), "utf8")).version;
+const version = JSON.parse(readFileSync(join(HERE, "..", "sidsource", "package.json"), "utf8")).version;
 const webOnly = process.argv.includes("--web");
 
 const sources = chapters();
@@ -61,7 +61,7 @@ const drawings = Promise.all(batches.map((batch) => new Promise((resolve, reject
 const [, cover, { RELEASE_MS }, generated] = await Promise.all([
   drawings,
   figures.coverFigure(),
-  import("../sidwave/dist/sidwaveLint.js"),
+  import("../sidsource/dist/sidSourceLint.js"),
   import("./reference.mjs").then((reference) => {
     const both = (text) => ({ html: text, latex: text });
     return {
@@ -145,7 +145,7 @@ const contents = parts.map((p) => {
   const sections = p.sections.map((s) => `    - [${s.title}](${anchor(s.id)})`).join("\n");
   return `- [${p.number ? `${p.number}  ` : ""}${p.title}](${p.file})\n${sections}`;
 }).join("\n");
-page(undefined, `::: {.cover}\n# ${TITLE} {.title}\n\nSheet music for the SID, as text. For SIDWave ${version}.\n\n![Eight seconds of Lantern Road, each of its three voices in its colour.](figures/cover.svg)\n:::\n\n::: {.contents}\n${contents}\n:::\n`, { file: "index.html", title: TITLE });
+page(undefined, `::: {.cover}\n# ${TITLE} {.title}\n\nSheet music for the SID, as text. For SIDSource ${version}.\n\n![Eight seconds of Lantern Road, each of its three voices in its colour.](figures/cover.svg)\n:::\n\n::: {.contents}\n${contents}\n:::\n`, { file: "index.html", title: TITLE });
 
 const entries = new Map();
 for (const [at, { file, text }] of sources.entries()) {
@@ -171,17 +171,17 @@ if (!webOnly) {
   const preamble = readFileSync(join(HERE, "latex", "preamble.tex"), "utf8").replaceAll("%%FONTDIR%%", join(HERE, "latex", "fonts"));
   const tex = `\\documentclass[11pt,twoside,openany]{memoir}
 ${preamble}
-\\hypersetup{pdftitle={${TITLE}},pdfauthor={SIDWave}}
+\\hypersetup{pdftitle={${TITLE}},pdfauthor={SIDSource}}
 \\begin{document}
 \\begin{titlingpage}
 \\vspace*{12mm}
-{\\sffamily\\bfseries\\fontsize{52}{56}\\selectfont SIDWave\\par}
+{\\sffamily\\bfseries\\fontsize{52}{56}\\selectfont SIDSource\\par}
 \\vspace{4mm}{\\sffamily\\fontsize{24}{30}\\selectfont User's Guide\\par}
 \\vspace{5mm}{\\sffamily\\large\\color{muted} Sheet music for the SID, as text\\par}
 \\vfill
 \\noindent\\resizebox{\\linewidth}{!}{\\input{${join(figureDir, "cover.tex")}}}\\par
 \\vfill
-{\\sffamily\\color{muted} For SIDWave ${version}\\par}
+{\\sffamily\\color{muted} For SIDSource ${version}\\par}
 \\end{titlingpage}
 \\tableofcontents*
 ${body}

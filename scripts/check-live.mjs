@@ -1,4 +1,4 @@
-// Runs the packed `sidwave live` with its page in a real browser on this system: installs the package, clicks the start
+// Runs the packed `sidsource live` with its page in a real browser on this system: installs the package, clicks the start
 // button, saves a note, a tempo and an instrument edit, and reads the command's report. The samples are counted as
 // played by the AudioWorklet of the browser. Nobody listens: the sound itself is checked by the tests of the package.
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { chromium } from "@playwright/test";
 /** Shared CI machines are slow; the time is reported, and the bound only finds a change that is far off. */
 const BOUND_MS = 1500;
 const root = fileURLToPath(new URL("../", import.meta.url));
-const work = mkdtempSync(join(tmpdir(), "sidwave-live-"));
+const work = mkdtempSync(join(tmpdir(), "sidsource-live-"));
 const run = (command, cwd) => {
   const result = spawnSync(command, { cwd, shell: true, encoding: "utf8", timeout: 300_000 });
   assert.equal(result.status, 0, result.stderr || result.stdout);
@@ -21,14 +21,14 @@ const run = (command, cwd) => {
 };
 let browser, live;
 try {
-  const [packed] = JSON.parse(run(`npm pack --json --pack-destination "${work}"`, join(root, "sidwave")));
+  const [packed] = JSON.parse(run(`npm pack --json --pack-destination "${work}"`, join(root, "sidsource")));
   const cwd = join(work, "project");
   mkdirSync(cwd);
   run(`npm install --no-audit --no-fund "${join(work, packed.filename)}"`, cwd);
-  run("npx sidwave examples chiptune_drive -o .", cwd);
+  run("npx sidsource examples chiptune_drive -o .", cwd);
   const score = join(cwd, "chiptune_drive.yaml");
   const original = readFileSync(score, "utf8");
-  live = spawn(process.execPath, [join(cwd, "node_modules/sidwave/bin/sidwave.js"), "live", score, "--browser", "--no-open", "--json"], { cwd, stdio: ["ignore", "pipe", "inherit"] });
+  live = spawn(process.execPath, [join(cwd, "node_modules/sidsource/bin/sidsource.js"), "live", score, "--browser", "--no-open", "--json"], { cwd, stdio: ["ignore", "pipe", "inherit"] });
   const events = [];
   let rest = "";
   live.stdout.setEncoding("utf8").on("data", (data) => {

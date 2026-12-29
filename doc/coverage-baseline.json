@@ -1,9 +1,9 @@
 {
-  "description": "Per-file coverage of sidwave/src before the 0.11.0 work. Lines: Bun 1.3.1 over sidwave/test/*.test.mjs (comment and blank lines dropped, as in scripts/run-package-coverage.mjs). Branches: c8 (V8 block coverage) over the same files on Node. A touched file must not drop below these numbers.",
+  "description": "Per-file coverage of sidsource/src before the 0.11.0 work. Lines: Bun 1.3.1 over sidsource/test/*.test.mjs (comment and blank lines dropped, as in scripts/run-package-coverage.mjs). Branches: c8 (V8 block coverage) over the same files on Node. A touched file must not drop below these numbers.",
   "commit": "010c4d8",
   "measured": "2026-11-30",
   "notes": [
-    "Four Bun tests of sidwave/test/ (the differential tests of the CheeseCutter and SID Factory II importers) hit the 120 s test timeout under shared CPU in every attempt, so the lines that only they cover may be undercounted.",
+    "Four Bun tests of sidsource/test/ (the differential tests of the CheeseCutter and SID Factory II importers) hit the 120 s test timeout under shared CPU in every attempt, so the lines that only they cover may be undercounted.",
     "The Node run under c8 ended with a nonzero exit status for the same reason; its branch report was still written and used."
   ],
   "totals": {
@@ -115,7 +115,7 @@
         "pct": 93.81
       }
     },
-    "src/audio/generateSidwave.ts": {
+    "src/audio/generateSidSource.ts": {
       "lines": {
         "covered": 167,
         "total": 171,
@@ -127,7 +127,7 @@
         "pct": 97.24
       }
     },
-    "src/audio/sidwaveFidelity.ts": {
+    "src/audio/sidSourceFidelity.ts": {
       "lines": {
         "covered": 367,
         "total": 377,
@@ -139,7 +139,7 @@
         "pct": 86.32
       }
     },
-    "src/audio/sidwaveQuality.ts": {
+    "src/audio/sidSourceQuality.ts": {
       "lines": {
         "covered": 286,
         "total": 296,
@@ -151,7 +151,7 @@
         "pct": 92.94
       }
     },
-    "src/audio/sidwaveReference.ts": {
+    "src/audio/sidSourceReference.ts": {
       "lines": {
         "covered": 68,
         "total": 70,
@@ -163,7 +163,7 @@
         "pct": 79.66
       }
     },
-    "src/audio/sidwaveSimilarity.ts": {
+    "src/audio/sidSourceSimilarity.ts": {
       "lines": {
         "covered": 229,
         "total": 230,
@@ -559,7 +559,7 @@
         "pct": 100
       }
     },
-    "src/format/sidwaveFormat.ts": {
+    "src/format/sidSourceFormat.ts": {
       "lines": {
         "covered": 185,
         "total": 192,
@@ -1627,7 +1627,7 @@
         "pct": 97.39
       }
     },
-    "src/sidwave.ts": {
+    "src/sidsource.ts": {
       "lines": {
         "covered": 1503,
         "total": 1507,
@@ -1639,7 +1639,7 @@
         "pct": 91.58
       }
     },
-    "src/sidwaveCompiler.ts": {
+    "src/sidSourceCompiler.ts": {
       "lines": {
         "covered": 2829,
         "total": 3088,
@@ -1651,7 +1651,7 @@
         "pct": 95.07
       }
     },
-    "src/sidwaveDigi.ts": {
+    "src/sidSourceDigi.ts": {
       "lines": {
         "covered": 203,
         "total": 352,
@@ -1663,7 +1663,7 @@
         "pct": 97.6
       }
     },
-    "src/sidwaveEffects.ts": {
+    "src/sidSourceEffects.ts": {
       "lines": {
         "covered": 84,
         "total": 330,
@@ -1675,7 +1675,7 @@
         "pct": 100
       }
     },
-    "src/sidwaveEmulator.ts": {
+    "src/sidSourceEmulator.ts": {
       "lines": {
         "covered": 16,
         "total": 16,
@@ -1687,7 +1687,7 @@
         "pct": 100
       }
     },
-    "src/sidwaveExamples.ts": {
+    "src/sidSourceExamples.ts": {
       "lines": {
         "covered": 28,
         "total": 28,
@@ -1699,7 +1699,7 @@
         "pct": 100
       }
     },
-    "src/sidwaveFilterModel.ts": {
+    "src/sidSourceFilterModel.ts": {
       "lines": {
         "covered": 61,
         "total": 61,
@@ -1711,7 +1711,7 @@
         "pct": 84.38
       }
     },
-    "src/sidwaveForm.ts": {
+    "src/sidSourceForm.ts": {
       "lines": {
         "covered": 108,
         "total": 108,
@@ -1723,7 +1723,7 @@
         "pct": 92.77
       }
     },
-    "src/sidwaveGame.ts": {
+    "src/sidSourceGame.ts": {
       "lines": {
         "covered": 330,
         "total": 332,
@@ -1735,7 +1735,7 @@
         "pct": 98.33
       }
     },
-    "src/sidwaveGameDeveloper.ts": {
+    "src/sidSourceGameDeveloper.ts": {
       "lines": {
         "covered": 133,
         "total": 140,
@@ -1747,7 +1747,7 @@
         "pct": 93.81
       }
     },
-    "src/sidwaveLibs.ts": {
+    "src/sidSourceLibs.ts": {
       "lines": {
         "covered": 511,
         "total": 527,
@@ -1759,7 +1759,7 @@
         "pct": 89.49
       }
     },
-    "src/sidwaveLint.ts": {
+    "src/sidSourceLint.ts": {
       "lines": {
         "covered": 402,
         "total": 404,
@@ -1771,7 +1771,7 @@
         "pct": 94
       }
     },
-    "src/sidwaveOps.ts": {
+    "src/sidSourceOps.ts": {
       "lines": {
         "covered": 63,
         "total": 64,
@@ -1783,7 +1783,7 @@
         "pct": 97.78
       }
     },
-    "src/sidwavePcm.ts": {
+    "src/sidSourcePcm.ts": {
       "lines": {
         "covered": 358,
         "total": 385,
@@ -1795,7 +1795,7 @@
         "pct": 87.07
       }
     },
-    "src/sidwaveSongs.ts": {
+    "src/sidSourceSongs.ts": {
       "lines": {
         "covered": 156,
         "total": 157,
@@ -1807,7 +1807,7 @@
         "pct": 96.25
       }
     },
-    "src/sidwaveTools.ts": {
+    "src/sidSourceTools.ts": {
       "lines": {
         "covered": 191,
         "total": 202,

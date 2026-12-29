@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { parseSidFile } from "../../sidwave/dist/sidFile.js";
-import { parseSidwave } from "../../sidwave/dist/sidwave.js";
-import { compileSidwaveToPrg } from "../../sidwave/dist/sidwaveCompiler.js";
+import { parseSidFile } from "../../sidsource/dist/sidFile.js";
+import { parseSidSource } from "../../sidsource/dist/sidsource.js";
+import { compileSidSourceToPrg } from "../../sidsource/dist/sidSourceCompiler.js";
 import { HEADLINE } from "../songs.mjs";
 
-const headline = readFileSync(new URL(`../../sidwave/data/sound/examples/${HEADLINE.name}.yaml`, import.meta.url), "utf8");
+const headline = readFileSync(new URL(`../../sidsource/data/sound/examples/${HEADLINE.name}.yaml`, import.meta.url), "utf8");
 
 let problems;
 test.beforeEach(({ page }) => {
@@ -16,7 +16,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => expect(problems).toEqual([]));
 
 const now = (page) => page.evaluate(() => {
-  const player = window.sidwavePlayer;
+  const player = window.sidSourcePlayer;
   return { state: player.state, key: player.current?.key, step: player.current?.step, seconds: player.seconds, peak: player.frame?.peak ?? 0 };
 });
 const playing = (page, step) => expect.poll(async () => {
@@ -35,9 +35,9 @@ test("shows the score of the headline song with its facts", async ({ page }) => 
   await expect(page.locator("#song-score")).toHaveValue(headline);
   // It opens at an instrument that has all three tables.
   await expect.poll(async () => (await marked(page, "jump"))[0]).toBe("  bass:");
-  const prg = compileSidwaveToPrg(parseSidwave(headline)).prg.length;
+  const prg = compileSidSourceToPrg(parseSidSource(headline)).prg.length;
   await expect(page.locator(".tune-facts")).toContainText(`${prg.toLocaleString("en-US")} bytes`);
-  await expect(page.locator(".tune-facts")).toContainText(`${Object.keys(parseSidwave(headline).instruments).length}`);
+  await expect(page.locator(".tune-facts")).toContainText(`${Object.keys(parseSidSource(headline).instruments).length}`);
   for (const [chip, word] of [["Wave table", "wavetable:"], ["Pulse table", "pulsetable:"], ["Filter table", "filtertable:"], ["Pattern", "intro:"], ["Order", "timeline:"]]) {
     await page.getByRole("button", { name: chip, exact: true }).click();
     expect((await marked(page, "jump"))[0], chip).toContain(word);
@@ -49,7 +49,7 @@ test("a step takes over at the next bar line without stopping", async ({ page })
   await page.locator('[data-step="1"]').click();
   await playing(page, 1);
   await page.evaluate(() => {
-    const player = window.sidwavePlayer;
+    const player = window.sidSourcePlayer;
     window.__states = [];
     window.__switched = [];
     player.onChange((kind) => { if (kind === "state") window.__states.push(player.state); });
@@ -84,7 +84,7 @@ test("marks what a step adds and what is playing, and takes edits", async ({ pag
   await score.fill((await score.inputValue()).replace("tempo: 136.7", "tempo: 150"));
   await expect(page.locator("#score-status")).toContainText("Compiled");
   // The edited step is what plays from the next bar line.
-  await expect.poll(() => page.evaluate(() => window.sidwavePlayer.current.duration)).toBeLessThan(13);
+  await expect.poll(() => page.evaluate(() => window.sidSourcePlayer.current.duration)).toBeLessThan(13);
   const download = page.waitForEvent("download");
   await page.locator("#score-sid").click();
   const file = new Uint8Array(readFileSync(await (await download).path()));

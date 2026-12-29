@@ -3,7 +3,7 @@
 **What you will hear** is *Lantern Road* after export to MIDI and import into a score. The pitches match,
 but the instruments sound different.
 
-SIDWave can convert between scores, tracker projects and formats such as MIDI, which stores note events.
+SIDSource can convert between scores, tracker projects and formats such as MIDI, which stores note events.
 Read the conversion report and compare the result with the original.
 
 ## What can go where
@@ -21,7 +21,7 @@ Read the conversion report and compare the result with the original.
 | ProTracker MOD | yes | no | Converts samples to SID waveforms and limits each SID to three voices. |
 | SID file | approximate | yes | Import recovers a score from register writes over a limited time. |
 
-`sidwave formats` prints the complete list with each format's losses.
+`sidsource formats` prints the complete list with each format's losses.
 
 ## Out and back
 
@@ -32,13 +32,13 @@ Use the complete `06-lantern-road.yaml` from chapter 6 in your terminal folder. 
 The next two write a MIDI file and import it as a score.
 
 ``` sh
-sidwave convert 06-lantern-road.yaml lantern.sng --dry-run
-sidwave convert 06-lantern-road.yaml lantern.mid --verify
-sidwave import lantern.mid -o from-midi.yaml
+sidsource convert 06-lantern-road.yaml lantern.sng --dry-run
+sidsource convert 06-lantern-road.yaml lantern.mid --verify
+sidsource import lantern.mid -o from-midi.yaml
 ```
 
 `--verify` reimports the MIDI and compares it with the source score. Here the notes match and start at the same
-times. Durations, voice numbers and sounds can differ. Run `sidwave play from-midi.yaml` to hear the result.
+times. Durations, voice numbers and sounds can differ. Run `sidsource play from-midi.yaml` to hear the result.
 
 The listing shows the start of the imported score.
 
@@ -53,12 +53,12 @@ parts by pitch and role.
 ## Into a tracker
 
 ``` sh
-sidwave export 06-lantern-road.yaml --format goattracker -o lantern.sng
+sidsource export 06-lantern-road.yaml --format goattracker -o lantern.sng
 ```
 
 Start GoatTracker with `goattrk2 -A0000` to match the example's restart ADSR, then open `lantern.sng`.
 For CheeseCutter or SID Factory II exports, pass a compatible project or player binary with `--driver`.
-The [interchange guide]({{repo}}/sidwave/doc/interchange.md) lists supported driver versions and conversion losses.
+The [interchange guide]({{repo}}/sidsource/doc/interchange.md) lists supported driver versions and conversion losses.
 
 ::: depth
 ## In depth
@@ -68,7 +68,7 @@ The [interchange guide]({{repo}}/sidwave/doc/interchange.md) lists supported dri
 `--voices` and `--sids` limit imported voice lanes. `--grid` sets the MIDI or MusicXML timing grid in quarter
 notes (default 0.25).
 
-`sidwave export 06-lantern-road.yaml --format vice-dump -o run.dump` writes a one-SID VICE dump with cycle
+`sidsource export 06-lantern-road.yaml --format vice-dump -o run.dump` writes a one-SID VICE dump with cycle
 deltas, register offsets and values. `convert` can recover an approximate score from a dump.
 
 `convert` needs `--force` to replace an output file. Exit codes are 0 for success, 1 for a strict-mode loss,
