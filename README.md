@@ -19,15 +19,15 @@ Type the notes, hear them on your computer, play the tune on a real C64.
 <tr>
 <td align="center" valign="top" width="33%">
 <h3>🎧 <a href="https://chrisgleissner.github.io/sidsource/#songs">Listen</a></h3>
-Example songs and their scores.
+Songs and scores.
 </td>
 <td align="center" valign="top" width="33%">
 <h3>🎹 <a href="https://chrisgleissner.github.io/sidsource/#first-tune">Make a tune</a></h3>
-Your first one in five minutes.
+In five minutes.
 </td>
 <td align="center" valign="top" width="33%">
 <h3>📖 <a href="https://chrisgleissner.github.io/sidsource/guide/">Learn</a></h3>
-The User's Guide (<a href="https://chrisgleissner.github.io/sidsource/guide/sidsource-users-guide.pdf">PDF</a>).
+The full guide (<a href="https://chrisgleissner.github.io/sidsource/guide/sidsource-users-guide.pdf">PDF</a>).
 </td>
 </tr>
 </table>
