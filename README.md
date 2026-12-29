@@ -10,11 +10,13 @@ SIDSource was called SIDWave up to version 0.17.0. Existing scores still work.
 
 [![Three oscilloscope traces, one for each SID voice, above the notes each voice is playing](doc/media/sidsource.gif)](https://chrisgleissner.github.io/sidsource/)
 
+**[Listen](https://chrisgleissner.github.io/sidsource/#songs)** · **[First tune](https://chrisgleissner.github.io/sidsource/#first-tune)** · **[User's Guide](https://chrisgleissner.github.io/sidsource/guide/)** · **[Cheat sheet](sidsource/data/sound/sidsource-quick.md)** · **[Language specification](sidsource/data/sound/sidsource.md)**
+
 ## Start here
 
 No C64 needed, and nothing to install.
 
-| | |
+| Open | What you get |
 |---|---|
 | 🎵 **[Listen](https://chrisgleissner.github.io/sidsource/#songs)** | Play the example songs and see how they are written. |
 | ✏️ **[Your first tune in five minutes](https://chrisgleissner.github.io/sidsource/#first-tune)** | Interactive: play a note, make a melody, add drums and bass, download it. |
@@ -24,6 +26,25 @@ No C64 needed, and nothing to install.
 | [![The interactive first tune lesson: three steps, a Play button and an editable score](doc/media/first-tune.png)](https://chrisgleissner.github.io/sidsource/#first-tune) | [![A chapter of the User's Guide with a playable listing](doc/media/users-guide.png)](https://chrisgleissner.github.io/sidsource/guide/04-first-tune.html) |
 |:-:|:-:|
 | Try it | Learn it |
+
+## Language reference
+
+A score is a YAML file. These documents define what it may contain.
+
+| Document | Use it to |
+|---|---|
+| ⚡ **[Cheat sheet](sidsource/data/sound/sidsource-quick.md)** | Look up notes, patterns, instruments and the main rules on one page. |
+| 📐 **[Language specification](sidsource/data/sound/sidsource.md)** | Read the exact definition of every field, limit and default of SIDSource 1.8. |
+| 🧩 **[JSON schema](sidsource/data/sound/sidsource.schema.json)** | Get completion and error marks in your editor. |
+| 🗂️ **Appendices of the User's Guide** | Look up [commands](https://chrisgleissner.github.io/sidsource/guide/a1-commands.html), [score fields](https://chrisgleissner.github.io/sidsource/guide/a2-score.html), [instruments](https://chrisgleissner.github.io/sidsource/guide/a3-instruments.html), [notes](https://chrisgleissner.github.io/sidsource/guide/a4-notes.html), [SID registers](https://chrisgleissner.github.io/sidsource/guide/a5-registers.html) and [terms](https://chrisgleissner.github.io/sidsource/guide/a6-glossary.html). |
+
+To check scores as you type in VS Code with the YAML extension, add this to your settings:
+
+```json
+"yaml.schemas": {
+  "https://raw.githubusercontent.com/chrisgleissner/sidsource/main/sidsource/data/sound/sidsource.schema.json": "*.sidsource.yaml"
+}
+```
 
 ## Why compose with SIDSource
 
@@ -93,7 +114,7 @@ npx sidsource compile chiptune_drive.yaml
 
 ## Go further
 
-[Eight lessons](sidsource/doc/tutorial.md) · [Command line](sidsource/doc/command-line.md) · [Games](sidsource/doc/game.md) · [Import and export](sidsource/doc/interchange.md) · [Analysis](sidsource/doc/analysis.md) · [TypeScript library](sidsource/doc/library.md) · [Limitations](sidsource/doc/limitations.md)
+[Cheat sheet](sidsource/data/sound/sidsource-quick.md) · [Language specification](sidsource/data/sound/sidsource.md) · [Eight lessons](sidsource/doc/tutorial.md) · [Command line](sidsource/doc/command-line.md) · [Games](sidsource/doc/game.md) · [Import and export](sidsource/doc/interchange.md) · [Analysis](sidsource/doc/analysis.md) · [TypeScript library](sidsource/doc/library.md) · [Limitations](sidsource/doc/limitations.md)
 
 Before 1.0.0, a minor release may break things.
 

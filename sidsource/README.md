@@ -58,6 +58,8 @@ The public API is not final. Names may change before 1.0.
 
 ## Documentation
 
+- [Cheat sheet](data/sound/sidsource-quick.md): notes, patterns, instruments and the main rules on one page.
+- [Language specification](data/sound/sidsource.md): every field, range and default. [JSON schema](data/sound/sidsource.schema.json) for your editor.
 - [Tutorial](doc/tutorial.md): eight lessons and the bundled examples.
 - [Command line](doc/command-line.md): every command, exit codes, playing.
 - [Game player](doc/game.md): call contract, songs and sound effects.
@@ -67,7 +69,6 @@ The public API is not final. Names may change before 1.0.
 - [Analysis](doc/analysis.md) and [preservation bundles](doc/preservation.md).
 - [HVSC tools](doc/hvsc.md): SID headers, song lengths and STIL.
 - [Ultimate Audio sampler](doc/ultimate-sampler.md) and [performance](doc/performance.md).
-- [Language specification](data/sound/sidsource.md), [quick card for language models](data/sound/sidsource-quick.md) and [JSON Schema](data/sound/sidsource.schema.json).
 
 ## Limits
 
