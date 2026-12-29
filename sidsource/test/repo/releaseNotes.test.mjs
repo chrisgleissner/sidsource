@@ -23,7 +23,7 @@ test("previousTag compares versions numerically within the same package", () => 
   assert.equal(previousTag("sidsource@0.9.1", tags), "sidsource@0.9.0");
   assert.equal(previousTag("6502-toolkit@0.10.0", tags), "6502-toolkit@0.9.0");
   assert.equal(previousTag("sidsource@0.9.0", tags), undefined);
-  assert.equal(previousTag("sidsource@0.17.1", tags), "sidwave@0.17.0");
+  assert.equal(previousTag("sidsource@0.18.0", tags), "sidwave@0.17.0");
   assert.equal(previousTag("sidsource@0.11.0", tags), "sidsource@0.11.0-rc.1");
 });
 
