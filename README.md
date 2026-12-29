@@ -1,19 +1,14 @@
 <div align="center">
 
-<table align="center" role="presentation">
-<tr>
-<td align="center" valign="middle" width="177"><img src="doc/media/logo.png" alt="SIDSource logo" width="150" height="100" align="middle"></td>
-<td align="left" valign="middle">
-<div>
-<h1>SIDSource</h1>
-<p><strong>Write music for the Commodore 64 as plain text.</strong></p>
-<p>Type the notes, hear them on your computer, play the tune on a real C64.</p>
-</div>
-</td>
-</tr>
-</table>
+<img src="doc/media/logo.png" alt="SIDSource logo" width="300" height="200">
 
-[![CI](https://img.shields.io/github/actions/workflow/status/chrisgleissner/sidsource/ci.yaml?branch=main&logo=github&label=CI)](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml) [![npm](https://img.shields.io/npm/v/sidsource?label=sidsource)](https://www.npmjs.com/package/sidsource) ![Licence: GPL-2.0-or-later with the SIDSource Player Exception](https://img.shields.io/badge/licence-GPL--2.0%2B%20with%20Player%20Exception-blue.svg) [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-forestgreen)](https://github.com/chrisgleissner/sidsource/releases/latest)
+# SIDSource
+
+**Write music for the Commodore 64 as plain text.**
+
+Type the notes, hear them on your computer, play the tune on a real C64.
+
+[![CI](https://img.shields.io/github/actions/workflow/status/chrisgleissner/sidsource/ci.yaml?branch=main&logo=github&label=CI&labelColor=203A50)](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml) [![npm](https://img.shields.io/npm/v/sidsource?label=sidsource&labelColor=203A50&color=086C98)](https://www.npmjs.com/package/sidsource) ![Licence: GPL-2.0-or-later with the SIDSource Player Exception](https://img.shields.io/badge/licence-GPL--2.0%2B%20with%20Player%20Exception-086C98.svg?labelColor=203A50) [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-086C98?labelColor=203A50)](https://github.com/chrisgleissner/sidsource/releases/latest)
 
 <a href="https://chrisgleissner.github.io/sidsource/#songs"><img src="doc/media/sidsource.gif" alt="Three oscilloscope traces, one for each SID voice, above the notes each voice is playing" width="640"></a>
 
@@ -21,15 +16,15 @@
 
 <table align="center">
 <tr>
-<td align="center" valign="top" width="33%">
+<td align="center" valign="top" width="213">
 <h3>🎧 <a href="https://chrisgleissner.github.io/sidsource/#songs">Listen</a></h3>
 Songs and scores.
 </td>
-<td align="center" valign="top" width="33%">
+<td align="center" valign="top" width="213">
 <h3>🎹 <a href="https://chrisgleissner.github.io/sidsource/#first-tune">Make a tune</a></h3>
 In five minutes.
 </td>
-<td align="center" valign="top" width="33%">
+<td align="center" valign="top" width="213">
 <h3>📖 <a href="https://chrisgleissner.github.io/sidsource/guide/">Learn</a></h3>
 The full guide (<a href="https://chrisgleissner.github.io/sidsource/guide/sidsource-users-guide.pdf">PDF</a>).
 </td>
