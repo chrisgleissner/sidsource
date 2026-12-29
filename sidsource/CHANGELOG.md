@@ -2,6 +2,12 @@
 
 All notable changes to `sidsource` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
+## 0.18.1 - 2026-12-29
+
+### Changed
+
+- The README links to the cheat sheet and the language specification. The code is unchanged.
+
 ## 0.18.0 - 2026-12-29
 
 ### Changed
