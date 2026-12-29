@@ -139,7 +139,7 @@ Your editor can use the [JSON schema](sidsource/data/sound/sidsource.schema.json
 
 ## Related projects
 
-- [C64 Bridge](https://github.com/chrisgleissner/c64bridge) connects your tools to a C64 emulator or a real C64, and can compile and play SIDSource scores there.
+- [C64 Bridge](https://github.com/chrisgleissner/c64bridge) plays SIDSource scores on an emulator or a real C64.
 - [SIDFlow](https://github.com/chrisgleissner/sidflow) streams similar SID tunes from a collection, following what you like.
 
 ## Questions and ideas
