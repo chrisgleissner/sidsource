@@ -1,0 +1,58 @@
+name: Feature request
+description: Propose something new or an improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome, from musicians as much as from programmers. You do not need to know how it would be built.
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to make or do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: obstacle
+    attributes:
+      label: What stops you today?
+      description: Say what you already tried, for example a field, a command or a workaround.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your idea
+      description: How it could look, for example a line of a score or a command.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - The score language
+        - Sound and instruments
+        - Editing and live playback
+        - Import and export
+        - Games and player
+        - Analysis
+        - Website and documentation
+        - 6502-toolkit
+        - Not sure
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to implement this. I will wait until the approach is agreed here before opening a pull request.
+          required: false

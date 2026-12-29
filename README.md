@@ -144,7 +144,7 @@ Your editor can use the [JSON schema](sidsource/data/sound/sidsource.schema.json
 
 ## Questions and ideas
 
-Tell me what you are composing, what is missing or what broke: [open an issue](https://github.com/chrisgleissner/sidsource/issues). To work on SIDSource itself, see [development](doc/development.md).
+Tell me what you are composing, what is missing or what broke: [report a problem or request a feature](https://github.com/chrisgleissner/sidsource/issues/new/choose). To work on SIDSource itself, see [development](doc/development.md).
 
 ## Standing on
 
