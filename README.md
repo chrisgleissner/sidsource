@@ -1,21 +1,25 @@
 <div align="center">
 
-# <img src="doc/media/mark.svg" alt="" width="28" height="28"> SIDSource
+<table align="center" role="presentation">
+<tr>
+<td align="center" valign="middle" width="177"><img src="doc/media/logo.png" alt="SIDSource logo" width="150" height="100" align="middle"></td>
+<td align="left" valign="middle">
+<div>
+<h1>SIDSource</h1>
+<p><strong>Write music for the Commodore 64 as plain text.</strong></p>
+<p>Type the notes, hear them on your computer, play the tune on a real C64.</p>
+</div>
+</td>
+</tr>
+</table>
 
-### Write music for the Commodore 64 as plain text.
-
-Type the notes, hear them on your computer, play the tune on a real C64.
-
-[![CI](https://img.shields.io/github/actions/workflow/status/chrisgleissner/sidsource/ci.yaml?branch=main&logo=github&label=CI)](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml)
-[![npm](https://img.shields.io/npm/v/sidsource?label=sidsource)](https://www.npmjs.com/package/sidsource)
-![Licence: GPL-2.0-or-later with the SIDSource Player Exception](https://img.shields.io/badge/licence-GPL--2.0%2B%20with%20Player%20Exception-blue.svg)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-forestgreen)](https://github.com/chrisgleissner/sidsource/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/chrisgleissner/sidsource/ci.yaml?branch=main&logo=github&label=CI)](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml) [![npm](https://img.shields.io/npm/v/sidsource?label=sidsource)](https://www.npmjs.com/package/sidsource) ![Licence: GPL-2.0-or-later with the SIDSource Player Exception](https://img.shields.io/badge/licence-GPL--2.0%2B%20with%20Player%20Exception-blue.svg) [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-forestgreen)](https://github.com/chrisgleissner/sidsource/releases/latest)
 
 <a href="https://chrisgleissner.github.io/sidsource/#songs"><img src="doc/media/sidsource.gif" alt="Three oscilloscope traces, one for each SID voice, above the notes each voice is playing" width="640"></a>
 
-<sub>The animation is silent. Choose <b>Listen</b> below to hear the music.</sub>
+<p><img src="doc/media/mark.svg" alt="Three coloured bars" width="14" height="14"> Three SID voices. The animation is silent. Choose <strong>Listen</strong> below to hear the music.</p>
 
-<table>
+<table align="center">
 <tr>
 <td align="center" valign="top" width="33%">
 <h3>🎧 <a href="https://chrisgleissner.github.io/sidsource/#songs">Listen</a></h3>
