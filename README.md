@@ -141,6 +141,8 @@ Your editor can use the [JSON schema](sidsource/data/sound/sidsource.schema.json
 
 - [C64 Bridge](https://github.com/chrisgleissner/c64bridge) plays SIDSource scores on an emulator or a real C64.
 - [SIDFlow](https://github.com/chrisgleissner/sidflow) streams similar SID tunes from a collection, following what you like.
+- [6502-toolkit](6502-toolkit/README.md): a 6502 assembler and disassembler.
+- [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm): SID emulation for JavaScript.
 
 ## Questions and ideas
 
@@ -148,7 +150,7 @@ Tell me what you are composing, what is missing or what broke: [report a problem
 
 ## Acknowledgements
 
-SIDSource is built with [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) (Simon White, Antti Lankila, Leandro Nini) and its reSIDfp and SIDLite engines, [reSID](https://github.com/libsidplayfp/resid) (Dag Lem), [yaml](https://github.com/eemeli/yaml), [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm) and [6502-toolkit](6502-toolkit/README.md).
+SIDSource is built with [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) (Simon White, Antti Lankila, Leandro Nini) and its reSIDfp and SIDLite engines, [reSID](https://github.com/libsidplayfp/resid) (Dag Lem) and [yaml](https://github.com/eemeli/yaml).
 
 ## Licence
 

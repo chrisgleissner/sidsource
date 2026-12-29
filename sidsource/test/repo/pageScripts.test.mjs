@@ -90,7 +90,8 @@ test("the page and the README credit every dependency of the package", () => {
   const standing = read("README.md").split("## Acknowledgements")[1]?.split("\n## ")[0] ?? "";
   for (const name of Object.keys(dependencies)) {
     assert.ok(credits.includes(`>${name}</a>`), `the page credits ${name}`);
-    assert.ok(standing.includes(`[${name}]`), `the README credits ${name}`);
+    // The author's own packages are listed under "Related projects", not acknowledged.
+    if (!["6502-toolkit", "libsidplayfp-wasm"].includes(name)) assert.ok(standing.includes(`[${name}]`), `the README credits ${name}`);
   }
 });
 
