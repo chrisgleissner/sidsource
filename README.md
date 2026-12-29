@@ -12,15 +12,22 @@ SIDSource was called SIDWave up to version 0.17.0. Existing scores still work.
 
 ## Start here
 
-The first three need no C64 and no installation.
+None of these needs a C64 or an installation.
 
 | Open | What you get |
 |---|---|
 | 🎵 **[Listen](https://chrisgleissner.github.io/sidsource/#songs)** | Example songs, played in your browser, and how they are written. |
 | ✏️ **[Your first tune](https://chrisgleissner.github.io/sidsource/#first-tune)** | Five minutes: a note, a melody, drums and bass. |
 | 📖 **[User's Guide](https://chrisgleissner.github.io/sidsource/guide/)** | The full tutorial, with playable examples. Also [as PDF](https://chrisgleissner.github.io/sidsource/guide/sidsource-users-guide.pdf). |
-| ⚡ **[Cheat sheet](sidsource/data/sound/sidsource-quick.md)** | Notes, patterns, instruments and the main rules on one page. |
-| 📐 **[Language specification](sidsource/data/sound/sidsource.md)** | Every field, limit and default of SIDSource 1.8. |
+
+## Language specification
+
+The rules of the SIDSource 1.8 score format, in two lengths:
+
+| Version | What it covers |
+|---|---|
+| 📄 **[Summary, one page](sidsource/data/sound/sidsource-quick.md)** | Notes, patterns, instruments and the main rules. Start here when you write a tune. |
+| 📚 **[Full reference](sidsource/data/sound/sidsource.md)** | Every field, limit, default and error. |
 
 ## What a tune looks like
 

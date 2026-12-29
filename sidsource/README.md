@@ -16,8 +16,15 @@ SIDSource was called SIDWave up to version 0.17.0. Existing scores still work.
 | **[Listen](https://chrisgleissner.github.io/sidsource/#songs)** | Example songs, played in your browser, and how they are written. |
 | **[Your first tune](https://chrisgleissner.github.io/sidsource/#first-tune)** | An interactive five-minute lesson. |
 | **[User's Guide](https://chrisgleissner.github.io/sidsource/guide/)** | The full tutorial, also [as PDF](https://chrisgleissner.github.io/sidsource/guide/sidsource-users-guide.pdf). |
-| **[Cheat sheet](data/sound/sidsource-quick.md)** | Notes, patterns, instruments and the main rules on one page. |
-| **[Language specification](data/sound/sidsource.md)** | Every field, limit and default of SIDSource 1.8. |
+
+## Language specification
+
+The rules of the SIDSource 1.8 score format, in two lengths:
+
+| Version | What it covers |
+|---|---|
+| 📄 **[Summary, one page](data/sound/sidsource-quick.md)** | Notes, patterns, instruments and the main rules. Start here when you write a tune. |
+| 📚 **[Full reference](data/sound/sidsource.md)** | Every field, limit, default and error. |
 
 ## What a tune looks like
 

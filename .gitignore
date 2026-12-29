@@ -17,3 +17,4 @@ artifacts/
 # Output and downloaded pandoc of the User's Guide (npm run guide)
 /guide/out/
 /guide/latex/bin/
+.gstack/

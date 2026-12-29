@@ -6,7 +6,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Changed
 
-- The npm page shows the animation, a tune to read, and links to the lessons, the cheat sheet and the language specification. The code is unchanged.
+- The npm page shows the animation, a tune to read, and links to the lessons, the language specification (summary and full reference). The code is unchanged.
 
 ## 0.18.0 - 2026-12-29
 
