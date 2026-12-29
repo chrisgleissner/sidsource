@@ -141,8 +141,6 @@ Your editor can use the [JSON schema](sidsource/data/sound/sidsource.schema.json
 
 - [C64 Bridge](https://github.com/chrisgleissner/c64bridge) plays SIDSource scores on an emulator or a real C64.
 - [SIDFlow](https://github.com/chrisgleissner/sidflow) streams similar SID tunes from a collection, following what you like.
-- [6502-toolkit](6502-toolkit/README.md): a 6502 assembler and disassembler.
-- [libsidplayfp-wasm](https://github.com/chrisgleissner/libsidplayfp-wasm): SID emulation for JavaScript.
 
 ## Questions and ideas
 
