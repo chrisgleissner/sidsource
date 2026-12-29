@@ -6,11 +6,14 @@
 
 Type the notes, hear them on your computer, play the tune on a real C64.
 
-[![CI](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml)
+[![CI](https://img.shields.io/github/actions/workflow/status/chrisgleissner/sidsource/ci.yaml?branch=main&logo=github&label=CI)](https://github.com/chrisgleissner/sidsource/actions/workflows/ci.yaml)
 [![npm](https://img.shields.io/npm/v/sidsource?label=sidsource)](https://www.npmjs.com/package/sidsource)
 ![Licence: GPL-2.0-or-later with the SIDSource Player Exception](https://img.shields.io/badge/licence-GPL--2.0%2B%20with%20Player%20Exception-blue.svg)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-forestgreen)](#play-it-on-your-computer)
 
 <img src="doc/media/sidsource.gif" alt="Three oscilloscope traces, one for each SID voice, above the notes each voice is playing" width="640">
+
+<sub>The animation has no sound. Press <b>Listen</b> to hear SIDSource.</sub>
 
 <table>
 <tr>
@@ -55,12 +58,12 @@ timeline:
 
 Read the `groove` line like a lead sheet: note names play, `~` holds, `-` rests and `|` ends a bar.
 
-## Made for making music
+## What you can do
 
 <table>
 <tr>
 <td width="33%" valign="top"><b>🎼 Easy to start</b><br>A melody is a line of note names. You do not need to be a programmer.</td>
-<td width="33%" valign="top"><b>🎛️ Every SID sound</b><br>Waveforms, envelopes, pulse width, filter, arpeggios, drums and samples.</td>
+<td width="33%" valign="top"><b>🎛️ Shape the SID sound</b><br>Waveforms, envelopes, pulse width, filter, arpeggios, drums and samples.</td>
 <td width="33%" valign="top"><b>🔁 Edit while it plays</b><br>Save the score and hear the change at the same bar and beat.</td>
 </tr>
 <tr>
@@ -72,7 +75,7 @@ Read the `groove` line like a lead sheet: note names play, `~` holds, `-` rests 
 
 ## Play it on your computer
 
-You need Node.js 22.12 or later. On Linux, if you have no audio player, install `aplay` (the `alsa-utils` package).
+Open a terminal. You need [Node.js](https://nodejs.org/) 22.12 or later. On Linux, if you have no audio player, install `aplay` (the `alsa-utils` package).
 
 **1. Play an example**
 
@@ -102,7 +105,7 @@ npx sidsource compile chiptune_drive.yaml
 
 ## Language specification
 
-SIDSource 1.8 comes in two lengths:
+The score format, version 1.8, is documented in two lengths:
 
 | | Version | What it covers |
 |---|---|---|
@@ -133,7 +136,15 @@ Your editor can use the [JSON schema](sidsource/data/sound/sidsource.schema.json
 | [Analysis](sidsource/doc/analysis.md) | Examine and reconstruct SID files. |
 | [TypeScript library](sidsource/doc/library.md) | Use the compiler from your code. |
 | [Limitations](sidsource/doc/limitations.md) | What is not supported yet. Before 1.0.0, a minor release may break things. |
-| [Development](doc/development.md) | Build, test and release SIDSource. |
+
+## Related projects
+
+- [C64 Bridge](https://github.com/chrisgleissner/c64bridge) lets an AI agent write SIDSource scores and play them on an emulator or a real C64.
+- [SIDFlow](https://github.com/chrisgleissner/sidflow) learns your taste and streams similar SID tunes from a collection.
+
+## Questions and ideas
+
+Tell me what you are composing, what is missing or what broke: [open an issue](https://github.com/chrisgleissner/sidsource/issues). To work on SIDSource itself, see [development](doc/development.md).
 
 ## Standing on
 

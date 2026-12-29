@@ -1,7 +1,6 @@
 # sidsource
 
 [![npm](https://img.shields.io/npm/v/sidsource)](https://www.npmjs.com/package/sidsource)
-[![Codecov](https://codecov.io/gh/chrisgleissner/sidsource/graph/badge.svg?flag=sidsource)](https://codecov.io/gh/chrisgleissner/sidsource)
 
 Write Commodore 64 SID music as text, for one SID or up to ten, and compile it to a C64 program or a SID file.
 
