@@ -13,7 +13,7 @@ Type the notes, hear them on your computer, play the tune on a real C64.
 
 <a href="https://chrisgleissner.github.io/sidsource/#songs"><img src="doc/media/sidsource.gif" alt="Three oscilloscope traces, one for each SID voice, above the notes each voice is playing" width="640"></a>
 
-<sub>No sound here: <b>click the animation</b> to hear it.</sub>
+<sub>The animation is silent. Choose <b>Listen</b> below to hear the music.</sub>
 
 <table>
 <tr>
