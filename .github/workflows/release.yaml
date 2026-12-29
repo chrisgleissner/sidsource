@@ -112,4 +112,4 @@ jobs:
         if: github.ref_name == 'sidsource@0.17.1'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm deprecate 'sidwave@*' 'Install sidsource and use the sidsource CLI. Existing scores remain supported.'
+        run: npm deprecate 'sidwave@*' 'sidwave has been renamed to sidsource: npm install sidsource. Existing scores keep working. https://github.com/chrisgleissner/sidsource'
