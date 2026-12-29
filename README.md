@@ -13,11 +13,13 @@ Type the notes, hear them on your computer, play the tune on a real C64.
 
 <img src="doc/media/sidsource.gif" alt="Three oscilloscope traces, one for each SID voice, above the notes each voice is playing" width="640">
 
+<sub>The animation is silent because GitHub cannot play sound on this page. The <b>Listen</b> link below opens a page where you can hear the music.</sub>
+
 <table>
 <tr>
 <td align="center" width="33%">
 <h3>🎧 <a href="https://chrisgleissner.github.io/sidsource/#songs">Listen</a></h3>
-The animation above is silent. Play the example songs here, with sound.
+Hear the example songs and see how they are written.
 </td>
 <td align="center" width="33%">
 <h3>🎹 <a href="https://chrisgleissner.github.io/sidsource/#first-tune">Make a tune</a></h3>
