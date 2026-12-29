@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 240" width="300" height="240">
+  <!-- jets of the spring -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M150 128C150 96 150 74 150 50" stroke="#1fc0ee" stroke-width="13"/>
+    <path d="M140 128C136 78 112 52 88 56C68 60 56 76 52 94" stroke="#0d86e3" stroke-width="11"/>
+    <path d="M160 128C164 78 188 52 212 56C232 60 244 76 248 94" stroke="#0d86e3" stroke-width="11"/>
+    <path d="M134 130C126 104 110 90 94 94C84 97 78 106 76 116" stroke="#5fd6f4" stroke-width="7"/>
+    <path d="M166 130C174 104 190 90 206 94C216 97 222 106 224 116" stroke="#5fd6f4" stroke-width="7"/>
+  </g>
+  <!-- the drops are notes -->
+  <g fill="#14a3c4">
+    <g id="note"><ellipse cx="150" cy="40" rx="11" ry="8.5" transform="rotate(-20 150 40)"/><path d="M156 40V8c6 7 17 8 17 20c-3-6-8-8-12-8v20z"/></g>
+    <ellipse cx="46" cy="118" rx="10" ry="7.5" transform="rotate(-20 46 118)"/><path d="M51 118V90c6 6 15 7 15 17c-3-5-7-6-10-6v17z"/>
+    <ellipse cx="247" cy="118" rx="10" ry="7.5" transform="rotate(-20 247 118)"/><path d="M252 118V90c6 6 15 7 15 17c-3-5-7-6-10-6v17z"/>
+  </g>
+  <!-- ripples -->
+  <g fill="none" stroke-linecap="round" stroke-width="10">
+    <path d="M28 191q30 -16 60 0t62 0t62 0t60 0" stroke="#1fc0ee"/>
+    <path d="M54 209q24 -13 48 0t48 0t48 0t48 0" stroke="#0d86e3"/>
+    <path d="M102 225q24 -11 48 0t48 0" stroke="#0b6a86"/>
+  </g>
+  <!-- the SID, the source: a DIP package -->
+  <g fill="#9fd9e2">
+    <path d="M97 154h8v21h-5l-3-5zM119 156h8v21h-5l-3-5zM141 156h8v21h-5l-3-5zM163 156h8v21h-5l-3-5zM185 156h8v21h-5l-3-5z"/>
+  </g>
+  <path d="M106 114h92q4 0 5 3l12 17H84l16 -18q2 -2 6 -2z" fill="#14a3b8"/>
+  <path d="M84 134h131v24q0 4 -4 4H88q-4 0 -4 -4z" fill="#0f7f95"/>
+  <circle cx="98" cy="148" r="4" fill="#0b6a86"/>
+  <text x="152" y="156" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="23" letter-spacing="1" fill="#fff">SID</text>
+</svg>
