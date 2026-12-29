@@ -77,13 +77,7 @@ jobs:
       - run: npm run test:bun
       - run: npm run check:consumer
       - run: npm run check:types
-      - name: Publish the first SIDSource package
-        if: github.ref_name == 'sidsource@0.18.0'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --workspace sidsource --provenance --access public
       - name: Publish
-        if: github.ref_name != 'sidsource@0.18.0'
         # npm trusted publishing (OIDC, id-token: write above): no npm token is passed, so a publish can only
         # authenticate through the trusted publisher configured for the package on npmjs.com.
         env:
@@ -108,9 +102,3 @@ jobs:
           else
             gh release create "$TAG" --verify-tag --title "$PKG $version" --notes-file "$RUNNER_TEMP/release-notes.md" $prerelease $latest
           fi
-      - name: Deprecate the previous npm package name
-        if: github.ref_name == 'sidsource@0.18.0'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          npm deprecate 'sidwave@*' 'sidwave has been renamed to sidsource: npm install sidsource. Existing scores keep working. https://github.com/chrisgleissner/sidsource'
