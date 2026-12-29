@@ -28,7 +28,7 @@ const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&
 
 const header = `<a class="skip" href="#guide-text">Skip to the text</a>
 <header class="site-top"><div>
-  <a class="mark" href="../"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>SIDSource</a>
+  <a class="mark" href="../"><img src="../assets/logo.png" alt="" width="96" height="64">SIDSource</a>
   <nav aria-label="Site"><a href="index.html">User's Guide</a><a href="../#first-tune">First tune</a><a href="https://github.com/chrisgleissner/sidsource">GitHub</a></nav>
 </div></header>
 <span id="guide-text"></span>

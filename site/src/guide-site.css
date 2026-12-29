@@ -11,10 +11,7 @@ body { padding-top: 0; }
 .site-top a { display: inline-flex; align-items: center; min-height: 2.75rem; color: #ffcf8a; }
 .site-top .mark { gap: 0.6rem; font: 600 1.35rem "SIDSource Guide Mark", Georgia, serif; color: #ede7da; text-decoration: none; }
 .site-top nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; font-size: 0.95rem; }
-.bars { display: inline-flex; flex-direction: column; gap: 3px; width: 1.1rem; }
-.bars i { height: 3px; border-radius: 2px; background: #ff8597; }
-.bars i:nth-child(2) { background: #63e2bd; width: 75%; }
-.bars i:nth-child(3) { background: #93b1ff; width: 50%; }
+.site-top .mark img { flex: none; margin-inline: -0.75rem -0.5rem; }
 .site-foot { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); font: 0.9rem/1.8 "SIDSource Guide Sans", system-ui, sans-serif; color: var(--muted); }
 a:focus-visible, button:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
 .pdf { font-family: "SIDSource Guide Sans", system-ui, sans-serif; }

@@ -76,18 +76,17 @@ input[type="range"] { width: 100%; accent-color: var(--lamp); min-height: 1.75re
 input[type="radio"] { accent-color: var(--lamp); }
 details > summary { cursor: pointer; color: var(--lamp); padding-block: 0.4rem; }
 
-.top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem 1.5rem; padding-block: 1.1rem; }
-.mark { display: inline-flex; align-items: center; gap: 0.6rem; font: 600 1.35rem var(--display); color: var(--text); text-decoration: none; }
-.bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 1.1rem; }
-.bars i { width: 4px; background: var(--v1); height: 65%; }
-.bars i + i { background: var(--v2); height: 100%; }
-.bars i + i + i { background: var(--v3); height: 45%; }
+.top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.25rem 1.5rem; padding-block: 0.35rem; }
+.mark { display: inline-flex; align-items: center; gap: 0.6rem; font: 600 clamp(1.35rem, 1rem + 1vw, 1.65rem) var(--display); color: var(--text); text-decoration: none; }
+/* The transparent margins of the PNG extend past the visible mark. */
+.mark img { flex: none; width: clamp(6rem, 11vw, 8.25rem); height: auto; margin-inline: -0.8rem -0.6rem; }
 .top nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; white-space: nowrap; }
 .top nav a { color: var(--soft); text-decoration: none; }
 .top nav a:hover { color: var(--text); text-decoration: underline; }
+@media (max-width: 360px) { .top nav { column-gap: 0.55rem; font-size: 0.95rem; } }
 
 /* first view */
-.hero { display: grid; gap: 2.5rem; padding-top: clamp(1rem, 3vw, 3rem); }
+.hero { display: grid; gap: 2.5rem; padding-top: clamp(1rem, 2vw, 2rem); }
 .hero .lead { font: 600 1.35rem/1.4 var(--display); color: var(--soft); }
 .hero .pitch > p { max-width: 32rem; }
 .hero .actions { margin-top: 1.6rem; }
