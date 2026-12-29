@@ -9,6 +9,7 @@ All notable changes to `6502-toolkit` are listed here. The format follows [Keep 
 ### Changed
 
 - The repository, homepage and issue links point to `chrisgleissner/sidsource`, the new name of the repository. The code is unchanged.
+- The README no longer says that there is no listing output (`assembleWithDiagnostics` returns one), and no longer quotes the test count of 0.9.0.
 
 ### Removed
 

@@ -7,7 +7,39 @@ Write Commodore 64 SID music as text, for one SID or up to ten, and compile it t
 
 SIDSource was called SIDWave up to version 0.17.0. Existing scores still work.
 
-[Hear it in your browser](https://chrisgleissner.github.io/sidsource/)
+![Three oscilloscope traces, one for each SID voice, above the notes each voice is playing](https://raw.githubusercontent.com/chrisgleissner/sidsource/main/doc/media/sidsource.gif)
+
+## Start here
+
+| Open | What you get |
+|---|---|
+| **[Listen](https://chrisgleissner.github.io/sidsource/#songs)** | Example songs, played in your browser, and how they are written. |
+| **[Your first tune](https://chrisgleissner.github.io/sidsource/#first-tune)** | An interactive five-minute lesson. |
+| **[User's Guide](https://chrisgleissner.github.io/sidsource/guide/)** | The full tutorial, also [as PDF](https://chrisgleissner.github.io/sidsource/guide/sidsource-users-guide.pdf). |
+| **[Cheat sheet](data/sound/sidsource-quick.md)** | Notes, patterns, instruments and the main rules on one page. |
+| **[Language specification](data/sound/sidsource.md)** | Every field, limit and default of SIDSource 1.8. |
+
+## What a tune looks like
+
+```yaml
+sidsource: 1.8
+title: A melody
+tempo: 107.41
+voices:
+  - id: 1
+    waveform: pulse
+    pulse_width: 0.4
+    adsr: [1, 6, 9, 6]   # attack, decay, sustain, release
+    patterns:
+      tune:
+        length: 1        # one beat for each entry
+        bars: 4
+        groove: "A4 C5 E5 ~ | D5 C5 B4 ~ | C5 A4 G4 A4 | E4 ~ ~ -"
+timeline:
+  - { section: Tune, bars: 4, layers: { v1: tune } }
+```
+
+`~` holds a note, `-` is a rest, `|` ends a bar.
 
 ## Install and first tune
 
@@ -40,7 +72,7 @@ npx sidsource compile chiptune_drive.yaml
 
 SIDSource installs its emulator, `libsidplayfp-wasm`, with the package.
 
-## Library
+## Use it as a library
 
 ```ts
 import { readFileSync, writeFileSync } from "node:fs";
@@ -58,8 +90,7 @@ The public API is not final. Names may change before 1.0.
 
 ## Documentation
 
-- [Cheat sheet](data/sound/sidsource-quick.md): notes, patterns, instruments and the main rules on one page.
-- [Language specification](data/sound/sidsource.md): every field, range and default. [JSON schema](data/sound/sidsource.schema.json) for your editor.
+- [JSON schema](data/sound/sidsource.schema.json): completion and error marks in your editor.
 - [Tutorial](doc/tutorial.md): eight lessons and the bundled examples.
 - [Command line](doc/command-line.md): every command, exit codes, playing.
 - [Game player](doc/game.md): call contract, songs and sound effects.

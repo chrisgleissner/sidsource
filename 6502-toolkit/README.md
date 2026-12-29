@@ -16,7 +16,7 @@ An assembler and a disassembler for the NMOS 6502 and 6510 (Commodore 64), writt
 - **`include` and `incbin` go through callbacks that you provide.** The package never reads a file. It imports nothing from Node.js, and a test runs the built package with `Buffer` removed and every `node:` import blocked.
 - **A symbol table, warnings and exact error locations.** `AssemblyError` carries the file name and line, also for errors in included files and macro expansions.
 - **Synchronous, pure and without dependencies.** Same input, same output. It runs on Node.js (see Versioning and support), Bun and in browsers; CI runs the tests on Node.js and Bun.
-- **Directive spellings from ACME, 64tass, ca65 and Kick Assembler,** compared with bytes that those assemblers produced, and more than 1,000 tests (1085 in the Node run for 0.9.0: 1083 passed, 1 skipped, 1 to do). CI enforces at least 98 % line coverage and 95 % branch coverage.
+- **Directive spellings from ACME, 64tass, ca65 and Kick Assembler,** compared with bytes that those assemblers produced, and more than 1,000 tests. CI enforces at least 98 % line coverage and 95 % branch coverage.
 
 ## Install
 
@@ -170,7 +170,7 @@ The README of @moonbase-machines/mos6502 describes its assembler as one "for Moo
 
 - NMOS 6502 and 6510 only. There are no 65C02 or 65816 instructions.
 - One flat output image of at most 64 KB. Named `.segment` regions with address ranges are checked and reported, but there is no linker and there are no object files. Several `* =` blocks are joined into one PRG.
-- No listing output. The result has the PRG, the entry address, the symbols and the warnings.
+- `assemblyToPrg` and `assemblyToPrgDetailed` return no listing. Use `assembleWithDiagnostics` for one.
 - Macros must be defined before they are used. Labels inside a macro are global, so a macro that contains a label can be used once.
 - `.repeat` takes a constant count and no counter variable.
 - Anonymous labels (`+`, `-`) and ca65 `@` labels are not supported. Use `.name:` labels.
