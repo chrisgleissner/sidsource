@@ -11,9 +11,9 @@ Type the notes, hear them on your computer, play the tune on a real C64.
 ![Licence: GPL-2.0-or-later with the SIDSource Player Exception](https://img.shields.io/badge/licence-GPL--2.0%2B%20with%20Player%20Exception-blue.svg)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-forestgreen)](#play-it-on-your-computer)
 
-<img src="doc/media/sidsource.gif" alt="Three oscilloscope traces, one for each SID voice, above the notes each voice is playing" width="640">
+<a href="https://chrisgleissner.github.io/sidsource/#songs"><img src="doc/media/sidsource.gif" alt="Three oscilloscope traces, one for each SID voice, above the notes each voice is playing" width="640"></a>
 
-<sub>The animation is silent because GitHub cannot play sound on this page. The <b>Listen</b> link below opens a page where you can hear the music.</sub>
+<sub>The animation is silent because GitHub cannot play sound on this page. <b>Click it</b> to hear the music.</sub>
 
 <table>
 <tr>
