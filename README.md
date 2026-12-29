@@ -57,14 +57,18 @@ Read the `groove` line like a lead sheet: note names play, `~` holds, `-` rests 
 
 ## Made for making music
 
-| | |
-|---|---|
-| 🎼 **Easy to start** | A melody is a line of note names. You do not need to be a programmer. |
-| 🎛️ **Every SID sound** | Waveforms, envelopes, pulse width, filter, arpeggios, drums and samples. |
-| 🔁 **Edit while it plays** | Save the score and hear the change at the same bar and beat. |
-| 🎚️ **Room to grow** | From 3 voices on one SID to 30 voices on ten. |
-| 📥 **Bring your work** | Import MIDI, MusicXML, GoatTracker, SID-Wizard, CheeseCutter and SID Factory II. Known losses are listed. |
-| 🕹️ **Use it in games** | Add music and sound effects to your own game, and release it under any terms. |
+<table>
+<tr>
+<td width="33%" valign="top"><b>🎼 Easy to start</b><br>A melody is a line of note names. You do not need to be a programmer.</td>
+<td width="33%" valign="top"><b>🎛️ Every SID sound</b><br>Waveforms, envelopes, pulse width, filter, arpeggios, drums and samples.</td>
+<td width="33%" valign="top"><b>🔁 Edit while it plays</b><br>Save the score and hear the change at the same bar and beat.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><b>🎚️ Room to grow</b><br>From 3 voices on one SID to 30 voices on ten.</td>
+<td width="33%" valign="top"><b>📥 Bring your work</b><br>Import MIDI, MusicXML, GoatTracker, SID-Wizard, CheeseCutter and SID Factory II. Known losses are listed.</td>
+<td width="33%" valign="top"><b>🕹️ Use it in games</b><br>Add music and sound effects to your own game, and release it under any terms.</td>
+</tr>
+</table>
 
 ## Play it on your computer
 
@@ -120,7 +124,7 @@ Your editor can use the [JSON schema](sidsource/data/sound/sidsource.schema.json
 
 ## Go deeper
 
-| | |
+| Read | About |
 |---|---|
 | [Eight lessons](sidsource/doc/tutorial.md) | A score built step by step. |
 | [Command line](sidsource/doc/command-line.md) | Every command. |
