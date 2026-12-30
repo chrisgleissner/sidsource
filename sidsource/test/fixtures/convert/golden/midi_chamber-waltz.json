@@ -5,17 +5,17 @@
    "available": true,
    "waveform": {
     "agreement": 1,
-    "compared": 3598
+    "compared": 16225
    },
    "pulse": {
     "agreement": 1,
-    "compared": 1334
+    "compared": 5943
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
-   "calls": 3598,
+   "calls": 16225,
    "notes": {
     "matched": 748,
     "referenceUnmatched": 0,
@@ -57,17 +57,17 @@
    "available": true,
    "waveform": {
     "agreement": 1,
-    "compared": 3598
+    "compared": 16225
    },
    "pulse": {
     "agreement": 1,
-    "compared": 1334
+    "compared": 5943
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
-   "calls": 3598,
+   "calls": 16225,
    "notes": {
     "matched": 748,
     "referenceUnmatched": 0,
@@ -111,17 +111,17 @@
    "available": true,
    "waveform": {
     "agreement": 1,
-    "compared": 3598
+    "compared": 16225
    },
    "pulse": {
     "agreement": 1,
-    "compared": 1334
+    "compared": 5943
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
-   "calls": 3598,
+   "calls": 16225,
    "notes": {
     "matched": 748,
     "referenceUnmatched": 0,
@@ -178,18 +178,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 1,
-    "compared": 3598
+    "agreement": 0.914,
+    "compared": 16879
    },
    "pulse": {
-    "agreement": 1,
-    "compared": 1334
+    "agreement": 0.918,
+    "compared": 6173
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
-   "calls": 3598,
+   "calls": 16879,
    "notes": {
     "matched": 733,
     "referenceUnmatched": 15,
@@ -240,17 +240,17 @@
    "available": true,
    "waveform": {
     "agreement": 0.945,
-    "compared": 3684
+    "compared": 16629
    },
    "pulse": {
     "agreement": 0.999,
-    "compared": 1375
+    "compared": 6101
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
-   "calls": 3684,
+   "calls": 16629,
    "notes": {
     "matched": 748,
     "referenceUnmatched": 0,
@@ -379,17 +379,17 @@
    "available": true,
    "waveform": {
     "agreement": 0.945,
-    "compared": 3684
+    "compared": 16629
    },
    "pulse": {
     "agreement": 0.999,
-    "compared": 1375
+    "compared": 6101
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
-   "calls": 3684,
+   "calls": 16629,
    "notes": {
     "matched": 748,
     "referenceUnmatched": 0,
@@ -440,17 +440,17 @@
    "available": true,
    "waveform": {
     "agreement": 0.945,
-    "compared": 3684
+    "compared": 16629
    },
    "pulse": {
     "agreement": 0.999,
-    "compared": 1375
+    "compared": 6101
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
-   "calls": 3684,
+   "calls": 16629,
    "notes": {
     "matched": 748,
     "referenceUnmatched": 0,
@@ -508,17 +508,17 @@
    "available": true,
    "waveform": {
     "agreement": 1,
-    "compared": 3598
+    "compared": 16228
    },
    "pulse": {
     "agreement": 1,
-    "compared": 1334
+    "compared": 5944
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
-   "calls": 3598,
+   "calls": 16228,
    "notes": {
     "matched": 748,
     "referenceUnmatched": 0,

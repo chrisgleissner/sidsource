@@ -8,11 +8,11 @@
     "compared": 191
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 191,
@@ -48,11 +48,11 @@
     "compared": 194
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 194,
@@ -109,11 +109,11 @@
     "compared": 194
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 194,
@@ -184,11 +184,11 @@
     "compared": 193
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 193,
@@ -245,11 +245,11 @@
     "compared": 193
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 193,
@@ -431,11 +431,11 @@
     "compared": 193
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 193,
@@ -492,11 +492,11 @@
     "compared": 193
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 193,
@@ -560,11 +560,11 @@
     "compared": 193
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "cutoff": {
-    "agreement": 1,
+    "agreement": null,
     "compared": 0
    },
    "calls": 193,

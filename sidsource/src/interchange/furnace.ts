@@ -414,13 +414,16 @@ export function writeFurnace(song: FurWriteSong, compress = false): Buffer {
   info.zeros(8); // compatibility flags added in versions 138 to 200
   info.u8(1); { const s = Buffer.alloc(16); s[0] = song.speed; info.push(s); }
   info.u8(0);
-  info.u32(0); info.u32(0); info.u32(0);
+  const directoryAt = info.size;
+  info.zeros(12); // instrument, wavetable and sample asset directories
   const infoBody = info.bytes();
   const headerSize = 32;
   const infoBlockSize = 8 + infoBody.length;
   const blocks: Buffer[] = [];
   const pointers: number[] = [];
   let at = headerSize + infoBlockSize;
+  // Furnace refuses a module of version 156 or later without the three asset directories; each one here is empty.
+  for (let i = 0; i < 3; i++) { const b = block("ADIR", Buffer.alloc(4)); infoBody.writeUInt32LE(at, directoryAt + 4 * i); at += b.length; blocks.push(b); }
   for (const ins of song.instruments) { const b = block("INS2", instrumentBlock(ins)); pointers.push(at); at += b.length; blocks.push(b); }
   for (const [channel, list] of song.patterns.entries()) {
     for (const [index, rows] of list.entries()) { const b = block("PATN", patternBlock(channel, index, rows)); pointers.push(at); at += b.length; blocks.push(b); }

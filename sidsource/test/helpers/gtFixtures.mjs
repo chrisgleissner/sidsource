@@ -24,11 +24,14 @@ const INSTR = [
 ];
 const flat = (rows) => rows.flatMap((r) => r);
 
-/** GTS3, GTS4 and GTS5 share one layout. */
-export function gts(magic = "GTS5") {
+/**
+ * GTS3, GTS4 and GTS5 share one layout. `songs` lists for each subtune the pattern of each channel; six patterns make a
+ * stereo song; a channel of `null` has an empty order list. `melody` replaces the first pattern.
+ */
+export function gts(magic = "GTS5", { songs = [[0, 1, 2]], melody = MELODY } = {}) {
   const out = [...Buffer.from(magic, "latin1"), ...pad("Fixture", 32), ...pad("Tester", 32), ...pad("none", 32)];
-  out.push(1); // one song
-  for (const pattern of [0, 1, 2]) out.push(1 + 1, pattern, 0xff, 0x00); // length byte = entries + 1, entry, LOOPSONG, position
+  out.push(songs.length);
+  for (const pattern of songs.flat()) out.push(...(pattern === null ? [1, 0xff, 0x00] : [1 + 1, pattern, 0xff, 0x00])); // length byte = entries + 1, entry, LOOPSONG, position
   out.push(2);
   // wave table: lead (2 entries), bass (2 entries); pulse table: set 0x0800, then jump to 0 (stop)
   const wave = [[0x11, 0x00], [0xff, 0x00], [0x41, 0x00], [0xff, 0x00]];
@@ -39,7 +42,7 @@ export function gts(magic = "GTS5") {
   out.push(pulse.length, ...pulse.map((e) => e[0]), ...pulse.map((e) => e[1]));
   out.push(0, 0); // empty filter and speed tables
   out.push(3);
-  for (const rows of [MELODY, BASS, REST16]) { out.push(rows.length + 1, ...flat(rows), 0xff, 0, 0, 0); }
+  for (const rows of [melody, BASS, REST16]) { out.push(rows.length + 1, ...flat(rows), 0xff, 0, 0, 0); }
   return Buffer.from(out);
 }
 

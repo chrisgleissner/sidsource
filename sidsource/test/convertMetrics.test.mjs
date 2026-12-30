@@ -1,7 +1,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
-import { compareHits, compareTimbre, headOfScore, hitsOf, onsetTolerance, registerTrack, timbreOfScores } from "../src/interchange/convertMetrics.ts";
+import { compareHits, compareTimbre, hitsOf, onsetTolerance, registerTrack, timbreOfScores } from "../src/interchange/convertMetrics.ts";
 import { parseSidSource } from "../src/sidsource.ts";
 import { exportEvents } from "../src/interchange/events.ts";
 
@@ -64,10 +64,20 @@ test("compareHits reports octave tolerant matches", () => {
   assert.equal(result.octaveShifted, ref.length);
 });
 
-test("compareHits treats two empty note lists as a perfect match", () => {
+test("compareHits reports two empty note lists as not compared, not as agreement", () => {
   const result = compareHits([], [], 0.02);
-  assert.equal(result.noteF1, 1);
-  assert.equal(result.durationOverlap, 1);
+  for (const key of ["noteF1", "precision", "recall", "noteF1PitchOnly", "noteF1OctaveTolerant", "durationOverlap", "voiceAgreement", "voiceAgreementIdentity", "drumIdentity"]) {
+    assert.equal(result[key], null, key);
+  }
+  assert.equal(JSON.parse(JSON.stringify(result)).noteF1, null);
+});
+
+test("compareHits keeps a ratio that has something to compare when one list is empty", () => {
+  const notes = [{ time: 0, end: 1, pitch: 60, voice: 0 }];
+  const missing = compareHits(notes, [], 0.02);
+  assert.deepEqual([missing.noteF1, missing.recall, missing.durationOverlap, missing.drumIdentity], [0, 0, 0, null]);
+  const surplus = compareHits([], notes, 0.02);
+  assert.deepEqual([surplus.noteF1, surplus.precision, surplus.recall, surplus.durationOverlap, surplus.voiceAgreement], [0, 0, null, null, null]);
 });
 
 test("onsetTolerance uses a frame floor and a 100 ms cap", () => {
@@ -100,7 +110,7 @@ test("compareTimbre reports full agreement for equal tracks and counts the calls
   const result = compareTimbre(side(a, hits), side(a, hits), 0.02);
   assert.deepEqual(result.waveform, { agreement: 1, compared: 20 });
   assert.deepEqual(result.pulse, { agreement: 1, compared: 20 });
-  assert.deepEqual(result.cutoff, { agreement: 1, compared: 0 });
+  assert.deepEqual(result.cutoff, { agreement: null, compared: 0 });
   assert.deepEqual(result.notes, { matched: 2, referenceUnmatched: 0, outputUnmatched: 0 });
   assert.equal(result.calls, 20);
   assert.deepEqual(result.voices.map((v) => [v.sid, v.voice]), [[0, 1]]);
@@ -195,23 +205,18 @@ test("timbreOfScores compiles and traces both scores, and reports a score that c
   assert.match(broken.reason, /could not be traced/);
 });
 
-test("headOfScore keeps the first sections that last the requested number of calls and plays them once", () => {
-  const yaml = fs.readFileSync(new URL("./fixtures/sidsource-1.2/chamber_waltz.yaml", import.meta.url), "utf8");
-  const doc = parseSidSource(yaml);
-  const rate = exportEvents(doc, { song: 0 }).callRate;
-  const head = headOfScore(doc, 500, rate);
-  assert.ok(head.timeline.length > 0 && head.timeline.length < doc.timeline.length, `${head.timeline.length} of ${doc.timeline.length} sections`);
-  assert.equal(head.song.length_bars, head.timeline.reduce((sum, s) => sum + s.bars, 0));
-  assert.equal(head.loopTo, undefined);
-  assert.equal(head.end, undefined);
-  const estimate = head.timeline.reduce((sum, s) => sum + s.bars * (s.meter?.beats ?? doc.song.meter) * 60 / doc.song.tempo * rate, 0);
-  assert.ok(estimate >= 500, `the head lasts ${estimate} calls`);
-  assert.equal(headOfScore(doc, 1e9, rate), doc, "a short score is returned as it is");
-  assert.equal(headOfScore({ ...doc, timeline: [] }, 10, rate).timeline.length, 0);
-  // A tempo change of a section applies to the following sections. At 300 BPM in 4/4, a bar is 40 calls at 50 calls per second.
-  const slow = { ...doc, song: { ...doc.song, tempo: 300, meter: 4 } };
-  const sections = [{ bars: 1, layers: {} }, { bars: 1, tempo: 600, layers: {} }, { bars: 1, layers: {} }, { bars: 1, layers: {} }];
-  assert.equal(headOfScore({ ...slow, timeline: sections }, 70, 50).timeline.length, 3, "40 + 20 + 20 calls reach 70; without the carried tempo 40 + 40 would stop after two");
-  const ramp = headOfScore({ ...slow, timeline: [{ bars: 1, tempo: { to: 60 }, layers: {} }, { bars: 1, layers: {} }, { bars: 1, layers: {} }] }, 100, 50);
-  assert.equal(ramp.timeline.length, 1, "a ramp to 60 BPM makes the first bar 200 calls");
+test("timbreOfScores finds a timbre difference three minutes into a song and reports the coverage", () => {
+  const yaml = fs.readFileSync(new URL("./fixtures/convert/timbre-tables.yaml", import.meta.url), "utf8");
+  const long = yaml.replace("bars: 4,", "bars: 90,");
+  // The lead is silent in the last two bars: the notes of the reference have their gate on, the output has it off.
+  const changed = yaml.replace("bars: 4,", "bars: 88,") + "  - { section: Tail, bars: 2, layers: { v2: bass, v3: pad } }\n";
+  const doc = parseSidSource(long);
+  const exported = exportEvents(doc, { song: 0 });
+  const hits = hitsOf(exported);
+  const result = timbreOfScores({ reference: doc, output: parseSidSource(changed), referenceHits: hits, outputHits: hits, referenceCallRate: exported.callRate, outputCallRate: exported.callRate, tolerance: 0.02 });
+  assert.equal(result.available, true, result.reason);
+  assert.ok(result.waveform.agreement < 1, `waveform agreement ${result.waveform.agreement}`);
+  assert.equal(result.coverage.complete, true);
+  assert.equal(result.coverage.comparedCalls, result.coverage.songCalls);
+  assert.ok(result.coverage.songCalls > 8900, `${result.coverage.songCalls} calls`);
 });

@@ -21,10 +21,11 @@ export const FALLBACK = {
 };
 
 /** The path of a tool: the environment variable when set, else the local fallback. */
-export const toolPath = (name, env = process.env) => env[name] || FALLBACK[name];
+const currentName = (name) => name.replace(/^SIDSOURCE_/, "SIDSOURCE_");
+export const toolPath = (name, env = process.env) => env[name] || env[currentName(name)] || FALLBACK[name] || FALLBACK[currentName(name)];
 
 /** True when a missing tool must be an error rather than a skip. `names` are the variables that locate it. */
-export const isRequired = (names = [], env = process.env) => env.SIDSOURCE_DIFFERENTIAL === "1" || names.some((n) => Boolean(env[n]));
+export const isRequired = (names = [], env = process.env) => env.SIDSOURCE_DIFFERENTIAL === "1" || env.SIDSOURCE_DIFFERENTIAL === "1" || names.some((n) => Boolean(env[n] || env[currentName(n)]));
 
 /**
  * The value for the `skip` option of a test. Returns false when `available`. Otherwise it returns `reason` as a skip

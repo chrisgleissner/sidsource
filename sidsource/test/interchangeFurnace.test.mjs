@@ -57,7 +57,7 @@ test("Furnace input is bounded and unsupported modules are refused", () => {
 
 test("Furnace export: a module the reader and the importer accept, with losses listed", () => {
   const doc = parseSidSource(yaml.stringify({
-    sidsource: 1.7, title: "Exp", author: "Me", tempo: 125,
+    sidwave: 1.7, title: "Exp", author: "Me", tempo: 125,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },
       { id: 2, instrument: "bass", role: "bass", patterns: { r: { length: 1, bars: 1, groove: "C2 C2 G2 G2" } } }],
@@ -118,8 +118,19 @@ test("Furnace import: the vibrato effect has a depth in sixteenths of a semitone
   assert.ok(!vibrato(0x08)?.startsWith("{"), "a speed of 0 does not move the pitch");
 });
 
-test("sidsource import and export handle Furnace modules on the command line", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidsource-fur-"));
+test("an exported module ends its song info with three pointers to empty asset directories", () => {
+  // Furnace refuses a module of version 156 or later without them ("invalid instrument directory data").
+  const file = exportFurnace(parseSidSource(importFurnace(fur228()).yaml)).bytes;
+  const end = 40 + file.readUInt32LE(36);
+  for (let i = 0; i < 3; i++) {
+    const at = file.readUInt32LE(end - 12 + 4 * i);
+    assert.equal(file.toString("latin1", at, at + 4), "ADIR", `directory ${i}`);
+    assert.deepEqual([file.readUInt32LE(at + 4), file.readUInt32LE(at + 8)], [4, 0]);
+  }
+});
+
+test("sidwave import and export handle Furnace modules on the command line", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-fur-"));
   try {
     const run = async (...args) => {
       const out = [], err = [];
