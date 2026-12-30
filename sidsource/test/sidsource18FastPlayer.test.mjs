@@ -1,4 +1,8 @@
 import YAML from "yaml";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidSource } from "../src/sidsource.js";
@@ -75,4 +79,30 @@ test("an alternating pulse width uses a single kept XOR mask and writes both wid
     widths.push((memory[0xd403] << 8) | memory[0xd402]);
   }
   assert.deepEqual(widths, [820, 2137, 820, 2137, 820, 2137, 820, 2137, 820, 2137]);
+});
+
+const vice = process.env.SIDSOURCE_TEST_VICE;
+test("the 400 Hz pulse sweep services every timer deadline for 60 seconds on stock PAL", { skip: !vice, timeout: 120_000 }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidsource-fast-irq-"));
+  try {
+    const compiled = compileSidSourceToPrg(parseSidSource(score(400, [1, 2, 3, 4, 5, 6], true)), { loop: false });
+    const address = compiled.playTickAddress.toString(16).padStart(4, "0");
+    const prg = path.join(dir, "sweep.prg");
+    fs.writeFileSync(prg, compiled.prg);
+    fs.writeFileSync(path.join(dir, "trace.mon"), `trace exec ${address}\nx\n`);
+    const args = ["-default", "-pal", "-warp", "+sound", "-sid2address", "0xd500", "-moncommands", "trace.mon",
+      "-monlog", "-monlogname", "ticks.log", "-limitcycles", "64000000", "-autostartprgmode", "1", "-autostart", prg];
+    const result = process.platform === "linux" && !process.env.DISPLAY ? spawnSync("xvfb-run", ["-a", vice, ...args], { cwd: dir }) : spawnSync(vice, args, { cwd: dir });
+    if (result.error) throw result.error;
+    assert.match(result.stdout.toString() + result.stderr.toString(), /cycle limit reached/i);
+    const log = fs.readFileSync(path.join(dir, "ticks.log"), "utf8");
+    const cycles = [...log.matchAll(/Trace\s+exec [0-9a-f]+\)[^\r\n]*\r?\n[^\r\n]*?\s(\d+)\s*(?=\r?\n)/gi)].map((match) => Number(match[1]));
+    assert.ok(cycles.length >= 24_001, `only ${cycles.length} calls were traced`);
+    const period = Math.round(985_248 / 400);
+    // IRQ entry and VIC bus stalls add bounded jitter. A lost or late timer deadline would shift the trace by a whole call.
+    const slips = cycles.slice(0, 24_001).map((cycle, i) => cycle - cycles[0] - period * i);
+    assert.ok(Math.max(...slips) - Math.min(...slips) <= 120);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
