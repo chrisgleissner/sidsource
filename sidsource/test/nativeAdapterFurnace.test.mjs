@@ -142,7 +142,7 @@ test("a module compared with itself passes for a limited horizon, not at the lev
   const register = compareRegister(same);
   assert.equal(register.status, "PASS", register.message);
   assert.equal(register.level, "call");
-  assert.equal(register.firstDivergence.cycle.kind, "timing");
+  assert.equal(register.firstDivergence.cycle, undefined);
   assert.equal(register.limits.cycles, 20_404);
   assert.equal(register.subtunes[0].horizon.complete, false);
   assert.equal(compareMusical(same).status, "PASS");

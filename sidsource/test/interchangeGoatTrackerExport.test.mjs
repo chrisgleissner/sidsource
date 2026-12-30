@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSidSource } from "../src/sidsource.js";
-import { sidwaveFrameRate } from "../src/sidSourceCompiler.js";
+import { sidSourceFrameRate } from "../src/sidSourceCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
 import { parseGoatTracker } from "../src/interchange/goattracker.js";
 import { importGoatTracker } from "../src/interchange/goattrackerImport.js";
@@ -36,7 +36,7 @@ const tableRows = (song, table, start) => {
 const importedBpm = (text) => {
   const { tempo } = yaml.parse(text);
   if (typeof tempo === "number") return tempo;
-  return (60 * sidwaveFrameRate("PAL") * (tempo.row ?? 0.25)) / (tempo.frames.reduce((a, b) => a + b, 0) / tempo.frames.length);
+  return (60 * sidSourceFrameRate("PAL") * (tempo.row ?? 0.25)) / (tempo.frames.reduce((a, b) => a + b, 0) / tempo.frames.length);
 };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
