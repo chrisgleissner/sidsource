@@ -1,5 +1,5 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import test from "#test/runner";
+import assert from "#test/assert";
 import { evaluateAbxResults, guessingProbability } from "../src/replica/abx.ts";
 
 const saved = (listener, outcomes, pair = "pair-a") => ({ listener, pair, result: { trials: outcomes.length, right: outcomes.filter(Boolean).length,
@@ -37,4 +37,12 @@ test("ABX evaluation rejects duplicate listeners and inconsistent saved files", 
   assert.throws(() => evaluateAbxResults([saved("p01", [true]), saved("p01", [false])]), /unique/);
   assert.throws(() => evaluateAbxResults([{ listener: "p01", pair: "pair-a", result: { trials: 2, right: 1, answers: [{ excerpt: "x", right: true }] } }]), /invalid/);
   assert.throws(() => evaluateAbxResults([{ listener: "p01", pair: "pair-a", result: { trials: 1, right: 0, answers: [{ excerpt: "x", right: true }] } }]), /does not match/);
+});
+
+
+test("a large pooled study at chance does not underflow to zero", () => {
+  const result = evaluateAbxResults(Array.from({ length: 200 }, (_, i) => saved(`p${i}`, [...Array(8).fill(true), ...Array(8).fill(false)])));
+  assert.equal(result.trials, 3200);
+  assert.ok(result.probabilityByGuessing > 0.5 && result.probabilityByGuessing < 0.51);
+  assert.equal(guessingProbability(0, 3200), 1);
 });
