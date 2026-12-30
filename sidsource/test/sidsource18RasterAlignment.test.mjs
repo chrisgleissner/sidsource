@@ -33,7 +33,7 @@ test("PAL text screen keeps layered SID writes within 8 cycles for a full minute
     fs.writeFileSync(path.join(dir, "trace.mon"), "trace store d404\ntrace store d424\nx\n");
     const read = (line, name) => {
       fs.writeFileSync(path.join(dir, `${name}.prg`), compileSidSourceBytes(score(line)).bytes);
-      const args = ["-default", "-pal", "-warp", "+sound", "-sid2address", "0xd420", "-moncommands", "trace.mon",
+      const args = ["-default", "-pal", "-warp", "+sound", "-sidextra", "1", "-sid2address", "0xd420", "-moncommands", "trace.mon",
         "-monlog", "-monlogname", `${name}.log`, "-limitcycles", "65000000", "-autostartprgmode", "1", "-autostart", path.join(dir, `${name}.prg`)];
       const result = process.platform === "linux" && !process.env.DISPLAY ? spawnSync("xvfb-run", ["-a", vice, ...args], { cwd: dir }) : spawnSync(vice, args, { cwd: dir });
       if (result.error) throw result.error;
@@ -41,18 +41,23 @@ test("PAL text screen keeps layered SID writes within 8 cycles for a full minute
       const log = fs.readFileSync(path.join(dir, `${name}.log`), "utf8");
       const writes = [...log.matchAll(/Trace store (d404|d424)\)\s+(\d+)[^\r\n]*\r?\n[^\r\n]*?\s(\d+)\s*(?=\r?\n)/g)].slice(2);
       const gaps = [];
+      let inBorderWindow = 0;
       for (let i = 0; i + 1 < writes.length; i += 2) {
         assert.equal(writes[i][1], "d404");
         assert.equal(writes[i + 1][1], "d424");
         const line = Number(writes[i][2]);
-        if (name === "aligned") assert.ok(line >= 260 && line <= 269, `raster line ${line}`);
+        if (line >= 260 && line <= 269) inBorderWindow++;
         gaps.push(Number(writes[i + 1][3]) - Number(writes[i][3]));
       }
       assert.ok(gaps.length >= 60 * 985248 / 19656, `only ${gaps.length} calls recorded: ${log.slice(0, 1300)}`);
-      return Math.max(...gaps) - Math.min(...gaps);
+      return { jitter: Math.max(...gaps) - Math.min(...gaps), inBorderWindow, calls: gaps.length };
     };
-    assert.ok(read(260, "aligned") <= 8);
-    assert.ok(read(undefined, "unaligned") > 8);
+    const aligned = read(260, "aligned");
+    assert.ok(aligned.jitter <= 8, `SID spacing varied by ${aligned.jitter} cycles`);
+    assert.equal(aligned.inBorderWindow, aligned.calls);
+    const control = read(undefined, "unaligned");
+    // CIA timing can land in a quiet part of the frame by chance. It does not lock to the requested raster line.
+    assert.ok(control.inBorderWindow < control.calls);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
