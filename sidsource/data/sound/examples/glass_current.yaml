@@ -60,8 +60,8 @@ voices:
       drift: {length: 0.5, bars: 4, groove: "F4 A4 C5 A4 Eb4 G4 Bb4 G4 | C5 Bb4 G4 Eb4 F4 G4 Bb4 C5 | Ab4 C5 Eb5 C5 Bb4 D5 F5 D5 | G4 Bb4 D5 F5 D5 Bb4 G4 F4"}
       home: {length: 0.5, bars: 4, groove: "E4 G4 B4 G4 D4 F4 A4 F4 | C4 E4 G4 E4 D4 F4 A4 F4 | F4 A4 C5 A4 G4 Bb4 D5 Bb4 | C5 B4 G4 E4 D4 C4 - -"}
 sections:
-  wake: {bars: 4, layers: {v1: wake, v2: wake, v3: wake}}
-  push: {bars: 4, layers: {v1: push, v2: push, v3: push}}
-  drift: {bars: 4, layers: {v1: drift, v2: drift, v3: drift}}
-  home: {bars: 4, layers: {v1: home, v2: home, v3: home}}
+  wake: {level: "mp", bars: 4, layers: {v1: wake, v2: wake, v3: wake}}
+  push: {level: "mf", bars: 4, layers: {v1: push, v2: push, v3: push}}
+  drift: {level: "f", bars: 4, layers: {v1: drift, v2: drift, v3: drift}}
+  home: {level: "mp", bars: 4, layers: {v1: home, v2: home, v3: home}}
 timeline: [wake, push, drift, home]

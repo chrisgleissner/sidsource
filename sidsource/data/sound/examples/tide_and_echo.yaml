@@ -7,7 +7,7 @@ meter: "4/4"
 mode: "PAL"
 sids:
   - {id: "sid1", address: "$D400", model: "6581", filter: {owner: "v1", route: [1, 2]}}
-  - {id: "sid2", address: "$D420", model: "8580", filter: {owner: "v4", route: [4, 5]}}
+  - {id: "sid2", address: "$D420", model: "8580", filter: {owner: "v4", route: [1, 2]}}
 instruments:
   bass:
     waveform: "tri"
@@ -74,8 +74,8 @@ voices:
       deeper: {length: 1, bars: 4, groove: "- A5 G5 ~ | F5 ~ D5 ~ | - D5 F5 G5 | A5 ~ - -"}
       return: {length: 1, bars: 4, groove: "- - A5 ~ | - G5 F5 ~ | - - D5 ~ | D5 ~ - -"}
 sections:
-  shore: {bars: 4, layers: {v1: shore, v2: shore, v4: shore, v5: shore, v6: shore}}
-  deeper: {bars: 4, layers: {v1: deeper, v2: deeper, v4: deeper, v5: deeper, v6: deeper}}
-  answering: {bars: 4, layers: {v1: deeper, v2: shore, v4: deeper, v5: deeper, v6: deeper}}
-  return: {bars: 4, layers: {v1: return, v2: return, v4: return, v5: return, v6: return}}
+  shore: {level: "mp", bars: 4, layers: {v1: shore, v2: shore, v4: shore, v5: shore, v6: shore}}
+  deeper: {level: "mf", bars: 4, layers: {v1: deeper, v2: deeper, v4: deeper, v5: deeper, v6: deeper}}
+  answering: {level: "f", bars: 4, layers: {v1: deeper, v2: shore, v4: deeper, v5: deeper, v6: deeper}}
+  return: {level: "mp", bars: 4, layers: {v1: return, v2: return, v4: return, v5: return, v6: return}}
 timeline: [shore, deeper, answering, return]
