@@ -11,6 +11,10 @@
   "prg": "b96d8edfc31f3e35d29a0272886862136ea7c9255267777a12f583d4202b1bbc",
   "psid": "acdadaa86ed52eba6293d24a0a5322a4d5ff51543df22bfe455f7414be3f2ed1"
  },
+ "data/sound/examples/blue_hour_extensions.yaml": {
+  "prg": "60fb3e684d90a8740c11ea21f73f796559a948fb503e13e4cb4dfdb3b5fa6a58",
+  "psid": "4205ac5dd40e7af2aeb395f89ced8df51186a66a2b542fcfd7d5a650bda2f948"
+ },
  "data/sound/examples/chamber_waltz.yaml": {
   "prg": "9e33bfd397e47da3038ed06ddb2585d7ce9494faca2bc412b7fad3b9d08e2404",
   "psid": "0ccaae39bc64edaea5974be84187e4d3d3a1a1b0e174d50e75ac66c46974797d"
@@ -18,6 +22,14 @@
  "data/sound/examples/chiptune_drive.yaml": {
   "prg": "50bcec491af2d06c7ca4f2473d6fe359f2dd291a72b4f098cf3b8a57413e940a",
   "psid": "fdb8663dc3957197ed94a7cff8361405ab5a845c046866b911a3eb419cf73206"
+ },
+ "data/sound/examples/copper_moon_scale.yaml": {
+  "prg": "d7846c56b64cebba55b7c02da44b14c753dcbd809e0655b4ac53dc25a2c7bad7",
+  "psid": "816ce266727ad822d7e1fba624a185d29bac195b5fb29c6679efeb44d3a41fd3"
+ },
+ "data/sound/examples/courtyard_clave.yaml": {
+  "prg": "e1db5b872a3bc75a5ebb9af42c952e5d3b9d154f6b2cb9caac4b0ee2dd5d49e3",
+  "psid": "13677e28cad2cfc4a2cfdce5d07f9d8cd417af3858590c0db9b8e568b4c2c4ab"
  },
  "data/sound/examples/digi_groove.yaml": {
   "prg": "4cd630fe6dbb5e9b799be9ce7776001a182498cfb78e7e82c61268f7fd6e9f67",
@@ -38,6 +50,10 @@
  "data/sound/examples/game_songs.yaml": {
   "prg": "286968ba880d4cb4ea1253ddfbd4a94310d147113dd43526f24ef2039585af4e",
   "psid": "e4d321aaf69dd0c8d0a51325578feacd7de3cc228deb9ae334f5c30f0e67ee96"
+ },
+ "data/sound/examples/glass_current.yaml": {
+  "prg": "6a653f1828c55216b64eea91bce2ce7fa9b7ca82587559631b96604546e62915",
+  "psid": "2857b59a6abbce03951adc83da693397b77753101500da03a68f0269525832db"
  },
  "data/sound/examples/learn/01_one_voice.yaml": {
   "prg": "f627a6f9721653b8819e99b7ed9666706a77e70f6f66db235473dfc43451f580",
@@ -75,9 +91,21 @@
   "prg": "b6ac1b5e35489225a9087af6bc7e17bf8334941c3c4df0a35c2b943a5fe6d961",
   "psid": "6979934cdd20e84f3d8c4d1ea6f2508c749c13b76f6e54cedef105bf13ab7d5e"
  },
+ "data/sound/examples/seven_stone_dance.yaml": {
+  "prg": "f7386fc9e44624f8b45d1918c71d0ce9eb696c82b52697829e0474fd90829a0d",
+  "psid": "faa6e32cf2463c863c5e227832238f1b0386934a2eb0ce0a83802d5656ca5b20"
+ },
+ "data/sound/examples/sidewalk_cypher.yaml": {
+  "prg": "efcc61583ef86e3d68a9133857003b1d58bc91501d938918de87d7f4bcf9e88d",
+  "psid": "34e8666119bf643743f32bbda3a42e415e61eb0aacca066f55887f3fa9077c61"
+ },
  "data/sound/examples/stereo_echo.yaml": {
   "prg": "98681f071dc39188ac6e5ee76f21774b32c3923b1aa021f43de3e77da6c5e88d",
   "psid": "990edf83ee52afa175936f6664cde92c8182c9af6e43fee1dbbfe29eea3c7db8"
+ },
+ "data/sound/examples/tide_and_echo.yaml": {
+  "prg": "937ad289571a464d6ff067adb63ab849819f193fbf471b91ece28ed6bfa0c164",
+  "psid": "83cde8514de90d565bde75edaf454922bf01260fd2b4e1d1dc6315987a4b3d0c"
  },
  "data/sound/examples/title_fanfare.yaml": {
   "prg": "d9f5c429b23decb41649b06879a05e8164ed7001aebbc4dfeb7e017d46102585",
