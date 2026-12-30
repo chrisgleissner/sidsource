@@ -5,6 +5,7 @@
 // differs, grouped by cause and ordered by how much of it is heard. The report is made for a refinement loop: change
 // the score (or the language), run again, compare `score` and `groups`.
 
+import { runSteps } from "../cooperative.js";
 import { envelopeStarts, lateAttack, type Attack } from "./attacks.js";
 import { fasterVoice, stepsOf } from "./changes.js";
 import type { SidEngine, TraceResult } from "../engine/types.js";
@@ -12,10 +13,10 @@ import type { SidClock } from "../engine/types.js";
 import { DEFAULT_POWER_ON_DELAY, WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import type { ScoreModel } from "../analyze/music.js";
 import { parseSidFile } from "../sidFile.js";
-import { CLOCK, buildTimeline, STEP_SECONDS, stepsIn, type Onset, type Timeline } from "./timeline.js";
-import { compareTimelines, waveName, type Difference, type DifferenceClass } from "./differences.js";
-import { compareFlutter } from "./flutter.js";
-import { HEARING_HOP, HEARING_RATE, loudness, perceivedDifference } from "./hearing.js";
+import { CLOCK, timelineSteps, STEP_SECONDS, stepsIn, type Onset, type Timeline } from "./timeline.js";
+import { compareTimelineSteps, waveName, type Difference, type DifferenceClass } from "./differences.js";
+import { compareFlutterSteps } from "./flutter.js";
+import { HEARING_HOP, HEARING_RATE, loudnessSteps, perceivedDifferenceSteps } from "./hearing.js";
 
 export const REPLICA_SCHEMA = "sidsource-replica/1";
 /**
@@ -191,6 +192,11 @@ function modelsOf(bytes: Uint8Array, chips: number): Array<"6581" | "8580"> {
 }
 
 export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput, options: ReplicaOptions): Promise<ReplicaResult> {
+  const { signal } = options;
+  signal?.throwIfAborted();
+  const timeline = (trace: Parameters<typeof timelineSteps>[0], seconds: number) => runSteps(timelineSteps(trace, seconds), signal);
+  const loudness = (samples: Int16Array, offset: number, length: number) => runSteps(loudnessSteps(samples, offset, length), signal);
+  const perceivedDifference = (...args: Parameters<typeof perceivedDifferenceSteps>) => runSteps(perceivedDifferenceSteps(...args), signal);
   let { seconds } = options;
   const clock: SidClock = parseSidFile(original.bytes).clock === "NTSC" ? "NTSC" : "PAL";
   const model = modelsOf(original.bytes, 1)[0]!;
@@ -198,7 +204,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const margin = 1.5;
   const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
   const [ta, tb] = [await options.engine.trace({ ...request(original), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS }), await options.engine.trace({ ...request(replica), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS })];
-  const [early, late] = [buildTimeline(ta, Math.min(seconds, 40)), buildTimeline(tb, Math.min(seconds, 40))];
+  const [early, late] = [await timeline(ta, Math.min(seconds, 40)), await timeline(tb, Math.min(seconds, 40))];
   // A few notes next to samples can be gates that only prepare the voices for them, so the samples decide.
   const notes = Math.min(...[early, late].map(({ onsets }) => onsets.reduce((sum, voice) => sum + voice.length, 0)));
   const [sampleA, sampleB] = [firstSample(early), firstSample(late)];
@@ -207,10 +213,10 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   seconds = lag < 0 ? seconds + lag : Math.min(seconds, seconds + margin - lag);
   const shift = (trace: TraceResult, by: number) => ({ records: trace.records, count: trace.count, clock: trace.clock, originCycle: trace.originCycle + by * CLOCK[clock] });
   // Only the later one is moved, so that nothing is cut off at the start.
-  const a = buildTimeline(shift(ta, Math.max(0, -lag)), seconds);
-  const b = buildTimeline(shift(tb, Math.max(0, lag)), seconds);
-  const differences = [...compareTimelines(a, b, modelsOf(original.bytes, a.chips.length)),
-    ...compareFlutter(shift(ta, Math.max(0, -lag)), shift(tb, Math.max(0, lag)), a, b)];
+  const a = await timeline(shift(ta, Math.max(0, -lag)), seconds);
+  const b = await timeline(shift(tb, Math.max(0, lag)), seconds);
+  const differences = [...await runSteps(compareTimelineSteps(a, b, modelsOf(original.bytes, a.chips.length)), signal),
+    ...await runSteps(compareFlutterSteps(shift(ta, Math.max(0, -lag)), shift(tb, Math.max(0, lag)), a, b), signal)];
 
   const audio = (input: ReplicaInput) => options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model });
   const none = new Float32Array(0) as unknown as Awaited<ReturnType<typeof audio>>["samples"];
@@ -218,7 +224,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const length = Math.floor(seconds * HEARING_RATE);
   const startA = Math.round(Math.max(0, -lag) * HEARING_RATE), startB = Math.round(Math.max(0, lag) * HEARING_RATE);
   const hop = HEARING_HOP / HEARING_RATE;
-  const perceived = options.registersOnly ? new Float32Array(Math.floor(seconds / hop)) : perceivedDifference(loudness(pcmA, startA, length), loudness(pcmB, startB, length));
+  const perceived = options.registersOnly ? new Float32Array(Math.floor(seconds / hop)) : await perceivedDifference(await loudness(pcmA, startA, length), await loudness(pcmB, startB, length));
 
   // Moments that are audible in the sound: AUDIBLE_HOPS in a row.
   const loud = new Uint8Array(perceived.length);
@@ -243,10 +249,11 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
     const stereo = async (input: ReplicaInput) => (await options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model, channels: 2 })).samples;
     const both = await stereo(original), other = await stereo(replica);
     // The engine plays the other chip at half the level on each side, which the difference of the two sides removes.
-    const sides = [0, 1].map((side) => {
+    const sides: Float32Array[] = [];
+    for (const side of [0, 1]) {
       const [m, n] = [both, other].map((samples) => Int16Array.from({ length: samples.length >> 1 }, (_, i) => (samples[2 * i + side]! - samples[2 * i + 1 - side]! / 2) / 1.5)) as [Int16Array, Int16Array];
-      return perceivedDifference(loudness(m, startA, length), loudness(n, startB, length));
-    });
+      sides.push(await perceivedDifference(await loudness(m, startA, length), await loudness(n, startB, length)));
+    }
     for (let i = 0; i < perceived.length; i += 1) {
       if (!loud[i] || explained[i]) continue;
       const apart = Math.max(...sides.flatMap((side) => [...side.subarray(Math.max(0, i - 1), i + 2)]));
@@ -257,9 +264,9 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
     if (!unexplained()) break;
     // The shorter delay moves the whole tune forward; what is left of the shift is less than one sample.
     const earlier = Math.round(((DEFAULT_POWER_ON_DELAY - powerOnDelay) / CLOCK[clock]) * HEARING_RATE);
-    const reference = loudness(pcmA, startA + earlier, length - earlier);
+    const reference = await loudness(pcmA, startA + earlier, length - earlier);
     const against = async (input: ReplicaInput, start: number) =>
-      perceivedDifference(reference, loudness((await options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model, powerOnDelay })).samples, start, length - earlier));
+      perceivedDifference(reference, await loudness((await options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model, powerOnDelay })).samples, start, length - earlier));
     const [control, again] = [await against(original, startA), await against(replica, startB)];
     for (let i = 0; i < perceived.length; i += 1) {
       if (!loud[i] || explained[i]) continue;
@@ -317,6 +324,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
     entry.count += 1;
     entry.seconds = round(entry.seconds + d.end - d.start);
   }
+  signal?.throwIfAborted();
   return { report, original: pcmA.subarray(startA, startA + length), replica: pcmB.subarray(startB, startB + length) };
 }
 

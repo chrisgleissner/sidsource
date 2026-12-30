@@ -3,6 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // Classified differences between two timelines, in units of what a trained listener can just hear.
 
+import { finishSteps } from "../cooperative.js";
 import { cutoffHz } from "../sidSourceFilterModel.js";
 import { STEP_SECONDS, freqHz, stepsIn, type ChipRow, type Onset, type Timeline } from "./timeline.js";
 
@@ -114,6 +115,10 @@ interface Judgement { times: number; amount: number }
 const SAME: Judgement = { times: 0, amount: 0 };
 
 export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" | "8580">): Difference[] {
+  return finishSteps(compareTimelineSteps(a, b, models));
+}
+
+export function* compareTimelineSteps(a: Timeline, b: Timeline, models: Array<"6581" | "8580">): Generator<void, Difference[]> {
   const steps = Math.min(a.steps, b.steps);
   const found: Difference[] = [];
   const chips = Math.max(a.chips.length, b.chips.length);
@@ -177,9 +182,10 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
         add({ class: kind, start: from * STEP_SECONDS, end: to * STEP_SECONDS, amount: 1, unit: "note", times: 20,
           original: kind === "missing_note" ? name : "no note", replica: kind === "missing_note" ? "no note" : name });
       };
-      for (const i of missing) lone(ao, i, x, y, "missing_note");
-      for (const i of extra) lone(bo, i, y, x, "extra_note");
+      for (const i of missing) { yield; lone(ao, i, x, y, "missing_note"); }
+      for (const i of extra) { yield; lone(bo, i, y, x, "extra_note"); }
       for (const [i, j] of pairs) {
+        yield;
         const from = ao[i]!.step, to = nextStart(ao, i);
         const shift = bo[j]!.time - ao[i]!.time;
         if (Math.abs(shift) > THRESHOLDS.timingSeconds && level(x, v, Math.min(steps - 1, from + stepsIn(0.015))) > SILENT) {
@@ -262,7 +268,7 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
         ["sample", "stream", (t, u) => p.stream[t] === q.stream[u] ? SAME : { times: 20, amount: 1 }, (chip, t) => chip.voices[v]!.stream[t] ? "samples on this voice" : "no samples", 0],
       ];
       for (const [kind, unit, judge, show, mask] of judges) {
-        for (const run of runs(steps, judge, (t) => (covered[t]! & mask) === 0)) {
+        for (const run of (yield* runs(steps, judge, (t) => (covered[t]! & mask) === 0))) {
           add({ class: kind, start: run.from * STEP_SECONDS, end: run.to * STEP_SECONDS, amount: run.amount, unit, times: run.times, original: show(x, run.peak, a.clock), replica: show(y, run.peak, b.clock) });
         }
       }
@@ -286,7 +292,7 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
         (chip, t) => `voices ${[1, 2, 3].filter((n) => chip.route[t]! & (1 << (n - 1))).join(",") || "none"}`],
       ["sample", "stream", (t, u) => x.stream[t] === y.stream[u] ? SAME : { times: 20, amount: 1 }, (chip, t) => chip.stream[t] ? "samples in the volume register" : "no samples"],
     ];
-    for (const [kind, unit, judge, show] of chipJudges) for (const run of runs(steps, judge, () => true)) {
+    for (const [kind, unit, judge, show] of chipJudges) for (const run of (yield* runs(steps, judge, () => true))) {
       found.push({ class: kind, sid: c + 1, start: run.from * STEP_SECONDS, end: run.to * STEP_SECONDS, amount: run.amount, unit, times: run.times, original: show(x, run.peak), replica: show(y, run.peak) });
     }
   }
@@ -297,10 +303,11 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
  * The spans in which `judge` finds a difference above the threshold in both directions of time: a value counts as
  * equal when the other tune has it within REACH steps.
  */
-function runs(steps: number, judge: (t: number, u: number) => Judgement, open: (t: number) => boolean): Array<{ from: number; to: number; peak: number; amount: number; times: number }> {
+function* runs(steps: number, judge: (t: number, u: number) => Judgement, open: (t: number) => boolean): Generator<void, Array<{ from: number; to: number; peak: number; amount: number; times: number }>> {
   const result: Array<{ from: number; to: number; peak: number; amount: number; times: number; steps: number }> = [];
   let current: (typeof result)[number] | undefined;
   for (let t = 0; t < steps; t += 1) {
+    if (t % 512 === 0) yield;
     if (!open(t)) continue;
     const here = judge(t, t);
     if (here.times <= 1) continue;
