@@ -345,6 +345,18 @@ voices:
 timeline: [{ bars: 2, layers: { v1: a, v2: a, v3: a } }]
 ```
 
+This score uses the prepared attack after the pulse instrument's slow release.
+
+```yaml
+sidsource: "1.8"
+title: "Prepared envelope"
+tempo: 125
+instruments:
+  pulse: {waveform: pulse, adsr: [1, 6, 10, 13], hard_restart: {frames: 2, attack_start: at_once}}
+voices: [{id: 1, instrument: pulse, patterns: {p: {length: 1, groove: "C4 E4 G4 C5"}}}]
+timeline: [{bars: 1, layers: {v1: p}}]
+```
+
 ### Release start
 
 The SID counts cycles up to the period of the present envelope rate. A decay is mostly slower than the release behind it, so when the gate goes off the counter is often already past the period of the release. It then counts to 32768 first, and the note holds its level for 33 ms more. Without `release_start`, equal notes end in either way by chance.
