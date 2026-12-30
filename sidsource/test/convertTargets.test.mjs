@@ -1,5 +1,4 @@
-// `convert` checks every output target before it runs, and replaces files only after everything that can fail, the
-// converted file last (doc/conversion-guarantees.md, V61 and V62).
+// `convert` checks and stages every requested file, then publishes the output, score and report in that order.
 import test from "#test/runner";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -75,6 +74,38 @@ test("the converted file is kept when the report cannot be written after the che
   const result = await run(dir, ["out.sng", "--require", "musical", "--keep-score", "score.yaml", "--report", "folder/report.json", "--force"], locking);
   assert.match(result.err, /cannot write/);
   assert.deepEqual([read(dir, "out.sng"), listing(dir)], ["old", ["folder", "out.sng", "song.sng"]]);
+});
+
+test("an output rename failure preserves the score and report", async (t) => {
+  const dir = folder();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "score.yaml"), "old score");
+  fs.writeFileSync(path.join(dir, "report.json"), "old report");
+  const adapter = fakeAdapter("goattracker");
+  let changed = false;
+  const adapters = [{ format: "goattracker", load: (bytes) => {
+    if (!changed) {
+      // Make the destination unreplaceable after the candidate has been staged.
+      fs.renameSync(path.join(dir, "out.sng"), path.join(dir, "original.sng"));
+      fs.mkdirSync(path.join(dir, "out.sng"));
+      changed = true;
+    }
+    return adapter.load(bytes);
+  } }];
+  const result = await run(dir, ["out.sng", "--require", "musical", "--keep-score", "score.yaml", "--report", "report.json", "--force"], adapters);
+  assert.equal(changed, true);
+  assert.notEqual(result.code, 0);
+  assert.deepEqual([read(dir, "original.sng"), read(dir, "score.yaml"), read(dir, "report.json")], ["old", "old score", "old report"]);
+  assert.ok(listing(dir).every((file) => !file.endsWith(".tmp")));
+});
+
+test("repeated requirements are rejected rather than dropping earlier checks", async (t) => {
+  const dir = folder();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const result = await run(dir, ["out.sng", "--require", "audio", "--require=project", "--force"]);
+  assert.equal(result.code, 2);
+  assert.match(result.err, /comma-separated --require/);
+  assert.equal(read(dir, "out.sng"), "old");
 });
 
 test("a report in a new directory that the output shares stays when nothing is converted", async () => {

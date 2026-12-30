@@ -241,16 +241,17 @@ async function audioChecks(captured: Captured, subtunes: readonly SubtuneSummary
 /** `--require` and the horizon turn the result of a check into the result of the requirement (V30, V42). */
 function applyRequirements(guarantees: Guarantees, required: readonly Requirement[], limited: boolean): Verdict {
   if (!required.length) return "NOT_RUN";
-  for (const { guarantee, level } of required) {
+  for (const { level } of required) {
     if (!level) continue;
-    const check = guarantees.register as Guarantees["register"] & { level?: string; firstDivergence?: Record<string, unknown> };
+    const check = guarantees.register as Guarantees["register"] & { level?: typeof level; firstDivergence?: Record<string, unknown> };
+    const reached = check.level && REGISTER_LEVELS.slice(0, REGISTER_LEVELS.indexOf(level) + 1).includes(check.level);
+    if (reached) continue;
     if (check.firstDivergence?.[level]) {
-      // A difference at the required level or, with it, at a stronger one is a counterexample (V06).
-      const reached = REGISTER_LEVELS.slice(0, REGISTER_LEVELS.indexOf(level) + 1).includes(check.level as never);
-      if (!reached) {
-        Object.assign(check, { status: "FAIL", message: `the level ${level} was required` });
-        delete check.reason;
-      }
+      // A witnessed difference is a counterexample even when the horizon is limited (V06).
+      Object.assign(check, { status: "FAIL", message: `the level ${level} was required` });
+      delete check.reason;
+    } else if (check.status === "PASS") {
+      Object.assign(check, { status: "INCONCLUSIVE", reason: "unsupported-runtime", message: `the player timing cannot establish ${level} agreement` });
     }
   }
   const names = new Set(required.map((r) => r.guarantee));
