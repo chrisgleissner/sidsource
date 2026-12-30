@@ -5,6 +5,7 @@
 // waveform: the energy in 48 critical bands, spread by the masking of louder neighbours, as loudness (a power law).
 // The phase of the oscillators, which differs between two plays of one tune on a C64, does not enter.
 
+import { finishSteps } from "../cooperative.js";
 import { fft } from "../verify/a1.js";
 
 export const HEARING_RATE = 44_100;
@@ -41,13 +42,18 @@ export interface Loudness { frames: number; values: Float32Array }
 const LAYERS = [{ step: 8, below: 500 }, { step: 2, below: 3000 }, { step: 1, below: Infinity }];
 
 /** The signal low-passed and reduced by `step`. */
-function decimate(samples: Int16Array, offset: number, length: number, step: number): Float64Array {
-  let x = Float64Array.from({ length }, (_, i) => (samples[offset + i] ?? 0) / 32768);
+function* decimate(samples: Int16Array, offset: number, length: number, step: number): Generator<void, Float64Array> {
+  let x = new Float64Array(Math.max(0, length));
+  for (let i = 0; i < x.length; i += 1) {
+    if (i % 8192 === 0) yield;
+    x[i] = (samples[offset + i] ?? 0) / 32768;
+  }
   for (; step > 1; step /= 2) {
     // Half-band filter: enough stop-band for the bands that this layer supplies.
     const y = new Float64Array(x.length >> 1);
     const at = (i: number) => x[i < 0 ? 0 : i >= x.length ? x.length - 1 : i] ?? 0;
     for (let i = 0; i < y.length; i += 1) {
+      if (i % 8192 === 0) yield;
       const c = 2 * i;
       y[i] = 0.5 * at(c) + 0.3045 * (at(c - 1) + at(c + 1)) - 0.0727 * (at(c - 3) + at(c + 3)) + 0.0182 * (at(c - 5) + at(c + 5));
     }
@@ -57,6 +63,10 @@ function decimate(samples: Int16Array, offset: number, length: number, step: num
 }
 
 export function loudness(samples: Int16Array, offset = 0, length = samples.length - offset): Loudness {
+  return finishSteps(loudnessSteps(samples, offset, length));
+}
+
+export function* loudnessSteps(samples: Int16Array, offset: number, length: number): Generator<void, Loudness> {
   const window = Float64Array.from({ length: WINDOW }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WINDOW));
   const frames = Math.max(0, Math.floor((length - WINDOW) / HEARING_HOP) + 1);
   const values = new Float32Array(frames * BANDS);
@@ -64,9 +74,10 @@ export function loudness(samples: Int16Array, offset = 0, length = samples.lengt
   for (const { step, below } of LAYERS) {
     const above = LAYERS.reduce((max, layer) => layer.below < below ? Math.max(max, layer.below) : max, 0);
     const bands = Array.from({ length: BANDS }, (_, b) => b).filter((b) => EDGES[b + 1]! <= below && EDGES[b + 1]! > above);
-    const x = decimate(samples, offset, length, step);
+    const x = yield* decimate(samples, offset, length, step);
     const scale = WINDOW / (HEARING_RATE / step);
     for (let f = 0; f < frames; f += 1) {
+      if (f % 16 === 0) yield;
       // All layers are centred on the same moment.
       const from = Math.round((f * HEARING_HOP + WINDOW / 2) / step - WINDOW / 2);
       for (let i = 0; i < WINDOW; i += 1) { re[i] = (x[from + i] ?? 0) * window[i]!; im[i] = 0; }
@@ -85,6 +96,7 @@ export function loudness(samples: Int16Array, offset = 0, length = samples.lengt
   }
   const spread = new Float64Array(BANDS);
   for (let f = 0; f < frames; f += 1) {
+    if (f % 16 === 0) yield;
     let carry = 0;
     for (let b = 0; b < BANDS; b += 1) { carry = Math.max(carry * UP, energy[f * BANDS + b]!); spread[b] = carry; }
     carry = 0;
@@ -101,6 +113,10 @@ export function loudness(samples: Int16Array, offset = 0, length = samples.lengt
  * moments are weighed against the average loudness of the tune.
  */
 export function perceivedDifference(a: Loudness, b: Loudness, reach = 1): Float32Array {
+  return finishSteps(perceivedDifferenceSteps(a, b, reach));
+}
+
+export function* perceivedDifferenceSteps(a: Loudness, b: Loudness, reach = 1): Generator<void, Float32Array> {
   const frames = Math.max(a.frames, b.frames);
   const result = new Float32Array(frames);
   const total = (l: Loudness, f: number) => { let sum = 0; if (f >= 0 && f < l.frames) for (let k = 0; k < BANDS; k += 1) sum += l.values[f * BANDS + k]!; return sum; };
@@ -113,6 +129,7 @@ export function perceivedDifference(a: Loudness, b: Loudness, reach = 1): Float3
     return sum;
   };
   for (let f = 0; f < frames; f += 1) {
+    if (f % 16 === 0) yield;
     let ab = Infinity, ba = Infinity;
     for (let d = -reach; d <= reach; d += 1) { ab = Math.min(ab, distance(a, f, b, f + d)); ba = Math.min(ba, distance(b, f, a, f + d)); }
     result[f] = Math.max(ab, ba) / Math.max(floor, total(a, f), total(b, f));

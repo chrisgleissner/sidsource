@@ -5,6 +5,7 @@
 // present rate, and a counter that is already past the period of a new rate goes on to 32768 first. The order and the time of
 // the writes to the gate and to the envelope registers therefore decide whether an attack starts at once or 33 ms later,
 // although the registers hold the same values after the call.
+import { finishSteps } from "../cooperative.js";
 import type { TraceResult } from "../engine/types.js";
 
 /** Cycles per envelope step for each rate; a decay and a release take more periods for a step at low levels. */
@@ -37,7 +38,14 @@ export const attacksOf = (trace: Pick<TraceResult, "records" | "count" | "origin
  * until the envelope begins to fall. A decay is mostly slower than the release behind it, so its counter is often past the
  * period of the release, and the note then holds its level for 33 ms more.
  */
-export function envelopeStarts(trace: Pick<TraceResult, "records" | "count" | "originCycle">): { attacks: Attack[]; releases: Attack[] } {
+type EnvelopeTrace = Pick<TraceResult, "records" | "count" | "originCycle">;
+type EnvelopeStarts = { attacks: Attack[]; releases: Attack[] };
+
+export function envelopeStarts(trace: EnvelopeTrace): EnvelopeStarts {
+  return finishSteps(envelopeStartSteps(trace));
+}
+
+export function* envelopeStartSteps(trace: EnvelopeTrace): Generator<void, EnvelopeStarts> {
   const { records, count, originCycle } = trace;
   const voices = new Map<number, ReturnType<typeof fresh>>();
   const fresh = (chip: number, voice: number) => ({ chip, voice, ctrl: 0, ad: 0, sr: 0, attack: false, level: 0, counter: 0, slow: 0, at: originCycle, on: -1, off: -1, from: 0 });
@@ -68,6 +76,7 @@ export function envelopeStarts(trace: Pick<TraceResult, "records" | "count" | "o
     }
   };
   for (let i = 0; i < count; i += 1) {
+    if (i % 1024 === 0) yield;
     const register = records[4 * i + 1]!, value = records[4 * i + 2]!;
     if (register > 20 || register % 7 < 4) continue;
     const id = records[4 * i]!;

@@ -17,6 +17,7 @@
 // as data. Where the language cannot express an observed behaviour the recovery keeps the closest expressible
 // score and records a language-extension candidate with a minimal reproducer.
 
+import { finishSteps } from "../cooperative.js";
 import YAML from "yaml";
 import { formatSidSource } from "../format/sidSourceFormat.js";
 import { MAX_REGATE_CYCLES, MAX_START_LEVEL } from "../sidsource18/regate.js";
@@ -756,11 +757,16 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
  * Returns the IR itself when every row has exactly one call.
  */
 export function onCallGrid(ir: FrameIr, from: number, grid: CallGrid): FrameIr {
+  return finishSteps(onCallGridSteps(ir, from, grid));
+}
+
+function* onCallGridSteps(ir: FrameIr, from: number, grid: CallGrid): Generator<void, FrameIr> {
   if (grid.rowCount === grid.rows.length && !grid.joined) return ir;
   const calls = ir.calls.slice(0, from);
   const base = ir.calls[from]!.startCycle + Math.round(grid.startOffset ?? 0);
   let k = 0;
   for (let row = 0; row < grid.rowCount; row++) {
+    if (row % 1024 === 0) yield;
     const startCycle = base + Math.round(row * grid.rowCycles);
     if (k < grid.rows.length && grid.rows[k] === row) {
       let call = ir.calls[from + k++]!;
@@ -901,7 +907,7 @@ export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw" | "sr">
 
 // ---- step 3 and 4: segmentation and programs -----------------------------------------------------------------------
 
-function extractTracks(ir: FrameIr, first: number): Track[] {
+function* extractTracks(ir: FrameIr, first: number): Generator<void, Track[]> {
   const tracks: Track[] = [];
   const n = ir.calls.length - first;
   for (let sid = 0; sid < ir.sidCount; sid++) {
@@ -913,6 +919,7 @@ function extractTracks(ir: FrameIr, first: number): Track[] {
       };
       const o = voice * 7;
       for (let k = 0; k < n; k++) {
+        if (k % 1024 === 0) yield;
         const { regs: r, control, attacks, releases } = ir.calls[first + k]!.sids[sid]!;
         const attack = attacks?.[voice as 0 | 1 | 2];
         if (attack) t.attacks.set(k, attack);
@@ -941,8 +948,8 @@ function extractTracks(ir: FrameIr, first: number): Track[] {
  */
 const FASTEST_RATES = 5;
 
-function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: number, maxMidi: number, notes: { unsupported: Array<{ call: number; kind: string; detail: string }> },
-  lead: boolean, audible = false, restartUnit = speed, ended = false): NoteSegment[] {
+function* segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: number, maxMidi: number, notes: { unsupported: Array<{ call: number; kind: string; detail: string }> },
+  lead: boolean, audible = false, restartUnit = speed, ended = false): Generator<void, NoteSegment[]> {
   const n = track.ctl.length;
   const starts: number[] = [];
   for (let k = 0; k < n; k++) if (track.ctl[k]! & 1 && (k === 0 || !(track.ctl[k - 1]! & 1) || (audible && track.again[k]))) starts.push(k);
@@ -950,6 +957,7 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
   const segs: NoteSegment[] = [];
   const mute = (k: number): boolean => (track.ctl[k]! & 8) !== 0 || (track.ctl[k]! & 0xf0) === 0;
   for (let i = 0; i < starts.length; i++) {
+    if (i % 32 === 0) yield;
     const start = starts[i]!;
     let gateOff = start;
     while (gateOff < n && track.ctl[gateOff]! & 1 && gateOff !== starts[i + 1]) gateOff++;
@@ -2456,6 +2464,10 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
 // ---- the recovery --------------------------------------------------------------------------------------------------
 
 export function recoverScore(source: FrameIr, options: RecoverOptions = {}): RecoveredScore {
+  return finishSteps(recoverScoreSteps(source, options));
+}
+
+export function* recoverScoreSteps(source: FrameIr, options: RecoverOptions): Generator<void, RecoveredScore> {
   const unsupported: UnsupportedFeature[] = [];
   const extensions = new Map<string, LanguageExtension>();
   const extend = (id: string, construct: string, reason: string, rep: Reproducer): void => {
@@ -2492,9 +2504,9 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   // calls are filled in, and a call rate that is not a whole multiple of the frame rate is placed on the calls of the next
   // higher speed. The start-up steps and the rows use the same grid.
   const grid = callGrid(source, firstCall, options.playPeriodCycles, options.audible);
-  ir = onCallGrid(source, firstCall, grid);
-  const extract = (from: number): Track[] => extractTracks(ir, from).filter((t) => t.sid < sidsRecovered);
-  let tracks = extract(firstCall);
+  yield;
+  ir = yield* onCallGridSteps(source, firstCall, grid);
+  let tracks = (yield* extractTracks(ir, firstCall)).filter((t) => t.sid < sidsRecovered);
   // Start-up writes: the player calls before the first note of any voice are written out as `player.start` (SIDSource 1.5), and the rows begin after them.
   // `player.start` writes the first SID only, so a score for several SIDs starts its rows at the first call.
   // No sample plays during these steps, so a score that starts with a recording has none either.
@@ -2502,7 +2514,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const startSteps = startUp.steps;
   if (startSteps.length) {
     rowStart = firstCall + startUp.calls;
-    tracks = extract(rowStart);
+    tracks = (yield* extractTracks(ir, rowStart)).filter((t) => t.sid < sidsRecovered);
   }
   const rows = ir.calls.length - rowStart;
   // An audible recovery writes the player's own call rate and counts frames in player calls, so that every restart, gate
@@ -2543,6 +2555,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const leading = new Set(tracks.filter((t) => firstGateOf(t) > 0 && needsLeadNote(ir, rowStart, t, firstGateOf(t))));
   const used = tracks.filter((t) => leading.has(t) || t.ctl.some((c) => c & 1));
   if (options.audible) used.forEach(settleInaudible);
+  yield;
   const tuning = estimateTuning(used, ir.clockHz, options.audible);
   // Gate-on registers that equal temperament under the measured shift does not explain get exact note registers (SIDSource 1.5 `tuning.registers`).
   const tune = buildNoteTable(tuning.counts, tuning.cents, ir.clockHz);
@@ -2561,7 +2574,10 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   }
   const gaps = { unsupported: [] as Array<{ call: number; kind: string; detail: string }> };
   const ended = !!options.audible && ir.horizonCycles - ir.calls[ir.calls.length - 1]!.startCycle > ir.clockHz / 2;
-  let segsByTrack = used.map((t) => segmentTrack(t, tune, ir.clockHz, speed, maxSidSourceMidi(system), gaps, leading.has(t), options.audible, grid.speed, ended));
+  let segsByTrack: NoteSegment[][] = [];
+  for (const t of used) {
+    segsByTrack.push(yield* segmentTrack(t, tune, ir.clockHz, speed, maxSidSourceMidi(system), gaps, leading.has(t), options.audible, grid.speed, ended));
+  }
   if (options.audible) segsByTrack = segsByTrack.map((segs, i) => continueNotes(segs, used[i]!, callsPerBeat / 4, MAX_NOTE_BEATS * callsPerBeat));
   if (options.audible) segsByTrack.forEach((segs, i) => movesInRestart(segs, used[i]!, tune, ir.clockHz));
   // A note longer than MAX_NOTE_BEATS is cut, so that every pattern stays within the 64-beat limit of the language.
@@ -2667,6 +2683,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     // Representatives are bucketed by their first call: a program can only be a prefix of a representative with the same first call.
     const reps = new Map<string, Array<{ program: ProgramCall[]; defIndex: number }>>();
     for (const seg of sorted) {
+      yield;
       const bucketKey = callKey(seg.program[0]);
       let bucket = reps.get(bucketKey);
       if (!bucket) reps.set(bucketKey, (bucket = []));
@@ -2700,6 +2717,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   // instruments and the simplification level (3 levels); objective: most notes fully kept; deterministic, no work budget needed (linear in the instruments).
   const budgetGap = { unsupported: [] as Array<{ kind: string; detail: string }>, filterRecovered: false };
   // An instrument with notes whose pitch no equal-temperament note explains gets exact `reg` pitch steps; a vibrato fit that succeeds later replaces them.
+  yield;
   const fullYaml = renamed.map((def, i) => buildInstrumentYaml(def.program, def.ad, def.sr, def.restart, speed, budgetGap, undefined, usesRegSteps(def, membersOf[i]!), def.carry, def.release));
   const sizes = fullYaml.map((y) => ({
     wave: Array.isArray(y.wavetable) ? (y.wavetable as unknown[]).length : 0,
@@ -2826,6 +2844,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   if (options.audible) lastRow = Math.max(lastRow, Math.floor((ir.horizonCycles - firstCycle) / grid.playPeriodCycles));
   const bars = Math.max(1, Math.ceil(lastRow / (BEATS_PER_BAR * callsPerBeat)));
   const paddedRows = bars * BEATS_PER_BAR * callsPerBeat;
+  yield;
   const entriesByVoice = segsByTrack.map((segs) => voiceEntries(segs, paddedRows, speed));
   // Notes with a `gate_off` that can also be written as a shorter note and a rest give a second set of entries; the
   // layout with the shorter text is kept.
@@ -2936,11 +2955,13 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   }
   for (const seg of allSegs) if (!seg.phantom) usage.set(instNames[seg.instrument]!, (usage.get(instNames[seg.instrument]!) ?? 0) + 1);
   dropMissingTables(document);
+  yield;
   const refitted = fitCompilerBudgets(document, usage, instrumentNotes);
   if (refitted) dropMissingTables(document);
   if (refitted > 0) {
     unsupported.push({ kind: "instrument_budget", detail: `${refitted} further notes use the nearest other instrument, or one without tables, because the score exceeded the compiler's limit for instrument variants, table steps or memory`, evidence: { notes: refitted } });
   }
+  yield;
   const text = formatSidSource(YAML.stringify(document));
   let patternCount = 0;
   for (const v of (document.voices as Array<{ patterns: object }>)) patternCount += Object.keys(v.patterns).length;

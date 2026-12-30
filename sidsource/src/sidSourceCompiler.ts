@@ -3,6 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // SIDSource to PRG Compiler
 
+import { finishSteps } from "./cooperative.js";
 import { assemblePlayer } from "./sidsource18/longBranches.js";
 import { globalTablesOf, packGlobalTable, type ChipGlobalTable, PACKED_GLOBAL_TABLE_CYCLES, PACKED_LOAD, packedListBytes, type PackedGlobalTable } from "./sidsource18/packedGlobalTable.js";
 import { layOutPages, MAX_TABLE_PAGES, MAX_TABLE_STEPS_TOTAL, pagedColumn, pagesNeedAdd, PAGED_TABLE_CYCLES, pageTableCode, TABLE_PAGE_STEPS } from "./sidsource18/pagedTables.js";
@@ -686,11 +687,16 @@ const LATE_CALLS = 5000;
  * of samples. Undefined for a score that is not measured, as in measurePlayerCycles.
  */
 export function lateCallShare(doc: ParsedSidSource): number | undefined {
+  return finishSteps(lateCallShareSteps(doc));
+}
+
+export function* lateCallShareSteps(doc: ParsedSidSource): Generator<void, number | undefined> {
   const { arrangement, streams, turboOnly } = preparePlayer(doc, { loop: true });
   if (arrangement.songs || arrangement.effects || arrangement.samples || !arrangement.chips) return undefined;
   const cpu = playerInMemory(buildPlayerAsm(arrangement, streams, true, turboOnly)), free = CLOCK_HZ[arrangement.system] / arrangement.fps * (1 - VIDEO_SHARE);
   let count = 0;
   for (let i = 0, late = 0; i < LATE_CALLS; i++) {
+    if (i % 128 === 0) yield;
     late = Math.max(0, late + cpu.call(SIDSOURCE_PLAY_ADDRESS) - free);
     if (late > LATE_CYCLES) count += 1;
   }

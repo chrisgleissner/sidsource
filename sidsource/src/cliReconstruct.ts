@@ -125,7 +125,7 @@ export async function reconstructCommand(io: CliIo, options: ReconstructOptions)
     throw new SidSourceOperationError("input", `--song ${options.run.song} is outside 1..${header.songs}, the subtunes of ${file}`, { file });
   }
   const engine = io.createEngine ? io.createEngine("sidlite") : createLibsidplayfpEngine({ emulation: "sidlite" });
-  const { score, report } = await reconstructSid(bytes, { engine, song: options.run.song, seconds: options.run.seconds, ...(options.run.audible ? { audible: true } : {}) });
+  const { score, report } = await reconstructSid(bytes, { engine, song: options.run.song, seconds: options.run.seconds, ...(options.run.audible ? { audible: true } : {}), ...(io.signal ? { signal: io.signal } : {}) });
   const target = options.output === undefined || options.output === "-" ? undefined : resolve(io.cwd, options.output);
   if (target) {
     try {
