@@ -40,6 +40,7 @@ for (const [step, register, encoded, setMask] of [
 }
 
 test("short steps are charged to the player budget and omitted when unused", () => {
+  assert.doesNotThrow(() => score({ cycles: 1970, reg: 5000 }));
   const baseline = compileSidSourceBytes(score(), { format: "prg" });
   const stepped = compileSidSourceBytes(score({ cycles: 1970, reg: 5000 }), { format: "prg" });
   assert.ok(stepped.summary.worstCaseCyclesPerCall >= baseline.summary.worstCaseCyclesPerCall + 1970);
