@@ -4723,8 +4723,6 @@ ${steps.map(({ cycles, reg, wave, pulseWidth }, i) => {
   sta (sid_io),y`;
     const latch = cycles - (pair === undefined ? 25 : 27);
     return `short_${i}:
-  lda #1
-  sta $DD0D
   lda #0
   sta $DD0E
   lda #${latch & 255}
@@ -5124,13 +5122,20 @@ c_ret:
     playerCode = playerCode.replace(/(init_core:\n[\s\S]*?  sta \$01\n)/, (anchor) => `${anchor}  lda $D011
   and #$10
   sta short_display
+  beq short_screen_ready
   lda $D011
   and #$6F
   sta $D011
-`).replace(/(finish_song:\n[\s\S]*?  sta \$01\n)/, (anchor) => `${anchor}  lda $D011
+short_screen_ready:
+  lda #1
+  sta $DD0D
+`).replace(/(finish_song:\n[\s\S]*?  sta \$01\n)/, (anchor) => `${anchor}  lda short_display
+  beq short_screen_restored
+  lda $D011
   and #$6F
   ora short_display
   sta $D011
+short_screen_restored:
 `).replace("vr_after_write:\n", "vr_after_write:\n  jsr short_step\n") + shortStepCode(shortSteps) + "\nshort_display: .res 1\n";
   }
   if (pulseAlternate) {

@@ -324,7 +324,9 @@ timeline: [{bars: 1, layers: {v1: p}}]
 
 At 1 MHz, 1970 cycles is approximately two milliseconds. Short steps hold the player until a CIA2 timer expires,
 so multiple voices' steps add to the call's budget. The player blanks the text display during playback to avoid
-badline delays around the transient writes. Short steps need the standalone direct stock-clock player and cannot
+badline delays around the transient writes. Short steps reserve CIA2 Timer A and assume the stock VIC-II interrupt
+configuration. Use them in a standalone player or SID host that leaves that timer and raster compare to the score.
+Short steps need the direct stock-clock player and cannot
 be combined with samples, effects, steady writes, mirrored voices or a game image.
 
 ### Hard restart
