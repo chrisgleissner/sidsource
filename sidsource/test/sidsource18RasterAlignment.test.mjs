@@ -17,6 +17,7 @@ const score = (line, options = {}) => parseSidSource(JSON.stringify({
 }));
 
 test("raster alignment requires steady writes, a safe PAL line, and a standalone PRG", () => {
+  assert.doesNotThrow(() => score(0));
   assert.equal(score(0).player.rasterLine, 0);
   assert.throws(() => score(51), /border line/);
   assert.throws(() => score(260, { steady_writes: false }), /steady_writes/);
