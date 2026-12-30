@@ -53,3 +53,26 @@ test("offset triggers cannot cross the next call or provide competing units", ()
   assert.throws(() => parse(score("volume_fast", [{ offset_ms: 1, offset_cycles: 500 }])), /either offset_ms or offset_cycles/);
   assert.throws(() => compileSidSourceToPrg(parse(score("volume_fast", [{ offset_ms: 21 }]))), /offset must fit/);
 });
+
+for (const voice of [undefined, 2]) {
+  test(`recovery stores offsets for separated ${voice === undefined ? "volume" : "oscillator"} samples`, async () => {
+    const { recoverSamples } = await import("../src/reconstruct/oscillatorSamples.js");
+    const period = 246, callCycles = 19680;
+    const length = 80 * 100;
+    const cycles = Float64Array.from({ length }, (_, i) => i * period);
+    const rest = voice === undefined ? 15 : 128;
+    const values = new Uint8Array(length).fill(rest);
+    for (const call of [10, 30, 50]) {
+      const offset = call === 10 ? 20 : call === 30 ? 40 : 60;
+      for (let i = 0; i < 150; i++) values[call * 80 + offset + i] = voice === undefined ? 3 + (i % 11) : 32 + (i * 13 % 140);
+    }
+    const recovered = recoverSamples({ cycles, values, period, voice, sid: 0, rest }, PAL, callCycles, (cycle) => cycle / callCycles, 50000, Infinity, new Map(), true);
+    assert.ok(recovered);
+    const actual = recovered.block.triggers.filter(({ offset_cycles }) => offset_cycles).map(({ offset_cycles }) => offset_cycles);
+    assert.ok(actual.length >= 2, JSON.stringify(recovered.block.triggers));
+    assert.doesNotThrow(() => compileSidSourceBytes(parse({
+      sidsource: "1.8", title: "Recovered sample offsets", tempo: 120, voices: [],
+      samples: recovered.block, timeline: [{ bars: 2 }],
+    }), { format: "sid" }));
+  });
+}
