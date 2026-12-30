@@ -94,7 +94,8 @@ export const digiDataBytes = (samples: SidSourceSamples): number =>
 export function digiDataAsm(samples: SidSourceSamples): string {
   const mask = samples.fast ? fastVolumeMask(samples) : 0;
   const names = [...samples.defs.keys()];
-  return [...samples.defs.values()].map(({ data: values, of }, i) => {
+  return [...samples.defs.values()].map(({ data: values, of, segments }, i) => {
+    if (segments) return "";
     if (of) return `digi_data${i} = digi_data${names.indexOf(of.name)}+${of.skip / 2}`;
     const data = samples.fast ? fastVolumeData(values, mask)
       : samples.oscillator?.packed ? packSamples(samples.defs, oscillatorTop(samples.oscillator.period)).samples[i]!.bytes : [...values];

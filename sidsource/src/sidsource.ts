@@ -1057,12 +1057,13 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
   };
   if (root.defs !== undefined) {
     if (!isPlainObject(root.defs)) throw new SidSourceValidationError(path + ".defs", "expected a mapping");
-    const entries = Object.entries(root.defs), shared: Array<[string, unknown, string]> = [];
+    const entries = Object.entries(root.defs), shared: Array<[string, unknown, string]> = [], segmented: Array<[string, unknown, string]> = [];
     if (entries.length > 255) throw new SidSourceValidationError(path + ".defs", "expected at most 255 definitions");
     for (const [name, value] of entries) {
       const sourcePath = path + ".defs." + name;
       if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(name)) throw new SidSourceValidationError(sourcePath, "invalid sample name");
       if (isPlainObject(value) && value.of !== undefined && currentVersion === "1.8") shared.push([name, value, sourcePath]);
+      else if (isPlainObject(value) && value.segments !== undefined && currentVersion === "1.8") segmented.push([name, value, sourcePath]);
       else add(name, value, sourcePath);
     }
     for (const [name, value, sourcePath] of shared) {
@@ -1074,6 +1075,26 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
       if (from % 2) throw new SidSourceValidationError(`${sourcePath}.skip`, "expected an even number of samples, because a byte holds two");
       const data = source.data.subarray(from / 2), sampleCount = source.sampleCount - from;
       defs.set(name, { data, sampleCount, loop: false, of: { name: of as string, skip: from }, stats: { ...source.stats, bytes: 0, duration: sampleCount / rate } });
+    }
+    for (const [name, value, sourcePath] of segmented) {
+      if (!fast) throw new SidSourceValidationError(`${sourcePath}.segments`, "segments needs samples.method: volume_fast");
+      const { segments, loop } = requireObject(value, sourcePath, ["segments", "loop"]);
+      if (!Array.isArray(segments) || segments.length < 2 || segments.length > 255) {
+        throw new SidSourceValidationError(`${sourcePath}.segments`, "expected 2..255 sample names");
+      }
+      const pieces = segments.map((part: unknown, index: number) => {
+        const sample = typeof part === "string" ? defs.get(part) : undefined;
+        if (!sample || sample.segments || sample.loop || !sample.sampleCount || sample.sampleCount % 2) {
+          throw new SidSourceValidationError(`${sourcePath}.segments[${index}]`, "expected an even-length nonempty one-shot sample with its own data or a slice");
+        }
+        return sample;
+      });
+      if (loop !== undefined && typeof loop !== "boolean") throw new SidSourceValidationError(`${sourcePath}.loop`, "expected true or false");
+      const sampleCount = pieces.reduce((sum, part) => sum + part.sampleCount, 0);
+      const peak = pieces.reduce((max, part) => Math.max(max, part.stats.peak), 0);
+      const rms = Math.sqrt(pieces.reduce((sum, part) => sum + part.sampleCount * part.stats.rms ** 2, 0) / sampleCount);
+      defs.set(name, { data: new Uint8Array(0), sampleCount, loop: loop === true, segments: segments as string[],
+        stats: { source: "segments", rate, duration: sampleCount / rate, bytes: 0, peak, rms, snrDb: null } });
     }
   }
 

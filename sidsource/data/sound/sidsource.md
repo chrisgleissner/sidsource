@@ -1374,6 +1374,33 @@ voices: []
 timeline: [{ bars: 1 }]
 ```
 
+A `volume_fast` definition may also give a list of two to 255 `segments`. Each names an existing one-shot sample
+or an `of` slice with an even number of samples. The interrupt continues at the next segment on the next timer
+tick. Referencing the same segment twice reuses its bytes. With `loop: true`, the whole chain repeats until the
+trigger's `length_beats` expires. A segment cannot itself be a chain or a looping definition.
+
+```yaml
+sidsource: "1.8"
+title: "Shared sample sequence"
+tempo: 120
+samples:
+  method: volume_fast
+  rate: 4000
+  defs:
+    low: {hex: "24242424"}
+    high: {hex: "bdbdbdbd"}
+    rhythm: {segments: [low, high, low, high], loop: true}
+  triggers:
+    - {sample: rhythm, bar: 1, beat: 1, length_beats: 4}
+voices: []
+timeline: [{bars: 1}]
+```
+
+An unshared 4-bit segment requires one data byte for two samples, plus its end marker. At 4000 Hz this is
+about 2000 bytes per second of unique data, or 3000 at 6000 Hz. The player also needs a small cursor routine
+per segment occurrence. The compiler budgets time for these transitions and rejects rates at which its NMI
+cannot finish before the next sample.
+
 ### Samples through an oscillator
 
 `samples.method: oscillator` plays 8-bit samples through the oscillator of one SID voice instead of 4-bit samples through

@@ -26,16 +26,21 @@ const LOW_CYCLES = 48;
 const PAGE_CYCLES = 4;
 /** Cycles that the end of a looping sample adds. */
 const LOOP_CYCLES = 40;
+/** Writes the next cursor and end vector from inside the NMI. */
+const SEGMENT_CYCLES = 42;
 /** Cycles of a command that starts a sample, with the NMI held back for most of them. */
 const START_CYCLES = 90;
 
 export const fastVolumePeakCycles = (samples: SidSourceSamples): number =>
-  HIGH_CYCLES + PAGE_CYCLES + ([...samples.defs.values()].some(({ loop }) => loop) ? LOOP_CYCLES : 0);
+  HIGH_CYCLES + PAGE_CYCLES + Math.max(0, ...[...samples.defs.values()].map(({ loop, segments }) => segments ? SEGMENT_CYCLES : loop ? LOOP_CYCLES : 0));
 
 export function fastVolumeCyclesPerCall(samples: SidSourceSamples, fps: number, clock: number): number {
   const ticks = Math.ceil(samples.rate / fps) + 1;
   const loops = [...samples.defs.values()].filter(({ loop }) => loop).map(({ sampleCount }) => Math.ceil(ticks / sampleCount));
-  return Math.ceil(ticks / 2) * (HIGH_CYCLES + LOW_CYCLES) + Math.ceil(ticks / 512) * PAGE_CYCLES + Math.max(0, ...loops) * LOOP_CYCLES + START_CYCLES
+  const minimumSegment = [...samples.defs.values()].flatMap(({ segments }) => segments?.map((name) => samples.defs.get(name)!.sampleCount) ?? [])
+    .reduce((min, count) => Math.min(min, count), Infinity);
+  const transitions = Math.ceil(ticks / minimumSegment) * SEGMENT_CYCLES;
+  return transitions + Math.ceil(ticks / 2) * (HIGH_CYCLES + LOW_CYCLES) + Math.ceil(ticks / 512) * PAGE_CYCLES + Math.max(0, ...loops) * LOOP_CYCLES + START_CYCLES
     + Math.ceil(clock / fps / 1e6);
 }
 
@@ -97,7 +102,32 @@ digi_start${i}:
   jmp v_read
 `;
     const index = names.indexOf(name);
-    const { loop } = samples.defs.get(name)!;
+    const { loop, segments } = samples.defs.get(name)!;
+    if (segments) {
+      const tag = (part: number) => `fast_part${i}_${part}`;
+      const cursor = (part: number) => {
+        const data = `digi_data${names.indexOf(segments[part]!)}`;
+        const next = part + 1 < segments.length ? tag(part + 1) : loop ? tag(0) : "fast_end";
+        return `  lda #<${data}
+  sta fast_fetch+1
+  lda #>${data}
+  sta fast_fetch+2
+  lda #<${next}
+  sta fast_finish+1
+  lda #>${next}
+  sta fast_finish+2`;
+      };
+      const refills = segments.map((_, part) => part || loop ? `${tag(part)}:
+${cursor(part)}
+  jmp fast_again` : "").join("\n");
+      return `
+digi_start${i}:
+  jsr fast_hold
+${cursor(0)}
+  jmp digi_enable
+${refills}
+`;
+    }
     return `
 digi_start${i}:
   jsr fast_hold
