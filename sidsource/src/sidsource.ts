@@ -1077,15 +1077,15 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
       defs.set(name, { data, sampleCount, loop: false, of: { name: of as string, skip: from }, stats: { ...source.stats, bytes: 0, duration: sampleCount / rate } });
     }
     for (const [name, value, sourcePath] of segmented) {
-      if (!fast) throw new SidSourceValidationError(`${sourcePath}.segments`, "segments needs samples.method: volume_fast");
+      if (!fast && !oscillator) throw new SidSourceValidationError(`${sourcePath}.segments`, "segments needs volume_fast or oscillator");
       const { segments, loop } = requireObject(value, sourcePath, ["segments", "loop"]);
       if (!Array.isArray(segments) || segments.length < 2 || segments.length > 255) {
         throw new SidSourceValidationError(`${sourcePath}.segments`, "expected 2..255 sample names");
       }
       const pieces = segments.map((part: unknown, index: number) => {
         const sample = typeof part === "string" ? defs.get(part) : undefined;
-        if (!sample || sample.segments || sample.loop || !sample.sampleCount || sample.sampleCount % 2) {
-          throw new SidSourceValidationError(`${sourcePath}.segments[${index}]`, "expected an even-length nonempty one-shot sample with its own data or a slice");
+        if (!sample || sample.segments || sample.loop || !sample.sampleCount || (!oscillator && sample.sampleCount % 2)) {
+          throw new SidSourceValidationError(`${sourcePath}.segments[${index}]`, oscillator ? "expected a nonempty one-shot sample with its own data" : "expected an even-length nonempty one-shot sample with its own data or a slice");
         }
         return sample;
       });
@@ -1140,6 +1140,7 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
           // The timer runs at one speed, so a pitched trigger plays a copy resampled to its pitch.
           let played = name;
           if (pitch !== 0) {
+            if (defs.get(name)!.segments) throw new SidSourceValidationError(triggerPath, "a segmented oscillator sample cannot be pitched");
             played = `${name}<${pitch > 0 ? "+" : ""}${pitch}>`;
             if (!defs.has(played)) {
               const sample = renderOscillatorSample(sources.get(name), rate, oscillator.period, pitch, readOptions);

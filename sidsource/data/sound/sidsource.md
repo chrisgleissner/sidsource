@@ -1374,8 +1374,8 @@ voices: []
 timeline: [{ bars: 1 }]
 ```
 
-A `volume_fast` definition may also give a list of two to 255 `segments`. Each names an existing one-shot sample
-or an `of` slice with an even number of samples. The interrupt continues at the next segment on the next timer
+A `volume_fast` or `oscillator` definition may give a list of two to 255 `segments`. Each names an existing one-shot sample
+or a `volume_fast` `of` slice. Volume segments need an even number of samples. The interrupt continues at the next segment on the next timer
 tick. Referencing the same segment twice reuses its bytes. With `loop: true`, the whole chain repeats until the
 trigger's `length_beats` expires. A segment cannot itself be a chain or a looping definition.
 
@@ -1396,8 +1396,10 @@ voices: []
 timeline: [{bars: 1}]
 ```
 
-An unshared 4-bit segment requires one data byte for two samples, plus its end marker. At 4000 Hz this is
-about 2000 bytes per second of unique data, or 3000 at 6000 Hz. The player also needs a small cursor routine
+A volume or packed oscillator segment takes about one byte for two samples, plus an end marker. An 8-bit oscillator
+segment takes one byte per sample, plus an end marker. At 4000 Hz that is approximately 2 KB/s of unique 4-bit
+data or 4 KB/s of 8-bit data. At 6000 Hz it is approximately 3 KB/s or 6 KB/s respectively. A segmented oscillator
+definition plays at its original pitch. The player also needs a small cursor routine
 per segment occurrence. The compiler budgets time for these transitions and rejects rates at which its NMI
 cannot finish before the next sample.
 

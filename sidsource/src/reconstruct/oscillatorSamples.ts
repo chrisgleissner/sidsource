@@ -566,6 +566,14 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   // When the memory is short, the whole stream plays at a lower rate, down to the lowest one that still sounds like it.
   const full = Math.min(volume ? FAST_VOLUME_MAX_RATE : 8000, Math.round(clockHz / period));
   const need = (): number => [...pieces.values()].reduce((sum, { at, levels }) => sum + (at.length ? stored(levels.length) : 0), 0);
+  if (need() > room) {
+    const rate = Math.min(full, maxRate, 6000);
+    const oscillator = voice === undefined ? undefined : { onVoice: stream.sid * 3 + voice + 1, period };
+    if (volume || oscillatorPeriod(clockHz, rate) === period) {
+      const segmented = segmentedSampleBlock([...pieces.values()].filter(({ at }) => at.length), rate, period * rate / clockHz, room, oscillator?.onVoice);
+      if (segmented) return segmented;
+    }
+  }
   if (volume && need() > room) {
     const shared = sharedBlock(stream, clockHz, (sample) => callOf(cycles[sample]!), room, Math.min(full, maxRate));
     // Its many short parts are worth it only for a clear gain.
@@ -631,6 +639,56 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
 
 /** Two samples in each byte, the first one in the high half. */
 const nibbleText = (data: Uint8Array): string => Buffer.from(Uint8Array.from({ length: Math.ceil(data.length / 2) }, (_, i) => data[2 * i]! << 4 | (data[2 * i + 1] ?? data[2 * i]!))).toString("base64");
+
+/** Find exact repeated blocks before lowering the sample rate to fit the player. */
+export function segmentedSampleBlock(
+  pieces: ReadonlyArray<{ name: string; at: number[]; levels: Uint8Array }>, rate: number, factor: number, room: number, onVoice?: number,
+): RecoveredSamples | undefined {
+  if (rate < (onVoice === undefined ? FAST_VOLUME_MIN_RATE : 2000) || pieces.length >= MAX_DEFINITIONS) return;
+  const key = onVoice === undefined ? "b64" : "levels";
+  const bytesFor = (samples: number) => (onVoice === undefined ? Math.ceil(samples / 2) : samples) + 1;
+  const calls = new Set<number>();
+  for (const { at } of pieces) for (const call of at) {
+    if (calls.has(call)) return;
+    calls.add(call);
+  }
+  const converted = pieces.map((piece) => ({ ...piece, levels: Math.abs(factor - 1) < 0.001 ? piece.levels : resample(piece.levels, factor) }));
+  const separate = converted.reduce((sum, { levels }) => sum + bytesFor(levels.length), 0);
+  let best: RecoveredSamples | undefined;
+  for (const size of [384, 512, 768, 1024, 1536, 2048, 4096, 8192]) {
+    const names = new Map<string, string>();
+    const defs: Record<string, Record<string, unknown>> = {};
+    let bytes = 0;
+    const triggers: Array<{ sample: string; at: number[] }> = [];
+    for (const { name, at, levels } of converted) {
+      if (levels.length > 255 * size) break;
+      const segments: string[] = [];
+      for (let from = 0; from < levels.length; from += size) {
+        const data = levels.subarray(from, from + size);
+        const b64 = onVoice === undefined ? nibbleText(data) : Buffer.from(data).toString("base64");
+        let segment = names.get(b64);
+        if (segment === undefined) {
+          segment = `part${names.size + 1}`;
+          names.set(b64, segment);
+          defs[segment] = { [key]: b64 };
+          bytes += bytesFor(data.length);
+        }
+        segments.push(segment);
+      }
+      if (segments.length < 2) triggers.push({ sample: segments[0]!, at });
+      else {
+        defs[name] = { segments };
+        triggers.push({ sample: name, at });
+        // A transition has four immediate loads, four stores and a jump.
+        bytes += 32 * segments.length;
+      }
+    }
+    if (triggers.length !== converted.length || Object.keys(defs).length > MAX_DEFINITIONS || bytes > room ||
+      bytes >= 0.9 * separate || bytes >= (best?.bytes ?? Infinity)) continue;
+    best = { bytes, dropped: 0, block: { ...(onVoice === undefined ? { method: "volume_fast" } : { method: "oscillator", on_voice: onVoice }), rate, defs, triggers } };
+  }
+  return best;
+}
 
 /** The samples of a volume stream as recordings that several definitions share, and the memory they need at the full rate. */
 function sharedBlock(stream: SampleStream, clockHz: number, callOf: (sample: number) => number, room: number, highest: number): { needed: number; samples: RecoveredSamples } | undefined {

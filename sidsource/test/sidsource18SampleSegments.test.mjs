@@ -44,3 +44,43 @@ test("segmented definitions require existing, nonempty byte-aligned one-shot pie
   odd.samples.defs.high.hex = "123";
   assert.throws(() => parseSidSource(YAML.stringify(odd)), /segments\[1\].*even-length/);
 });
+
+for (const bits of [4, 8]) {
+  test(`the ${bits}-bit oscillator traverses shared segments without losing a sample tick`, async () => {
+    const project = score(["low", "high", "low"], 2);
+    Object.assign(project.samples, { method: "oscillator", bits });
+    const levels = (amount) => ({ levels: Buffer.alloc(129, amount).toString("base64") });
+    Object.assign(project.samples.defs, { low: levels(32), high: levels(96) });
+    const { bytes } = compileSidSourceBytes(parseSidSource(YAML.stringify(project)), { format: "sid" });
+    const { records, count } = await sharedEngine().trace({ sid: new Uint8Array(bytes), seconds: 0.6, sampleRate: 8000 });
+    const writes = [];
+    for (let i = 0; i < count; i++) {
+      const [ , reg, value, cycle ] = records.subarray(4 * i, 4 * i + 4);
+      if (reg === 15 && [32, 96].includes(value)) writes.push({ value, cycle });
+    }
+    assert.ok(writes.length > 2000);
+    assert.ok(writes.some(({ value }) => value === 32));
+    assert.ok(writes.some(({ value }) => value === 96));
+    assert.ok(Math.max(...writes.slice(1).map(({ cycle }, i) => cycle - writes[i].cycle)) < PERIOD * 2.5);
+  });
+}
+
+test("recovery pools exact repeated pieces when it saves more memory than the transition code", async () => {
+  const mod = await import("../src/reconstruct/oscillatorSamples.js");
+  assert.equal(typeof mod.segmentedSampleBlock, "function");
+  const part = Uint8Array.from({ length: 512 }, (_, i) => (i ^ i >> 3) & 15);
+  const levels = Uint8Array.from(Array.from({ length: 12 }, () => [...part]).flat());
+  const pieces = [{ name: "take", at: [0], levels }, { name: "retake", at: [120], levels }];
+  for (const voice of [undefined, 3]) {
+    const shared = mod.segmentedSampleBlock(pieces, 4000, 1, 1800, voice);
+    assert.ok(shared);
+    assert.ok(shared.bytes < 1800);
+    assert.deepEqual(shared.block.defs.take.segments, shared.block.defs.retake.segments);
+    assert.equal(shared.block.defs.take.segments.length > 1, true);
+    const doc = parseSidSource(YAML.stringify({
+      sidsource: "1.8", title: "Recovered sequence", tempo: 120, voices: [],
+      samples: shared.block, timeline: [{ bars: 4 }],
+    }));
+    assert.ok(compileSidSourceToPrg(doc).sampleBytes < 1800);
+  }
+});
