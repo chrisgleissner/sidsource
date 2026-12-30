@@ -109,7 +109,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install the build dependencies of both gt2reloc builds, the libraries of Furnace, CMake for furnace-regdump and the tools that the tests compile
+      - name: Install the build dependencies of the players and tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential unzip libsdl1.2-dev libsdl2-dev libasound2-dev pkg-config libgl1 64tass cmake
@@ -123,8 +123,11 @@ jobs:
         with:
           path: ~/.cache/sidsource-differential/downloads
           key: differential-${{ runner.os }}-${{ hashFiles('sidsource/test/fixtures/differential.lock.json', 'sidsource/scripts/fetch-differential-tools.mjs') }}
-      - name: Fetch and verify the pinned tools and example songs, and build both gt2reloc and furnace-regdump
-        run: node sidsource/scripts/fetch-differential-tools.mjs --github-env
+      - name: Fetch and verify pinned players and tools, and build gt2reloc
+        # HVSC and CGSC are copyrighted music corpora. Their checks stay available with authorized local copies.
+        run: node sidsource/scripts/fetch-differential-tools.mjs --only goattracker,gtultra,sidfactory2,cheesecutter,cheesecutter-stereo,sid-wizard,furnace,furnace-source --github-env
+      - name: Allow only the HVSC and CGSC checks to skip without local corpora
+        run: echo 'SIDSOURCE_DIFFERENTIAL_ALLOW_LOCAL_CORPUS_SKIP=1' >> "$GITHUB_ENV"
       - name: Run the differential tests (skipping one is an error)
         working-directory: sidsource
         run: |
@@ -153,7 +156,10 @@ jobs:
             test/interchangeCorpus.test.mjs \
             test/interchangeGenerated.test.mjs \
             test/differentialTools.test.mjs 2>&1 | tee "$RUNNER_TEMP/differential.log"
-          grep -q '^ℹ skipped 0$' "$RUNNER_TEMP/differential.log"
+          # Nine skips are expected when local HVSC/CGSC copies are absent: one JCH test and eight CGSC tests.
+          # All player/tool differential tests remain strict through SIDSOURCE_DIFFERENTIAL=1.
+          grep -q '^ℹ skipped 9$' "$RUNNER_TEMP/differential.log"
+          awk '/^[[:space:]]*﹣ / && $0 !~ /^[[:space:]]*﹣ (differential: the tune.s own player against the imported score \(HVSC tunes\)|CGSC: 200 random files import without untyped errors|real CGSC songs(:| import as SIDSource 1\.8,))/ { bad=1 } END { exit bad }' "$RUNNER_TEMP/differential.log"
           grep -q '^ℹ fail 0$' "$RUNNER_TEMP/differential.log"
 
   harness-guard:

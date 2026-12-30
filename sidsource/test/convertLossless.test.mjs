@@ -171,6 +171,10 @@ test("Furnace sides are compared over a limited horizon and have no audio", asyn
   assert.equal(report.verdict, "INCONCLUSIVE", JSON.stringify(report.guarantees));
   assert.deepEqual(["musical", "register", "audio"].map((n) => report.guarantees[n].reason), ["horizon-limited", "horizon-limited", "no-adapter"]);
   assert.equal(report.guarantees.register.level, "call");
+  const cycle = await verify({ ...options, require: req("register:cycle") }, furnace(CHANGED), furnace(SONG));
+  assert.deepEqual([cycle.verdict, cycle.guarantees.register.level, cycle.guarantees.register.reason],
+    ["INCONCLUSIVE", "call", "unsupported-runtime"]);
+  assert.equal(cycle.guarantees.register.firstDivergence.cycle, undefined);
   assert.equal(report.subtunes[0].horizon.complete, false);
   assert.deepEqual([report.environment.clock.callSource, report.environment.emulator.register.name, report.environment.startup], ["engine-tick", "script", undefined]);
   assert.doesNotMatch(renderReport(report), /undefined/);

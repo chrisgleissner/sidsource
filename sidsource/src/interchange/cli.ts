@@ -54,7 +54,9 @@ export function parseFlags(args: string[], valued: string[], bare: string[]): In
     if (valued.includes(arg)) {
       const value = inline ?? args[++i];
       if (value === undefined) throw new UsageError(`${arg} needs a value`);
-      if (arg === "--allow-dir") out.allowDirs.push(value); else out.flags.set(arg, value);
+      if (arg === "--allow-dir") out.allowDirs.push(value);
+      else if (arg === "--require" && out.flags.has(arg)) throw new UsageError("combine required checks in one comma-separated --require");
+      else out.flags.set(arg, value);
     } else if (inline !== undefined) throw new UsageError(`${arg} does not take a value`);
     else if (bare.includes(arg)) out.flags.set(arg, true);
     else if (arg !== "-" && arg.startsWith("-")) throw new UsageError(`unknown option ${arg}`);

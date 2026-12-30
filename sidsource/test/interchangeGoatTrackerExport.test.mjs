@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSidSource } from "../src/sidsource.js";
-import { sidwaveFrameRate } from "../src/sidSourceCompiler.js";
+import { sidSourceFrameRate } from "../src/sidSourceCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
 import { parseGoatTracker } from "../src/interchange/goattracker.js";
 import { importGoatTracker } from "../src/interchange/goattrackerImport.js";
@@ -36,7 +36,7 @@ const tableRows = (song, table, start) => {
 const importedBpm = (text) => {
   const { tempo } = yaml.parse(text);
   if (typeof tempo === "number") return tempo;
-  return (60 * sidwaveFrameRate("PAL") * (tempo.row ?? 0.25)) / (tempo.frames.reduce((a, b) => a + b, 0) / tempo.frames.length);
+  return (60 * sidSourceFrameRate("PAL") * (tempo.row ?? 0.25)) / (tempo.frames.reduce((a, b) => a + b, 0) / tempo.frames.length);
 };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
@@ -116,7 +116,7 @@ test("the default import keeps 1 call per frame and GoatTracker's default hard-r
 });
 
 const song16 = (tempo, extra = {}) => yaml.stringify({
-  sidwave: 1.7, title: "T", tempo, ...extra,
+  sidsource: 1.7, title: "T", tempo, ...extra,
   instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3] } },
   voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.25, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
   timeline: [{ section: "one", bars: 4, layers: { v1: "a" } }],
@@ -144,7 +144,7 @@ test("row lengths follow the score's calls: one tempo command, funk tempo, or a 
   }
   // A grid that only fits 8 rows per beat, and onsets that fit no grid.
   const eighths = exportGoatTracker(parseSidSource(yaml.stringify({
-    sidwave: 1.7, title: "T", tempo: 60,
+    sidsource: 1.7, title: "T", tempo: 60,
     instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.125, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
     timeline: [{ section: "one", bars: 1, layers: { v1: "a" } }],
@@ -208,7 +208,7 @@ function withPrograms(text, edit) {
 
 test("program forms without a GoatTracker equivalent are approximated with typed losses", () => {
   const text = yaml.stringify({
-    sidwave: 1.7, title: "Forms", tempo: 125,
+    sidsource: 1.7, title: "Forms", tempo: 125,
     instruments: { a: { waveform: "pulse", adsr: [0, 4, 8, 3] }, b: { waveform: "saw", adsr: [0, 4, 8, 3] }, c: { waveform: "triangle", adsr: [0, 4, 8, 3] } },
     voices: [
       { id: 1, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: "C4 E4 G4 C5" } } },
@@ -257,8 +257,8 @@ test("program forms without a GoatTracker equivalent are approximated with typed
   assert.deepEqual(tableRows(arp, 0, arp.instruments[3].ptr[0]), [[0x11, 0], [0, 0x80], [0x11, 4], [0, 0x80], [0x11, 7], [0, 0x80], [0xff, arp.instruments[3].ptr[0]]]);
 });
 
-test("sidwave import reads --speed and --hard-restart-adsr for GoatTracker songs", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gtx-"));
+test("sidsource import reads --speed and --hard-restart-adsr for GoatTracker songs", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidsource-gtx-"));
   try {
     const run = async (...args) => {
       const out = [], err = [];
@@ -278,7 +278,7 @@ test("sidwave import reads --speed and --hard-restart-adsr for GoatTracker songs
     assert.equal((await run("import", "v.sng", "--speed", "9")).code, 2);
     assert.equal((await run("import", "v.sng", "--rows-per-beat", "99")).code, 2);
     const eighths = yaml.stringify({
-      sidwave: 1.7, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
+      sidsource: 1.7, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
       voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.125, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
       timeline: [{ section: "one", bars: 2, layers: { v1: "a" } }],
     });
@@ -325,8 +325,8 @@ test("import keeps 4 rows per beat when rows of 3 and 4 calls average to a tempo
   assert.equal(imported.report.rowsPerBeat, 4);
 });
 
-test("SIDWave 1.6 scores export with typed losses, and 255 instruments stop with the instrument limit", () => {
-  const dir = path.join(here, "fixtures/sidwave-1.6");
+test("SIDSource 1.6 scores export with typed losses, and 255 instruments stop with the instrument limit", () => {
+  const dir = path.join(here, "fixtures/sidsource-1.6");
   for (const name of ["filter_routing.yaml", "frame_grid.yaml", "shared_tables.yaml"]) {
     const result = exportGoatTracker(parseSidSource(fs.readFileSync(path.join(dir, name), "utf8")));
     assert.ok(result.bytes.length > 0, name);
@@ -338,7 +338,7 @@ test("SIDWave 1.6 scores export with typed losses, and 255 instruments stop with
 test("convert --verify reads an export at 8 rows per beat back at its own tempo", async () => {
   const { convert } = await import("../src/interchange/convert.js");
   const text = yaml.stringify({
-    sidwave: 1.7, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
+    sidsource: 1.7, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.125, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
     timeline: [{ section: "one", bars: 2, layers: { v1: "a" } }],
   });
@@ -361,7 +361,7 @@ test("wavetables that do not fit the 255 rows are simplified, longest first, wit
   const names = "abcdefgh".split("");
   names.forEach((n, i) => { instruments[n] = { waveform: "pulse", adsr: [0, 4, 8, 3], wavetable: [{ note: "C4", slide_to: `C${5 + (i % 2)}`, frames: 40 + i }, { note: "C4" }] }; });
   const text = yaml.stringify({
-    sidwave: 1.7, title: "T", tempo: 125.3112, instruments,
+    sidsource: 1.7, title: "T", tempo: 125.3112, instruments,
     voices: [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, bars: 1, groove: names.concat(names).map((n) => `C4@${n}`).join(" ") } } }],
     timeline: [{ section: "one", bars: 4, layers: { v1: "p" } }],
   });

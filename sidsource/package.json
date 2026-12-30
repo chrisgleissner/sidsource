@@ -144,6 +144,7 @@
     "doc/hvsc.md",
     "doc/performance.md",
     "doc/interchange.md",
+    "doc/conversion-guarantees.md",
     "doc/analysis.md",
     "doc/preservation.md",
     "doc/command-line.md",

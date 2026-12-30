@@ -21,11 +21,19 @@ export const FALLBACK = {
 };
 
 /** The path of a tool: the environment variable when set, else the local fallback. */
-const currentName = (name) => name.replace(/^SIDWAVE_/, "SIDSOURCE_");
-export const toolPath = (name, env = process.env) => env[name] || env[currentName(name)] || FALLBACK[name] || FALLBACK[currentName(name)];
+export const toolPath = (name, env = process.env) => env[name] || FALLBACK[name];
 
 /** True when a missing tool must be an error rather than a skip. `names` are the variables that locate it. */
-export const isRequired = (names = [], env = process.env) => env.SIDSOURCE_DIFFERENTIAL === "1" || env.SIDWAVE_DIFFERENTIAL === "1" || names.some((n) => Boolean(env[n] || env[currentName(n)]));
+const LOCAL_CORPUS = new Set(["SIDSOURCE_HVSC_DIR", "SIDSOURCE_CGSC_DIR", "SIDSOURCE_CGSC_PINNED_DIR"]);
+
+/** The differential job may omit these copyrighted corpora; an explicitly supplied path is always strict. */
+export const isRequired = (names = [], env = process.env) => {
+  const list = Array.isArray(names) ? names : [names];
+  if (list.some((n) => Boolean(env[n]))) return true;
+  const corpusOnly = list.length > 0 && list.every((n) => LOCAL_CORPUS.has(n));
+  const corpusOmittedByCi = env.SIDSOURCE_DIFFERENTIAL === "1" && env.SIDSOURCE_DIFFERENTIAL_ALLOW_LOCAL_CORPUS_SKIP === "1" && corpusOnly;
+  return env.SIDSOURCE_DIFFERENTIAL === "1" && !corpusOmittedByCi;
+};
 
 /**
  * The value for the `skip` option of a test. Returns false when `available`. Otherwise it returns `reason` as a skip

@@ -111,7 +111,10 @@ export type SubtuneRegister = {
 export function compareSubtuneRegister(pair: RunPair, horizon: Horizon): SubtuneRegister {
   const { reference, candidate, alignment } = pair;
   const result: SubtuneRegister = { divergences: {}, compared: 0, removed: { reference: 0, candidate: 0 }, maxDistance: 0 };
-  const fail = (level: RegisterLevel, d: Divergence) => { result.divergences[level] ??= d; };
+  const cycleMeasured = !callTimed(pair);
+  const fail = (level: RegisterLevel, d: Divergence) => {
+    if (level !== "cycle" || cycleMeasured || d.kind !== "timing") result.divergences[level] ??= d;
+  };
   const failAll = (d: Divergence) => { for (const level of REGISTER_LEVELS) fail(level, d); };
   const size = sidCount(pair) * SID_REGISTERS;
   const limit = toleranceCycles(pair);
@@ -129,8 +132,8 @@ export function compareSubtuneRegister(pair: RunPair, horizon: Horizon): Subtune
     });
   };
 
-  // Writes without a time inside their call cannot agree in their cycles.
-  if (alignment !== 0 || callTimed(pair)) fail("cycle", divergence(pair, 0, "timing"));
+  // A measured offset between the two players rules out equal cycle timing.
+  if (alignment !== 0) fail("cycle", divergence(pair, 0, "timing"));
 
   // After the lead-in all SID registers agree.
   const agree = (call: number) => {
@@ -302,6 +305,7 @@ export function compareRegister(pairs: readonly SubtunePair[], options: CompareN
     removedRepeats: { reference: 0, candidate: 0 }, maxCycleDistance: 0, firstDivergence: {}, subtunes: [],
   };
   let reason: InconclusiveReason | undefined, message: string | undefined, clockMismatch = false;
+  let cycleMeasured = true;
   for (const input of pairs) {
     const gate = inspectPair(input);
     if (gate.reason && !reason) ({ reason, message } = gate);
@@ -318,7 +322,10 @@ export function compareRegister(pairs: readonly SubtunePair[], options: CompareN
     }
     const horizon = decideHorizon(gate.pair.reference, gate.pair.candidate, input.alignment, options.limitCalls);
     const sub = compareSubtuneRegister(gate.pair, horizon);
-    if (callTimed(gate.pair)) result.limits.cycles = toleranceCycles(gate.pair);
+    if (callTimed(gate.pair)) {
+      cycleMeasured = false;
+      result.limits.cycles = toleranceCycles(gate.pair);
+    }
     result.subtunes.push(summary(input, horizon, !gate.reason && isSilent(gate.pair, horizon)));
     for (const level of REGISTER_LEVELS) {
       const d = sub.divergences[level];
@@ -329,7 +336,7 @@ export function compareRegister(pairs: readonly SubtunePair[], options: CompareN
     result.removedRepeats.candidate += sub.removed.candidate;
     result.maxCycleDistance = Math.max(result.maxCycleDistance, sub.maxDistance);
   }
-  const level = REGISTER_LEVELS.find((l) => !result.firstDivergence[l]);
+  const level = REGISTER_LEVELS.find((l) => (l !== "cycle" || cycleMeasured) && !result.firstDivergence[l]);
   let status: Status;
   if (clockMismatch) {
     status = "FAIL";

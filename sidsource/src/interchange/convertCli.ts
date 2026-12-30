@@ -322,7 +322,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   const score = result.score.endsWith("\n") ? result.score : `${result.score}\n`;
   const writing = !dryRun && !strictFailed;
   let report: VerificationReport | undefined;
-  // Every file is staged first. The renames come after everything that can fail, the converted file last.
+  // Stage all files before publication. Publish the report only after the accepted output and score.
   const staged: ReturnType<typeof stage>[] = [];
   const add = (target: string, content: Uint8Array | string) => {
     const file = stage(io, target, content);
@@ -362,19 +362,19 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
       reports: result.reports,
       ...(report && verification ? { verification: report } : {}), ...(report && !verification ? { explain: report.explain } : {}),
     };
-    if (reportTarget !== undefined) {
-      const text = report && verification ? reportJson(report) : `${JSON.stringify(summary, null, 2)}\n`;
-      if (reportTarget === "-") io.out(text);
-      else {
-        const reportFile = add(reportTarget, text);
-        reportFile.commit();
-        outputs.push({ kind: "report", path: reportFile.path, bytes: Buffer.byteLength(text), format: "json" });
-      }
-    }
+    const reportText = reportTarget === undefined ? undefined
+      : report && verification ? reportJson(report) : `${JSON.stringify(summary, null, 2)}\n`;
+    const reportFile = reportText !== undefined && reportTarget !== "-" ? add(reportTarget!, reportText) : undefined;
     if (accepted) {
-      scoreFile?.commit();
       if (main) main.commit();
       else io.outBytes(candidate);
+      scoreFile?.commit();
+    }
+    if (reportFile) {
+      reportFile.commit();
+      outputs.push({ kind: "report", path: reportFile.path, bytes: Buffer.byteLength(reportText!), format: "json" });
+    } else if (reportText !== undefined) {
+      io.out(reportText);
     }
   } finally {
     for (const file of staged) file.discard();
