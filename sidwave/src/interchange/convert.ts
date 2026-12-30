@@ -161,14 +161,23 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
 
   // A tracker format that works on the tracker project keeps what a score cannot hold. A pair of different formats takes
   // this path once it is listed here: the project of the source is then translated into the terms of the target.
+  let scoreFallbackSubtunes = 0;
   if ((source.id === target.id || TRANSLATED_PAIRS.has(`${source.id}>${target.id}`)) && source.readProject && target.writeProject) {
     const start = now();
     const project = source.readProject(bytes);
-    if (project && (options.voices === undefined || project.subtunes.every((s) => s.channels.length <= options.voices!))) {
-      const result = await convertProject(project, now() - start, request, done);
-      if (result) return result;
+    if (project) {
+      scoreFallbackSubtunes = project.subtunes.length;
+      if (songNumber !== undefined && songNumber > scoreFallbackSubtunes) {
+        throw new InterchangeUsageError(`--song ${songNumber} does not exist; ${options.inputName ?? "the input"} has ${scoreFallbackSubtunes} song${scoreFallbackSubtunes === 1 ? "" : "s"}`);
+      }
+      const voiceLimit = options.voices;
+      if (voiceLimit !== undefined && project.subtunes.some((s) => s.channels.length > voiceLimit)) {
+        notice("--voices: converted through the SIDWave score, which keeps the voices with the most notes");
+      } else {
+        const result = await convertProject(project, now() - start, request, done);
+        if (result) return result;
+      }
     }
-    if (project) notice("--voices: converted through the SIDWave score, which keeps the voices with the most notes; a conversion of the whole project keeps every voice");
   }
 
   const stage = await scoreStage(request);
@@ -185,6 +194,11 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const output = typeof written.bytes === "string" ? new Uint8Array(Buffer.from(written.bytes, "utf8")) : written.bytes;
 
   const all: Loss[] = [...read.losses, ...plan.losses, ...written.losses];
+  if (scoreFallbackSubtunes > 1 && !all.some((loss) => loss.code === LossCode.SONGS_DROPPED)) {
+    const count = scoreFallbackSubtunes - 1;
+    all.push({ stage: "write", code: LossCode.SONGS_DROPPED, severity: "lost", count,
+      message: `Conversion through the score keeps subtune ${songNumber ?? 1} and drops ${count} other subtune${count === 1 ? "" : "s"}.` });
+  }
   const chain = [`read:${source.id}`, "normalise", `plan:${target.id}`, `write:${target.id}`];
   return finish(request, done, { stage, output, losses: all, chain, writeReport: written.report, writeMs });
 }
@@ -240,7 +254,6 @@ async function scoreStage({ bytes, options, source, target, songNumber, notice }
 /** Writes from the tracker project. The score is extra information here: for --keep-score and --verify. */
 async function convertProject(project: TrackerProject, projectMs: number, request: Request, done: Done): Promise<ConvertResult | undefined> {
   const { options, source, target, songNumber, notice } = request;
-  if (songNumber !== undefined && songNumber > project.subtunes.length) throw new InterchangeUsageError(`--song ${songNumber} does not exist; ${options.inputName ?? "the input"} has ${project.subtunes.length} song${project.subtunes.length === 1 ? "" : "s"}`);
   let stage: Awaited<ReturnType<typeof scoreStage>> | undefined;
   try { stage = await scoreStage(request); } catch (error) {
     if (options.verify || options.keepScore) throw error;
@@ -269,12 +282,12 @@ async function convertProject(project: TrackerProject, projectMs: number, reques
   const losses = classificationLosses(written.classifications);
   if (dropped) losses.push({ stage: "write", code: LossCode.SONGS_DROPPED, severity: "lost", count: dropped, message: `--song ${songNumber}: the other ${dropped} song${dropped === 1 ? " is" : "s are"} not written.` });
   if (stage) stage.readMs += projectMs;
-  return finish(request, done, { stage, output: written.bytes, losses, chain: [`read:${source.id}`, "project", `write:${target.id}`], writeReport: { classification: written.classifications }, writeMs, readMs: projectMs });
+  return finish(request, done, { stage, output: written.bytes, losses, chain: [`read:${source.id}`, "project", `write:${target.id}`], writeReport: { classification: written.classifications }, writeMs, readMs: projectMs, projectSubtunes: project.subtunes.length });
 }
 
 interface Written {
   stage: Awaited<ReturnType<typeof scoreStage>> | undefined;
-  output: Uint8Array; losses: Loss[]; chain: string[]; writeReport: unknown; writeMs: number; readMs?: number;
+  output: Uint8Array; losses: Loss[]; chain: string[]; writeReport: unknown; writeMs: number; readMs?: number; projectSubtunes?: number;
 }
 
 /** Verifies on request and builds the result. */
@@ -290,6 +303,11 @@ async function finish(request: Request, done: Done, written: Written): Promise<C
   if (options.verify && stage) {
     const verifyStart = now();
     metrics = await verifyOutput({ target, source, sourceBytes: bytes, output, reference: stage.events, ...(options.timbre ? { referenceDoc: stage.doc } : {}), song: stage.song0, plan: stage.plan, options: { ...(options.mode ? { mode: options.mode } : {}), ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.onsetToleranceSeconds === undefined ? {} : { onsetToleranceSeconds: options.onsetToleranceSeconds }) }, parse: (yaml) => parseScore(yaml, options), writeReport: written.writeReport });
+    if (metrics.available && written.projectSubtunes !== undefined && written.projectSubtunes > 1) {
+      const sourceSubtune = request.songNumber ?? 1;
+      metrics.subtunes = { source: sourceSubtune, output: 1, sourceCount: written.projectSubtunes };
+      request.notice(`--verify compared source subtune ${sourceSubtune} of ${written.projectSubtunes} with output subtune 1. Use --verify-native to check the whole project.`);
+    }
     if (stage.read.fdiff) metrics.fdiff = stage.read.fdiff;
     verifyMs = now() - verifyStart;
     chain.push(`verify:${target.id}`);

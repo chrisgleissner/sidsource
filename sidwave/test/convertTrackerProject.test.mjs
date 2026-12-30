@@ -145,6 +145,12 @@ test("--song, --title and --voices change the conversion; an older version is re
   const two = await convert(bytes, { ...options, voices: 2 });
   assert.ok(two.chain.includes("plan:goattracker"));
   assert.match(two.notices.join(), /--voices: converted through the SIDWave score/);
+  assert.deepEqual(two.losses.filter((loss) => loss.code === "songs.dropped").map((loss) => [loss.severity, loss.count]), [["lost", 1]]);
+  await assert.rejects(convert(bytes, { ...options, voices: 2, song: 3 }), /has 2 songs/);
+
+  const verifiedProject = await convert(bytes, { ...options, verify: true });
+  assert.deepEqual(verifiedProject.metrics.subtunes, { source: 1, output: 1, sourceCount: 2 });
+  assert.match(verifiedProject.notices.join(), /--verify compared source subtune 1 of 2/);
   const old = await convert(gts("GTS3"), options);
   assert.deepEqual(old.losses.map((l) => [l.code, l.severity]), [["format.upgraded", "info"]]);
   const verified = await convert(gts(), { ...options, verify: true, keepScore: true });

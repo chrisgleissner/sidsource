@@ -41,6 +41,8 @@ export interface ConvertMetrics extends Partial<NoteAgreement> {
   reason?: string;
   /** The reference of the numbers above: the score after the import, before reduction, all voices. */
   reference?: "score-after-import";
+  /** One-based coverage when re-importing an output from a multi-subtune tracker project. */
+  subtunes?: { source: number; output: number; sourceCount: number };
   durationSeconds?: { reference: number; output: number };
   voicesDropped?: number;
   instruments?: { used: number; mapped: number; unmapped: number };
