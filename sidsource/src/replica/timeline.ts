@@ -5,6 +5,7 @@
 // envelope level that the ADSR registers produce. Two tunes with different players become comparable this way, because
 // the grid does not depend on when, how often or in which order a player writes.
 
+import { finishSteps } from "../cooperative.js";
 import type { TraceResult } from "../engine/types.js";
 
 export const CLOCK: Record<"PAL" | "NTSC", number> = { PAL: 985_248, NTSC: 1_022_727 };
@@ -88,16 +89,28 @@ const QUIET_STREAM = 2;
 /** Sample values that lie this close together are faint: about 30 dB below the full range. */
 const FAINT_STREAM = 8;
 
-export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "clock" | "originCycle">, seconds: number): Timeline {
+type TimelineTrace = Pick<TraceResult, "records" | "count" | "clock" | "originCycle">;
+
+export function buildTimeline(trace: TimelineTrace, seconds: number): Timeline {
+  return finishSteps(timelineSteps(trace, seconds));
+}
+
+export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator<void, Timeline> {
   const { records, count, clock, originCycle } = trace;
   const hz = CLOCK[clock];
   const stepCycles = hz * STEP_SECONDS;
   const steps = Math.floor(seconds / STEP_SECONDS);
-  const ids = [...new Set(Array.from({ length: count }, (_, i) => records[4 * i]!))].sort((a, b) => a - b);
+  const seen = new Set<number>();
+  for (let i = 0; i < count; i += 1) {
+    if (i % 4096 === 0) yield;
+    seen.add(records[4 * i]!);
+  }
+  const ids = [...seen].sort((a, b) => a - b);
   const perRegister = new Map<string, number[]>();
   const slot = new Int32Array(count);
   const chipOf = new Uint8Array(count);
   for (let i = 0; i < count; i += 1) {
+    if (i % 4096 === 0) yield;
     chipOf[i] = ids.indexOf(records[4 * i]!);
     const key = `${chipOf[i]}:${records[4 * i + 1]}`;
     let list = perRegister.get(key);
@@ -166,6 +179,7 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
 
   let i = 0;
   for (let step = 0; step < steps; step += 1) {
+    if (step % 128 === 0) yield;
     const end = originCycle + (step + 1) * stepCycles;
     for (const voices of longest) for (const pairs of voices) for (const held of pairs) held.time = 0;
     const inStream = new Set<string>();
@@ -175,6 +189,7 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
      */
     const span = new Map<string, [number, number]>();
     for (; i < count && records[4 * i + 3]! < end; i += 1) {
+      if (i % 4096 === 0) yield;
       const c = chipOf[i]!, reg = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
       if (reg > 24) continue;
       const stream = marks.get(`${c}:${reg}`)![slot[i]!]!;

@@ -5,6 +5,7 @@
 // voice jumps and how long it stays at each value. The comparison of single moments cannot see that: with a tolerance of
 // 5 ms a value of 2.5 ms and one of 5 ms are equal, and so are jumps at 400 and at 200 Hz.
 
+import { finishSteps } from "../cooperative.js";
 import type { TraceResult } from "../engine/types.js";
 import type { Difference } from "./differences.js";
 import { CLOCK, STEP_SECONDS, stepsIn, type Timeline } from "./timeline.js";
@@ -42,20 +43,28 @@ interface Part { jumps: number; time: number; sum: number }
 type Trace = Pick<TraceResult, "records" | "count" | "clock" | "originCycle">;
 
 /** For each voice the number of grid steps before each step in which it sounds in both tunes. */
-function soundingSteps(original: Timeline, replica: Timeline, chips: number, steps: number): Uint32Array[] {
-  return Array.from({ length: 3 * chips }, (_, voice) => {
+function* soundingSteps(original: Timeline, replica: Timeline, chips: number, steps: number): Generator<void, Uint32Array[]> {
+  const result: Uint32Array[] = [];
+  for (let voice = 0; voice < 3 * chips; voice += 1) {
+    yield;
     const rows = [original, replica].map(({ chips: all }) => all[Math.floor(voice / 3)]!.voices[voice % 3]!), before = new Uint32Array(steps + 1);
     // The first step of an attack is still quiet. It counts, because a hit of one call at the start of a note would be cut there,
     // and at another place in each tune.
     const loud = Uint8Array.from({ length: steps }, (_, t) => Number(rows.every(({ env }) => env[t]! > QUIET)));
     for (let t = 0; t < steps; t += 1) before[t + 1] = before[t]! + Number(rows.every(({ stream }) => !stream[t]) && loud.subarray(t, t + ATTACK_STEPS + 1).includes(1));
-    return before;
-  });
+    result.push(before);
+  }
+  return result;
 }
 
-function partsOf(trace: Trace, chips: number, windows: number, sounding: Uint32Array[]): Part[][][] {
+function* partsOf(trace: Trace, chips: number, windows: number, sounding: Uint32Array[]): Generator<void, Part[][][]> {
   const { records, count, clock, originCycle } = trace, length = WINDOW_SECONDS * CLOCK[clock];
-  const ids = [...new Set(Array.from({ length: count }, (_, i) => records[4 * i]!))].sort((a, b) => a - b);
+  const seen = new Set<number>();
+  for (let i = 0; i < count; i += 1) {
+    if (i % 4096 === 0) yield;
+    seen.add(records[4 * i]!);
+  }
+  const ids = [...seen].sort((a, b) => a - b);
   const parts = Array.from({ length: 3 * chips }, () => QUANTITIES.map(() => Array.from({ length: windows }, (): Part => ({ jumps: 0, time: 0, sum: 0 }))));
   const state = parts.map(() => ({ regs: new Uint8Array(7), since: originCycle, last: QUANTITIES.map((): number | undefined => undefined) }));
   const stepCycles = STEP_SECONDS * CLOCK[clock], last = windows * stepsIn(WINDOW_SECONDS);
@@ -87,6 +96,7 @@ function partsOf(trace: Trace, chips: number, windows: number, sounding: Uint32A
     own.since = until;
   };
   for (let i = 0; i < count; i += 1) {
+    if (i % 4096 === 0) yield;
     const chip = ids.indexOf(records[4 * i]!), reg = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
     if (reg > 20 || reg % 7 > 4 || chip >= chips) continue;
     const voice = 3 * chip + Math.floor(reg / 7), own = state[voice]!;
@@ -100,11 +110,18 @@ function partsOf(trace: Trace, chips: number, windows: number, sounding: Uint32A
 
 /** The parts of the tune in which a voice jumps at another speed, or stays at its values for other times. */
 export function compareFlutter(a: Trace, b: Trace, original: Timeline, replica: Timeline): Difference[] {
+  return finishSteps(compareFlutterSteps(a, b, original, replica));
+}
+
+export function* compareFlutterSteps(a: Trace, b: Trace, original: Timeline, replica: Timeline): Generator<void, Difference[]> {
   const steps = stepsIn(WINDOW_SECONDS), windows = Math.floor(Math.min(original.steps, replica.steps) / steps), chips = Math.min(original.chips.length, replica.chips.length);
   if (!windows) return [];
-  const sounding = soundingSteps(original, replica, chips, windows * steps);
-  const [x, y] = [partsOf(a, chips, windows, sounding), partsOf(b, chips, windows, sounding)], result: Difference[] = [];
+  const sounding = yield* soundingSteps(original, replica, chips, windows * steps);
+  const x = yield* partsOf(a, chips, windows, sounding);
+  const y = yield* partsOf(b, chips, windows, sounding);
+  const result: Difference[] = [];
   for (let voice = 0; voice < 3 * chips; voice += 1) for (let window = 0; window < windows; window += 1) {
+    if (window % 64 === 0) yield;
     if (sounding[voice]![(window + 1) * steps]! - sounding[voice]![window * steps]! < 0.8 * steps) continue;
     QUANTITIES.forEach(({ name, unit, mean, with: other }, q) => {
       const partner = QUANTITIES.findIndex((quantity) => quantity.name === other);

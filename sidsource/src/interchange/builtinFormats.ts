@@ -281,8 +281,9 @@ export const SID: FormatDefinition = {
     const engine = ctx.createEngine ? ctx.createEngine("sidlite") : createLibsidplayfpEngine({ emulation: "sidlite" });
     let recovered;
     try {
-      recovered = await reconstructSid(bytes, { engine, song, ...(ctx.seconds === undefined ? {} : { seconds: ctx.seconds }), ...(ctx.title === undefined ? {} : { title: ctx.title }) });
+      recovered = await reconstructSid(bytes, { engine, song, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.seconds === undefined ? {} : { seconds: ctx.seconds }), ...(ctx.title === undefined ? {} : { title: ctx.title }) });
     } catch (error) {
+      ctx.signal?.throwIfAborted();
       // recoverScore reports a tune without enough player calls with a plain Error; that is a property of the input.
       if (error instanceof Error && error.constructor === Error) throw new InterchangeUsageError(`cannot recover a score from ${ctx.name}: ${error.message}`);
       throw error;
