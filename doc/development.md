@@ -13,7 +13,7 @@ npm run test:bun
 
 `npm test` runs the Node test runner in both packages. `npm run test:bun` runs the same tests with Bun. Tests that need an external tool or local data, such as `sidplayfp`, an assembler or HVSC, are skipped when it is not available.
 
-To check SID v5 compatibility against a local copy of Wilfred Bos's `SID_File_Format_V5_examples.7z`, extract the archive and point the test at the directory containing `FM OPL`, `Multi SID` and `V5 tests`.
+To check SID v5 compatibility against a local copy of the SID v5 example archive (`SID_File_Format_V5_examples.7z`), extract the archive and point the test at the directory containing `FM OPL`, `Multi SID` and `V5 tests`.
 
 ```sh
 SID_V5_EXAMPLES=/path/to/extracted/examples node --import tsx/esm --test sidsource/test/sidV5Examples.test.mjs

@@ -5,7 +5,7 @@ import { basename, join, relative, sep } from "node:path";
 import { parseSidFile, writeSidFile } from "../src/sidFile.js";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.js";
 
-// Point SID_V5_EXAMPLES at the extracted root of Wilfred Bos's SID_File_Format_V5_examples.7z.
+// Point SID_V5_EXAMPLES at the extracted root of SID_File_Format_V5_examples.7z.
 const root = process.env.SID_V5_EXAMPLES;
 const skip = root ? false : "Set SID_V5_EXAMPLES to the extracted example archive";
 const files = root ? readdirSync(root, { recursive: true, withFileTypes: true })
@@ -13,7 +13,7 @@ const files = root ? readdirSync(root, { recursive: true, withFileTypes: true })
   .map(entry => join(entry.parentPath, entry.name))
   .sort() : [];
 
-test("Bos v5 headers and C64 data survive reading and writing", { skip }, () => {
+test("SID v5 headers and C64 data survive reading and writing", { skip }, () => {
   assert.equal(files.length, 59);
   const counts = { timed: 0, multiSid: 0, fm: 0, reversePan: 0 };
   let subtunes = 0;
@@ -74,7 +74,7 @@ test("Bos v5 headers and C64 data survive reading and writing", { skip }, () => 
 });
 
 for (const emulation of ["sidlite", "residfp"]) {
-  test(`Bos v5 examples produce sustained PCM (${emulation})`, { skip, timeout: 600_000 }, async () => {
+  test(`SID v5 examples produce sustained PCM (${emulation})`, { skip, timeout: 600_000 }, async () => {
     const engine = createLibsidplayfpEngine({ emulation });
     const seconds = 4;
     const sampleRate = 44_100;
@@ -93,7 +93,7 @@ for (const emulation of ["sidlite", "residfp"]) {
     }
   });
 
-  test(`Bos eight-SID example writes to all chips and renders stereo (${emulation})`, { skip }, async () => {
+  test(`SID v5 eight-SID example writes to all chips and renders stereo (${emulation})`, { skip }, async () => {
     const sid = readFileSync(join(root, "Multi SID", "Tuneful_Eight_8SID.sid"));
     const engine = createLibsidplayfpEngine({ emulation });
     const { records, samples } = await engine.trace({ sid, seconds: 2, channels: 2 });
