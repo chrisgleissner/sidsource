@@ -1,0 +1,35 @@
+# Chapter 6: snare and hi-hat join the kick.
+sidsource: 1.8
+title: "Lantern Road"
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  kick:
+    waveform: tri
+    adsr: [0, 8, 0, 0]
+    wavetable:
+      - { wave: noise, note: A6 }          # the beater
+      - { note: G3 }                       # the body falls
+      - { note: D3 }
+      - { note: A2 }
+      - { note: E2 }
+      - { note: C2, frames: 4 }
+      - { gate: false }
+#[show
+  snare:
+    waveform: tri
+    adsr: [0, 8, 0, 5]
+    wavetable:
+      - { wave: tri, note: A3 }
+      - { wave: noise, note: C6 }
+      - { wave: noise, note: G5 }
+      - { wave: noise, note: C6, gate: false }
+  hat:
+    waveform: noise
+    adsr: [0, 3, 0, 3]
+    wavetable: [{ note: A7 }, { gate: false }]
+kit: { k: kick, s: snare, h: hat }
+voices:
+  - { id: 3, patterns: { beat: { length: 0.5, groove: "k h s h k k s h" } } }
+timeline: [{ bars: 4, layers: { v3: beat } }]
+#]

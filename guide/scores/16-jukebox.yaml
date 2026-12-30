@@ -1,0 +1,36 @@
+# Accepted lint: HR-GAP. Short signals: the voices start together.
+# Three station signals in one file, with a title and an author in the header.
+sidsource: 1.8
+title: "Station Signals"
+author: "A. Listener"
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  horn: { waveform: pulse, pulse_width: 0.25, adsr: [1, 9, 8, 8] }
+  base: { waveform: tri, adsr: [0, 9, 9, 6] }
+voices:
+  - id: 1
+    instrument: horn
+    patterns:
+      morning: { length: 0.5, groove: "G4 C5 E5 G5 ~ E5 A5 ~ | G5 ~ ~ ~ ~ ~ ~ -" }
+      noon:    { length: 0.5, groove: "D5 D5 A4 D5 F#5 ~ E5 ~ | D5 ~ ~ ~ ~ ~ ~ -" }
+      night:   { length: 1, groove: "E5 C5 A4 ~ | B4 G#4 A4 -" }
+  - id: 2
+    instrument: base
+    patterns:
+      morning: { length: 2, groove: "C3 F3 | C3 ~" }
+      noon:    { length: 2, groove: "D3 A2 | D3 ~" }
+      night:   { length: 4, groove: "A2 | E2" }
+#[show
+songs:
+  - name: morning
+    loop: false
+    timeline: [{ bars: 2, layers: { v1: morning, v2: morning } }]
+  - name: noon
+    loop: false
+    timeline: [{ bars: 2, layers: { v1: noon, v2: noon } }]
+  - name: night
+    loop: false
+    tempo: 93.98
+    timeline: [{ bars: 2, level: mp, layers: { v1: night, v2: night } }]
+#]

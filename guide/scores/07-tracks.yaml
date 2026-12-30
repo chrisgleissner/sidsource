@@ -1,0 +1,77 @@
+# Accepted lint: HR-GAP. The voices restart together at the top of a bar.
+# Each voice has its own order list. The bass list is four bars long, the melody
+# list twelve, the drum list four: they repeat independently.
+sidsource: 1.8
+title: "Lantern Road, Three Lists"
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  lead:
+    waveform: pulse
+    adsr: [2, 9, 9, 8]
+    pulsetable:
+      reset: false         # a new note does not restart the table
+      continue: true       # and does not reset the width
+      loop: 1
+      steps:
+        - { set: 0.15 }
+        - { add: 14, frames: 100 }
+        - { add: -14, frames: 100 }
+    vibrato: { depth: 0.25, rate: 5.5, delay: 18, fade: 24 }
+  bass:
+    waveform: saw
+    adsr: [0, 7, 4, 3]
+    gate_off: 4
+  kick:
+    waveform: tri
+    adsr: [0, 8, 0, 0]
+    wavetable:
+      - { wave: noise, note: A6 }          # the beater
+      - { note: G3 }                       # the body falls
+      - { note: D3 }
+      - { note: A2 }
+      - { note: E2 }
+      - { note: C2, frames: 4 }
+      - { gate: false }
+  snare:
+    waveform: tri
+    adsr: [0, 8, 0, 5]
+    wavetable:
+      - { wave: tri, note: A3 }
+      - { wave: noise, note: C6 }
+      - { wave: noise, note: G5 }
+      - { wave: noise, note: C6, gate: false }
+  hat:
+    waveform: noise
+    adsr: [0, 3, 0, 3]
+    wavetable: [{ note: A7 }, { gate: false }]
+kit: { k: kick, s: snare, h: hat }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      rest: { length: 4, groove: "-" }
+      call:
+        length: 0.5
+        groove:
+          - "E5 ~ ~ A4 C5 ~ B4 A4 |"
+          - "A4 ~ F4 ~ C5 ~ ~ ~ |"
+          - "G4 ~ ~ C5 E5 ~ D5 C5 |"
+          - "D5 ~ B4 ~ G4 ~ ~ -"
+  - id: 2
+    instrument: bass
+    patterns:
+      am: { length: 0.5, groove: "A2 ~ A3 A2 - A2 E3 A2" }
+      f:  { length: 0.5, groove: "F2 ~ F3 F2 - F2 C3 F2" }
+      c:  { length: 0.5, groove: "C3 ~ C4 C3 - C3 G2 C3" }
+      g:  { length: 0.5, groove: "G2 ~ G3 G2 - G2 D3 B2" }
+  - id: 3
+    patterns:
+      beat: { length: 0.5, groove: "k h s h k k s h" }
+      fill: { length: 0.25, groove: "k - h - s - h - k - s s k s s s" }
+#[show
+tracks:
+  v1: { play: "rest*2 call rest*2 call+7", loop_to: 3 }
+  v2: { play: "am f c g" }
+  v3: { play: "beat*3 fill" }
+#]

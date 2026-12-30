@@ -4,6 +4,13 @@ All notable changes to `6502-toolkit` are listed here. The format follows [Keep 
 
 ## Unreleased
 
+## 0.10.1 - 2026-12-29
+
+### Changed
+
+- The repository, homepage and issue links point to `chrisgleissner/sidsource`, the new name of the repository. The code is unchanged.
+- The README no longer says that there is no listing output (`assembleWithDiagnostics` returns one), and no longer quotes the test count of 0.9.0.
+
 ### Removed
 
 - Node.js 20 support: `engines.node` is `>=22.12` (was `>=20.19`), and CI tests Node.js 22 and 24 and Bun. Node.js 20 reached its end of life on 30 April 2026.

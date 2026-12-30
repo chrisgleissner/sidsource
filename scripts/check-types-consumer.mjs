@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Type check of the packed packages as a consumer sees them. Verifies that every entry in each package's `exports`
- * map that points at JavaScript has a `types` entry, packs 6502-toolkit and sidwave, installs the tarballs in a
+ * map that points at JavaScript has a `types` entry, packs 6502-toolkit and sidsource, installs the tarballs in a
  * temporary project, writes a TypeScript file that imports every subpath, and runs tsc --noEmit on it with the
  * repository's TypeScript. Run the build first (npm run build); the script does not build.
  *
@@ -20,11 +20,11 @@ const run = (cmd, args, cwd) => {
   return r.stdout;
 };
 
-const work = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-types-"));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "sidsource-types-"));
 try {
   const tarballs = [];
   const imports = [];
-  for (const dir of ["6502-toolkit", "sidwave"]) {
+  for (const dir of ["6502-toolkit", "sidsource"]) {
     const pkgDir = path.join(root, dir);
     const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
     if (!fs.existsSync(path.join(pkgDir, "dist"))) throw new Error(`${dir}/dist is missing; run the build first`);

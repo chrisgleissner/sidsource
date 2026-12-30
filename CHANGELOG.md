@@ -2,12 +2,14 @@
 
 Changes to the two npm packages are listed in their own changelogs:
 
-- [`sidwave/CHANGELOG.md`](sidwave/CHANGELOG.md)
+- [`sidsource/CHANGELOG.md`](sidsource/CHANGELOG.md)
 - [`6502-toolkit/CHANGELOG.md`](6502-toolkit/CHANGELOG.md)
 
 This file lists repository-level changes (CI, licences, documentation of the repository).
 
 ## Unreleased
+
+- Shorter READMEs; their reference text moved to `sidwave/doc/` and `doc/development.md`.
 
 ## 0.9.0 - 2026-11-27
 

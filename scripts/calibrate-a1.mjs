@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * A1 calibration (design: doc/plans/sidwave-standalone/research/a1-calibration-design.md).
+ * A1 calibration (design: doc/plans/sidsource-standalone/research/a1-calibration-design.md).
  *
  *   nice -n 10 node scripts/calibrate-a1.mjs --phase dev
  *   nice -n 10 node scripts/calibrate-a1.mjs --phase freeze
@@ -8,7 +8,7 @@
  *
  * dev      Renders the development tunes and their mutations with reSIDfp (48 kHz mono, pinned ROMs), analyses every
  *          pair, searches the parameter grid and writes the development report.
- * freeze   Repeats the selection from the cached results and writes sidwave/data/verify/a1-rules.json. The SHA-256 of
+ * freeze   Repeats the selection from the cached results and writes sidsource/data/verify/a1-rules.json. The SHA-256 of
  *          that file goes into the ledger by the operator, then the file is committed.
  * heldout  Refuses to run unless the rule file hash equals the one recorded at freeze, and refuses a second run unless
  *          --new-heldout names generator seeds that were never used. Evaluates the held-out tunes once.
@@ -27,11 +27,11 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
-const dist = (file) => import(pathToFileURL(path.join(repo, "sidwave", "dist", file)).href);
-const RULES_PATH = path.join(repo, "sidwave", "data", "verify", "a1-rules.json");
+const dist = (file) => import(pathToFileURL(path.join(repo, "sidsource", "dist", file)).href);
+const RULES_PATH = path.join(repo, "sidsource", "data", "verify", "a1-rules.json");
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 /** Hash of the code whose behaviour the cached results depend on (mutations, features, compiler). */
-const codeHash = () => sha256(["verify/mutations.js", "verify/a1.js", "sidwaveCompiler.js", "sidwave.js"].map((f) => fs.readFileSync(path.join(repo, "sidwave", "dist", f))).map(sha256).join());
+const codeHash = () => sha256(["verify/mutations.js", "verify/a1.js", "sidSourceCompiler.js", "sidsource.js"].map((f) => fs.readFileSync(path.join(repo, "sidsource", "dist", f))).map(sha256).join());
 
 export const GENERATORS = [
   ["chiptune", 101], ["chiptune", 202], ["chiptune", 303], ["chiptune", 404],
@@ -54,8 +54,8 @@ function parseArgs(argv) {
     else throw new Error(`unknown option ${arg}`);
   }
   if (!["dev", "freeze", "heldout"].includes(out.phase)) throw new Error("--phase dev|freeze|heldout is required");
-  out.cacheDir ??= path.join(os.homedir(), ".c64bridge", "sidwave-standalone", "a1-cache");
-  out.romDir ??= path.join(os.homedir(), ".c64bridge", "sidwave-standalone", "open-roms");
+  out.cacheDir ??= path.join(os.homedir(), ".c64bridge", "sidsource-standalone", "a1-cache");
+  out.romDir ??= path.join(os.homedir(), ".c64bridge", "sidsource-standalone", "open-roms");
   return out;
 }
 
@@ -66,20 +66,20 @@ const log = (...parts) => console.log(`${new Date().toISOString()} ${parts.join(
 
 async function workerMain() {
   const { cacheDir, romDir, horizonCap } = workerData;
-  const { parseSidwave } = await dist("sidwave.js");
-  const { compileSidwaveBytes } = await dist("sidwaveOps.js");
+  const { parseSidSource } = await dist("sidsource.js");
+  const { compileSidSourceBytes } = await dist("sidSourceOps.js");
   const { createLibsidplayfpEngine } = await dist("engine/libsidplayfp.js");
   const { analyzeAudioA1 } = await dist("verify/a1.js");
   const { mutateScore } = await dist("verify/mutations.js");
   const { encodeStats } = await dist("verify/calibration.js");
-  const packageVersion = JSON.parse(fs.readFileSync(path.join(repo, "sidwave", "package.json"), "utf8")).version;
+  const packageVersion = JSON.parse(fs.readFileSync(path.join(repo, "sidsource", "package.json"), "utf8")).version;
   const roms = { kernal: fs.readFileSync(path.join(romDir, "kernal.rom")), basic: fs.readFileSync(path.join(romDir, "basic.rom")), chargen: fs.readFileSync(path.join(romDir, "chargen.rom")) };
   const romHashes = Object.fromEntries(Object.entries(roms).map(([k, v]) => [k, sha256(v)]));
   const engine = createLibsidplayfpEngine({ emulation: "residfp" });
   const references = new Map();
 
   const compile = (raw) => {
-    const compiled = compileSidwaveBytes(parseSidwave(JSON.parse(JSON.stringify(raw))), { format: "sid" });
+    const compiled = compileSidSourceBytes(parseSidSource(JSON.parse(JSON.stringify(raw))), { format: "sid" });
     return { sid: new Uint8Array(compiled.bytes), duration: compiled.summary.durationSeconds };
   };
   const horizonOf = (duration) => Math.max(1, Math.floor(Math.min(duration, horizonCap) * 10) / 10);
@@ -215,13 +215,13 @@ class Pool {
 
 async function baseTunes(extraGenerators) {
   const { readRawScore } = await dist("verify/mutations.js");
-  const { generateSidwave } = await dist("audio/generateSidwave.js");
-  const examples = path.join(repo, "sidwave", "data", "sound", "examples");
+  const { generateSidSource } = await dist("audio/generateSidSource.js");
+  const examples = path.join(repo, "sidsource", "data", "sound", "examples");
   const bases = fs.readdirSync(examples).filter((f) => f.endsWith(".yaml")).sort().map((f) => ({
     id: `example:${f.replace(/\.yaml$/, "")}`, raw: readRawScore(fs.readFileSync(path.join(examples, f), "utf8")),
   }));
   for (const [style, seed] of [...GENERATORS, ...extraGenerators]) {
-    const { score } = generateSidwave({ root: "C3", preset: "classic", style, seed, system: "PAL" });
+    const { score } = generateSidSource({ root: "C3", preset: "classic", style, seed, system: "PAL" });
     bases.push({ id: `gen:${style}:${seed}`, raw: readRawScore(score) });
   }
   return bases.map((b) => ({ ...b, sha256: sha256(JSON.stringify(b.raw)) }));
@@ -364,7 +364,7 @@ async function phaseFreeze(args) {
   const first = [...baseResults.values()][0];
   const heldOut = bases.filter((b) => splitSide(b.id) === "heldout").map((b) => b.id);
   const file = {
-    schema: "sidwave-a1-rules/1",
+    schema: "sidsource-a1-rules/1",
     parameters: selection.best.parameters,
     conditions: {
       sampleRate: 48000, channels: 1, window: A1_WINDOW, hop: A1_HOP, bands: A1_BANDS, bandRangeHz: [...A1_BAND_RANGE_HZ], floorDb: A1_FLOOR_DB,

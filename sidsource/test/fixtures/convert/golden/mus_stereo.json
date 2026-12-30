@@ -1,0 +1,463 @@
+{
+ "mus:stereo -> sidsource": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 355
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 355
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 355,
+   "notes": {
+    "matched": 11,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": []
+ },
+ "mus:stereo -> sid": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "TEMPO-GRID: A sixteenth lasts 7.52 calls; use tempo 107.41 or 93.98 for an exact grid (at song tempo)"
+   }
+  ]
+ },
+ "mus:stereo -> midi": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.49,
+    "compared": 355
+   },
+   "pulse": {
+    "agreement": 0.499,
+    "compared": 355
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 355,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 5,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+   }
+  ]
+ },
+ "mus:stereo -> musicxml": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.49,
+    "compared": 355
+   },
+   "pulse": {
+    "agreement": 0.499,
+    "compared": 355
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 355,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 5,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend, glides, slides and vibrato are not written."
+   },
+   {
+    "stage": "write",
+    "code": "notation.durations",
+    "severity": "info",
+    "count": 1,
+    "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   }
+  ]
+ },
+ "mus:stereo -> goattracker": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 355
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 355
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 355,
+   "notes": {
+    "matched": 11,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+   },
+   {
+    "stage": "write",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "The song has six channels: open it with GoatTracker Stereo or GTUltra, or export at most three voices for GoatTracker 2."
+   }
+  ]
+ },
+ "mus:stereo -> furnace": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.49,
+    "compared": 355
+   },
+   "pulse": {
+    "agreement": 0.499,
+    "compared": 355
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 355,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 5,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "plan",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 3,
+    "where": "v2,v4,v6",
+    "message": "3 voices dropped to fit 3 voices (5 notes): kept v1, v3, v5, ranked by notes x pitch range."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 1,
+    "message": "The module runs at 53.333 ticks per second (the frame rate is 50.125) so that a row of 8 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
+   }
+  ]
+ },
+ "mus:stereo -> prg": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "TEMPO-GRID: A sixteenth lasts 7.52 calls; use tempo 107.41 or 93.98 for an exact grid (at song tempo)"
+   }
+  ]
+ },
+ "mus:stereo -> events": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   }
+  ]
+ },
+ "mus:stereo -> basic": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "plan",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 3,
+    "where": "v2,v4,v6",
+    "message": "3 voices dropped to fit 3 voices (5 notes): kept v1, v3, v5, ranked by notes x pitch range."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "basic.sid.moved",
+    "severity": "approx",
+    "count": 1,
+    "message": "Voices of other SIDs play on the SID at $D400, with one filter and one volume for all voices."
+   },
+   {
+    "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 13,
+    "message": "13 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.jiffy",
+    "severity": "approx",
+    "count": 3,
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 7 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 3 gate-offs shortly before the next note of a voice are written together with that note."
+   }
+  ]
+ },
+ "mus:stereo -> cheesecutter": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.49,
+    "compared": 355
+   },
+   "pulse": {
+    "agreement": 0.499,
+    "compared": 355
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 355,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 5,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "plan",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 3,
+    "where": "v2,v4,v6",
+    "message": "3 voices dropped to fit 3 voices (5 notes): kept v1, v3, v5, ranked by notes x pitch range."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 2,
+    "message": "The voices of more than one SID fit the three channels of one SID and are written there; they share its filter. | Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "mus:stereo -> sf2": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.49,
+    "compared": 355
+   },
+   "pulse": {
+    "agreement": 0.499,
+    "compared": 355
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 355,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 5,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Only the 3 tracks of the driver are exported; the score has voices on SID 2 and the driver has 1 SID. Use a multi-SID driver such as sf2driver11_05_2sid.prg for more."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "mus:stereo -> sidwizard": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.986,
+    "compared": 355
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 355
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 355,
+   "notes": {
+    "matched": 11,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "approx",
+    "count": 1,
+    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
+   }
+  ]
+ }
+}

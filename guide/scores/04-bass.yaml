@@ -1,0 +1,29 @@
+# Chapter 4: the melody and a bass below it.
+sidsource: 1.8
+title: "Lantern Road"
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+voices:
+  - id: 1
+    patterns:
+      first:
+        length: 0.5
+        groove:
+          - "E5 ~ ~ A4 C5 ~ B4 A4 |"
+          - "A4 ~ F4 ~ C5 ~ ~ ~ |"
+          - "G4 ~ ~ C5 E5 ~ D5 C5 |"
+          - "D5 ~ B4 ~ G4 ~ ~ -"
+#[show
+  - id: 2
+    waveform: saw
+    patterns:
+      low:
+        length: 0.5
+        groove:
+          - "A2 ~ A3 A2 - A2 E3 A2 |"
+          - "F2 ~ F3 F2 - F2 C3 F2 |"
+          - "C3 ~ C4 C3 - C3 G2 C3 |"
+          - "G2 ~ G3 G2 - G2 D3 B2"
+timeline:
+  - { bars: 4, layers: { v1: first, v2: low } }
+#]

@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 'unsafe-inline' styles: WebKit's own video element applies one, and reports an error without it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>SIDSource: write music for the C64's SID chip</title>
+<meta name="description" content="Sheet music for the SID chip, as text. Hear a tune, change its score and take home a file for your C64. From one SID to ten.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SIDSource: write music for the C64's SID chip">
+<meta property="og:description" content="Hear a tune, change its score, and leave with a file for your C64. From one SID to ten.">
+<meta property="og:url" content="https://chrisgleissner.github.io/sidsource/">
+<meta property="og:image" content="https://chrisgleissner.github.io/sidsource/assets/social.png">
+<meta property="og:image:alt" content="Three oscilloscope traces of the three voices of a SID tune above the lines of its score">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a0e1d">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/fraunces-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top wrap">
+  <a class="mark" href="#main"><img src="assets/logo.png" alt="" width="132" height="88">SIDSource</a>
+  <nav aria-label="Project">
+    <a href="guide/">User's Guide</a>
+    <a href="https://github.com/chrisgleissner/sidsource/blob/main/sidsource/doc/tutorial.md">Tutorial</a>
+    <a href="https://github.com/chrisgleissner/sidsource/blob/main/sidsource/data/sound/sidsource.md">Reference</a>
+    <a href="https://github.com/chrisgleissner/sidsource">GitHub</a>
+  </nav>
+</header>
+<main id="main">
+<noscript><p class="wrap notice">Playing and editing need JavaScript.</p></noscript>
+
+<section class="hero wrap" aria-labelledby="h-hero">
+  <div class="pitch">
+    <h1 id="h-hero">Sheet music for the SID. From <em>three voices</em> to thirty.</h1>
+    <p class="what"><!--BESIDE--></p>
+    <p class="actions">
+      <button type="button" class="main" id="hero-play" data-song="<!--HEADLINE-NAME-->">Play “<!--HEADLINE-->”</button>
+      <a class="next" href="#the-score">See the score</a>
+      <a class="next" href="#first-tune">Write your first tune</a>
+    </p>
+    <p class="aside">Sound: <a href="https://github.com/chrisgleissner/libsidplayfp-wasm">libsidplayfp-wasm</a></p>
+    <p class="notice" id="hero-error" role="alert" hidden></p>
+  </div>
+
+  <figure class="stage" id="stage">
+    <div class="live">
+      <div class="voice v1">
+        <p class="voice-head"><b>Voice 1</b> <span data-where="0">waiting</span></p>
+        <button type="button" class="scope" data-voice="0" aria-pressed="false" aria-label="Hear voice 1 alone"><canvas></canvas></button>
+        <ol class="row" data-row="0" aria-label="Notes of the current bar, voice 1"></ol>
+      </div>
+      <div class="voice v2">
+        <p class="voice-head"><b>Voice 2</b> <span data-where="1">waiting</span></p>
+        <button type="button" class="scope" data-voice="1" aria-pressed="false" aria-label="Hear voice 2 alone"><canvas></canvas></button>
+        <ol class="row" data-row="1" aria-label="Notes of the current bar, voice 2"></ol>
+      </div>
+      <div class="voice v3">
+        <p class="voice-head"><b>Voice 3</b> <span data-where="2">waiting</span></p>
+        <button type="button" class="scope" data-voice="2" aria-pressed="false" aria-label="Hear voice 3 alone"><canvas></canvas></button>
+        <ol class="row" data-row="2" aria-label="Notes of the current bar, voice 3"></ol>
+      </div>
+      <p class="filter"><b>Filter</b> <span class="cutoff" aria-hidden="true"><i id="cutoff-bar"></i></span> <span id="filter-text">idle</span></p>
+    </div>
+    <video class="teaser" id="teaser" muted loop playsinline preload="none" poster="assets/hero-wide.jpg" aria-label="Silent recording of the three voices and the score while the tune plays"></video>
+    <figcaption id="stage-caption">Silent recording of this page.</figcaption>
+  </figure>
+</section>
+
+<section class="wrap" id="uses" aria-labelledby="h-uses">
+  <h2 id="h-uses">What you can do with it</h2>
+  <p class="intro">A score holds the notes and the sound of each one, so it compiles to a C64 program or a SID file.</p>
+  <ul class="why">
+    <li><b>One SID or ten.</b> Up to 30 voices, saved as a version 5 SID file above three SIDs. Large scores need a faster CPU.</li>
+    <li><b>Samples.</b> Play them on a C64, or add seven sample voices on a C64 Ultimate or Ultimate 64.</li>
+    <li><b>Compose.</b> Write the notes, or work them out at an instrument and import the MIDI file.</li>
+    <li><b>Convert.</b> Exchange notes with MIDI, MusicXML and trackers. Known losses are listed.</li>
+    <li><b>Analyse and compare.</b> Find the likely key and repeated motifs. See which note or envelope changed.</li>
+    <li><b>Build into a game.</b> Songs and sound effects in one file, within your cycle limit.</li>
+  </ul>
+  <p><b>New to the SID?</b> Change a tune on this page and hear what each value does. <b>Use a tracker?</b> Keep it for finding melodies by playing. <b>Build tools?</b> There is a JSON Schema and a TypeScript library.</p>
+</section>
+
+<section class="wrap" id="the-score" aria-labelledby="h-score">
+  <h2 id="h-score">The score</h2>
+  <p class="intro"><!--HEADLINE--> as text. Change it.</p>
+<!--FACTS-->
+<!--STEPS-->
+  <div class="chips" role="group" aria-label="Go to">
+    <button type="button" id="score-whole" aria-pressed="true">Whole song</button>
+    <button type="button" data-jump="Wave table">Wave table</button>
+    <button type="button" data-jump="Pulse table">Pulse table</button>
+    <button type="button" data-jump="Filter table">Filter table</button>
+    <button type="button" data-jump="pattern">Pattern</button>
+    <button type="button" data-jump="order">Order</button>
+  </div>
+  <textarea id="song-score" aria-label="The score" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="22"></textarea>
+  <p class="actions">
+    <button type="button" class="main" id="score-play">Play</button>
+    <button type="button" id="score-prg">Download .prg</button>
+    <button type="button" id="score-sid">Download .sid</button>
+    <button type="button" id="score-yaml">Download .yaml</button>
+  </p>
+  <p class="status" id="score-status" role="status"></p>
+</section>
+
+<section class="wrap" id="bring" aria-labelledby="h-bring">
+  <h2 id="h-bring"><!--BRING--></h2>
+  <p class="actions" id="drop">
+    <label class="file">Open a file<input type="file" id="song-file" accept="<!--ACCEPT-->"></label>
+    <button type="button" id="example" data-file="<!--EXAMPLE-->">Try with an example</button>
+  </p>
+  <p class="aside">Files stay in your browser.</p>
+  <p class="status" id="bring-status" role="status"></p>
+  <button type="button" id="recover-cancel" hidden>Cancel recovery</button>
+  <div id="sid-info" hidden>
+    <dl class="terms" id="sid-fields"></dl>
+    <p class="actions"><button type="button" class="main" id="sid-play">Play it</button></p>
+    <p>Tunes that need C64 ROMs may stay silent.</p>
+  </div>
+  <div id="brought" hidden>
+    <p id="recovered-note" hidden></p>
+    <p class="actions">
+      <button type="button" class="main" id="brought-play">Play score</button>
+      <button type="button" id="brought-yaml">Download .yaml</button>
+<!--EXPORTS-->
+      <button type="button" data-build="prg">Download .prg</button>
+      <button type="button" data-build="sid">Download .sid</button>
+    </p>
+    <div id="losses" hidden>
+      <h3 id="losses-title">Changed or lost</h3>
+      <ul id="loss-list"></ul>
+      <button type="button" class="quiet" id="loss-all" hidden>Show all</button>
+    </div>
+    <textarea id="brought-score" aria-label="Your score" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="16"></textarea>
+  </div>
+<!--FLOW-->
+  <ul class="why">
+    <li>Compare: <code>sidsource diff old.yaml new.yaml</code></li>
+    <li>Build into a game: <code>sidsource compile song.yaml --target game --origin 0x1000</code></li>
+    <li>Transpose: <code>sidsource transform song.yaml --transpose 2 -o up.yaml</code></li>
+  </ul>
+  <p><a href="guide/03-from-your-tracker.html">From your tracker to a score</a> · <a href="guide/14-moving.html">All formats and limits</a></p>
+</section>
+
+<section class="band" id="songs" aria-labelledby="h-songs">
+  <div class="wrap">
+  <h2 id="h-songs">Listen</h2>
+<!--SONGS-->
+  </div>
+</section>
+
+<section class="wrap" id="one-note" aria-labelledby="h-note">
+  <h2 id="h-note">What one note is made of</h2>
+  <div class="note-lab">
+    <div class="controls">
+      <fieldset class="waves">
+        <legend>Waveform</legend>
+        <label><input type="radio" name="wave" value="triangle"> triangle</label>
+        <label><input type="radio" name="wave" value="saw"> sawtooth</label>
+        <label><input type="radio" name="wave" value="pulse" checked> pulse</label>
+        <label><input type="radio" name="wave" value="noise"> noise</label>
+      </fieldset>
+      <p class="live-values" data-values="wave"></p>
+      <label class="slider">Attack <output id="o-attack"></output><input type="range" id="attack" min="0" max="15" value="2"></label>
+      <label class="slider">Release <output id="o-release"></output><input type="range" id="release" min="0" max="15" value="9"></label>
+      <p class="live-values" data-values="adsr"></p>
+      <details>
+        <summary>Show details</summary>
+        <label class="slider">Decay <output id="o-decay"></output><input type="range" id="decay" min="0" max="15" value="8"></label>
+        <label class="slider">Sustain <output id="o-sustain"></output><input type="range" id="sustain" min="0" max="15" value="8"></label>
+        <label class="slider">Pulse width <output id="o-width"></output><input type="range" id="width" min="5" max="95" value="25"></label>
+      <p class="live-values" data-values="width"></p>
+        <label class="slider">Filter cutoff <output id="o-cutoff"></output><input type="range" id="cutoff" min="200" max="8000" step="100" value="1800"></label>
+      <p class="live-values" data-values="cutoff"></p>
+      </details>
+      <p class="actions"><button type="button" class="main" id="note-play">Play the note</button></p>
+    </div>
+    <div class="note-view">
+      <figure><canvas id="note-whole" role="img" aria-label="The whole note, as rendered"></canvas>
+        <figcaption>The whole note</figcaption></figure>
+      <figure><canvas id="note-zoom" role="img" aria-label="Four cycles of the note, as rendered"></canvas>
+        <figcaption>Four cycles</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="wrap big" id="chord" aria-labelledby="h-chord">
+  <h2 id="h-chord">One voice, a whole chord</h2>
+  <p class="intro">Faster, until it is a chord.</p>
+  <div class="chord">
+    <p class="notes" aria-label="The note the voice is playing now">
+      <span data-note="4455">C</span><span data-note="5613">E</span><span data-note="6675">G</span>
+    </p>
+    <div class="controls">
+      <label class="slider">Speed <output id="o-speed"></output><input type="range" id="speed" min="0" max="5" value="0"></label>
+      <p class="actions"><button type="button" class="main" id="chord-play">Play the chord</button></p>
+    </div>
+    <figure class="frames"><canvas id="frames" role="img" aria-label="The note in the frequency register, video frame by video frame"></canvas>
+    </figure>
+    <p class="live-values" id="chord-regs"></p>
+    <pre><code id="chord-code">chord: { type: arpeggio, notes: [C4, E4, G4], frame_rate: 25 }</code></pre>
+  </div>
+</section>
+
+<section class="wrap" id="first-tune" aria-labelledby="h-first">
+  <h2 id="h-first">Your first tune in five minutes</h2>
+  <ol class="steps" id="step-tabs" aria-label="Steps"></ol>
+  <div class="lesson">
+    <div class="lesson-text">
+      <h3 id="lesson-title">1. Play a note</h3>
+      <p id="lesson-what">A score is plain text. This one holds a single note.</p>
+      <p class="change"><b>Change one thing</b> <span id="lesson-change">Turn C4 into G4.</span></p>
+      <p class="actions">
+        <button type="button" class="main" id="lesson-play">Play</button>
+        <button type="button" id="lesson-next">Next step</button>
+        <button type="button" class="quiet" id="lesson-undo" hidden>Undo my changes</button>
+      </p>
+      <p class="values" id="lesson-values"></p>
+      <div id="lesson-take" hidden>
+        <p class="actions">
+          <button type="button" id="take-prg">Download .prg</button>
+          <button type="button" id="take-sid">Download .sid</button>
+          <button type="button" id="take-yaml">Download .yaml</button>
+        </p>
+        <p><a href="guide/04-first-tune.html">First tune guide</a></p>
+      </div>
+    </div>
+    <div class="editor">
+      <label for="score" class="visually-hidden">The score</label>
+      <textarea id="score" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="20"></textarea>
+      <p class="status" id="status" role="status"></p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap big" id="start" aria-labelledby="h-start">
+  <h2 id="h-start">Start</h2>
+  <p>Needs Node.js 22.12 or later.</p>
+  <!-- first-path -->
+  <div class="copy"><pre><code id="cmd">npm install sidsource
+npx sidsource examples chiptune_drive -o .
+npx sidsource play chiptune_drive.yaml</code></pre><button type="button" id="copy">Copy</button></div>
+  <!-- /first-path -->
+  <p>Hear each saved edit.</p>
+  <!-- first-path -->
+  <pre><code>npx sidsource live chiptune_drive.yaml</code></pre>
+  <!-- /first-path -->
+  <p>Make a PRG for a C64 or VICE.</p>
+  <!-- first-path -->
+  <pre><code>npx sidsource compile chiptune_drive.yaml</code></pre>
+  <!-- /first-path -->
+</section>
+
+<section class="wrap" id="faq" aria-labelledby="h-faq">
+  <h2 id="h-faq">FAQ</h2>
+  <details><summary>Do I need a C64?</summary><p>No. Play in your browser or on your computer.</p></details>
+  <details><summary>Can I control every register and frame?</summary><p>No. Tables, multispeed, hard restart and <code>reg</code> steps reach far, but arbitrary register or memory writes are not possible.</p></details>
+  <details><summary>Can I open a SID file?</summary><p>Yes. Recover an editable score from the start song and switch between the score and the original.</p></details>
+  <details><summary>Can I bring my tracker songs?</summary><p>The command line imports GoatTracker, SID-Wizard, CheeseCutter and SID Factory II files. The result still sounds different from the original.</p></details>
+  <details><summary>Can I use my music in a game I sell?</summary><p>Yes. The Player Exception lets you ship the compiled player in your game under your own terms.</p></details>
+  <details><summary>Does it sound like a real C64?</summary><p>reSIDfp models the SID chip. Real chips can sound different.</p></details>
+  <details><summary>Is my file uploaded?</summary><p>No. Your browser reads and recovers the score on your device.</p></details>
+  <details><summary>Which systems?</summary><p>Use the command line on Linux, macOS or Windows. The PRG runs on a C64 or in VICE.</p></details>
+  <details><summary>How much raster time does it need?</summary><p>Dense songs need a lot: “<!--HEADLINE-->” takes up to <!--RASTER--> in a frame. <code>sidsource compile song.yaml --target game --origin 0x1000</code> reports the cycles per play call of yours.</p></details>
+</section>
+
+<section class="wrap" id="tips" aria-labelledby="h-tips">
+  <h2 id="h-tips">Tips</h2>
+  <h3>A rest in brackets fails to parse</h3>
+  <p>Quote a rest inside brackets. Write <code>[C4, "-", E4, "-"]</code>.</p>
+  <h3>A sharp note fails to parse</h3>
+  <p>The space in <code>C #4</code> starts a comment at the <code>#</code>. Write <code>C#4</code>.</p>
+  <h3>A note dies as soon as it starts</h3>
+  <p>Decay 0 drops quickly to sustain 0. Raise sustain, for example with <code>adsr: [0, 0, 8, 0]</code>.</p>
+  <h3>A filtered voice is very quiet</h3>
+  <p><code>FILTER-MUTED</code> can flag a low-pass cutoff below the notes. Raise the cutoff or take the voice out of the filter.</p>
+  <h3>The same score sounds different on another C64</h3>
+  <p>The 6581 and 8580 sound different. Name the chip with <code>model</code> in <code>sids</code>.</p>
+  <h3>GoatTracker plays the song at half speed</h3>
+  <p>The score uses <code>speed: 2</code>. Start GoatTracker with <code>-S2</code>.</p>
+  <h3>Play cannot find an audio program</h3>
+  <p>On Linux, install <code>aplay</code> if no supported player is available. You can also use <code>sidsource render</code> to write a WAV.</p>
+  <h3>The fourth voice will not compile</h3>
+  <p>Each SID has three voices. Add another chip in <code>sids</code>, up to ten.</p>
+  <p><a href="guide/17-trouble.html">Troubleshooting guide</a></p>
+</section>
+
+<section class="wrap credits" id="credits" aria-labelledby="h-credits">
+  <h2 id="h-credits">Standing on</h2>
+  <h3>By the same author</h3>
+  <ul>
+    <li><a href="https://github.com/chrisgleissner/libsidplayfp-wasm">libsidplayfp-wasm</a>: SID emulation for page and command line</li>
+    <li><a href="https://github.com/chrisgleissner/sidsource/tree/main/6502-toolkit">6502-toolkit</a>: assembles the player</li>
+  </ul>
+  <h3>Built on</h3>
+  <ul>
+    <li><a href="https://github.com/libsidplayfp/libsidplayfp">libsidplayfp</a>: Simon White, Antti Lankila, Leandro Nini</li>
+    <li>reSIDfp: Antti Lankila; SIDLite: Leandro Nini</li>
+    <li><a href="https://github.com/libsidplayfp/resid">reSID</a>: Dag Lem, the origin</li>
+    <li><a href="https://github.com/eemeli/yaml">yaml</a>: reads and writes scores</li>
+  </ul>
+  <h3>Works with files of</h3>
+  <ul class="row-list">
+    <li><a href="https://sourceforge.net/projects/goattracker2/">GoatTracker</a></li>
+    <li><a href="https://sourceforge.net/projects/sid-wizard/">SID-Wizard</a></li>
+    <li><a href="https://github.com/theyamo/CheeseCutter">CheeseCutter</a></li>
+    <li><a href="https://github.com/Chordian/sidfactory2">SID Factory II</a></li>
+    <li><a href="https://github.com/tildearrow/furnace">Furnace</a></li>
+    <li><a href="https://vice-emu.sourceforge.io/">VICE</a></li>
+    <li><a href="https://www.hvsc.c64.org/">HVSC</a></li>
+  </ul>
+  <p>AI tools helped with the code and example songs.</p>
+</section>
+</main>
+
+<footer class="wrap">
+  <p><a href="guide/">User's Guide</a><!--GUIDE-PDF--></p>
+  <p><a href="https://github.com/chrisgleissner/sidsource/blob/main/sidsource/doc/licensing.md">GPL-2.0-or-later with Player Exception</a> · <a href="THIRD-PARTY.txt">Third-party licences</a> · <a href="engine/complete-source.tar.gz">Emulator source</a></p>
+</footer>
+
+<aside class="player" id="player" aria-label="Player" hidden>
+  <span class="meters" aria-hidden="true"><i></i><i></i><i></i></span>
+  <p><b id="player-title"></b> <span id="player-time"></span></p>
+  <button type="button" id="player-pause">Pause</button>
+  <button type="button" id="player-stop">Stop</button>
+  <details>
+    <summary>Details</summary>
+    <div class="panel">
+      <p><a href="#credits">About the SID engines</a></p>
+      <label>SID engine
+        <select id="engine">
+          <option value="sidlite">SIDLite</option>
+          <option value="residfp">reSIDfp</option>
+        </select>
+      </label>
+    </div>
+  </details>
+</aside>
+</body>
+</html>

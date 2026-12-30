@@ -7,5 +7,14 @@ artifacts/
 .DS_Store
 .env
 
-# Built example game programs (npm run examples:game in sidwave/)
-/sidwave/examples/game/out/
+# Built example game programs (npm run examples:game in sidsource/)
+/sidsource/examples/game/out/
+
+# Built page, its test output
+/site/dist/
+/test-results/
+/playwright-report/
+# Output and downloaded pandoc of the User's Guide (npm run guide)
+/guide/out/
+/guide/latex/bin/
+.gstack/

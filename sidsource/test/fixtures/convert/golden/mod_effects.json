@@ -1,0 +1,909 @@
+{
+ "mod:effects -> sidsource": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 794
+   },
+   "pulse": {
+    "agreement": null,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 794,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   }
+  ]
+ },
+ "mod:effects -> sid": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 2,
+    "message": "CLASH: Move one note a semitone or shorten the overlap (at bar 1 v1) | FLAT: Estimated loudness varies by 1.4 dB; set section level or volume to build and release (at bar 1)"
+   }
+  ]
+ },
+ "mod:effects -> midi": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.452,
+    "compared": 801
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 417
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 801,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 4,
+    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+   }
+  ]
+ },
+ "mod:effects -> musicxml": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.452,
+    "compared": 801
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 417
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 801,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 4,
+    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend, glides, slides and vibrato are not written."
+   },
+   {
+    "stage": "write",
+    "code": "notation.durations",
+    "severity": "info",
+    "count": 1,
+    "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "A note that crosses a bar line is written as tied notes."
+   }
+  ]
+ },
+ "mod:effects -> goattracker": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.743,
+    "compared": 933
+   },
+   "pulse": {
+    "agreement": null,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 933,
+   "notes": {
+    "matched": 20,
+    "referenceUnmatched": 4,
+    "outputUnmatched": 4
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "2 glides and portamento notes are exported in part or as plain notes: a glide of a note with an attack of its own, or rows that hold a tempo command."
+   },
+   {
+    "stage": "write",
+    "code": "vibrato.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "A vibrato of ±0.500295 semitones at 2.936985 Hz plays as ±0.5 semitones at 3.13 Hz (GoatTracker vibrato turns after a whole number of calls and moves by a power-of-two fraction of a semitone)."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Glides, portamento and pitch slides are exported as portamento commands over whole rows."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+   }
+  ]
+ },
+ "mod:effects -> furnace": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.953,
+    "compared": 807
+   },
+   "pulse": {
+    "agreement": null,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 807,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "mod:effects -> prg": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 2,
+    "message": "CLASH: Move one note a semitone or shorten the overlap (at bar 1 v1) | FLAT: Estimated loudness varies by 1.4 dB; set section level or volume to build and release (at bar 1)"
+   }
+  ]
+ },
+ "mod:effects -> events": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 4,
+    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   }
+  ]
+ },
+ "mod:effects -> basic": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "basic.modulation.dropped",
+    "severity": "lost",
+    "count": 5,
+    "message": "5 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
+   },
+   {
+    "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 13,
+    "message": "13 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.jiffy",
+    "severity": "approx",
+    "count": 21,
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 8 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 19 gate-offs shortly before the next note of a voice are written together with that note."
+   }
+  ]
+ },
+ "mod:effects -> cheesecutter": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.965,
+    "compared": 802
+   },
+   "pulse": {
+    "agreement": null,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 802,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 4,
+    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 3,
+    "message": "3 glides and portamento notes are exported as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "mod:effects -> sf2": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.963,
+    "compared": 802
+   },
+   "pulse": {
+    "agreement": null,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 802,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 4,
+    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 3,
+    "message": "3 glides and portamento notes are exported as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "mod:effects -> sidwizard": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.963,
+    "compared": 801
+   },
+   "pulse": {
+    "agreement": null,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 801,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mod.effect.approx",
+    "severity": "approx",
+    "count": 13,
+    "message": "Effect 0xy arpeggio: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 1xx portamento up: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 2xx portamento down: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 3xx tone portamento: 4 use(s) are imported approximately (see doc/interchange.md). | Effect 4xy vibrato: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Axy volume slide: 4 use(s) are imported approximately (see doc/interchange.md). | Effect Cxx set volume: 1 use(s) are imported approximately (see doc/interchange.md). | Effect E1x fine portamento up: 1 use(s) are imported approximately (see doc/interchange.md). | Effect ECx note cut: 1 use(s) are imported approximately (see doc/interchange.md). | Effect EDx note delay: 1 use(s) are imported approximately (see doc/interchange.md)."
+   },
+   {
+    "stage": "read",
+    "code": "mod.effect.dropped",
+    "severity": "lost",
+    "count": 7,
+    "message": "Effect 7xy tremolo: 1 of 1 use(s) are not imported. | Effect 8xx set panning: 1 of 1 use(s) are not imported. | Effect 9xx sample offset: 1 of 1 use(s) are not imported. | Effect E4x vibrato waveform: 1 of 1 use(s) are not imported. | Effect E5x set finetune: 1 of 1 use(s) are not imported. | Effect E9x retrigger note: 1 of 1 use(s) are not imported. | Effect EFx invert loop: 1 of 1 use(s) are not imported."
+   },
+   {
+    "stage": "read",
+    "code": "mod.note.delay",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 delayed note(s) (EDx) start on the nearest row."
+   },
+   {
+    "stage": "read",
+    "code": "mod.samples.approx",
+    "severity": "approx",
+    "count": 1,
+    "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 4,
+    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 2,
+    "message": "2 tempo change(s) are written as tempo commands at the start of a pattern on every track."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 5,
+    "message": "5 notes carry bends, chord arpeggios, legato or an early gate-off that SID-Wizard rows of this export do not express."
+   },
+   {
+    "stage": "write",
+    "code": "expression.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Note velocities (3 distinct values) are not exported; the module plays at full volume."
+   }
+  ]
+ }
+}

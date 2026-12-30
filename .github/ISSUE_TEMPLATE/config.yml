@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How do I do something?
+    url: https://chrisgleissner.github.io/sidsource/guide/
+    about: The User's Guide covers composing from the first note to filters, drums and games.
+  - name: What may a score contain?
+    url: https://github.com/chrisgleissner/sidsource/blob/main/sidsource/data/sound/sidsource-quick.md
+    about: The one-page summary of the language specification.
+  - name: Questions and ideas
+    url: https://github.com/chrisgleissner/sidsource/discussions
+    about: Ask a question, talk through an early idea or share a tune you made.

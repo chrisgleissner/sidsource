@@ -3,7 +3,7 @@
 
 # Checks generated tracker projects of GoatTracker, SID-Wizard, CheeseCutter and SID Factory II with the players of their
 # editors: the project reader and the player agree with the definition of the project, and converting and verifying it
-# neither crashes nor varies. A failing seed reruns locally with `node sidwave/scripts/interchange-case.mjs --seed <n>`,
+# neither crashes nor varies. A failing seed reruns locally with `node sidsource/scripts/interchange-case.mjs --seed <n>`,
 # which needs the same tools (scripts/fetch-differential-tools.mjs fetches them).
 name: Nightly interchange
 
@@ -50,15 +50,15 @@ jobs:
       - run: npm run build
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/sidwave-differential/downloads
-          key: differential-${{ runner.os }}-${{ hashFiles('sidwave/test/fixtures/differential.lock.json', 'sidwave/scripts/fetch-differential-tools.mjs') }}
+          path: ~/.cache/sidsource-differential/downloads
+          key: differential-${{ runner.os }}-${{ hashFiles('sidsource/test/fixtures/differential.lock.json', 'sidsource/scripts/fetch-differential-tools.mjs') }}
       - name: Fetch and verify the pinned tools
-        run: node sidwave/scripts/fetch-differential-tools.mjs --github-env
+        run: node sidsource/scripts/fetch-differential-tools.mjs --only cheesecutter,cheesecutter-stereo,furnace,furnace-source,goattracker,gtultra,sid-wizard,sidfactory2 --github-env
       - name: Play every project of the corpus
         if: matrix.shard == 0
-        working-directory: sidwave
+        working-directory: sidsource
         env:
-          SIDWAVE_INTERCHANGE_FULL: "1"
+          SIDSOURCE_INTERCHANGE_FULL: "1"
         run: node --import tsx/esm --test test/interchangeCorpus.test.mjs
       - name: Check the seeds of this shard
         if: success() || failure()
@@ -67,7 +67,7 @@ jobs:
           COUNT: ${{ inputs.count || '10000' }}
           SHARD: ${{ matrix.shard }}
         run: |
-          node sidwave/scripts/interchange-generated.mjs --from "${FROM:-$((GITHUB_RUN_NUMBER * 10000))}" --count "$COUNT" \
+          node sidsource/scripts/interchange-generated.mjs --from "${FROM:-$((GITHUB_RUN_NUMBER * 10000))}" --count "$COUNT" \
             --shard "$SHARD/${{ strategy.job-total }}" --out "$RUNNER_TEMP/failures-$SHARD.json"
       - name: Upload the failures
         if: failure()

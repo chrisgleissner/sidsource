@@ -1,0 +1,538 @@
+{
+ "midi:title-fanfare -> sidsource": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 1140
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1030
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 1140,
+   "notes": {
+    "matched": 82,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   }
+  ]
+ },
+ "midi:title-fanfare -> sid": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 2,
+    "message": "TABLE-CUT: A wavetable needs 6 frames but only 4 are available before the next attack or the note end; lengthen the note or shorten the table (at bar 4 v3) | HR-GAP: Stagger attacks or hold one voice with legato so the mix is never silent at once (2 times, first at bar 2)"
+   }
+  ]
+ },
+ "midi:title-fanfare -> midi": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 1140
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1030
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 1140,
+   "notes": {
+    "matched": 82,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+   }
+  ]
+ },
+ "midi:title-fanfare -> musicxml": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 1140
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1030
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 1140,
+   "notes": {
+    "matched": 82,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend, glides, slides and vibrato are not written."
+   },
+   {
+    "stage": "write",
+    "code": "notation.durations",
+    "severity": "info",
+    "count": 1,
+    "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   }
+  ]
+ },
+ "midi:title-fanfare -> goattracker": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 1140
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1030
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 1140,
+   "notes": {
+    "matched": 82,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "info",
+    "count": 1,
+    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+   }
+  ]
+ },
+ "midi:title-fanfare -> furnace": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.818,
+    "compared": 1250
+   },
+   "pulse": {
+    "agreement": 0.992,
+    "compared": 1030
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 1250,
+   "notes": {
+    "matched": 61,
+    "referenceUnmatched": 21,
+    "outputUnmatched": 21
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 wavetable step(s) switch the gate off, which a waveform macro cannot do; the gate follows the note."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 1,
+    "message": "The module runs at 50.124 ticks per second (the frame rate is 50.125) so that a row of 6 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
+   }
+  ]
+ },
+ "midi:title-fanfare -> prg": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 2,
+    "message": "TABLE-CUT: A wavetable needs 6 frames but only 4 are available before the next attack or the note end; lengthen the note or shorten the table (at bar 4 v3) | HR-GAP: Stagger attacks or hold one voice with legato so the mix is never silent at once (2 times, first at bar 2)"
+   }
+  ]
+ },
+ "midi:title-fanfare -> events": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   }
+  ]
+ },
+ "midi:title-fanfare -> basic": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "basic.modulation.dropped",
+    "severity": "lost",
+    "count": 21,
+    "message": "21 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
+   },
+   {
+    "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 10,
+    "message": "10 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.jiffy",
+    "severity": "approx",
+    "count": 53,
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 43 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 67 gate-offs shortly before the next note of a voice are written together with that note."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.dense",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 event are too dense for BASIC V2 and are delayed by more than 25 ms, at most 43 ms (predicted). --voices 2 or 1 writes fewer registers."
+   }
+  ]
+ },
+ "midi:title-fanfare -> cheesecutter": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.824,
+    "compared": 1250
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1030
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 1250,
+   "notes": {
+    "matched": 61,
+    "referenceUnmatched": 21,
+    "outputUnmatched": 21
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "midi:title-fanfare -> sf2": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.824,
+    "compared": 1250
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1030
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 1250,
+   "notes": {
+    "matched": 61,
+    "referenceUnmatched": 21,
+    "outputUnmatched": 21
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "midi:title-fanfare -> sidwizard": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.904,
+    "compared": 1140
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1030
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 1140,
+   "notes": {
+    "matched": 61,
+    "referenceUnmatched": 21,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "voices.dropped",
+    "severity": "lost",
+    "count": 22,
+    "message": "22 notes of 2 source part(s) do not fit in 3 voices and are not imported (Trombone: 14 notes; Contrabass: 8 notes)."
+   },
+   {
+    "stage": "write",
+    "code": "notes.drums",
+    "severity": "lost",
+    "count": 1,
+    "message": "Drum voices (v3) are not exported: SID-Wizard drums are instruments, which this export does not build from SIDSource kits."
+   },
+   {
+    "stage": "write",
+    "code": "expression.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Note velocities (6 distinct values) are not exported; the module plays at full volume."
+   }
+  ]
+ }
+}

@@ -1,0 +1,83 @@
+name: Bug report
+description: Something does not work, sounds wrong or is documented wrongly
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. A short score that shows it is the most useful thing you can add.
+
+        Please attach only music that you wrote or may share. Do not attach commercial or third-party tunes.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is affected?
+      options:
+        - A tune sounds wrong
+        - The sidsource command
+        - The TypeScript library
+        - Import or export (MIDI, MusicXML, tracker formats)
+        - Analysis or reconstruction of SID files
+        - The website or the User's Guide in the browser
+        - Documentation
+        - 6502-toolkit (assembler and disassembler)
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: |
+        What happened:
+        What I expected:
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran, or what you clicked, with the full error message.
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+
+  - type: textarea
+    id: score
+    attributes:
+      label: Score
+      description: The smallest score that shows the problem. Write "n/a" if no score is involved.
+      render: yaml
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `npx sidsource --version`, or "website".
+      placeholder: "e.g. 0.18.1"
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: "e.g. Ubuntu 24.04, Node.js 22.12; or Windows 11, Firefox"
+    validations:
+      required: true
+
+  - type: input
+    id: playback
+    attributes:
+      label: Where did you play it? (if it is about sound)
+      placeholder: "e.g. sidsource play, VICE 3.9 (6581), C64 with 8580, Ultimate 64"
+    validations:
+      required: false

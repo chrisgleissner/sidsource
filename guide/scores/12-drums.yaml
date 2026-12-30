@@ -1,0 +1,52 @@
+# Accepted lint: DIGI-SHARED. The samples and the notes use one SID, on purpose.
+# Accepted lint: HR-GAP. The voices restart together, as a machine does.
+# Drums from samples: they leave all three voices free.
+sidsource: 1.8
+title: "The Workshop"
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  whistle: { waveform: pulse, pulse_width: 0.35, adsr: [1, 8, 9, 6],
+             vibrato: { depth: 0.25, rate: 6, delay: 12 } }
+  belt: { waveform: saw, adsr: [0, 7, 6, 3], gate_off: 3 }
+#[show defs
+samples:
+  rate: 6000
+  defs:
+    kick:  { kit: kick }
+    snare: { kit: snare }
+    anvil: { kit: hat }
+kit: { k: "sample:kick", s: "sample:snare", x: "sample:anvil" }
+#]
+voices:
+  - id: 1
+    instrument: whistle
+    patterns:
+      tune:
+        length: 0.5
+        groove:
+          - "D5 - F5 D5 A5 ~ G5 F5 |"
+          - "E5 - C5 E5 G5 ~ ~ - |"
+          - "D5 - F5 D5 A5 ~ B5 C6 |"
+          - "B5 ~ G5 ~ A5 ~ ~ - |"
+  - id: 2
+    instrument: belt
+    patterns:
+      belt:
+        length: 0.5
+        groove:
+          - "D2 D3 D2 C3 D2 D3 A2 C3 |"
+          - "C2 C3 C2 A#2 C2 C3 G2 B2 |"
+          - "D2 D3 D2 C3 D2 D3 A2 C3 |"
+          - "G1 G2 G1 D2 A1 A2 E2 C#2 |"
+#[show voice
+  - { id: d1, digi: sid1, patterns: {
+      beat: { length: 0.5, drums: { steps: "k.s.kks." } },
+      busy: { length: 0.25, drums: { steps: "k.x.s.x.k.x.ssxx" } } } }
+#]
+timeline:
+  - { bars: 4, layers: { d1: beat } }
+  - { bars: 4, layers: { d1: beat, v2: belt } }
+  - { bars: 4, layers: { d1: beat, v1: tune, v2: belt } }
+  - { bars: 4, layers: { d1: busy, v1: "tune+0", v2: belt } }
+end: { hold_beats: 1 }

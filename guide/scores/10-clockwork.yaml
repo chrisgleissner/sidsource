@@ -1,0 +1,83 @@
+# Accepted lint: HR-GAP. The mechanism ticks: every voice restarts on the beat.
+# Clockwork complete: a bell with a tick, figures that breathe, and a base.
+sidsource: 1.8
+title: "Clockwork"
+tempo: 150.37
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+tables:
+  wavetable:
+    minor: { loop: 0, steps: [{ note: "+0", frames: 3 },
+             { note: "+3", frames: 3 }, { note: "+7", frames: 3 },
+             { note: "+12", frames: 3 }] }
+    major: { loop: 0, steps: [{ note: "+0", frames: 3 },
+             { note: "+4", frames: 3 }, { note: "+7", frames: 3 },
+             { note: "+12", frames: 3 }] }
+  pulsetable:
+    breathe: { reset: false, loop: 1, steps: [{ set: 0.3 },
+               { add: 12, frames: 90 }, { add: -12, frames: 90 }] }
+instruments:
+#[show
+  chime:
+    waveform: tri
+    adsr: [0, 9, 3, 9]
+    wavetable:                      # a bright tick, then the bell
+      - { wave: noise, note: A7 }
+      - { wave: pulse, note: "+12" }
+      - { wave: tri, note: "+0" }
+#]
+  wheel: { waveform: pulse, adsr: [0, 6, 2, 4],
+           pulsetable: { use: breathe },
+           wavetable: { use: minor } }
+  cog:   { waveform: pulse, adsr: [0, 6, 2, 4],
+           pulsetable: { use: breathe },
+           wavetable: { use: major } }
+  spring: { waveform: pulse, pulse_width: 0.25, adsr: [0, 7, 7, 3], gate_off: 3 }
+kit: { k: "lib:kick", h: "lib:hat" }
+voices:
+  - id: 1
+    instrument: chime
+    patterns:
+      tune:
+        length: 0.5
+        groove:
+          - "D5 ~ G5 ~ A#5 ~ A5 G5 |"
+          - "G5 ~ D#5 ~ A#4 ~ ~ ~ |"
+          - "C5 ~ D#5 ~ G5 F5 D#5 ~ |"
+          - "F#5 ~ ~ ~ D5 ~ ~ - |"
+          - "D5 ~ G5 ~ A#5 ~ C6 D6 |"
+          - "D6 ~ A#5 ~ F5 ~ ~ ~ |"
+          - "D#6 ~ D6 C6 A#5 ~ A5 ~ |"
+          - "A5 ~ F#5 ~ D5 ~ ~ - |"
+  - id: 2
+    patterns:
+      train:
+        length: 1
+        groove:
+          - "G3@wheel G3@wheel G3@wheel G3@wheel |"
+          - "D#3@cog D#3@cog D#3@cog D#3@cog |"
+          - "C3@wheel C3@wheel C3@wheel C3@wheel |"
+          - "D3@cog D3@cog D3@cog D3@cog |"
+          - "G3@wheel G3@wheel G3@wheel G3@wheel |"
+          - "A#2@cog A#2@cog A#2@cog A#2@cog |"
+          - "C3@wheel C3@wheel C3@wheel C3@wheel |"
+          - "D3@cog D3@cog D3@cog D3@cog |"
+  - id: 3
+    instrument: spring
+    patterns:
+      base:
+        length: 0.5
+        groove:
+          - "k&G1 G2 h G2 k&G1 G2 h D2 |"
+          - "k&D#1 D#2 h D#2 k&D#1 D#2 h A#1 |"
+          - "k&C1 C2 h C2 k&C1 C2 h G1 |"
+          - "k&D1 D2 h D2 k&D1 D2 h A1 |"
+          - "k&G1 G2 h G2 k&G1 G2 h D2 |"
+          - "k&A#1 A#2 h A#2 k&A#1 A#2 h F2 |"
+          - "k&C1 C2 h C2 k&C1 C2 h G1 |"
+          - "k&D1 D2 h D2 k&D1 D2 h F#2 |"
+timeline:
+  - { bars: 8, levels: { v2: mf }, layers: { v2: train } }
+  - { bars: 8, levels: { v2: mf }, layers: { v2: train, v3: base } }
+  - { bars: 8, levels: { v2: mp }, layers: { v1: tune, v2: train, v3: base } }
+  - { bars: 8, levels: { v2: mf }, layers: { v1: tune, v2: train, v3: base } }
+end: { hold_beats: 2 }

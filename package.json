@@ -1,39 +1,50 @@
 {
-  "name": "sidwave-monorepo",
+  "name": "sidsource-monorepo",
   "private": true,
   "version": "0.0.0",
-  "description": "Workspace root of the SIDWave repository: packages sidwave and 6502-toolkit",
+  "description": "Workspace root of the SIDSource repository: packages sidsource and 6502-toolkit",
   "type": "module",
   "author": "Christian Gleissner",
   "workspaces": [
-    "sidwave",
+    "sidsource",
     "6502-toolkit"
   ],
   "engines": {
     "node": ">=22.12"
   },
   "scripts": {
-    "build": "tsc -b 6502-toolkit sidwave",
+    "build": "tsc -b 6502-toolkit sidsource",
+    "guide": "node guide/build.mjs",
     "test": "npm run build && npm run test --workspaces",
     "test:bun": "npm run build && npm run test:bun --workspaces",
     "coverage": "npm run build && node scripts/run-package-coverage.mjs",
     "pack": "npm run build && node --eval \"import('node:fs').then((fs) => fs.mkdirSync('artifacts', { recursive: true }))\" && npm pack --workspaces --pack-destination ./artifacts",
     "check:consumer": "node scripts/check-consumer.mjs",
     "check:types": "node scripts/check-types-consumer.mjs",
-    "check:fresh-clone": "node scripts/check-fresh-clone.mjs"
+    "check:fresh-clone": "node scripts/check-fresh-clone.mjs",
+    "build:site": "npm run build && node site/build.mjs",
+    "serve:site": "node site/serve.mjs",
+    "test:site": "playwright test -c site/playwright.config.mjs",
+    "record:site": "node site/record.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.0",
     "@types/node": "^25.9.5",
+    "buffer": "6.0.3",
     "c8": "^12.0.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.2",
+    "fonteditor-core": "2.6.3",
+    "parse5": "7.3.0",
     "tsx": "^4.23.11",
     "typescript": "^6.0.3"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chrisgleissner/sidwave.git"
+    "url": "git+https://github.com/chrisgleissner/sidsource.git"
   },
-  "homepage": "https://github.com/chrisgleissner/sidwave#readme",
+  "homepage": "https://github.com/chrisgleissner/sidsource#readme",
   "bugs": {
-    "url": "https://github.com/chrisgleissner/sidwave/issues"
+    "url": "https://github.com/chrisgleissner/sidsource/issues"
   }
 }

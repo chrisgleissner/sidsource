@@ -1,0 +1,51 @@
+# Chapter 4: eight bars, an opening and an answer.
+sidsource: 1.8
+title: "Lantern Road"
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+voices:
+  - id: 1
+    patterns:
+      first:
+        length: 0.5
+        groove:
+          - "E5 ~ ~ A4 C5 ~ B4 A4 |"
+          - "A4 ~ F4 ~ C5 ~ ~ ~ |"
+          - "G4 ~ ~ C5 E5 ~ D5 C5 |"
+          - "D5 ~ B4 ~ G4 ~ ~ -"
+#[show 1
+      second:
+        length: 0.5
+        groove:
+          - "E5 ~ ~ A4 C5 ~ B4 C5 |"
+          - "F5 ~ E5 ~ C5 ~ A4 ~ |"
+          - "D5 ~ ~ F5 E5 ~ D5 C5 |"
+          - "B4 ~ G#4 ~ E4 ~ ~ -"
+#]
+  - id: 2
+    waveform: saw
+    patterns:
+      low:
+        length: 0.5
+        groove:
+          - "A2 ~ A3 A2 - A2 E3 A2 |"
+          - "F2 ~ F3 F2 - F2 C3 F2 |"
+          - "C3 ~ C4 C3 - C3 G2 C3 |"
+          - "G2 ~ G3 G2 - G2 D3 B2"
+#[show 2
+      down:
+        length: 0.5
+        groove:
+          - "A2 ~ A3 A2 - A2 E3 A2 |"
+          - "F2 ~ F3 F2 - F2 C3 F2 |"
+          - "D3 ~ D4 D3 - D3 A2 D3 |"
+          - "E2 ~ E3 E2 - E2 B2 G#2"
+#]
+#[show 3
+sections:
+  opening: { bars: 4, level: mf,
+             layers: { v1: first, v2: low } }
+  answer:  { bars: 4, level: ff,
+             layers: { v1: second, v2: down } }
+timeline: [opening, answer]
+#]

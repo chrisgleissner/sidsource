@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Measures CPU time (process.cpuUsage) and wall time of the SIDWave operations on every bundled example and on
+// Measures CPU time (process.cpuUsage) and wall time of the SIDSource operations on every bundled example and on
 // representative large synthetic inputs. Each operation runs once cold (reported as `cold`), then five times warm;
 // the report holds the median of the five warm runs. Requires a build (`npm run build`).
 //
@@ -11,18 +11,18 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const pkg = resolve(process.argv.includes("--dist") ? process.argv[process.argv.indexOf("--dist") + 1] : join(root, "sidwave", "dist"));
+const pkg = resolve(process.argv.includes("--dist") ? process.argv[process.argv.indexOf("--dist") + 1] : join(root, "sidsource", "dist"));
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const value = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
 const filter = value("--filter", "");
 const runs = Number(value("--runs", "5"));
-const outFile = value("--out", join(homedir(), ".c64bridge", "sidwave-standalone", "perf", `bench-${new Date().toISOString().replace(/[:.]/g, "-")}.json`));
+const outFile = value("--out", join(homedir(), ".c64bridge", "sidsource-standalone", "perf", `bench-${new Date().toISOString().replace(/[:.]/g, "-")}.json`));
 
 const sw = await import(`${pkg}/index.js`);
-const { parseSidwave, compileSidwaveToPrg, compileSidwaveToSid, lintSidwave, SIDWAVE_EXAMPLES, readSidwaveExample } = sw;
-const { compileSidwave } = await import(`${pkg}/sidwaveGame.js`);
-const { formatSidwave, diffSidwave, mergeSidwave } = await import(`${pkg}/format/sidwaveFormat.js`);
+const { parseSidSource, compileSidSourceToPrg, compileSidSourceToSid, lintSidSource, SIDSOURCE_EXAMPLES, readSidSourceExample } = sw;
+const { compileSidSource } = await import(`${pkg}/sidSourceGame.js`);
+const { formatSidSource, diffSidSource, mergeSidSource } = await import(`${pkg}/format/sidSourceFormat.js`);
 const { transpose } = await import(`${pkg}/transform/index.js`);
 const { runCli } = await import(`${pkg}/cli.js`);
 const { compareTraces } = await import(`${pkg}/verify/index.js`);
@@ -30,9 +30,9 @@ const { compareAudioA1, loadA1Rules } = await import(`${pkg}/verify/a1.js`);
 const { buildIr } = await import(`${pkg}/reconstruct/ir.js`);
 const { fdiff } = await import(`${pkg}/reconstruct/fdiff.js`);
 const { traceFeatures, extractFeatures } = await import(`${pkg}/reconstruct/features.js`);
-const { analyse, expectedSchedule } = await import(`${pkg}/audio/sidwaveFidelity.js`);
-const { analyseQuality } = await import(`${pkg}/audio/sidwaveQuality.js`);
-const { compareToReference } = await import(`${pkg}/audio/sidwaveSimilarity.js`);
+const { analyse, expectedSchedule } = await import(`${pkg}/audio/sidSourceFidelity.js`);
+const { analyseQuality } = await import(`${pkg}/audio/sidSourceQuality.js`);
+const { compareToReference } = await import(`${pkg}/audio/sidSourceSimilarity.js`);
 const toolkit = await import(resolve(root, "6502-toolkit", "dist", "index.js"));
 
 const results = [];
@@ -71,27 +71,27 @@ async function measureAsync(name, fn) {
 }
 
 // ---- scores ----------------------------------------------------------------------------------------------------
-const all = [...SIDWAVE_EXAMPLES.map((e) => e.name), "fuer_elise"];
+const all = [...SIDSOURCE_EXAMPLES.map((e) => e.name), "fuer_elise"];
 const names = value("--examples", "") ? value("--examples", "").split(",") : all;
 for (const name of names) {
-  const text = readSidwaveExample(name);
-  const doc = parseSidwave(text);
-  measure(`parse/${name}`, () => parseSidwave(text));
-  measure(`lint/${name}`, () => lintSidwave(doc));
-  measure(`compilePrg/${name}`, () => compileSidwaveToPrg(doc));
-  measure(`parse+compilePrg/${name}`, () => compileSidwaveToPrg(parseSidwave(text)));
-  const prg = compileSidwaveToPrg(doc);
-  measure(`compileSid/${name}`, () => compileSidwaveToSid(doc, prg.prg, { initAddress: prg.initAddress, playAddress: prg.playAddress }));
-  measure(`format/${name}`, () => formatSidwave(text));
+  const text = readSidSourceExample(name);
+  const doc = parseSidSource(text);
+  measure(`parse/${name}`, () => parseSidSource(text));
+  measure(`lint/${name}`, () => lintSidSource(doc));
+  measure(`compilePrg/${name}`, () => compileSidSourceToPrg(doc));
+  measure(`parse+compilePrg/${name}`, () => compileSidSourceToPrg(parseSidSource(text)));
+  const prg = compileSidSourceToPrg(doc);
+  measure(`compileSid/${name}`, () => compileSidSourceToSid(doc, prg.prg, { initAddress: prg.initAddress, playAddress: prg.playAddress }));
+  measure(`format/${name}`, () => formatSidSource(text));
   const shifted = transpose(text, { semitones: 1, validate: false }).text;
   measure(`transpose/${name}`, () => transpose(text, { semitones: 1, validate: false }));
-  measure(`diff/${name}`, () => diffSidwave(text, shifted));
-  measure(`merge/${name}`, () => mergeSidwave(text, shifted, text));
+  measure(`diff/${name}`, () => diffSidSource(text, shifted));
+  measure(`merge/${name}`, () => mergeSidSource(text, shifted, text));
   // The authoring commands in the process (file reads and writes included, node start-up not).
   {
-    const dir = mkdtempSync(join(tmpdir(), "sidwave-bench-"));
+    const dir = mkdtempSync(join(tmpdir(), "sidsource-bench-"));
     const put = (file, content) => { writeFileSync(join(dir, file), content); return file; };
-    const a = put("a.yaml", text), b = put("b.yaml", shifted), formatted = put("f.yaml", formatSidwave(text));
+    const a = put("a.yaml", text), b = put("b.yaml", shifted), formatted = put("f.yaml", formatSidSource(text));
     const cli = (...argv) => { runCli(argv, { cwd: dir, out() {}, err() {}, outBytes() {} }); };
     measure(`cli.format/${name}`, () => cli("format", formatted, "--check"));
     measure(`cli.diff/${name}`, () => cli("diff", a, b));
@@ -103,7 +103,7 @@ for (const name of names) {
     rmSync(dir, { recursive: true, force: true });
   }
   if (name !== "fuer_elise" && !name.startsWith("game_")) {
-    measure(`gameBuild/${name}`, () => compileSidwave(doc, { target: "game", origin: 0x1000, symbols: ["acme", "json"] }));
+    measure(`gameBuild/${name}`, () => compileSidSource(doc, { target: "game", origin: 0x1000, symbols: ["acme", "json"] }));
   }
 }
 
@@ -111,8 +111,8 @@ for (const name of names) {
 {
   const { convert } = await import(`${pkg}/interchange/convert.js`);
   const { readFileSync } = await import("node:fs");
-  const fixtures = join(root, "sidwave", "test", "fixtures", "convert");
-  const score = (n) => new TextEncoder().encode(readSidwaveExample(n));
+  const fixtures = join(root, "sidsource", "test", "fixtures", "convert");
+  const score = (n) => new TextEncoder().encode(readSidSourceExample(n));
   const jobs = [
     ["convert/chiptune_drive.yaml->midi", score("chiptune_drive"), "midi"],
     ["convert/chiptune_drive.yaml->goattracker", score("chiptune_drive"), "goattracker"],
@@ -126,7 +126,7 @@ for (const name of names) {
 
 // ---- generate (composer 2 and the original generator) and the command ------------------------------------------
 {
-  const dir = mkdtempSync(join(tmpdir(), "sidwave-bench-"));
+  const dir = mkdtempSync(join(tmpdir(), "sidsource-bench-"));
   const cli = (...argv) => { runCli(argv, { cwd: dir, out() {}, err() {}, outBytes() {} }); };
   measure("cli.generate/composer2", () => cli("generate", "--seed", "3"));
   measure("cli.generate/composer1", () => cli("generate", "--composer", "1", "--seed", "3"));
@@ -136,9 +136,9 @@ for (const name of names) {
 
 // ---- SID file, songlengths ------------------------------------------------------------------------------------
 {
-  const doc = parseSidwave(readSidwaveExample("chiptune_drive"));
-  const prg = compileSidwaveToPrg(doc);
-  const sid = new Uint8Array(compileSidwaveToSid(doc, prg.prg, { initAddress: prg.initAddress, playAddress: prg.playAddress }).sid);
+  const doc = parseSidSource(readSidSourceExample("chiptune_drive"));
+  const prg = compileSidSourceToPrg(doc);
+  const sid = new Uint8Array(compileSidSourceToSid(doc, prg.prg, { initAddress: prg.initAddress, playAddress: prg.playAddress }).sid);
   measure("sidParse", () => sw.parseSidFile(sid));
   const parsed = sw.parseSidFile(sid);
   measure("sidMd5", () => sw.md5ForSonglengths(sid));
@@ -231,7 +231,7 @@ function syntheticPcm(seconds, seed = 3) {
   const stereo = (pcm) => { const l = new Float32Array(pcm.length), r = new Float32Array(pcm.length); for (let i = 0; i < pcm.length; i++) { l[i] = pcm[i] / 32768; r[i] = l[i] * 0.9; } return { left: l, right: r, sampleRate: 48000 }; };
   const p20 = syntheticPcm(20);
   const st = stereo(p20), st2 = stereo(syntheticPcm(20, 5));
-  const doc = parseSidwave(readSidwaveExample("chiptune_drive"));
+  const doc = parseSidSource(readSidSourceExample("chiptune_drive"));
   const schedule = expectedSchedule(doc);
   measure("expectedSchedule/chiptune_drive", () => expectedSchedule(doc));
   const inter = new Int16Array(p20.length * 2); for (let i = 0; i < p20.length; i++) { inter[2 * i] = p20[i]; inter[2 * i + 1] = p20[i]; }
@@ -242,17 +242,17 @@ function syntheticPcm(seconds, seed = 3) {
 
 // ---- generator ---------------------------------------------------------------------------------------------------
 for (const style of ["chiptune", "funk"]) {
-  measure(`generate/${style}`, () => sw.generateSidwave({ root: "C3", style, seed: 65, preset: "classic", system: "PAL" }));
+  measure(`generate/${style}`, () => sw.generateSidSource({ root: "C3", style, seed: 65, preset: "classic", system: "PAL" }));
 }
 
 // ---- 6502 toolkit and emulator ---------------------------------------------------------------------------------
 {
-  const doc = parseSidwave(readSidwaveExample("chiptune_drive"));
-  const prg = compileSidwaveToPrg(doc);
+  const doc = parseSidSource(readSidSourceExample("chiptune_drive"));
+  const prg = compileSidSourceToPrg(doc);
   const bytes = prg.prg.subarray(2);
   measure("disassemble/prg", () => toolkit.disassemble(bytes, 0x0801, bytes.length));
-  const asm = readFileSync(join(root, "sidwave", "examples", "game", "raster_bars.asm"), "utf8");
-  measure("assemble/raster_bars", () => toolkit.assemblyToPrg(asm, { resolveInclude: (p) => readFileSync(join(root, "sidwave", "examples", "game", p), "utf8") }));
+  const asm = readFileSync(join(root, "sidsource", "examples", "game", "raster_bars.asm"), "utf8");
+  measure("assemble/raster_bars", () => toolkit.assemblyToPrg(asm, { resolveInclude: (p) => readFileSync(join(root, "sidsource", "examples", "game", p), "utf8") }));
   const big = Array.from({ length: 4000 }, (_, i) => `l${i}: lda #$${(i & 255).toString(16).padStart(2, "0")}\n sta $d020\n jmp l${(i + 1) % 4000}\n`).join("");
   measure("assemble/12k-lines", () => toolkit.assemblyToPrg(`* = $1000\n${big}`), { warmRuns: 3 });
 }
@@ -261,9 +261,9 @@ for (const style of ["chiptune", "funk"]) {
 if (!flag("--no-engine")) {
   try {
     const { createLibsidplayfpEngine } = await import(`${pkg}/engine/libsidplayfp.js`);
-    const doc = parseSidwave(readSidwaveExample("chiptune_drive"));
-    const prg = compileSidwaveToPrg(doc);
-    const sid = new Uint8Array(compileSidwaveToSid(doc, prg.prg, { initAddress: prg.initAddress, playAddress: prg.playAddress }).sid);
+    const doc = parseSidSource(readSidSourceExample("chiptune_drive"));
+    const prg = compileSidSourceToPrg(doc);
+    const sid = new Uint8Array(compileSidSourceToSid(doc, prg.prg, { initAddress: prg.initAddress, playAddress: prg.playAddress }).sid);
     const engine = createLibsidplayfpEngine({ emulation: "sidlite" });
     await measureAsync("engineRender/30s", () => engine.render({ sid, seconds: 30, sampleRate: 48000, channels: 1 }));
     await measureAsync("engineTrace/30s", () => engine.trace({ sid, seconds: 30 }));
@@ -277,7 +277,7 @@ if (!flag("--no-engine")) {
 // ---- CLI cold start (new process per sample) -------------------------------------------------------------------
 if (!flag("--no-cli")) {
   const bin = join(pkg, "bin.js");
-  const file = join(root, "sidwave", "data", "sound", "examples", "chiptune_drive.yaml");
+  const file = join(root, "sidsource", "data", "sound", "examples", "chiptune_drive.yaml");
   for (const [label, argv] of [["validate", ["validate", file]], ["compile", ["compile", file, "-o", "-"]], ["lint", ["lint", file]], ["help", ["--help"]],
     ["format", ["format", file, "--check"]], ["diff", ["diff", file, file]], ["transform", ["transform", file, "--tempo", "99"]],
     ["merge", ["merge", file, file, file]], ["generate", ["generate", "--seed", "3"]]]) {

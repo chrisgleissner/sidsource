@@ -8,16 +8,17 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const REPO_URL = "https://github.com/chrisgleissner/sidwave";
-const PACKAGES = ["6502-toolkit", "sidwave"];
+const REPO_URL = "https://github.com/chrisgleissner/sidsource";
+const PACKAGES = ["6502-toolkit", "sidsource"];
+const HISTORICAL_PACKAGE = "sidwave";
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/;
 
 export function parseTag(tag) {
   const at = tag.indexOf("@");
   const pkg = at < 0 ? "" : tag.slice(0, at);
   const version = at < 0 ? "" : tag.slice(at + 1);
-  if (!PACKAGES.includes(pkg) || !SEMVER.test(version)) throw new Error(`not a release tag: ${tag}`);
-  return { pkg, version };
+  if ((!PACKAGES.includes(pkg) && pkg !== HISTORICAL_PACKAGE) || !SEMVER.test(version)) throw new Error(`not a release tag: ${tag}`);
+  return { pkg: pkg === HISTORICAL_PACKAGE ? "sidsource" : pkg, version };
 }
 
 function compareVersions(a, b) {
@@ -40,14 +41,15 @@ export function previousTag(tag, existingTags) {
   const candidates = [];
   for (const t of existingTags) {
     try {
-      const parsed = parseTag(t.trim());
-      if (parsed.pkg === pkg && compareVersions(parsed.version, version) < 0) candidates.push(parsed);
+      const name = t.trim();
+      const parsed = parseTag(name);
+      if (parsed.pkg === pkg && compareVersions(parsed.version, version) < 0) candidates.push({ ...parsed, name });
     } catch {
       // not a release tag of any package
     }
   }
   candidates.sort((a, b) => compareVersions(b.version, a.version));
-  return candidates.length > 0 ? `${pkg}@${candidates[0].version}` : undefined;
+  return candidates[0]?.name;
 }
 
 /** The body of the "## <version>" section of a changelog, without the heading, or undefined. */

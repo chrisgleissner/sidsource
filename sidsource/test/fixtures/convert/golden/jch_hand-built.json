@@ -1,0 +1,1059 @@
+{
+ "jch:hand-built -> sidsource": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 249
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 129
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 249,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   }
+  ]
+ },
+ "jch:hand-built -> sid": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 2,
+    "message": "FLAT: Estimated loudness varies by 0.0 dB; set section level or volume to build and release (at bar 1) | TEMPO-GRID: A sixteenth lasts 5.63 calls; use tempo 150.37 or 125.31 for an exact grid (at song tempo)"
+   }
+  ]
+ },
+ "jch:hand-built -> midi": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.944,
+    "compared": 252
+   },
+   "pulse": {
+    "agreement": 0.916,
+    "compared": 131
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 252,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 3,
+    "message": "2 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+   }
+  ]
+ },
+ "jch:hand-built -> musicxml": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.944,
+    "compared": 252
+   },
+   "pulse": {
+    "agreement": 0.916,
+    "compared": 131
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 252,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 3,
+    "message": "2 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend, glides, slides and vibrato are not written."
+   },
+   {
+    "stage": "write",
+    "code": "notation.durations",
+    "severity": "info",
+    "count": 1,
+    "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   }
+  ]
+ },
+ "jch:hand-built -> goattracker": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.647,
+    "compared": 309
+   },
+   "pulse": {
+    "agreement": 0.642,
+    "compared": 165
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 309,
+   "notes": {
+    "matched": 19,
+    "referenceUnmatched": 5,
+    "outputUnmatched": 5
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Some note starts or ends are not on a row of 4 rows per beat; they move by up to one call."
+   },
+   {
+    "stage": "write",
+    "code": "vibrato.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "A vibrato of ±0.601053 semitones at 3.328583 Hz plays as ±0.5 semitones at 3.13 Hz (GoatTracker vibrato turns after a whole number of calls and moves by a power-of-two fraction of a semitone)."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Glides, portamento and pitch slides are exported as portamento commands over whole rows."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "info",
+    "count": 1,
+    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+   }
+  ]
+ },
+ "jch:hand-built -> furnace": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.865,
+    "compared": 259
+   },
+   "pulse": {
+    "agreement": 0.971,
+    "compared": 136
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 259,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 2,
+    "message": "Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "jch:hand-built -> wav": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "audio.rendered",
+    "severity": "lost",
+    "count": 1,
+    "message": "The score is rendered to 1 s of audio; no notes, instruments or tempo remain in the file."
+   }
+  ]
+ },
+ "jch:hand-built -> prg": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 2,
+    "message": "FLAT: Estimated loudness varies by 0.0 dB; set section level or volume to build and release (at bar 1) | TEMPO-GRID: A sixteenth lasts 5.63 calls; use tempo 150.37 or 125.31 for an exact grid (at song tempo)"
+   }
+  ]
+ },
+ "jch:hand-built -> events": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 3,
+    "message": "2 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   }
+  ]
+ },
+ "jch:hand-built -> basic": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "basic.modulation.dropped",
+    "severity": "lost",
+    "count": 16,
+    "message": "16 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
+   },
+   {
+    "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 12,
+    "message": "12 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.jiffy",
+    "severity": "approx",
+    "count": 16,
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 8 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 14 gate-offs shortly before the next note of a voice are written together with that note."
+   }
+  ]
+ },
+ "jch:hand-built -> cheesecutter": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.946,
+    "compared": 258
+   },
+   "pulse": {
+    "agreement": 0.985,
+    "compared": 134
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 258,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 3,
+    "message": "2 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "2 glides and portamento notes are exported as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 2,
+    "message": "Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 4,
+    "message": "The beat is not a whole number of rows of whole frames: the song uses a speed list of 4 row lengths (4, 4, 3, 4 frames) with the mean 3.75 frames per row."
+   }
+  ]
+ },
+ "jch:hand-built -> sf2": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.93,
+    "compared": 256
+   },
+   "pulse": {
+    "agreement": 0.992,
+    "compared": 133
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 256,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 3,
+    "message": "2 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "2 glides and portamento notes are exported as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 4,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 4 row lengths (4, 4, 3, 4 frames) with the mean 3.75 frames per row."
+   }
+  ]
+ },
+ "jch:hand-built -> sidwizard": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.968,
+    "compared": 249
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 129
+   },
+   "cutoff": {
+    "agreement": null,
+    "compared": 0
+   },
+   "calls": 249,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 3,
+    "message": "2 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 1,
+    "message": "1 tempo change(s) are written as tempo commands at the start of a pattern on every track."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 4,
+    "message": "4 notes carry bends, chord arpeggios, legato or an early gate-off that SID-Wizard rows of this export do not express."
+   },
+   {
+    "stage": "write",
+    "code": "expression.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Note velocities (2 distinct values) are not exported; the module plays at full volume."
+   }
+  ]
+ },
+ "jch:hand-built -> vice-dump": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "jch.speed-command",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.approx",
+    "severity": "approx",
+    "count": 4,
+    "message": "Command \"vibrato\" (2 uses) is imported approximately. | Command \"portamento\" (2 uses) is imported approximately."
+   },
+   {
+    "stage": "read",
+    "code": "jch.command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "Command \"set AD and SR\" (2 uses) is not imported."
+   },
+   {
+    "stage": "read",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "order list 3 is empty"
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "trace.cycles",
+    "severity": "info",
+    "count": 1,
+    "message": "Cycle numbers are those of SIDSource's engine; a real VICE run of the same SID file starts with its own power-on delay."
+   }
+  ]
+ }
+}

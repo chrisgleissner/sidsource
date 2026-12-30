@@ -12,7 +12,7 @@
  *
  *   node scripts/run-package-coverage.mjs [package-dir ...]   default: every package directory next to scripts/
  *
- * This file lives in packages/scripts. packages/ is the root of the standalone sidwave repository, so the
+ * This file lives in packages/scripts. packages/ is the root of the standalone sidsource repository, so the
  * script only refers to its own parent directory and works in c64bridge and in the standalone repository.
  */
 import fs from "node:fs";
