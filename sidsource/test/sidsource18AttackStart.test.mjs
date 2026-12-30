@@ -30,6 +30,7 @@ async function attacks(doc) {
 }
 
 test("every attack rate from 0 to 5 begins within 2 ms after releases 0 to 15", { timeout: 60_000 }, async () => {
+  assert.doesNotThrow(() => score(true));
   const starts = await attacks(score(true));
   assert.ok(starts.length >= 192, `only ${starts.length} attacks`);
   assert.ok(starts.every(({ wait }) => wait < PAL * 0.002), JSON.stringify(starts.filter(({ wait }) => wait >= PAL * 0.002).slice(0, 10)));
