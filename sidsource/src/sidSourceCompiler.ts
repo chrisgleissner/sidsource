@@ -1548,6 +1548,8 @@ export interface Arrangement {
   totalFrames: number;
   system: SystemMode;
   instruments: Instrument[];
+  /** Authored instrument names that contribute to each arranged instrument. Diagnostic metadata; not emitted to the player. */
+  instrumentNames?: string[][];
   /** `loop` (tracks): this voice's own stream length and loop target, in player calls. */
   voices: Array<{ notes: ArrangedNote[]; events: StreamEvent[]; loop?: { total: number; frame: number; once?: boolean } }>;
   /** tracks: every voice loops on its own `voices[].loop`; `totalFrames` is the longest first pass. */
@@ -1647,11 +1649,15 @@ export function createInstrumentPool(limit = 63) {
   const instruments: Instrument[] = [{ ad: 0, sr: 0, wave: 0, pw: 0, pwStep: 0, pwMin: 0, pwMax: 0, vibUp: [0, 0], vibDown: [0, 0], vibRate: 0, vibDelay: 0, arp: [], arpSpeed: 0, slideSemis: 0, slideSpeed: 0, slideRecip: 0, filter: 0 }];
   const instKeys = new Map<string, number>();
   const instObjects = new WeakMap<Instrument, number>();
+  const instrumentNames: string[][] = instruments.map(() => []);
+  const rememberName = (index: number, name?: string) => {
+    if (name && !instrumentNames[index]!.includes(name)) instrumentNames[index]!.push(name);
+  };
   // Records exist from 1.8 on; there the limit counts what the player stores.
   const stored = limit > 255 ? new Set([playerInstrumentKey(instruments[0]!)]) : undefined;
-  const instIndex = (inst: Instrument): number => {
+  const instIndex = (inst: Instrument, name?: string): number => {
     const cached = instObjects.get(inst);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) { rememberName(cached, name); return cached; }
     const key = JSON.stringify(inst);
     let idx = instKeys.get(key);
     if (idx === undefined) {
@@ -1659,9 +1665,11 @@ export function createInstrumentPool(limit = 63) {
       stored?.add(playerInstrumentKey(inst));
       if ((stored ? stored.size - 1 : idx) > limit) throw new SidSourceValidationError("$.voices", `more than ${limit} distinct voice/pattern/effect combinations; reuse patterns or effects`);
       instruments.push(inst);
+      instrumentNames.push([]);
       instKeys.set(key, idx);
     }
     instObjects.set(inst, idx);
+    rememberName(idx, name);
     return idx;
   };
 
@@ -1669,19 +1677,19 @@ export function createInstrumentPool(limit = 63) {
   // only on the base instrument and the replaced values, so it is memoised per base object instead of being rebuilt
   // and serialised for every note.
   const variants = new WeakMap<Instrument, Map<string, number>>();
-  const instVariant = (inst: Instrument, ad: number | undefined, sr: number, filter: number): number => {
+  const instVariant = (inst: Instrument, ad: number | undefined, sr: number, filter: number, name?: string): number => {
     let byKey = variants.get(inst);
     if (!byKey) { byKey = new Map(); variants.set(inst, byKey); }
     const key = `${ad}|${sr}|${filter}`;
     let idx = byKey.get(key);
     if (idx === undefined) {
-      idx = instIndex({ ...inst, ...(ad === undefined ? {} : { ad }), sr, filter });
+      idx = instIndex({ ...inst, ...(ad === undefined ? {} : { ad }), sr, filter }, name);
       byKey.set(key, idx);
     }
     return idx;
   };
 
-  return { instruments, instIndex, instVariant };
+  return { instruments, instrumentNames, instIndex, instVariant };
 }
 
 /** Maps every `center` voice to the channel of its paired SID on the other pan side. */
@@ -2126,7 +2134,7 @@ function checkDetunedPitch(midi: number, inst: Instrument, cents: number, system
 }
 
 function arrangeChip(
-  doc: ParsedSidSource, { instruments, instIndex }: ReturnType<typeof createInstrumentPool>,
+  doc: ParsedSidSource, { instruments, instrumentNames, instIndex }: ReturnType<typeof createInstrumentPool>,
   volume = 15, sidMod?: FilterModSpec, idByChannel?: ReadonlyMap<number, number>,
   clock?: TimelineClock, findings?: SidSourceFindings, sid?: ParsedSidSource["sids"][number], endTail = 0,
   emitStart = true,
@@ -2452,7 +2460,7 @@ function arrangeChip(
           }
           const arranged: ArrangedNote = {
             start: f0, end: f1, midi,
-            inst: legato ? effectiveInstrument(previous!) : instIndex(inst),
+        inst: legato ? effectiveInstrument(previous!) : instIndex(inst, instrumentName ?? `v${voiceId}`),
             legato,
             percussion,
             portamento, glideFrom, gateOff,
@@ -2609,6 +2617,7 @@ function arrangeChip(
     endTail: end && end.release ? Math.min(Math.ceil(tail), Math.ceil(4 * fps)) : 0,
     system,
     instruments,
+    instrumentNames,
     voices,
     filter: { base, sweep, stepFixed, resonance, mode, used: filterUsed },
   };
@@ -4537,6 +4546,12 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   game?: SidSourceGameLayout): string {
   const L: string[] = [];
   const insts = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
+  const instrumentNames = arr.compactColumns
+    ? playerInstruments(arr.instruments).numbers.reduce<string[][]>((stored, number, index) => {
+      for (const name of arr.instrumentNames?.[index] ?? []) if (!stored[number]!.includes(name)) stored[number]!.push(name);
+      return stored;
+    }, insts.map(() => []))
+    : insts.map((_, index) => [...(arr.instrumentNames?.[index] ?? [])]);
   const hasRestart = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.RESTART));
   const hasLegato = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes[0] === OP.LEGATO));
   const hasPortamento = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes.length > 2));
@@ -5075,13 +5090,19 @@ c_ret:
    */
   const paged: Array<[string, Set<string>, boolean]> = [];
   const pagedRows: string[] = [];
-  const tableLayout = <R>(prefix: string, name: string, tables: ReadonlyArray<readonly R[]>, groups: string[], maxPages = MAX_TABLE_PAGES) => {
+  const tableLayout = <R>(prefix: string, name: string, tables: ReadonlyArray<readonly R[]>, groups: string[], maxPages = MAX_TABLE_PAGES,
+    sourceTables: ReadonlyArray<readonly unknown[]> = tables) => {
     const plain = layOutTables(tables, groups);
     const wrapsAt = (starts: number[], count: number) => Array.from({ length: count }, (_, i) => Number(tables.some((table, t) => groups[t] === "wrap" && i >= starts[t]! && i < starts[t]! + table.length)));
     if (plain.rows.length <= TABLE_PAGE_STEPS) return { rows: plain.rows, starts: plain.starts, wraps: wrapsAt(plain.starts, plain.rows.length), tabCol: col };
     const { pages, page, starts } = layOutPages(tables, groups);
     if (pages.length > maxPages || pages.some((rows) => rows.length > TABLE_PAGE_STEPS)) {
-      throw new SidSourceValidationError("$.instruments", `${name} data exceeds ${maxPages * TABLE_PAGE_STEPS} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps`);
+      const largest = sourceTables.map((table, index) => ({
+        name: (instrumentNames[index]?.length ? [...instrumentNames[index]!].sort().join("/") : `instrument ${index + 1}`),
+        steps: table.length,
+      })).filter(({ steps }) => steps > 0).sort((a, b) => b.steps - a.steps || a.name.localeCompare(b.name)).slice(0, 5);
+      const detail = largest.length ? `; largest tables: ${largest.map(({ name: instrument, steps }) => `${instrument} (${steps} steps)`).join(", ")}` : "";
+      throw new SidSourceValidationError("$.instruments", `${name} data exceeds ${maxPages * TABLE_PAGE_STEPS} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps${detail}`);
     }
     const columns = new Set<string>();
     paged.push([prefix, columns, arr.tightPages || pagesNeedAdd(pages.length)]);
@@ -5119,7 +5140,7 @@ c_ret:
   type StoredRow = Partial<WaveRow> & Pick<WaveRow, "frames" | "setsWave"> & { number?: number; page?: number };
   const storedRows: StoredRow[][] = dictionary
     ? waveRows.map((rows, i) => rows.map(({ frames, setsWave }, k) => ({ number: dictionary.numbers[i]![k]!, page: dictionary.page[i]!, frames: timedWaves ? 0 : frames, setsWave }))) : waveRows;
-  const { rows: wt, starts: wtStart, tabCol: wtCol } = tableLayout("wt", "wavetable", storedRows, [], dictionary ? MAX_DICTIONARY_TABLE_PAGES : MAX_TABLE_PAGES);
+  const { rows: wt, starts: wtStart, tabCol: wtCol } = tableLayout("wt", "wavetable", storedRows, [], dictionary ? MAX_DICTIONARY_TABLE_PAGES : MAX_TABLE_PAGES, waveRows);
   if (hasWavetable) {
     col("i_wtst", wtStart);
     col("i_wtlen", insts.map((i) => i.wavetable?.length ?? 0));
@@ -5174,7 +5195,8 @@ c_ret:
     if (!enabled) continue;
     const tables = insts.map((inst) => inst[name]);
     if (pulses && prefix === "pt") {
-      const { starts, rows: numbers, tabCol } = tableLayout(prefix, name, pulses.numbers, [], MAX_DICTIONARY_TABLE_PAGES);
+      const { starts, rows: numbers, tabCol } = tableLayout(prefix, name, pulses.numbers, [], MAX_DICTIONARY_TABLE_PAGES,
+        tables.map((table) => table?.steps ?? []));
       col("i_ptst", starts);
       col("i_ptlen", tables.map((table) => table?.steps.length ?? 0));
       col("i_ptlp", tables.map((table) => table?.loop ?? 255));
@@ -5185,7 +5207,8 @@ c_ret:
       continue;
     }
     // A wrapping table never shares its steps with a clamping one: `pt_wrap` is a column of the steps.
-    const { rows: steps, starts, wraps, tabCol } = tableLayout(prefix, name, tables.map((table) => table?.steps ?? []), tables.map((table) => table?.wrap ? "wrap" : ""));
+    const { rows: steps, starts, wraps, tabCol } = tableLayout(prefix, name, tables.map((table) => table?.steps ?? []), tables.map((table) => table?.wrap ? "wrap" : ""),
+      MAX_TABLE_PAGES, tables.map((table) => table?.steps ?? []));
     col(`i_${prefix}st`, starts);
     col(`i_${prefix}len`, tables.map((table) => table?.steps.length ?? 0));
     col(`i_${prefix}lp`, tables.map((table) => table?.loop ?? 255));
