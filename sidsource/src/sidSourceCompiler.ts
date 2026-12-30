@@ -1075,6 +1075,9 @@ function checkGameLayout(layout: SidSourceGameLayout): void {
  * no KERNAL use. Returns the bytes and the facts the caller needs to measure and document them.
  */
 export function compileSidSourceGameImage(doc: ParsedSidSource, layout: SidSourceGameLayout, options: { loop?: boolean } = {}): SidSourceGameImage {
+  if (doc.player?.rasterLine !== undefined) {
+    throw new SidSourceValidationError("$.player.raster_line", "in a game the host controls the player call");
+  }
   checkGameLayout(layout);
   if (doc.samples) throw new SidSourceValidationError("$.samples", "CIA2 NMI digi samples need an installed interrupt and are not available in a game build");
   if (doc.sampler && doc.sampler.load !== "external") {
@@ -1275,6 +1278,9 @@ export interface SidSourceSidExport {
  * is compiled already and refuses a map that the format cannot address.
  */
 export function planSidSourceSidExport(doc: ParsedSidSource, options: SidExportOptions = {}, keepAddresses = false): SidSourceSidExport {
+  if (doc.player?.rasterLine !== undefined) {
+    throw new SidSourceValidationError("$.player.raster_line", "raster timing uses the PRG installer; export a PRG");
+  }
   validateSidSourcePsidMap(doc);
   const wanted = options.version ?? "auto";
   const fits = doc.sids.length <= 3 && doc.sids.some(({ address }) => address === SID_V5_PRIMARY);
@@ -1577,6 +1583,7 @@ export interface Arrangement {
   /** `player.steady_writes`: all registers of a call are written at the start of the next one. */
   steadyWrites?: boolean;
   fastIrq?: boolean;
+  rasterLine?: number;
   /** `player.gate_first`: the control register of a voice is written before its envelope. */
   gateFirst?: boolean | "release";
   /** `player.gate_last`: the control register of a voice is written behind its frequency and pulse width. */
@@ -1854,6 +1861,7 @@ function arrangeAll(doc: ParsedSidSource, endTail: number, onPart?: (part: Arran
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
     ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
     ...(doc.player?.fastIrq ? { fastIrq: true } : {}),
+    ...(doc.player?.rasterLine === undefined ? {} : { rasterLine: doc.player.rasterLine }),
     ...(doc.player?.gateFirst ? { gateFirst: doc.player.gateFirst } : {}),
     ...(doc.player?.gateLast ? { gateLast: true } : {}),
     ...(doc.player?.writeGap ? { writeGap: doc.player.writeGap } : {}),
@@ -3843,6 +3851,41 @@ function stockPlayerBudget(system: SystemMode, speed: number): number {
   return Math.floor((CYCLES_PER_FRAME[system] - 1_100) / speed) - 500;
 }
 
+/** PAL standalone playback. Keep the CIA fallback when the PRG is started on NTSC. */
+function addRasterInstall(code: string, line: number): string {
+  return code.replace("det_pal:\n  lda cia_lo,x", `det_pal:
+  stx raster_clock
+  lda cia_lo,x`).replace("  lda #>irq\n  sta $0315\n  cli", `  lda #>irq
+  sta $0315
+  lda raster_clock
+  bne raster_installed
+  lda #1
+  sta $DC0D
+  lda $DC0D
+  lda $D011
+  and #$7F
+  ora #${line & 0x100 ? "$80" : "0"}
+  sta $D011
+  lda #${line & 255}
+  sta $D012
+  lda #1
+  sta $D019
+  sta $D01A
+raster_installed:
+  cli`).replace("irq:\n  jsr play\n  jmp $EA31", `irq:
+  lda raster_clock
+  bne raster_play
+  lda $D019
+  and #1
+  beq raster_kernal
+  sta $D019
+raster_play:
+  jsr play
+raster_kernal:
+  jmp $EA31
+raster_clock: .res 1`);
+}
+
 function addTurboInit(code: string, speed: number, turboOnly: number, measured = false): string {
   // hardware.md, Turbo Control: one register write survives the post-start
   // 1 MHz hold. Count CIA IRQs for the video standard measured in do_install.
@@ -4954,6 +4997,14 @@ pt_alternate:
     // The timer is acknowledged by play_due. KERNAL's IRQ prologue has already saved A, X and Y.
     playerCode = playerCode.replace("irq:\n  jsr play\n  jmp $EA31", "irq:\n  jsr play\n  jmp $EA81")
       .replace("  sta $0315\n  cli", "  sta $0315\n  lda #$11\n  sta $DC0E\n  lda $DC0D\n  cli");
+  }
+  if (arr.rasterLine !== undefined) {
+    const lines = (48 - arr.rasterLine + 312) % 312;
+    // Include the KERNAL IRQ entry, ACK and player prologue before the first SID store.
+    if (steadyWritesCycles(arr.chips!.length, arr.writeGap) + 150 > lines * 63) {
+      throw new SidSourceValidationError("$.player.raster_line", "the SID writes do not fit before the next badline; choose an earlier border line or shorten write_gap");
+    }
+    playerCode = addRasterInstall(playerCode, arr.rasterLine);
   }
   if (arr.initWrites) playerCode = addInitWrites(playerCode, arr.initWrites, arr.chips![0]!.address);
   if (arr.globalTables) playerCode = addGlobalTables(playerCode, arr.globalTables, arr.chips!, !!arr.samples && !arr.samples.oscillator, arr.samples?.fast ? fastVolumeMask(arr.samples) : 0);

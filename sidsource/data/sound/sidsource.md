@@ -775,7 +775,7 @@ already running the same effect; else the request is rejected. The first step pl
 
 ## Player options
 
-`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `gate_last` (1.8), `write_order` (1.8), `write_gap` (1.8), `fast_irq` (1.8), `start` and `init`.
+`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `gate_last` (1.8), `write_order` (1.8), `write_gap` (1.8), `fast_irq` (1.8), `raster_line` (1.8), `start` and `init`.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -787,8 +787,13 @@ already running the same effect; else the request is rejected. The first step pl
 | `write_order` | list (1.8) | `[1, 2, 3, filter]` | Needs `steady_writes`. The order in which a call writes the voices of each SID; `filter` stands for the filter and the volume and comes first or last. Two voices whose notes start in one call are 60 to 80 cycles apart for each place in the list, which shifts their waves against each other. `[filter, 3, 2, 1]` is the order of tunes that copy the registers from the last to the first. With several SIDs, a list of all voices such as `[3, 6, 2, 5, 1, 4, filter]` writes the same voice of both SIDs one after the other: two SIDs that play the same note then differ by only 63 cycles, and noise that both play stays in step more often. |
 | `write_gap` | 80..600 cycles (1.8) | none | Needs `steady_writes`. The time from the writes of one voice to those of the next in a call; without it they follow each other after about 50 to 80 cycles. Two voices that start the same note in one call are that far apart, so the value decides which of their overtones add up and which cancel. That is heard most in a high drum that two SIDs play together: 200 cycles are half a wave at 2,460 Hz. Each voice but the last takes this time in every call. |
 | `fast_irq` | boolean (1.8) | false | For a standalone PRG with a regular `call_rate` of at least 200 Hz, return from the music interrupt without the BASIC keyboard and clock routines. This leaves more of each period for music. During playback BASIC keyboard input and the jiffy clock are suspended. Use stock-clock playback without samples. |
+| `raster_line` | integer, 0..35 or 251..301 (1.8) | none | Needs `steady_writes`. A standalone PAL PRG starts each call from the VIC-II raster interrupt on this border line. The compiler checks that the register writes fit before the first possible text badline. Use once-per-frame playback on one to three SIDs with the stock CPU clock. An NTSC machine uses ordinary CIA timing. SID files and game images leave call timing to the host and cannot use this field. |
 | `init` | 1 to 32 `{ reg, value }` | none | Writes that `init` makes after clearing the SID. |
 | `start` | 1 to 8 lists of 0 to 32 `{ reg, value }` | none | The first player calls write only these registers (an empty list writes nothing); the song starts in the next call. |
+
+For layered noise on two SIDs, write the matching channels consecutively with `write_order: [1, 4, 2, 5, 3, 6, filter]`
+and choose a border line such as `raster_line: 260`. On a normal PAL text screen the VIC-II has no text badline
+between those writes. Sprite DMA can still delay the CPU if sprites are enabled.
 
 `reg` is `$D400` to `$D418` of the first SID; `value` is 0..255. Start writes to `$D418` are not scaled by the soft
 start; with `soft_start: true` the ramp then starts from 0 in the first song call.
