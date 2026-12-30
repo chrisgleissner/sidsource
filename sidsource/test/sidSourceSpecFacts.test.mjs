@@ -68,7 +68,9 @@ test("specification: the chord quality table matches the parser, and the digit r
 });
 
 test("specification: player accepts only its keys, and a score accepts imports", () => {
-  must(/accepts only `soft_start`, `idle_writes`, `steady_writes` \(1\.8\), `gate_first` \(1\.8\), `gate_last` \(1\.8\), `write_order` \(1\.8\), `write_gap` \(1\.8\), `start` and `init`/, "the player keys");
+  const [, list] = must(/^`player` accepts only ([^\n]+)\.$/m, "the player keys");
+  const schema = JSON.parse(readFileSync(new URL("../data/sound/sidsource.schema.json", import.meta.url), "utf8"));
+  assert.deepEqual([...list.matchAll(/`([^`]+)`/g)].map((m) => m[1]).sort(), Object.keys(schema.properties.player.properties).sort());
   assert.doesNotThrow(() => parseSidSource(score('player: { init: [{ reg: "$D40C", value: 15 }] }\n')));
   assert.throws(() => parseSidSource(score("player: { bogus: 1 }\n")), /bogus/);
   const imports = "imports:\n  - { as: x, from: ./x.yaml }\n";

@@ -822,7 +822,7 @@ The table of the score supports one SID. In a 1.8 score with several SIDs, each 
 sidsource: 1.8
 title: One filter sweep per SID
 tempo: 120
-player: { soft_start: false, steady_writes: true, gate_first: release, gate_last: true, write_order: [filter, 3, 2, 1], write_gap: 200 }
+player: { soft_start: false, steady_writes: true, gate_first: release, gate_last: true, write_order: [filter, 3, 2, 1], write_gap: 200, raster_line: 260 }
 sids:
   - id: left
     address: $D400
