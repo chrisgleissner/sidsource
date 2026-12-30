@@ -19,10 +19,10 @@ function load(file) {
   return parseSidSource(fs.readFileSync(full, "utf8"), confinedReadOptions(learnDir, [], full));
 }
 
-test("there are eight lessons, numbered 01 to 08, and the showpiece directory is unchanged", () => {
+test("there are eight lessons, numbered 01 to 08, alongside the showpiece scores", () => {
   assert.deepEqual(lessons.map((f) => f.slice(0, 2)), ["01", "02", "03", "04", "05", "06", "07", "08"]);
   const main = fs.readdirSync(path.join(root, "data", "sound", "examples"), { withFileTypes: true });
-  assert.equal(main.filter((e) => e.isFile()).length, 15, "the main directory keeps its 15 scores");
+  assert.equal(main.filter((e) => e.isFile()).length, 22, "the main directory has 22 scores");
   assert.deepEqual(main.filter((e) => e.isDirectory()).map((e) => e.name), ["learn"]);
 });
 
