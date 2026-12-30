@@ -1492,6 +1492,7 @@ export interface Instrument {
   filtertable?: SidSourceRegisterTable;
   releaseStart?: "late" | "at_once";
   shortStep?: { cycles: number; reg?: number; wave?: number; pulseWidth?: number };
+  attackAtOnce?: true;
   restart?: { frames: number; ad: number; sr: number; test: boolean; silent?: boolean; wave?: number; regate?: boolean; adsr?: boolean; off?: number; level?: number; late?: boolean };
 }
 
@@ -2824,9 +2825,11 @@ function buildInstrument(voice: SidSourceVoice, fx: Record<string, any>, arp: nu
       ...(fx.short_step.wave === undefined ? {} : { wave: restartWave(fx.short_step.wave) }),
       ...(fx.short_step.pulse_width === undefined ? {} : { pulseWidth: fx.short_step.pulse_width }),
     } } : {}),
+    ...(fx.hard_restart?.attack_start ? { attackAtOnce: true as const } : {}),
     ...(fx.release_start ? { releaseStart: fx.release_start } : {}),
     restart: (fx.hard_restart || speed !== 1) ? {
-      frames: (fx.hard_restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES) * factor,
+      frames: Math.max((fx.hard_restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES) * factor,
+        fx.hard_restart?.attack_start ? Math.ceil(34_000 * fps / CLOCK_HZ.PAL) : 0),
       ad: ((fx.hard_restart?.adsr?.[0] ?? 0) << 4) | (fx.hard_restart?.adsr?.[1] ?? 0),
       sr: ((fx.hard_restart?.adsr?.[2] ?? 0) << 4) | (fx.hard_restart?.adsr?.[3] ?? 0),
       test: fx.hard_restart?.test ?? false,
@@ -3205,6 +3208,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
   const stored = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
   const hasShortStep = arr.instruments.some((inst) => inst.shortStep);
   const pulseAlternate = arr.instruments.some((inst) => inst.pulseAlternate);
+  const attackAtOnce = arr.instruments.some((inst) => inst.attackAtOnce);
   const hasWave = arr.instruments.some((inst) => !!inst.wavetable?.length);
   const hasPulse = arr.instruments.some((inst) => !!inst.pulsetable);
   const hasFilter = arr.instruments.some((inst) => !!inst.filtertable);
@@ -3248,6 +3252,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     const loopTotal = arr.perVoiceLoops ? own!.total : arr.totalFrames;
     const used = [...new Set(notes.flatMap((note) => note.sets ? noteInstruments(note) : [note.inst]).map((inst) => arr.instruments[inst]!))];
     if (hasShortStep) regular += 35 + Math.max(0, ...used.map((inst) => inst.shortStep ? inst.shortStep.cycles + 90 : 0));
+    if (attackAtOnce) regular += 32;
     // per-call costs (spec cost table): register-unit vibrato, free slide, `note: hold` and the SET override.
     if (used.some((inst) => inst.vibRegQuarter)) regular += PLAYER16_CYCLES.regVibrato;
     if (used.some((inst) => inst.slideAdd !== undefined)) regular += PLAYER16_CYCLES.slideAdd;
@@ -3853,6 +3858,47 @@ function gateBeforeEnvelope(code: string): string {
   iny
   lda v_sr,x
   sta (sid_io),y`);
+}
+
+/** Write the new attack period while release is still fast. Set GATE before the new release period is visible. */
+function gateBetweenEnvelope(code: string): string {
+  const normal = `  iny
+  iny
+  lda v_ad,x
+  sta (sid_io),y
+  iny
+  lda v_sr,x
+  sta (sid_io),y
+  dey
+  dey
+  lda v_ctrl,x
+  sta (sid_io),y`;
+  const anchor = `${normal}\n\nvr_after_write:`;
+  if (code.split(anchor).length !== 2) throw new Error("SIDSource attack-start write location changed");
+  return code.replace(anchor, `  ldy v_inst,x
+  lda i_attack_start,y
+  ldy voff,x
+  iny
+  iny
+  iny
+  cmp #0
+  beq attack_start_normal
+  iny
+  iny
+  lda v_ad,x
+  sta (sid_io),y
+  dey
+  lda v_ctrl,x
+  sta (sid_io),y
+  iny
+  iny
+  lda v_sr,x
+  sta (sid_io),y
+  jmp vr_after_write
+attack_start_normal:
+${normal}
+
+vr_after_write:`);
 }
 
 function stockPlayerBudget(system: SystemMode, speed: number): number {
@@ -4717,6 +4763,10 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   if (shortSteps.length > 255 || (shortSteps.length && (arr.steadyWrites || arr.samples || arr.mirrors || arr.effects || arr.sampler || arr.turbo || game))) {
     throw new SidSourceValidationError("$.instruments", "short_step supports up to 255 variants and needs direct SID playback without samples, effects or mirrored voices");
   }
+  const attackAtOnce = insts.some((inst) => inst.attackAtOnce);
+  if (attackAtOnce && (arr.steadyWrites || arr.samples || arr.sampler || arr.mirrors || arr.turbo || arr.callSpacing || arr.effects)) {
+    throw new SidSourceValidationError("$.instruments", "hard_restart.attack_start needs direct stock-clock playback without samples, effects or mirrored voices");
+  }
   const hasRestart = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.RESTART));
   const hasLegato = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes[0] === OP.LEGATO));
   const hasPortamento = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes.length > 2));
@@ -5060,6 +5110,7 @@ c_ret:
     playerCode = addPlayerFeatureCode(playerCode, use16, { vibrato: insts.some((inst) => inst.vibRate), fade: hasFade });
     playerCode = multiplexSids(playerCode, arr.chips, Boolean(hasFilterTable), stateBytes);
     if (arr.mirrors) playerCode = addCenterMirrors(playerCode, arr);
+    if (attackAtOnce) playerCode = gateBetweenEnvelope(playerCode);
     if (arr.softVolume) playerCode = gateBeforeEnvelope(addSoftVolume(playerCode, arr.chips.length, arr.speed, loop || !!arr.explicitEnd, speedsDiffer, !!songs));
     if (arr.turbo && !game) {
       playerCode = addTurboInit(playerCode, arr.speed, turboOnly, arr.softVolume);
@@ -5264,6 +5315,7 @@ pt_alternate:
     col("i_pt_alt_lo", insts.map((inst) => (inst.pulseAlternate ?? 0) & 255));
     col("i_pt_alt_hi", insts.map((inst) => (inst.pulseAlternate ?? 0) >> 8));
   }
+  if (attackAtOnce) col("i_attack_start", insts.map((inst) => Number(inst.attackAtOnce === true)));
   col("i_ad", insts.map((i) => i.ad));
   col("i_sr", insts.map((i) => i.sr));
   col("i_wave", insts.map((i) => i.wave));
