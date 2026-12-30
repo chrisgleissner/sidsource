@@ -275,6 +275,12 @@ test("a missing tool skips locally and is an error when its variable or SIDSOURC
   assert.equal(skipUnless("GT2RELOC", false, "missing", {}), "missing");
   assert.throws(() => skipUnless("GT2RELOC", false, "gt2reloc not found at /x", { GT2RELOC: "/x" }), /setup is broken: gt2reloc not found at \/x/);
   assert.throws(() => skipUnless(["A", "B"], false, "nothing", { SIDSOURCE_DIFFERENTIAL: "1" }), /must not be skipped/);
+  const ciWithoutCorpora = { SIDSOURCE_DIFFERENTIAL: "1", SIDSOURCE_DIFFERENTIAL_ALLOW_LOCAL_CORPUS_SKIP: "1" };
+  assert.equal(skipUnless("SIDSOURCE_HVSC_DIR", false, "no local HVSC", ciWithoutCorpora), "no local HVSC");
+  assert.equal(skipUnless(["SIDSOURCE_CGSC_DIR", "SIDSOURCE_CGSC_PINNED_DIR"], false, "no local CGSC", ciWithoutCorpora), "no local CGSC");
+  assert.throws(() => skipUnless("SIDSOURCE_HVSC_DIR", false, "invalid local HVSC", { ...ciWithoutCorpora, SIDSOURCE_HVSC_DIR: "/missing" }), /must not be skipped/);
+  assert.throws(() => skipUnless("SIDSOURCE_CGSC_DIR", false, "invalid local CGSC", { ...ciWithoutCorpora, SIDSOURCE_CGSC_DIR: "/missing" }), /must not be skipped/);
+  assert.throws(() => skipUnless("GT2RELOC", false, "missing player", ciWithoutCorpora), /must not be skipped/);
   assert.equal(skipUnless(["A"], false, "nothing", { SIDSOURCE_DIFFERENTIAL: "0" }), "nothing");
   assert.equal(isRequired([], {}), false);
   assert.equal(isRequired(["A"], { A: "/p" }), true);

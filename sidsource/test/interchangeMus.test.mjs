@@ -402,8 +402,8 @@ test("fuzz: 1500 mutated files give a result or a typed error", () => {
 });
 
 // The Compute!'s Gazette Sidplayer Collection (CGSC) is third-party content and is not committed. Point SIDSOURCE_CGSC_DIR at a
-// directory that holds .mus files (with their .str files next to them) to import 200 of them. The pinned songs of the
-// differential job (SIDSOURCE_CGSC_PINNED_DIR) serve as the directory when SIDSOURCE_CGSC_DIR is not set.
+// local directory that holds .mus files (with their .str files next to them) to import 200 of them. SIDSOURCE_CGSC_PINNED_DIR
+// can point at a local copy of the pinned reference subset; CI does not download either corpus.
 const CGSC = process.env.SIDSOURCE_CGSC_DIR ?? process.env.SIDSOURCE_CGSC_PINNED_DIR ?? "";
 function walk(root) {
   const out = [];
@@ -413,7 +413,7 @@ function walk(root) {
   }
   return out;
 }
-test("CGSC: 200 random files import without untyped errors", { skip: skipUnless("SIDSOURCE_CGSC_PINNED_DIR", Boolean(CGSC) && fs.existsSync(CGSC), "set SIDSOURCE_CGSC_DIR to a CGSC directory"), timeout: 600_000 }, () => {
+test("CGSC: 200 random files import without untyped errors", { skip: skipUnless(["SIDSOURCE_CGSC_DIR", "SIDSOURCE_CGSC_PINNED_DIR"], Boolean(CGSC) && fs.existsSync(CGSC), "set SIDSOURCE_CGSC_DIR to a CGSC directory"), timeout: 600_000 }, () => {
   const files = walk(CGSC).sort();
   let seed = 12345;
   const next = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
@@ -440,12 +440,14 @@ test("CGSC: 200 random files import without untyped errors", { skip: skipUnless(
 // they cannot show that the reading is right. These tests compare the importer with libsidplayfp, which plays MUS and STR
 // files with the original Sidplayer player: the gate rises and the frequency registers of its SID writes are the reference.
 // The songs are third-party content. They are listed with their SHA-256 in the "cgsc" entry of
-// test/fixtures/differential.lock.json and are not committed. scripts/fetch-differential-tools.mjs downloads them and sets
-// SIDSOURCE_CGSC_PINNED_DIR (the differential CI job does this, and the tests then must not be skipped). Every file is
-// checked against its hash again before it is used.
+// test/fixtures/differential.lock.json and are not committed. Use an authorized local copy via SIDSOURCE_CGSC_DIR or an
+// explicitly pinned copy via SIDSOURCE_CGSC_PINNED_DIR. The pinned checks run when that directory contains every listed
+// file; a general library directory can still run the 200-file smoke test without containing this subset. Every pinned
+// file is checked against its hash again before it is used.
 const lock = JSON.parse(fs.readFileSync(new URL("./fixtures/differential.lock.json", import.meta.url), "utf8")).entries.cgsc;
-const PINNED_DIR = process.env.SIDSOURCE_CGSC_PINNED_DIR ?? "";
-const pinnedSkip = skipUnless("SIDSOURCE_CGSC_PINNED_DIR", PINNED_DIR !== "" && lock.files.every((f) => fs.existsSync(path.join(PINNED_DIR, f.name))), "run scripts/fetch-differential-tools.mjs and set SIDSOURCE_CGSC_PINNED_DIR");
+const PINNED_DIR = process.env.SIDSOURCE_CGSC_PINNED_DIR ?? process.env.SIDSOURCE_CGSC_DIR ?? "";
+const hasPinnedFiles = PINNED_DIR !== "" && lock.files.every((f) => fs.existsSync(path.join(PINNED_DIR, f.name)));
+const pinnedSkip = skipUnless("SIDSOURCE_CGSC_PINNED_DIR", hasPinnedFiles, "set SIDSOURCE_CGSC_PINNED_DIR to a local copy containing the pinned files");
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
 async function pinnedFiles() {
