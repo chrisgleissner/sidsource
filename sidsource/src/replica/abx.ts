@@ -17,12 +17,70 @@ export function wavBytes(samples: Int16Array, rate: number): Buffer {
 
 /** Probability of at least `right` correct answers in `trials` by guessing. */
 export function guessingProbability(right: number, trials: number): number {
+  if (trials > 1022) {
+    // Normalize coefficients relative to the largest one. Starting at 2^-trials can
+    // underflow before reaching any non-negligible probability in a pooled study.
+    const middle = Math.floor(trials / 2);
+    let mass = 0, tail = 0, coefficient = 1;
+    for (let k = middle; k >= 0; k -= 1) {
+      const mirror = trials - k;
+      mass += mirror === k ? coefficient : 2 * coefficient;
+      if (k >= right) tail += coefficient;
+      if (mirror !== k && mirror >= right) tail += coefficient;
+      coefficient *= k / (trials - k + 1);
+    }
+    return Math.min(1, tail / mass);
+  }
   let term = 0.5 ** trials, sum = 0;
   for (let k = 0; k <= trials; k += 1) {
     if (k >= right) sum += term;
     term = (term * (trials - k)) / (k + 1);
   }
   return Math.min(1, sum);
+}
+
+export interface AbxSavedResult {
+  listener: string;
+  pair: string;
+  result: { trials: number; right: number; answers: Array<{ excerpt: string; right: boolean }> };
+}
+
+export interface AbxEvaluation {
+  listeners: number;
+  trials: number;
+  right: number;
+  probabilityByGuessing: number | null;
+  perListener: Array<{ listener: string; trials: number; right: number; probabilityByGuessing: number }>;
+  perPair: Array<{ pair: string; listeners: number; trials: number; right: number; probabilityByGuessing: number }>;
+}
+
+/** Pool independent randomized X decisions across listeners and report the exact one-sided binomial tail. */
+export function evaluateAbxResults(entries: AbxSavedResult[]): AbxEvaluation {
+  const ids = new Set<string>(), listenerCounts = new Map<string, { trials: number; right: number }>(), pairCounts = new Map<string, { listeners: Set<string>; trials: number; right: number }>();
+  let trials = 0, right = 0;
+  for (const { listener, pair, result } of entries) {
+    const id = JSON.stringify([pair, listener]);
+    if (typeof listener !== "string" || !listener.trim() || typeof pair !== "string" || !pair.trim() || ids.has(id)) throw new Error(`listener and pair ids must be nonempty and unique: ${listener} / ${pair}`);
+    ids.add(id);
+    const { trials: count, right: correct, answers } = result ?? {};
+    if (!Number.isSafeInteger(count) || count < 1 || !Array.isArray(answers) || answers.length !== count ||
+      !Number.isSafeInteger(correct) || correct < 0 || correct > count || answers.some((answer) => typeof answer?.right !== "boolean" || typeof answer?.excerpt !== "string")) {
+      throw new Error(`invalid saved ABX result for ${listener}`);
+    }
+    const counted = answers.filter((answer) => answer.right).length;
+    if (counted !== correct) throw new Error(`saved right-answer count does not match answers for ${listener}`);
+    const listenerTotal = listenerCounts.get(listener) ?? { trials: 0, right: 0 };
+    listenerTotal.trials += count; listenerTotal.right += correct; listenerCounts.set(listener, listenerTotal);
+    const pairTotal = pairCounts.get(pair) ?? { listeners: new Set<string>(), trials: 0, right: 0 };
+    pairTotal.listeners.add(listener); pairTotal.trials += count; pairTotal.right += correct; pairCounts.set(pair, pairTotal);
+    trials += count;
+    right += correct;
+  }
+  return {
+    listeners: listenerCounts.size, trials, right, probabilityByGuessing: trials ? guessingProbability(right, trials) : null,
+    perListener: [...listenerCounts].map(([listener, total]) => ({ listener, ...total, probabilityByGuessing: guessingProbability(total.right, total.trials) })),
+    perPair: [...pairCounts].map(([pair, total]) => ({ pair, listeners: total.listeners.size, trials: total.trials, right: total.right, probabilityByGuessing: guessingProbability(total.right, total.trials) })),
+  };
 }
 
 export function abxPage(excerpts: AbxExcerpt[], rate: number, trials = 16): string {
@@ -40,13 +98,13 @@ button{font:inherit;padding:.6rem 1.2rem;margin:.2rem;min-width:4.5rem}button.on
 <p><button id="isA">X is A</button><button id="isB">X is B</button></p>
 <div id="end" hidden><h2>Result</h2><p id="verdict"></p><table id="t"></table><button id="save">Save result</button></div>
 <script>
-const DATA=${JSON.stringify(data)},TRIALS=${trials};
-const el=(id)=>document.getElementById(id);let context,buffers=[],sources=[],gains=[],trial=0,truth,answers=[];
-const order=Array.from({length:TRIALS},(_,i)=>i%DATA.length);
+const DATA=${JSON.stringify(data).replace(/</g, "\\u003c")},TRIALS=${trials};
+const el=(id)=>document.getElementById(id);let context,loading,buffers=[],sources=[],gains=[],trial=0,truth,answers=[],playRequest=0;
+const order=Array.from({length:TRIALS},(_,i)=>i%DATA.length);for(let i=order.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[order[i],order[j]]=[order[j],order[i]]}
 const coin=()=>crypto.getRandomValues(new Uint8Array(1))[0]&1;
 async function load(){context=new AudioContext();for(const d of DATA){const get=async(s)=>context.decodeAudioData(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);buffers.push([await get(d.a),await get(d.b)])}}
-function stop(){sources.forEach(s=>{try{s.stop()}catch{}});sources=[];["a","b","x"].forEach(k=>el(k).classList.remove("on"))}
-async function play(k){if(!context)await load();if(!sources.length){const pair=buffers[order[trial]];gains=[];sources=pair.map(b=>{const s=context.createBufferSource(),g=context.createGain();s.buffer=b;s.loop=true;g.gain.value=0;s.connect(g).connect(context.destination);gains.push(g);return s});const at=context.currentTime+.05;sources.forEach(s=>s.start(at))}
+function stop(){playRequest++;sources.forEach(s=>{try{s.stop()}catch{}});sources=[];["a","b","x"].forEach(k=>el(k).classList.remove("on"))}
+async function play(k){const request=++playRequest;await(loading??=load());if(request!==playRequest)return;if(!sources.length){const pair=buffers[order[trial]];gains=[];sources=pair.map(b=>{const s=context.createBufferSource(),g=context.createGain();s.buffer=b;s.loop=true;g.gain.value=0;s.connect(g).connect(context.destination);gains.push(g);return s});const at=context.currentTime+.05;sources.forEach(s=>s.start(at))}
 const which=k==="a"?0:k==="b"?1:truth;gains.forEach((g,i)=>g.gain.setTargetAtTime(i===which?1:0,context.currentTime,.004));["a","b","x"].forEach(n=>el(n).classList.toggle("on",n===k))}
 function next(){stop();if(trial>=TRIALS)return finish();truth=coin();el("p").value=trial;el("where").textContent="Question "+(trial+1)+" of "+TRIALS}
 function answer(n){answers.push({excerpt:DATA[order[trial]].label,right:n===truth});trial+=1;next()}

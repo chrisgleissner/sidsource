@@ -1,0 +1,41 @@
+# Original ABX material. The sections expose a quiet triangle, resonant bass, noise percussion and synthesized PCM.
+sidsource: "1.8"
+title: "ABX control passages"
+tempo: 125
+sids:
+  - {id: music, address: "$D400", model: "8580", filter: {route: [2]}}
+  - {id: pcm, address: "$D420", model: "6581"}
+instruments:
+  quiet: {waveform: "tri", adsr: [4, 10, 2, 6]}
+  sweep:
+    waveform: "pulse"
+    adsr: [0, 6, 8, 4]
+    pulse_width: 0.35
+    filtertable:
+      steps: [{cutoff: 500, resonance: 5, type: lowpass}, {add: 28, calls: 30}, {add: -28, calls: 30}]
+  percussion: {waveform: "noise", adsr: [0, 4, 0, 0]}
+voices:
+  - id: 1
+    instrument: quiet
+    patterns:
+      a: {length: 1, groove: "A3 - E4 G4"}
+  - id: 2
+    instrument: sweep
+    patterns:
+      a: {length: 0.5, groove: "A2 ~ D3 - G2 ~ E3 -"}
+  - id: 3
+    instrument: percussion
+    patterns:
+      a: {length: 0.25, groove: "C4 - D4 D4 C4 F4 - D4 C4 D4 - C4 D4 F4 C4 F4"}
+samples:
+  method: volume_fast
+  rate: 4000
+  defs:
+    hit: {synth: {osc: sine, freq: 160, to: 48, ms: 115, gain: 0.9}}
+  triggers:
+    - {sid: pcm, sample: hit, at_beat: [{bar: 7, beat: 2}, {bar: 7, beat: 4}, {bar: 8, beat: 2}, {bar: 8, beat: 4}]}
+timeline:
+  - {section: "Quiet", bars: 2, layers: {v1: a}}
+  - {section: "Sweep", bars: 2, layers: {v1: a, v2: a}}
+  - {section: "Percussion", bars: 2, layers: {v2: a, v3: a}}
+  - {section: "Samples", bars: 2, layers: {v2: a, v3: a}}
