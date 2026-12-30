@@ -381,6 +381,10 @@ Vibrato, slides and arpeggios do not apply while a step sets a pitch.
 
 ### Pulse and filter tables
 
+In 1.8, `pulsetable: {alternate: [820, 2137]}` switches between two widths on successive player calls, beginning with
+the first width at each note. It stores a single XOR mask rather than two table steps. Widths are distinct register
+values (1..4094). Use direct writes for this form.
+
 Both tables restart at each attack and advance once per player call. A table is a list of steps, or a mapping with
 `steps` (1..255), its own zero-based `loop`, `reset` and, for pulse tables, `wrap`. Without a loop the last value
 holds. `reset: false` keeps the table running across attacks. An `add` is a change per frame.
@@ -771,7 +775,7 @@ already running the same effect; else the request is rejected. The first step pl
 
 ## Player options
 
-`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `gate_last` (1.8), `write_order` (1.8), `write_gap` (1.8), `start` and `init`.
+`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `gate_last` (1.8), `write_order` (1.8), `write_gap` (1.8), `fast_irq` (1.8), `start` and `init`.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -782,6 +786,7 @@ already running the same effect; else the request is rejected. The first step pl
 | `gate_last` | boolean (1.8) | false | Needs `steady_writes`, and cannot be combined with `gate_first: true`. `true` writes the control register of a voice after its frequency and pulse width, about 50 cycles behind its envelope instead of 16. Until the gate comes, the envelope counter of the SID runs at the new release rate. In 50 cycles it passes the 32 cycles of an attack of 1, so a note with that attack and a release of 2 or more begins about 33 ms late, also after a hard restart. Many tunes write their registers in this order, and their notes sound so. |
 | `write_order` | list (1.8) | `[1, 2, 3, filter]` | Needs `steady_writes`. The order in which a call writes the voices of each SID; `filter` stands for the filter and the volume and comes first or last. Two voices whose notes start in one call are 60 to 80 cycles apart for each place in the list, which shifts their waves against each other. `[filter, 3, 2, 1]` is the order of tunes that copy the registers from the last to the first. With several SIDs, a list of all voices such as `[3, 6, 2, 5, 1, 4, filter]` writes the same voice of both SIDs one after the other: two SIDs that play the same note then differ by only 63 cycles, and noise that both play stays in step more often. |
 | `write_gap` | 80..600 cycles (1.8) | none | Needs `steady_writes`. The time from the writes of one voice to those of the next in a call; without it they follow each other after about 50 to 80 cycles. Two voices that start the same note in one call are that far apart, so the value decides which of their overtones add up and which cancel. That is heard most in a high drum that two SIDs play together: 200 cycles are half a wave at 2,460 Hz. Each voice but the last takes this time in every call. |
+| `fast_irq` | boolean (1.8) | false | For a standalone PRG with a regular `call_rate` of at least 200 Hz, return from the music interrupt without the BASIC keyboard and clock routines. This leaves more of each period for music. During playback BASIC keyboard input and the jiffy clock are suspended. Use stock-clock playback without samples. |
 | `init` | 1 to 32 `{ reg, value }` | none | Writes that `init` makes after clearing the SID. |
 | `start` | 1 to 8 lists of 0 to 32 `{ reg, value }` | none | The first player calls write only these registers (an empty list writes nothing); the song starts in the next call. |
 
