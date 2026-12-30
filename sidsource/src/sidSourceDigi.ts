@@ -95,7 +95,7 @@ export function digiCyclesPerCall(samples: SidSourceSamples, fps: number, clock:
 
 /** Bytes that the samples take in memory. */
 export const digiDataBytes = (samples: SidSourceSamples): number =>
-  [...samples.defs.values()].reduce((sum, { data, sampleCount, of }) => sum + (of ? 0 : samples.oscillator?.packed ? packedBytes(sampleCount) : data.length), 0);
+  [...samples.defs.values()].reduce((sum, { data, sampleCount, of, segments }) => sum + (of || segments ? 0 : samples.oscillator?.packed ? packedBytes(sampleCount) : data.length), 0);
 
 export function digiDataAsm(samples: SidSourceSamples): string {
   const mask = samples.fast ? fastVolumeMask(samples) : 0;

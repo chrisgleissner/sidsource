@@ -51,7 +51,10 @@ for (const bits of [4, 8]) {
     Object.assign(project.samples, { method: "oscillator", bits });
     const levels = (amount) => ({ levels: Buffer.alloc(129, amount).toString("base64") });
     Object.assign(project.samples.defs, { low: levels(32), high: levels(96) });
-    const { bytes } = compileSidSourceBytes(parseSidSource(YAML.stringify(project)), { format: "sid" });
+    const parsed = parseSidSource(YAML.stringify(project));
+    const expectedBytes = bits === 4 ? 130 : 260;
+    assert.equal(compileSidSourceToPrg(parsed).sampleBytes, expectedBytes);
+    const { bytes } = compileSidSourceBytes(parsed, { format: "sid" });
     const { records, count } = await sharedEngine().trace({ sid: new Uint8Array(bytes), seconds: 0.6, sampleRate: 8000 });
     const writes = [];
     for (let i = 0; i < count; i++) {
