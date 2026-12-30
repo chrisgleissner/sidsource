@@ -1,0 +1,58 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import test from "#test/runner";
+import assert from "#test/assert";
+import { parseSidSource } from "../src/sidsource.js";
+import { compileSidSourceBytes } from "../src/sidSourceOps.js";
+
+const score = (line, options = {}) => parseSidSource(JSON.stringify({
+  sidsource: "1.8", title: "Layered noise", tempo: 125,
+  player: { steady_writes: true, soft_start: false, raster_line: line, ...options },
+  sids: [{ id: "a", address: "$D400" }, { id: "b", address: "$D420" }],
+  instruments: { n: { waveform: "noise", adsr: [0, 5, 0, 0], hard_restart: { frames: 0 } } },
+  voices: [1, 4].map((id) => ({ id, instrument: "n", patterns: { a: { length: 1, groove: "C4 - C4 - " } } })),
+  timeline: [{ bars: 1, layers: { v1: "a", v4: "a" } }],
+}));
+
+test("raster alignment requires steady writes, a safe PAL line, and a standalone PRG", () => {
+  assert.equal(score(0).player.rasterLine, 0);
+  assert.throws(() => score(51), /border line/);
+  assert.throws(() => score(260, { steady_writes: false }), /steady_writes/);
+  assert.throws(() => compileSidSourceBytes(score(35, { write_gap: 600 })), /fit before the next badline/);
+  assert.throws(() => compileSidSourceBytes(score(260), { format: "sid" }), /PRG installer/);
+  assert.ok(compileSidSourceBytes(score(260), { format: "prg" }).bytes.length > 1000);
+});
+
+const vice = process.env.SIDSOURCE_TEST_VICE;
+test("PAL text screen keeps layered SID writes within 8 cycles for a full minute", { skip: !vice, timeout: 120_000 }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidsource-raster-"));
+  try {
+    fs.writeFileSync(path.join(dir, "trace.mon"), "trace store d404\ntrace store d424\nx\n");
+    const read = (line, name) => {
+      fs.writeFileSync(path.join(dir, `${name}.prg`), compileSidSourceBytes(score(line)).bytes);
+      const args = ["-default", "-pal", "-warp", "+sound", "-sid2address", "0xd420", "-moncommands", "trace.mon",
+        "-monlog", "-monlogname", `${name}.log`, "-limitcycles", "65000000", "-autostartprgmode", "1", "-autostart", path.join(dir, `${name}.prg`)];
+      const result = process.platform === "linux" && !process.env.DISPLAY ? spawnSync("xvfb-run", ["-a", vice, ...args], { cwd: dir }) : spawnSync(vice, args, { cwd: dir });
+      if (result.error) throw result.error;
+      assert.match(result.stdout.toString() + result.stderr.toString(), /cycle limit reached/i);
+      const log = fs.readFileSync(path.join(dir, `${name}.log`), "utf8");
+      const writes = [...log.matchAll(/Trace store (d404|d424)\)\s+(\d+)[^\r\n]*\r?\n[^\r\n]*?\s(\d+)\s*(?=\r?\n)/g)].slice(2);
+      const gaps = [];
+      for (let i = 0; i + 1 < writes.length; i += 2) {
+        assert.equal(writes[i][1], "d404");
+        assert.equal(writes[i + 1][1], "d424");
+        const line = Number(writes[i][2]);
+        if (name === "aligned") assert.ok(line >= 260 && line <= 269, `raster line ${line}`);
+        gaps.push(Number(writes[i + 1][3]) - Number(writes[i][3]));
+      }
+      assert.ok(gaps.length >= 60 * 985248 / 19656, `only ${gaps.length} calls recorded: ${log.slice(0, 1300)}`);
+      return Math.max(...gaps) - Math.min(...gaps);
+    };
+    assert.ok(read(260, "aligned") <= 8);
+    assert.ok(read(undefined, "unaligned") > 8);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
