@@ -84,6 +84,8 @@ export const SIDSOURCE_PLAYER = {
     length: 6,
     /** KERNAL IRQ handler the player jumps to after the play call. */
     kernalIrq: 0xea31,
+    /** KERNAL register-restore entry selected by fast_irq. */
+    fastKernalIrq: 0xea81,
     /** Opcode byte of `JSR` at offset 0 and of `JMP` at offsets 3 (handler) and 0 (play vector). */
     jsrOpcode: 0x20,
     jmpOpcode: 0x4c,
@@ -97,7 +99,7 @@ export const SIDSOURCE_PLAYER = {
  * IRQ stub and `playVector` (the bytes at the play address) is a `JMP` to the same routine the stub calls.
  */
 export function isSidSourceIrqHandler(handler: ArrayLike<number>, playVector: ArrayLike<number>): boolean {
-  return handler[0] === 0x20 && handler[3] === 0x4c && handler[4] === 0x31 && handler[5] === 0xea
+  return handler[0] === 0x20 && handler[3] === 0x4c && (handler[4] === 0x31 || handler[4] === 0x81) && handler[5] === 0xea
     && playVector[0] === 0x4c && playVector[1] === handler[1] && playVector[2] === handler[2];
 }
 
@@ -1078,6 +1080,9 @@ function checkGameLayout(layout: SidSourceGameLayout): void {
  * no KERNAL use. Returns the bytes and the facts the caller needs to measure and document them.
  */
 export function compileSidSourceGameImage(doc: ParsedSidSource, layout: SidSourceGameLayout, options: { loop?: boolean } = {}): SidSourceGameImage {
+  if (doc.player?.fastIrq) {
+    throw new SidSourceValidationError("$.player.fast_irq", "in a game the host controls the music interrupt");
+  }
   if (doc.player?.rasterLine !== undefined) {
     throw new SidSourceValidationError("$.player.raster_line", "in a game the host controls the player call");
   }

@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidSource } from "../src/sidsource.js";
-import { compileSidSourceToPrg } from "../src/sidSourceCompiler.js";
+import { compileSidSourceToPrg, isSidSourceIrqHandler } from "../src/sidSourceCompiler.js";
 import { Cpu6502 } from "../src/sidSourceEmulator.js";
 
 const score = (callRate, channels, stagger = false) => YAML.stringify({
@@ -34,7 +34,7 @@ function player(callRate, channels, stagger = false) {
   memory[1] = 0x37;
   const cpu = new Cpu6502(memory);
   cpu.call(initAddress);
-  return { cpu, memory, playAddress };
+  return { cpu, memory, playAddress, irqAddress: compiled.irqAddress };
 }
 
 test("a two-SID player accepts an explicit 800 Hz call rate at 1 MHz", () => {
@@ -43,7 +43,9 @@ test("a two-SID player accepts an explicit 800 Hz call rate at 1 MHz", () => {
 });
 
 test("six staggered pulse sweeps stay within the 1 MHz deadline for a minute at 400 Hz", () => {
-  const { cpu, memory, playAddress } = player(400, [1, 2, 3, 4, 5, 6], true);
+  const { cpu, memory, playAddress, irqAddress } = player(400, [1, 2, 3, 4, 5, 6], true);
+  assert.equal(memory[irqAddress + 4], 0x81);
+  assert.ok(isSidSourceIrqHandler(memory.subarray(irqAddress, irqAddress + 6), memory.subarray(playAddress, playAddress + 3)));
   const addresses = [0xd402, 0xd409, 0xd410, 0xd502, 0xd509, 0xd510];
   const previous = addresses.map((address) => memory[address]);
   const changes = [0, 0, 0, 0, 0, 0];
