@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { runCli } from "../src/cli.ts";
 import { convert } from "../src/interchange/convert.ts";
+import { isDeepStrictEqual as equalTrackerData } from "../src/interchange/deepEqual.ts";
 import { parseGoatTracker } from "../src/interchange/goattracker.ts";
 import { readGoatTrackerProject as read, writeGoatTrackerProject as write } from "../src/interchange/project/goattracker.ts";
 import { projectProblems, selectSubtune } from "../src/interchange/project/model.ts";
@@ -67,6 +68,15 @@ const STEREO = (played = 6, subtunes = [[[0], [1], [2], [1], [0], [2]]]) => {
   settings[14] = played;
   return Uint8Array.from([...mono, ...settings]);
 };
+
+test("tracker comparison distinguishes missing data and compares byte views by content", () => {
+  const bytes = Uint8Array.of(0xff, 0x20, 0x08, 0xff).subarray(1, 3);
+  assert.equal(equalTrackerData({ bytes, order: [1, 2] }, { order: [1, 2], bytes: Uint8Array.of(0x20, 0x08) }), true);
+  assert.equal(equalTrackerData(bytes, Uint8Array.of(0x20, 0x09)), false);
+  assert.equal(equalTrackerData([, 2], [undefined, 2]), false);
+  assert.equal(equalTrackerData({ repeat: undefined }, {}), false);
+  assert.equal(equalTrackerData(new Map([[1, 2]]), new Map([[1, 3]])), false);
+});
 
 test("the corpus and generated seeds are converted through the project and keep every element", async () => {
   for (const [id, bytes] of songs()) {

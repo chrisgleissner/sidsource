@@ -4,7 +4,7 @@
 // What a writer of a tracker project did with each source element (doc/design/tracker-project.md). The losses of the
 // conversion reports are derived from it. The verifier does not read it.
 
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual } from "../deepEqual.js";
 import { LossCode, type Loss, type LossSeverity } from "../loss.js";
 
 /** The classes of doc/conversion-guarantees.md. */

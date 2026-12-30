@@ -6,7 +6,7 @@
 // raw entry or command, so the model can be written back without the source bytes. `origin` only preserves encodings that
 // mean the same as another one (a repeated transposition, the unused bytes of an end row).
 
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual } from "../deepEqual.js";
 import { InterchangeInputError } from "../errors.js";
 import { GT, gtText, parseGoatTracker, patternLength, writeGoatTracker, type GtInstrument, type GtSong } from "../goattracker.js";
 import { LossCode } from "../loss.js";

@@ -4,7 +4,7 @@
 // Table allocation for writers whose target has one table of a kind: the tables of a project are placed one after another,
 // and every position in them is moved with them.
 
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual } from "../deepEqual.js";
 import { InterchangeInputError } from "../errors.js";
 import type { Table, TableEntry, TableKind, TableRef, TypedEntry } from "./model.js";
 

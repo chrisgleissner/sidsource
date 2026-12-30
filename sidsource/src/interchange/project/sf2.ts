@@ -13,7 +13,7 @@
 // A table byte that the player does not read is not part of the model; `origin` keeps it, and without `origin` it is
 // written as zero.
 
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual } from "../deepEqual.js";
 import { InterchangeInputError } from "../errors.js";
 import { LossCode } from "../loss.js";
 import {

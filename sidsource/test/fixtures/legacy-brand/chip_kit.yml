@@ -4,7 +4,7 @@ library:
   name: learn-chip-kit
   version: 1.0.0
   licence: CC0-1.0                  # an SPDX licence identifier; scores that use this kit report it
-  provenance: { author: SIDSource project, source: original, created: 2026-11-27 }
+  provenance: { author: SIDWave project, source: original, created: 2026-11-27 }
 instruments:
   kick:
     waveform: pulse

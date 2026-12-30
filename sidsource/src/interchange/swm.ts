@@ -14,7 +14,7 @@
 // The file has no length field for the sequence and pattern areas, so the reader works backwards from the end,
 // where the lengths are known, as the packer's depacker does.
 
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual } from "./deepEqual.js";
 import { InterchangeUsageError } from "./errors.js";
 
 export class SwmError extends InterchangeUsageError {

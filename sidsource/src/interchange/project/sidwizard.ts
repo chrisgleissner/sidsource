@@ -8,7 +8,7 @@
 // The model holds what the player does. Bytes that mean the same as the ones written from the model, and bytes the player
 // does not read, are kept as "spellings" in `extras`; the writer uses one only while it still decodes to the element.
 
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual } from "../deepEqual.js";
 import { InterchangeInputError } from "../errors.js";
 import { LossCode } from "../loss.js";
 import { defaultSwmHeader, parseSwm, patternUnpackedBytes, swmText, writeSwm, SWM_HEADER_BYTES, SWM_MAX_INSTRUMENTS, type SwmModule, type SwmRow } from "../swm.js";

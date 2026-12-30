@@ -4,7 +4,7 @@
 // What the translation did with each source element: the worst class of everything that happened to it, with each musical
 // effect once.
 
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual } from "../../deepEqual.js";
 import { LossCode } from "../../loss.js";
 import { defined, type Classification, type Classified } from "../classification.js";
 

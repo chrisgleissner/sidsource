@@ -7,7 +7,7 @@
 // A row is four bytes: instrument ($C0 + n, or $F0), tie ($5F, or $F0), note + $60 and command. A table byte that the
 // player does not use is not part of the model; `origin` keeps it, and without `origin` it is written as zero.
 
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual } from "../deepEqual.js";
 import { CT, CheeseCutterError, ctSongCount, ctText, emptyOrderList, isStereoCt, parseCheeseCutter, songOrderLists, subtuneCount, writeCheeseCutter, type CtSong } from "../cheesecutter.js";
 import { driverTemplate } from "../cheesecutterExport.js";
 import { InterchangeInputError } from "../errors.js";
