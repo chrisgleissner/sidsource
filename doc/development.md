@@ -13,6 +13,14 @@ npm run test:bun
 
 `npm test` runs the Node test runner in both packages. `npm run test:bun` runs the same tests with Bun. Tests that need an external tool or local data, such as `sidplayfp`, an assembler or HVSC, are skipped when it is not available.
 
+To check SID v5 compatibility against a local copy of Wilfred Bos's `SID_File_Format_V5_examples.7z`, extract the archive and point the test at the directory containing `FM OPL`, `Multi SID` and `V5 tests`.
+
+```sh
+SID_V5_EXAMPLES=/path/to/extracted/examples node --import tsx/esm --test sidsource/test/sidV5Examples.test.mjs
+```
+
+The test checks header and payload round trips, then renders every subtune with sidlite and reSIDfp. It checks PCM length and signal variation after startup, and traces the eight-SID example to check that all eight chips receive writes and the stereo channels differ.
+
 ## Differential tests
 
 The tracker import and export tests compare SIDSource with the original players of GoatTracker, CheeseCutter, SID Factory II, SID-Wizard and JCH NewPlayer. The `differential` CI job runs them against third-party tools and songs that it downloads at test time. Nothing third-party is committed.
