@@ -1,5 +1,5 @@
-# Sidewalk Cypher: an original 16-bar hip-hop loop with a sparse sampled break and a warm two-note bass.
-# Every percussion sound is synthesized from the inline recipes below; there are no external samples.
+# A 16-bar hip-hop loop with a sparse sampled break and a warm bass.
+# Each percussion sound uses an inline synthesis recipe.
 sidsource: 1.8
 title: "Sidewalk Cypher"
 tempo: 92

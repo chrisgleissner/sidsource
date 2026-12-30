@@ -1,5 +1,5 @@
-# Blue Hour Extensions: a small combo sketch where each four-bar voicing adds a 7th, 9th or 13th above the bass.
-# The comping voice arpeggiates five-note sonorities; the walking line leaves room for a loose upper answer.
+# Four-bar jazz voicings add a seventh, ninth or thirteenth above the bass.
+# The comp arpeggiates five-note sonorities against a walking bass and loose upper answer.
 sidsource: 1.8
 title: "Blue Hour Extensions"
 tempo: 108
