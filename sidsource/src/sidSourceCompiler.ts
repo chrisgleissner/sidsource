@@ -136,6 +136,8 @@ export interface CompileResult {
   bytesBelowD000: number;
   requiresTurbo: boolean;
   irqAddress: number;
+  /** Player body after the timer catch-up dispatch. Useful for cycle traces. */
+  playTickAddress: number;
   digiNmiAddress?: number;
   digiChainAddress?: number;
   /** A document with several songs: the facts of each song, in the order of the document. */
@@ -858,6 +860,7 @@ function compilePlayer(doc: ParsedSidSource, options: SidSourceCompileOptions,
     bytesBelowD000: SIDSOURCE_MEMORY_END - (endAddress + 3),
     requiresTurbo: measuredCycles === undefined && requiresTurbo(arrangement.system),
     irqAddress: assembled.symbols.get("irq")!,
+    playTickAddress: assembled.symbols.get("play")!,
     digiNmiAddress: assembled.symbols.get("digi_nmi"),
     digiChainAddress: assembled.symbols.get("digi_chain"),
     ...(arrangement.sampler ? { sampler: samplerSummary(arrangement, assembled.symbols) } : {}),

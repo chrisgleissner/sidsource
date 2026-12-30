@@ -372,6 +372,18 @@ voices:
 timeline: [{ bars: 2, layers: { v1: a, v2: a, v3: a } }]
 ```
 
+This score uses the prepared attack after the pulse instrument's slow release.
+
+```yaml
+sidsource: "1.8"
+title: "Prepared envelope"
+tempo: 125
+instruments:
+  pulse: {waveform: pulse, adsr: [1, 6, 10, 13], hard_restart: {frames: 2, attack_start: at_once}}
+voices: [{id: 1, instrument: pulse, patterns: {p: {length: 1, groove: "C4 E4 G4 C5"}}}]
+timeline: [{bars: 1, layers: {v1: p}}]
+```
+
 ### Release start
 
 The SID counts cycles up to the period of the present envelope rate. A decay is mostly slower than the release behind it, so when the gate goes off the counter is often already past the period of the release. It then counts to 32768 first, and the note holds its level for 33 ms more. Without `release_start`, equal notes end in either way by chance.
@@ -419,6 +431,18 @@ Vibrato, slides and arpeggios do not apply while a step sets a pitch.
 In 1.8, `pulsetable: {alternate: [820, 2137]}` switches between two widths on successive player calls, beginning with
 the first width at each note. It stores a single XOR mask rather than two table steps. Widths are distinct register
 values (1..4094). Use direct writes for this form.
+
+```yaml
+sidsource: "1.8"
+title: "Alternating pulse widths"
+tempo: 125
+call_rate: 200
+player: {fast_irq: true}
+instruments:
+  pulse: {waveform: pulse, pulsetable: {alternate: [820, 2137]}}
+voices: [{id: 1, instrument: pulse, patterns: {p: {length: 1, groove: "C4 E4 G4 C5"}}}]
+timeline: [{bars: 1, layers: {v1: p}}]
+```
 
 Both tables restart at each attack and advance once per player call. A table is a list of steps, or a mapping with
 `steps` (1..255), its own zero-based `loop`, `reset` and, for pulse tables, `wrap`. Without a loop the last value
@@ -862,7 +886,7 @@ The table of the score supports one SID. In a 1.8 score with several SIDs, each 
 sidsource: 1.8
 title: One filter sweep per SID
 tempo: 120
-player: { soft_start: false, steady_writes: true, gate_first: release, gate_last: true, write_order: [filter, 3, 2, 1], write_gap: 200 }
+player: { soft_start: false, steady_writes: true, gate_first: release, gate_last: true, write_order: [filter, 3, 2, 1], write_gap: 200, raster_line: 260 }
 sids:
   - id: left
     address: $D400
