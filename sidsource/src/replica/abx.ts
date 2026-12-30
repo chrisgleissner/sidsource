@@ -25,6 +25,39 @@ export function guessingProbability(right: number, trials: number): number {
   return Math.min(1, sum);
 }
 
+export interface AbxSavedResult {
+  listener: string;
+  result: { trials: number; right: number; answers: Array<{ excerpt: string; right: boolean }> };
+}
+
+export interface AbxEvaluation {
+  listeners: number;
+  trials: number;
+  right: number;
+  probabilityByGuessing: number | null;
+  perListener: Array<{ listener: string; trials: number; right: number; probabilityByGuessing: number }>;
+}
+
+/** Pool independent randomized X decisions across listeners and report the exact one-sided binomial tail. */
+export function evaluateAbxResults(entries: AbxSavedResult[]): AbxEvaluation {
+  const ids = new Set<string>();
+  const perListener = entries.map(({ listener, result }) => {
+    if (!listener.trim() || ids.has(listener)) throw new Error(`listener id must be nonempty and unique: ${listener}`);
+    ids.add(listener);
+    const { trials, right, answers } = result;
+    if (!Number.isInteger(trials) || trials < 1 || !Array.isArray(answers) || answers.length !== trials ||
+      !Number.isInteger(right) || right < 0 || right > trials || answers.some((answer) => typeof answer?.right !== "boolean" || typeof answer?.excerpt !== "string")) {
+      throw new Error(`invalid saved ABX result for ${listener}`);
+    }
+    const counted = answers.filter((answer) => answer.right).length;
+    if (counted !== right) throw new Error(`saved right-answer count does not match answers for ${listener}`);
+    return { listener, trials, right, probabilityByGuessing: guessingProbability(right, trials) };
+  });
+  const trials = perListener.reduce((sum, row) => sum + row.trials, 0);
+  const right = perListener.reduce((sum, row) => sum + row.right, 0);
+  return { listeners: perListener.length, trials, right, probabilityByGuessing: trials ? guessingProbability(right, trials) : null, perListener };
+}
+
 export function abxPage(excerpts: AbxExcerpt[], rate: number, trials = 16): string {
   const data = excerpts.map(({ label, original, replica }) => ({ label, a: wavBytes(original, rate).toString("base64"), b: wavBytes(replica, rate).toString("base64") }));
   return `<!DOCTYPE html>
@@ -42,7 +75,7 @@ button{font:inherit;padding:.6rem 1.2rem;margin:.2rem;min-width:4.5rem}button.on
 <script>
 const DATA=${JSON.stringify(data)},TRIALS=${trials};
 const el=(id)=>document.getElementById(id);let context,buffers=[],sources=[],gains=[],trial=0,truth,answers=[];
-const order=Array.from({length:TRIALS},(_,i)=>i%DATA.length);
+const order=Array.from({length:TRIALS},(_,i)=>i%DATA.length);for(let i=order.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[order[i],order[j]]=[order[j],order[i]]}
 const coin=()=>crypto.getRandomValues(new Uint8Array(1))[0]&1;
 async function load(){context=new AudioContext();for(const d of DATA){const get=async(s)=>context.decodeAudioData(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);buffers.push([await get(d.a),await get(d.b)])}}
 function stop(){sources.forEach(s=>{try{s.stop()}catch{}});sources=[];["a","b","x"].forEach(k=>el(k).classList.remove("on"))}
