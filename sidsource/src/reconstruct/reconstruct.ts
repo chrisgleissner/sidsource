@@ -809,7 +809,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     /** The score with the samples at `maxRate` or, when the memory is short, at a lower rate. */
     const sampled = (maxRate: number): RecoveredScore | undefined => {
       for (let tries = 0; tries < 4 && room > 0; tries += 1) {
-        const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => callAt(cycle - first), room, maxRate, moved);
+        const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => callAt(cycle - first), room, maxRate, moved, !spacing);
         if (!samples) return undefined;
         const score = withSamples(silent, samples, stream);
         const excess = bytesPastLimit(score.text);

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 
+import { sampleOffsetCycles } from "./sidsource18/sampleStarts.js";
 import { oscillatorCyclesPerCall, oscillatorNmiCycles, oscillatorSegmentCycles, oscillatorTop, addOscillatorDigi } from "./sidsource18/oscillatorDigi.js";
 import { packedBytes, packSamples } from "./sidsource18/packedSamples.js";
 import { FAST_VOLUME_MAX_RATE, addFastVolumeDigi, fastVolumeCyclesPerCall, fastVolumeData, fastVolumeMask, fastVolumePeakCycles } from "./sidsource18/fastVolumeDigi.js";
@@ -34,8 +35,9 @@ export function digiSpans(samples: SidSourceSamples, fps: number, totalFrames: n
     if (!command.name) continue;
     const sample = samples.defs.get(command.name)!;
     const period = samples.oscillator?.period ?? digiPeriod(clock, samples.rate, command.pitch);
-    const end = sample.loop ? totalFrames : Math.min(totalFrames, frame + (sample.sampleCount + 1) * period * fps / clock);
-    const span = { chip: command.chip, start: frame, end };
+    const start = frame + (command.offset ? sampleOffsetCycles(command.offset, clock) * fps / clock : 0);
+    const end = sample.loop ? totalFrames : Math.min(totalFrames, start + (sample.sampleCount + 1) * period * fps / clock);
+    const span = { chip: command.chip, start, end };
     spans.push(span);
     active.set(command.chip, span);
   }
@@ -75,7 +77,9 @@ export function validateDigiRate(samples: SidSourceSamples, clocks: number[]): v
 }
 
 export function digiCyclesPerCall(samples: SidSourceSamples, fps: number, clock: number): number {
-  if (samples.oscillator) return oscillatorCyclesPerCall(samples.oscillator, fps, clock) + oscillatorSegmentCycles(samples, samples.oscillator, Math.ceil(clock / samples.oscillator.period / fps) + 1);
+  if (samples.oscillator) return oscillatorCyclesPerCall(samples.oscillator, fps, clock)
+    + oscillatorSegmentCycles(samples, samples.oscillator, Math.ceil(clock / samples.oscillator.period / fps) + 1)
+    + (samples.commands.some(({ offset }) => offset) ? 70 : 0);
   if (samples.fast) return fastVolumeCyclesPerCall(samples, fps, clock);
   const starts = samples.commands.filter(({ name }) => name !== undefined);
   const ticks = Math.ceil(Math.max(...starts.map(({ pitch }) => clock / digiPeriod(clock, samples.rate, pitch))) / fps) + 1;
@@ -114,9 +118,9 @@ export function digiDataAsm(samples: SidSourceSamples): string {
 }
 
 export function addDigiPlayer(
-  code: string, samples: SidSourceSamples, sids: Array<{ address: number; volume: number }>, clocks: number[],
+  code: string, samples: SidSourceSamples, sids: Array<{ address: number; volume: number }>, clocks: number[], documentClock: number,
 ): string {
-  if (samples.oscillator) return addOscillatorDigi(code, samples, sids, samples.oscillator);
+  if (samples.oscillator) return addOscillatorDigi(code, samples, sids, samples.oscillator, documentClock);
   const tracks = [...new Set(samples.commands.map(({ chip }) => chip))];
   const definitions = new Map([...samples.defs.keys()].map((name, i) => [name, i]));
   const baseLatch = clocks.map((clock) => digiPeriod(clock, samples.rate, 0) - 1);
@@ -248,7 +252,7 @@ digi_next${chip}:
     code = code.replace(/finish_song:\n  lda \$01\n  pha\n  lda #\$36\n  sta \$01\n/, "$&  jsr digi_stop\n");
   }
   const volumeInit = code.includes("soft_mix:") ? "lda #0" : "lda chip_volume,y";
-  if (samples.fast) return addFastVolumeDigi(code, samples, sids, baseLatch, volumeInit);
+  if (samples.fast) return addFastVolumeDigi(code, samples, sids, baseLatch, volumeInit, clocks);
   return code + `
 digi_init:
   stx digi_clock

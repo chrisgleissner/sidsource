@@ -149,12 +149,16 @@ export interface SidSourceSampleVoice extends SampleSource {
   length_beats?: number;
 }
 
+/** Delay from the trigger's player call; milliseconds are converted for the installer's clock. */
+export type SampleOffset = { ms: number } | { cycles: number };
+
 interface SampleTrigger {
   chip: number;
   name: string;
   path: string;
   pitch: number;
   lengthBeats?: number;
+  offset?: SampleOffset;
   at?: number;
   beat?: number;
 }
@@ -173,7 +177,7 @@ export interface SidSourceSampleSchedule {
 export interface SidSourceSamples {
   rate: number;
   defs: Map<string, RenderedSample>;
-  commands: Array<{ chip: number; at: number[]; name?: string; pitch: number; stopChips?: number[] }>;
+  commands: Array<{ chip: number; at: number[]; name?: string; pitch: number; stopChips?: number[]; offset?: SampleOffset }>;
   oscillator?: OscillatorDigi;
   /** `method: volume_fast`: the volume register with the KERNAL switched off. */
   fast?: true;
@@ -1113,7 +1117,7 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
     }
     entries.forEach((raw: unknown, i: number) => {
       const here = `${path}.${list}[${i}]`;
-      const item = requireObject(raw, here, [...SAMPLE_SOURCE_KEYS, "sid", "sample", "at", "bar", "beat", "at_beat", "pattern", "pitch", "length_beats"]);
+      const item = requireObject(raw, here, [...SAMPLE_SOURCE_KEYS, "sid", "sample", "at", "bar", "beat", "at_beat", "pattern", "pitch", "length_beats", ...(currentVersion === "1.8" && list === "triggers" ? ["offset_ms", "offset_cycles"] : [])]);
       const chip = item.sid === undefined ? 0 : sids.findIndex((sid) => sid.id === scalarText(item.sid, here + ".sid"));
       if (chip < 0 || (item.sid !== undefined && typeof item.sid !== "string" && !Number.isSafeInteger(item.sid))) {
         throw new SidSourceValidationError(here + ".sid", "references an unknown SID");
@@ -1121,6 +1125,14 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
       const pitch = requireNumber(item.pitch ?? 0, here + ".pitch", { min: -48, max: 48 });
       const lengthBeats = item.length_beats === undefined ? undefined :
         requireNumber(item.length_beats, here + ".length_beats", { min: 0.001, max: totalBeats });
+      if (item.offset_ms !== undefined && item.offset_cycles !== undefined) {
+        throw new SidSourceValidationError(here, "choose either offset_ms or offset_cycles");
+      }
+      const ms = item.offset_ms === undefined ? 0 : requireNumber(item.offset_ms, here + ".offset_ms", { min: 0, max: 63 });
+      const cycles = item.offset_cycles === undefined ? 0 : requireNumber(item.offset_cycles, here + ".offset_cycles", { min: 0, max: 63_000, integer: true });
+      const offset = ms > 0 ? { ms } : cycles > 0 ? { cycles } : undefined;
+      if (offset && !fast && !oscillator) throw new SidSourceValidationError(here, "sample offsets need volume_fast or oscillator");
+      if (offset && lengthBeats !== undefined) throw new SidSourceValidationError(here, "sample offsets need a one-shot sample");
       const inline = Object.fromEntries(SAMPLE_SOURCE_KEYS.filter((key) => item[key] !== undefined).map((key) => [key, item[key]]));
       let sample = item.sample;
       if (Object.keys(inline).length) {
@@ -1149,14 +1161,14 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
               defs.set(played, sample);
             }
           }
-          triggers.push({ chip: oscillator.chip, name: played, pitch: 0, lengthBeats, path: triggerPath, ...when });
+          triggers.push({ chip: oscillator.chip, name: played, pitch: 0, lengthBeats, offset, path: triggerPath, ...when });
           return;
         }
         if (triggers.length >= 20_000) throw new SidSourceValidationError(path, "at most 20000 sample triggers are supported");
         const key = when.at === undefined ? `${chip}:beat:${when.beat}` : `${chip}:call:${when.at}`;
         if (occupied.has(key)) throw new SidSourceValidationError(triggerPath, "this SID already has a sample scheduled at this position");
         occupied.add(key);
-        triggers.push({ chip, name, pitch, lengthBeats, path: triggerPath, ...when });
+        triggers.push({ chip, name, pitch, lengthBeats, offset, path: triggerPath, ...when });
       };
       const kinds = [item.at, item.bar, item.at_beat, item.pattern].filter((x) => x !== undefined).length;
       if (kinds !== 1 || (item.beat !== undefined && item.bar === undefined)) {

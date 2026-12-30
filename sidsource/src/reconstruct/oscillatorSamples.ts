@@ -428,7 +428,7 @@ function soundGrid(values: Uint8Array, size: number, span: number, rest?: number
 }
 
 /** Writes a stream as sample definitions with their player calls. `callOf` gives the player call at a cycle of the trace, with the part of the call that has passed. `moved` gives samples by which a definition starts earlier in the recording, or later when negative. */
-export function recoverSamples(stream: SampleStream, clockHz: number, callCycles: number, callOf: (cycle: number) => number, room = MAX_SAMPLE_BYTES, maxRate = Infinity, moved: ReadonlyMap<string, number> = new Map()): RecoveredSamples | undefined {
+export function recoverSamples(stream: SampleStream, clockHz: number, callCycles: number, callOf: (cycle: number) => number, room = MAX_SAMPLE_BYTES, maxRate = Infinity, moved: ReadonlyMap<string, number> = new Map(), allowOffsets = false): RecoveredSamples | undefined {
   const { values, cycles, period, voice } = stream;
   const volume = voice === undefined;
   /** Bytes of a number of samples in memory. */
@@ -519,6 +519,26 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     const held = piece.plays.every((from) => goesOnAt.has(from)) ? piece.tail - tail.length : 0;
     piece.levels = Uint8Array.from([...piece.levels, ...tail, ...new Array<number>(held).fill(tail[tail.length - 1] ?? piece.levels[piece.levels.length - 1]!)]);
   }
+  const full = Math.min(volume ? FAST_VOLUME_MAX_RATE : 8000, Math.round(clockHz / period));
+  const placements = new Map<number, { at: number; offset: number }>();
+  if (allowOffsets && (!volume || Math.min(full, maxRate) >= FAST_VOLUME_MIN_RATE) && !goesOn.size &&
+      !moved.size && [...pieces.values()].every((piece) => piece.plays.length > 0) &&
+      [...pieces.values()].reduce((sum, { levels }) => sum + stored(levels.length), 0) <= room) {
+    const schedule = [...pieces.values()].flatMap(({ plays, levels }) => plays.map((from) => ({ from, duration: (levels.length + 4) * period / callCycles })))
+      .sort((a, b) => a.from - b.from);
+    let end = -1;
+    for (const { from, duration } of schedule) {
+      const call = callOf(cycles[from]!);
+      const near = Math.round(call);
+      const at = Math.abs(near - call) * callCycles < 200 ? near : Math.floor(call);
+      const offset = Math.max(0, Math.round((call - at) * callCycles / 64) * 64);
+      if (end >= at || offset > 63_000 || offset >= callCycles) { placements.clear(); break; }
+      placements.set(from, { at, offset });
+      end = at + offset / callCycles + duration;
+    }
+    const distinct = new Set([...pieces.values()].flatMap(({ name, plays }) => plays.map((from) => `${name}:${placements.get(from)?.offset}`)));
+    if (distinct.size > MAX_DEFINITIONS || ![...placements.values()].some(({ offset }) => offset)) placements.clear();
+  }
   /** Where the score plays the start of a piece, in calls. */
   const playedAt = new Map<number, number>();
   // A piece that goes on with another one starts where the score ends that one.
@@ -528,8 +548,9 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   };
   const leads = new Map<string, Uint8Array>();
   const place = (piece: { at: number[]; name: string }, from: number): void => {
-    const lead = leads.get(piece.name)!.length * period / callCycles, at = Math.round(callAt(from) - lead);
-    playedAt.set(from, at + lead);
+    const on = placements.get(from);
+    const lead = leads.get(piece.name)!.length * period / callCycles, at = on?.at ?? Math.round(callAt(from) - lead);
+    playedAt.set(from, at + (on ? on.offset / callCycles : lead));
     if (at >= 0 && piece.at[piece.at.length - 1] !== at) piece.at.push(at);
   };
   for (const piece of pieces.values()) {
@@ -541,7 +562,7 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
       const distance = piece.plays.reduce((sum, other) => { const d = Math.abs(phase(other) - phase(from)); return sum + Math.min(d, 1 - d); }, 0);
       if (distance < best - 1e-6) { best = distance; usual = from; }
     }
-    const lead = piece.follows || usual === undefined ? new Uint8Array(0) : values.slice(Math.max(0, usual - Math.floor(phase(usual) * callCycles / period)), usual);
+    const lead = placements.size || piece.follows || usual === undefined ? new Uint8Array(0) : values.slice(Math.max(0, usual - Math.floor(phase(usual) * callCycles / period)), usual);
     leads.set(piece.name, lead);
     for (const from of piece.plays) place(piece, from);
     if (piece.ends) {
@@ -564,7 +585,6 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   for (const piece of pieces.values()) if (piece.plays.length) piece.at = [];
   for (const [from, piece] of [...pieces.values()].flatMap((piece) => piece.plays.map((from) => [from, piece] as const)).sort(([a], [b]) => a - b)) place(piece, from);
   // When the memory is short, the whole stream plays at a lower rate, down to the lowest one that still sounds like it.
-  const full = Math.min(volume ? FAST_VOLUME_MAX_RATE : 8000, Math.round(clockHz / period));
   const need = (): number => [...pieces.values()].reduce((sum, { at, levels }) => sum + (at.length ? stored(levels.length) : 0), 0);
   if (need() > room) {
     const rate = Math.min(full, maxRate, 6000);
@@ -604,7 +624,17 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   // One call starts one sample. Of two pieces that begin in the same call the longer one stays.
   const taken = new Set<number>();
   for (const piece of [...kept].sort((a, b) => b.levels.length - a.levels.length)) piece.at = piece.at.filter((at) => !taken.has(at) && taken.add(at));
-  const triggers = kept.filter(({ at }) => at.length).map(({ name, at }) => ({ sample: name, at }));
+  const triggers = kept.flatMap(({ name, at, plays }) => {
+    const byOffset = new Map<number, number[]>();
+    if (!placements.size) return at.length ? [{ sample: name, at }] : [];
+    for (const from of plays) {
+      const { at: frame, offset } = placements.get(from)!;
+      const known = byOffset.get(offset);
+      if (known) known.push(frame);
+      else byOffset.set(offset, [frame]);
+    }
+    return [...byOffset].map(([offset, at]) => ({ sample: name, at, ...(offset ? { offset_cycles: offset } : {}) }));
+  });
   const begins = kept.flatMap(({ name, plays }) => plays.map((from) => ({ name, from })));
   if (volume) {
     const factor = period * full / clockHz;
