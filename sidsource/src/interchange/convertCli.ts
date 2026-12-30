@@ -3,15 +3,27 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // Command line of the convert hub: `sidsource convert`, `sidsource formats` and `sidsource info`.
 
-import { existsSync } from "node:fs";
-import { basename, extname, resolve } from "node:path";
-import { EXIT_FAILED, EXIT_OK, UsageError, envelope, type CliIo } from "../cliCore.js";
+import { randomBytes } from "node:crypto";
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { setImmediate as yieldToEvents } from "node:timers/promises";
+import { EXIT_FAILED, EXIT_INCONCLUSIVE, EXIT_OK, UsageError, envelope, type CliIo } from "../cliCore.js";
 import { confinedReadOptions } from "../sidSourceOps.js";
-import { parseFlags, numberFlag, readBounded, writeOutput, type InterchangeArgs, refuseDriverAsOutput } from "./cli.js";
+import { parseFlags, numberFlag, readBounded, type InterchangeArgs, refuseDriverAsOutput } from "./cli.js";
 import { ambiguityMessage, convert, inputFormat, type ConvertResult } from "./convert.js";
 import { InterchangeUsageError } from "./errors.js";
 import { detectFormat, findFormat, formatDefinitions, listFormats, resolveTarget } from "./registry.js";
 import { lossLines } from "./lossLines.js";
+import { REGISTER_LEVELS } from "../verify/native/compareRegister.js";
+import { GUARANTEES, renderReport, reportJson, type Requirement, type VerificationReport } from "../verify/native/report.js";
+import { verifyConversion } from "../verify/native/verifyConversion.js";
+
+export const CONVERT_HELP = `  sidsource convert <in> [<out>] [--to <format>] [--from <format>] [--song <n>] [--voices <n>] [--keep-score <file>]
+                  [--sids 1-10] [--report <file>|-] [--strict] [--dry-run] [--verify] [--force] [--json]
+                  [--verify-native] [--require <list>] [--lossless] [--explain]   (see "sidsource convert --help")
+  sidsource formats [--json]
+  sidsource info <file> [--from <format>] [--json]
+`;
 
 const CONVERT_DETAIL = `sidsource convert: convert between the formats that carry C64 music.
 
@@ -47,16 +59,35 @@ Options:
   --dry-run            Run the chain in memory and report; write no file. A .sid input is not traced (slow): only the plan is shown.
   --verify             Re-import the output and compare it with the input score: note F1, onset error, octave shifts, voices dropped, and
                        the agreement of waveform, pulse width and cutoff per note.
+  --verify-native      Run the source and the output in the players of their editors and report the guarantees project,
+                       musical and register. The results do not change the exit code.
+  --require <list>     Require guarantees, comma separated: binary, project, musical, register, register:cycle,
+                       register:call, register:tolerance, audio, perceptual. Implies --verify-native.
+  --lossless           Require project and musical with a complete horizon and no loss of severity approx or lost.
+                       --require adds to this list.
+  --explain            Print how each element of the source arrives in the output, and the losses.
   --force              Overwrite existing output files.
   --allow-dir <dir>    Allow sample files and libraries of a SIDSource score below <dir>.
   --json               Machine-readable result on standard output.
 
 Losses have a severity: info (nothing musical lost), approx (close, not equal) and lost (content missing in the output).
-Exit codes: 0 success; 1 --strict found a lost loss; 2 usage; 3 unreadable or ambiguous input; 4 engine unavailable; 5 limit.
+With --require or --lossless, nothing is written (also not --keep-score) unless every required check passes; the report
+is still written. With --verify-native, --require or --lossless, --report writes the report "sidsource.verification/1".
+See doc/conversion-guarantees.md.
+
+Native players (--verify-native, --require, --lossless), for goattracker, sidwizard, cheesecutter, sf2 and furnace files:
+  GT2RELOC               gt2reloc of GoatTracker 2.77, with its sources in ../src
+  GTULTRA_RELOC          gt2reloc of GTUltra 1.5.8, for GTUltra songs, with its sources in ../src
+  SIDSOURCE_SIDWIZARD_DIR  SID-Wizard 1.9.7 source tree; 64tass must be on PATH
+  FURNACE_REGDUMP        furnace-regdump (scripts/furnace-regdump). A Furnace side never has a complete horizon or audio.
+  CheeseCutter and SID Factory II files carry their player and need no tool.
+
+Exit codes: 0 success; 1 --strict found a lost loss or a required check failed; 2 usage; 3 unreadable or ambiguous input;
+4 engine unavailable; 5 limit; 6 a required check is inconclusive.
 `;
 
-const VALUED = ["-o", "--output", "--to", "--from", "--song", "--voices", "--grid", "--mode", "--seconds", "--model", "--keep-score", "--report", "--title", "--allow-dir", "--sids", "--driver"];
-const BARE = ["--strict", "--dry-run", "--verify", "--force", "--json", "-h", "--help"];
+const VALUED = ["-o", "--output", "--to", "--from", "--song", "--voices", "--grid", "--mode", "--seconds", "--model", "--keep-score", "--report", "--title", "--allow-dir", "--sids", "--driver", "--require"];
+const BARE = ["--strict", "--dry-run", "--verify", "--force", "--json", "--verify-native", "--lossless", "--explain", "-h", "--help"];
 
 const stem = (file: string): string => basename(file, extname(file)).replace(/\.(?:sidsource|sidwave)$/i, "");
 const wantsHelp = (args: string[]): boolean => args.includes("-h") || args.includes("--help");
@@ -75,9 +106,107 @@ function choice<T extends string>(a: InterchangeArgs, flag: string, allowed: rea
   return v as T;
 }
 
-function checkOverwrite(io: CliIo, target: string, force: boolean): void {
-  const path = resolve(io.cwd, target);
-  if (existsSync(path) && !force) throw new UsageError(`${path} exists; use --force to overwrite it`);
+type Target = { flag: "output" | "--keep-score" | "--report"; name: string; written: boolean };
+
+/** `stat` of a path, or nothing when there is none. */
+const statOf = (path: string) => (existsSync(path) ? statSync(path) : undefined);
+
+/** The path with the symbolic links of its existing part resolved, so that two names of one file compare equal. */
+function realTarget(path: string): string {
+  // A device or a pipe, such as /dev/stdout, has no real path.
+  try { return realpathSync(path); } catch {
+    const parent = dirname(path);
+    return parent === path || existsSync(path) ? path : join(realTarget(parent), basename(path));
+  }
+}
+
+/**
+ * Refuses, before anything runs, every output target that could not be written (V61): a directory, the input or the
+ * driver, two targets that are one file or lie inside each other, and a folder that cannot be written.
+ */
+function checkTargets(io: CliIo, input: string, driver: string | undefined, targets: readonly Target[], force: boolean): void {
+  const seen: { flag: string; real: string }[] = [];
+  const source = realTarget(input), driverPath = driver === undefined ? undefined : realTarget(resolve(io.cwd, driver));
+  for (const { flag, name, written } of targets) {
+    const path = resolve(io.cwd, name), real = realTarget(path);
+    if (real === source) throw new UsageError(`the ${flag} file is the input file; refusing to overwrite it`);
+    if (real === driverPath) throw new UsageError(`the ${flag} file ${name} is the driver file; refusing to overwrite it. Pass another name`);
+    const clash = seen.find((other) => other.real === real || other.real.startsWith(real + sep) || real.startsWith(other.real + sep));
+    if (clash) throw new UsageError(`${clash.flag} and ${flag} must name different files, neither inside the other`);
+    seen.push({ flag, real });
+    if (!written) continue;
+    let stats;
+    try { stats = statOf(path); } catch (error) { throw new InterchangeUsageError(`cannot write ${path}: ${(error as Error).message}`); }
+    if (stats?.isDirectory()) throw new UsageError(`${path} is a directory`);
+    if (stats && !force) throw new UsageError(`${path} exists; use --force to overwrite it`);
+    // A regular file is replaced through its folder; a device or a pipe is written itself.
+    let place = stats && !stats.isFile() ? path : dirname(real);
+    while (!existsSync(place) && dirname(place) !== place) place = dirname(place);
+    try {
+      if (place !== path && !statSync(place).isDirectory()) throw new Error(`${place} is not a directory`);
+      accessSync(place, place === path ? constants.W_OK : constants.W_OK | constants.X_OK);
+    } catch (error) {
+      throw new InterchangeUsageError(`cannot write ${path}: ${(error as Error).message}`);
+    }
+  }
+}
+
+function requireList(a: InterchangeArgs): Requirement[] {
+  const value = a.flags.get("--require");
+  if (value === undefined) return [];
+  const names = [...GUARANTEES, ...REGISTER_LEVELS.map((l) => `register:${l}`)] as string[];
+  return String(value).split(",").map((part) => {
+    const name = part.trim();
+    if (!names.includes(name)) throw new UsageError(`--require takes a comma separated list of ${names.join(", ")}, not "${name}"`);
+    const [guarantee, level] = name.split(":") as [Requirement["guarantee"], Requirement["level"]];
+    return { guarantee, ...(level ? { level } : {}) };
+  });
+}
+
+/**
+ * The temporary file of an output in its target directory (V62). It is removed unless `commit` renames it, also when the
+ * process ends on a second interrupt. A device or a pipe cannot be renamed over and is written on `commit`.
+ */
+function stage(io: CliIo, target: string, bytes: Uint8Array | string) {
+  const named = resolve(io.cwd, target);
+  const stats = statOf(named);
+  if (stats && !stats.isFile()) {
+    return { path: named, bytes: (): Uint8Array => Buffer.from(bytes), commit: (): void => writeFileSync(named, bytes), discard: (): void => {} };
+  }
+  // The file that a symbolic link points to is replaced, not the link.
+  const path = stats ? realpathSync(named) : named;
+  const temporary = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
+  let createdDirectory: string | undefined, pending = true;
+  const discard = (): void => {
+    process.removeListener("exit", discard);
+    if (!pending) return;
+    pending = false;
+    rmSync(temporary, { force: true });
+    if (!createdDirectory) return;
+    // Another output may lie in a directory that was created for this one, so only empty directories are removed.
+    for (let directory = dirname(path); directory.startsWith(createdDirectory); directory = dirname(directory)) {
+      try { rmdirSync(directory); } catch { break; }
+    }
+  };
+  process.on("exit", discard);
+  try {
+    createdDirectory = mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(temporary, bytes, { flag: "wx" });
+    if (stats) chmodSync(temporary, stats.mode);
+  } catch (error) {
+    discard();
+    throw new InterchangeUsageError(`cannot write ${path}: ${(error as Error).message}`);
+  }
+  return {
+    path: named,
+    bytes: (): Uint8Array => readFileSync(temporary),
+    commit(): void {
+      renameSync(temporary, path);
+      pending = false;
+      process.removeListener("exit", discard);
+    },
+    discard,
+  };
 }
 
 async function convertCommand(args: string[], io: CliIo): Promise<number> {
@@ -105,6 +234,10 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   const keepScore = a.flags.get("--keep-score") as string | undefined;
   const reportTarget = a.flags.get("--report") as string | undefined;
   const toStdout = outputName === "-";
+  const required = requireList(a);
+  const lossless = a.flags.has("--lossless");
+  const verification = a.flags.has("--verify-native") || lossless || required.length > 0;
+  const explain = a.flags.has("--explain");
   if (toStdout && (json || reportTarget === "-")) throw new UsageError("-o - writes the converted bytes to standard output; --json and --report - cannot share it");
   if (json && reportTarget === "-") throw new UsageError("--report - and --json both print to standard output; use --report <file> with --json");
 
@@ -135,12 +268,13 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
 
   const outputPath = toStdout ? undefined : outputName ?? `${stem(file)}${target.extensions[0]!}`;
   // Check every output before the chain runs, so a refusal leaves nothing partial and wastes no time.
-  if (!dryRun) {
-    if (outputPath !== undefined && typeof driverFile === "string") refuseDriverAsOutput(io, driverFile, outputPath);
-    if (outputPath !== undefined) { checkOverwrite(io, outputPath, force); if (resolve(io.cwd, outputPath) === path) throw new UsageError("the output file is the input file; refusing to overwrite it"); }
-    if (keepScore !== undefined) checkOverwrite(io, keepScore, force);
-  }
-  if (reportTarget !== undefined && reportTarget !== "-") checkOverwrite(io, reportTarget, force);
+  if (outputPath !== undefined && typeof driverFile === "string" && !dryRun) refuseDriverAsOutput(io, driverFile, outputPath);
+  const targets: Target[] = [];
+  if (outputPath !== undefined) targets.push({ flag: "output", name: outputPath, written: !dryRun });
+  if (keepScore !== undefined) targets.push({ flag: "--keep-score", name: keepScore, written: !dryRun });
+  if (reportTarget !== undefined && reportTarget !== "-") targets.push({ flag: "--report", name: reportTarget, written: true });
+  // A dry run writes the report only, so only a report can collide with the names of the other outputs.
+  if (targets.some((t) => t.written)) checkTargets(io, path, typeof driverFile === "string" ? driverFile : undefined, targets, force);
 
   const notices: string[] = [];
   const options = {
@@ -155,7 +289,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   };
 
   // A dry run of a .sid input shows the plan without tracing the tune.
-  if (dryRun) {
+  if (dryRun && !verification && !explain) {
     const probe = inputFormat(bytes, options);
     if (probe.format.readIsApproximate) {
       const plan = { dryRun: true, traced: false, from: probe.format.id, to: target.id, detected: { format: probe.format.id, by: probe.viaFrom ? "--from" : probe.detection.best?.by, candidates: probe.detection.candidates, warnings: probe.detection.warnings },
@@ -173,34 +307,82 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
 
   const strictFailed = a.flags.has("--strict") && result.severity === "lost";
   const outputs: Array<{ kind: string; path: string | null; bytes: number; format: string }> = [];
-  if (!dryRun && !strictFailed) {
-    if (toStdout) { io.outBytes(result.output); outputs.push({ kind: "output", path: null, bytes: result.output.length, format: result.to }); }
-    else {
-      const written = writeOutput(io, path, outputPath!, result.output);
-      outputs.push({ kind: "output", path: written, bytes: result.output.length, format: result.to });
-    }
-    if (keepScore !== undefined) {
-      const written = writeOutput(io, path, keepScore, result.score.endsWith("\n") ? result.score : `${result.score}\n`);
-      outputs.push({ kind: "score", path: written, bytes: Buffer.byteLength(result.score), format: "sidsource" });
-    }
-  }
-  const summary = {
-    dryRun, ...(dryRun ? { wouldWrite: outputPath === undefined ? null : resolve(io.cwd, outputPath) } : {}), ...(strictFailed ? { strictFailed: true, note: "--strict: a loss with severity lost was found; nothing was written" } : {}),
-    from: result.from, to: result.to, detected: result.detected, chain: result.chain, losses: result.losses, severity: result.severity,
-    ...(result.metrics ? { metrics: result.metrics } : {}), notices: result.notices, plan: result.plan, outputs, defaults: result.defaults, timings: result.timings,
-    reports: result.reports,
+  const score = result.score.endsWith("\n") ? result.score : `${result.score}\n`;
+  const writing = !dryRun && !strictFailed;
+  let report: VerificationReport | undefined;
+  // Stage all files before publication. Publish the report only after the accepted output and score.
+  const staged: ReturnType<typeof stage>[] = [];
+  const add = (target: string, content: Uint8Array | string) => {
+    const file = stage(io, target, content);
+    staged.push(file);
+    return file;
   };
-  if (reportTarget !== undefined) {
-    const text = `${JSON.stringify(summary, null, 2)}\n`;
-    if (reportTarget === "-") io.out(text); else outputs.push({ kind: "report", path: writeOutput(io, path, reportTarget, text), bytes: Buffer.byteLength(text), format: "json" });
+  let summary: Record<string, unknown>;
+  try {
+    const main = writing && !toStdout ? add(outputPath!, result.output) : undefined;
+    const scoreFile = writing && keepScore !== undefined ? add(keepScore, score) : undefined;
+    let candidate: Uint8Array = result.output;
+    if (verification || explain) {
+      // The checks see exactly the bytes that will be written (V53).
+      if (main) candidate = main.bytes();
+      report = await verifyConversion(
+        { bytes, format: result.from, name: file },
+        { bytes: candidate, format: result.to, name: outputPath ?? `output${target.extensions[0]!}` },
+        {
+          env: io.env ?? process.env, require: required, lossless, losses: result.losses, explain, explainOnly: !verification,
+          ...(io.nativeAdapters ? { adapters: io.nativeAdapters } : {}), ...(io.createEngine ? { createEngine: io.createEngine } : {}), ...(io.signal ? { signal: io.signal } : {}),
+        },
+      );
+      // Lets an interrupt arrive before the output is committed.
+      await yieldToEvents();
+      io.signal?.throwIfAborted();
+    }
+    const accepted = writing && (!report || report.verdict === "PASS" || report.verdict === "NOT_RUN");
+    if (accepted) {
+      if (report) report.output.written = true;
+      outputs.push({ kind: "output", path: main?.path ?? null, bytes: candidate.length, format: result.to });
+      if (scoreFile) outputs.push({ kind: "score", path: scoreFile.path, bytes: Buffer.byteLength(result.score), format: "sidsource" });
+    }
+    summary = {
+      dryRun, ...(dryRun ? { wouldWrite: outputPath === undefined ? null : resolve(io.cwd, outputPath) } : {}), ...(strictFailed ? { strictFailed: true, note: "--strict: a loss with severity lost was found; nothing was written" } : {}),
+      from: result.from, to: result.to, detected: result.detected, chain: result.chain, losses: result.losses, severity: result.severity,
+      ...(result.metrics ? { metrics: result.metrics } : {}), notices: result.notices, plan: result.plan, outputs, defaults: result.defaults, timings: result.timings,
+      reports: result.reports,
+      ...(report && verification ? { verification: report } : {}), ...(report && !verification ? { explain: report.explain } : {}),
+    };
+    const reportText = reportTarget === undefined ? undefined
+      : report && verification ? reportJson(report) : `${JSON.stringify(summary, null, 2)}\n`;
+    const reportFile = reportText !== undefined && reportTarget !== "-" ? add(reportTarget!, reportText) : undefined;
+    if (accepted) {
+      if (main) main.commit();
+      else io.outBytes(candidate);
+      scoreFile?.commit();
+    }
+    if (reportFile) {
+      reportFile.commit();
+      outputs.push({ kind: "report", path: reportFile.path, bytes: Buffer.byteLength(reportText!), format: "json" });
+    } else if (reportText !== undefined) {
+      io.out(reportText);
+    }
+  } finally {
+    for (const file of staged) file.discard();
   }
-  const ok = !strictFailed;
-  if (json) { io.out(`${JSON.stringify(envelope("convert", ok, { result: summary }), null, 2)}\n`); return ok ? EXIT_OK : EXIT_FAILED; }
-  if (reportTarget === "-") return ok ? EXIT_OK : EXIT_FAILED;
-  const text = humanSummary(file, result, outputs, dryRun, strictFailed, outputPath === undefined ? undefined : resolve(io.cwd, outputPath));
+  const code = strictFailed || report?.verdict === "FAIL" ? EXIT_FAILED : report?.verdict === "INCONCLUSIVE" ? EXIT_INCONCLUSIVE : EXIT_OK;
+  if (json) { io.out(`${JSON.stringify(envelope("convert", code === EXIT_OK, { result: summary }), null, 2)}\n`); return code; }
+  if (reportTarget === "-") return code;
+  const checks = !report ? "" : verification ? renderReport(report) : explanationLines(report);
+  const text = humanSummary(file, result, outputs, dryRun, strictFailed, outputPath === undefined ? undefined : resolve(io.cwd, outputPath)) + checks;
   // With the converted bytes on standard output the summary goes to standard error so the two never mix.
   if (toStdout) io.err(text); else io.out(text);
-  return ok ? EXIT_OK : EXIT_FAILED;
+  return code;
+}
+
+function explanationLines(report: VerificationReport): string {
+  const { message, features } = report.explain!;
+  const rows = features.map((f) => `  ${f.classification.padEnd(11)} ${f.element}${f.candidate && f.candidate !== f.element ? ` -> ${f.candidate}` : ""}`);
+  const codes = [...new Set(report.losses.map(({ code }) => code))];
+  const losses = codes.length ? `loss codes: ${codes.join(", ")}\n` : "";
+  return `${losses}source features in the output:\n${message ? `  not classified: ${message}\n` : ""}${rows.map((r) => `${r}\n`).join("")}`;
 }
 
 function humanSummary(file: string, result: ConvertResult, outputs: Array<{ kind: string; path: string | null; bytes: number }>, dryRun: boolean, strictFailed: boolean, wouldWrite?: string): string {
@@ -211,12 +393,16 @@ function humanSummary(file: string, result: ConvertResult, outputs: Array<{ kind
   const losses = lossLines(result.losses);
   lines.push(...(losses.length ? ["losses:", ...losses] : ["losses: none"]));
   const m = result.metrics;
+  const value = (n: number | null | undefined): string => (n === null || n === undefined ? "not compared" : String(n));
   if (m) {
     if (!m.available) lines.push(`quality: not measured (${m.reason})`);
     else {
-      lines.push(`quality (reference: the score after the import, all voices): note F1 ${m.noteF1} (precision ${m.precision}, recall ${m.recall}), pitch only ${m.noteF1PitchOnly}, drum identity ${m.drumIdentity}`);
-      lines.push(`  onset error mean ${m.onsetError?.meanMs} ms, max ${m.onsetError?.maxMs} ms (tolerance ${m.onsetToleranceMs} ms); duration overlap ${m.durationOverlap}; voice agreement ${m.voiceAgreement} (same voice number ${m.voiceAgreementIdentity}); octave shifts ${m.octaveShifted}; voices dropped ${m.voicesDropped}; instruments mapped ${m.instruments?.mapped}/${m.instruments?.used}; length ${m.durationSeconds?.reference} s -> ${m.durationSeconds?.output} s`);
-      if (m.sourceVsOutput) lines.push(`  against the ${m.sourceVsOutput.source}: F1 ${m.sourceVsOutput.noteF1PitchOnly} (precision ${m.sourceVsOutput.precision}, recall ${m.sourceVsOutput.recall}), duration overlap ${m.sourceVsOutput.durationOverlap}`);
+      lines.push(`quality (reference: the score after the import, all voices): note F1 ${value(m.noteF1)} (precision ${value(m.precision)}, recall ${value(m.recall)}), pitch only ${value(m.noteF1PitchOnly)}, drum identity ${value(m.drumIdentity)}`);
+      lines.push(`  onset error ${m.onsetError?.matched ? `mean ${m.onsetError.meanMs} ms, max ${m.onsetError.maxMs} ms` : "not compared"} (tolerance ${m.onsetToleranceMs} ms); duration overlap ${value(m.durationOverlap)}; voice agreement ${value(m.voiceAgreement)} (same voice number ${value(m.voiceAgreementIdentity)}); octave shifts ${m.octaveShifted}; voices dropped ${m.voicesDropped}; instruments mapped ${m.instruments?.mapped}/${m.instruments?.used}; length ${m.durationSeconds?.reference} s -> ${m.durationSeconds?.output} s`);
+      const t = m.timbre;
+      if (t?.available) lines.push(`  timbre: waveform ${value(t.waveform.agreement)}, pulse width ${value(t.pulse.agreement)}, cutoff ${value(t.cutoff.agreement)}; ${t.coverage.comparedCalls} of ${t.coverage.songCalls} player calls of the song compared${t.coverage.complete ? "" : " (incomplete)"}`);
+      else if (t) lines.push(`  timbre: not compared (${t.reason})`);
+      if (m.sourceVsOutput) lines.push(`  against the ${m.sourceVsOutput.source}: F1 ${value(m.sourceVsOutput.noteF1PitchOnly)} (precision ${value(m.sourceVsOutput.precision)}, recall ${value(m.sourceVsOutput.recall)}), duration overlap ${value(m.sourceVsOutput.durationOverlap)}`);
       if (m.fdiff) lines.push(`  F-diff ${m.fdiff.differingCalls} register-class differences over ${m.fdiff.comparedCalls} calls`);
     }
   }

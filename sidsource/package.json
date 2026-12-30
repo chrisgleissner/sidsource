@@ -144,6 +144,7 @@
     "doc/performance.md",
     "doc/standalone.md",
     "doc/interchange.md",
+    "doc/conversion-guarantees.md",
     "doc/analysis.md",
     "doc/preservation.md",
     "doc/command-line.md",

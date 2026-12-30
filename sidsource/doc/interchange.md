@@ -523,7 +523,7 @@ Verification. The stereo layouts were checked against real tools, not only by re
 
 | Format | Real tool | Result |
 | --- | --- | --- |
-| GoatTracker | the relocator and six-channel player of GTUltra 1.5.8, built from commit `0bf23517` (`gt2reloc -U6 -B1`; without buffered writes its own player source does not assemble for this song) | loads the song; every note of the six voices starts within one call. The check runs when `GTULTRA_RELOC` names the program; CI does not build GTUltra. The parser gives the right number of channels for all 43 GTS5 files that the projects of GoatTracker, GoatTracker Stereo and GTUltra ship (8 of them have six). For 7 of these 8 the imported score has every note start of GTUltra's player within two calls over 1000 calls; for the eighth, a short example that the player repeats, half of them. |
+| GoatTracker | the relocator and six-channel player of GTUltra 1.5.8, built from commit `0bf23517` (`gt2reloc -U6 -B1`; without buffered writes its own player source does not assemble for this song) | loads the song; every note of the six voices starts within one call. The check runs when `GTULTRA_RELOC` names the program; the `differential` CI job builds it from the pinned commit. The parser gives the right number of channels for all 43 GTS5 files that the projects of GoatTracker, GoatTracker Stereo and GTUltra ship (8 of them have six). For 7 of these 8 the imported score has every note start of GTUltra's player within two calls over 1000 calls; for the eighth, a short example that the player repeats, half of them. |
 | SID-Wizard | the exporter and player for two SIDs, assembled from the SID-Wizard sources | every note within one call; the example `.sws` module of the project imports with all 343 notes that the player starts in 1000 calls |
 | CheeseCutter | the player inside `tunes/test.ct` of the stereo branch | every note within one call, with the `.ct` file and with the bare player as the driver; `test.ct` imports with all 116 notes |
 
@@ -576,6 +576,41 @@ sidsource info unknown.bin                   # detect and describe any supported
 
 `sidsource formats` prints the same table with a loss summary per format. Reading events JSON, WAV and PRG is not
 supported by design or not yet: events are a lossy view, a PRG has no score, and audio transcription is planned.
+
+### Native verification (`--verify-native`, `--require`, `--lossless`, `--explain`)
+
+These options run the source file and the output file in the players of their own editors and compare the two runs.
+The rules, the reasons for `INCONCLUSIVE`, the exit codes and the report are in
+[conversion-guarantees.md](conversion-guarantees.md). Native players exist for `goattracker`, `sidwizard`,
+`cheesecutter`, `sf2` and `furnace`. Third-party tools are found through environment variables, with no default location:
+
+| Variable | Tool |
+| --- | --- |
+| `GT2RELOC` | `gt2reloc` of GoatTracker 2.77, with its sources in `../src` |
+| `GTULTRA_RELOC` | `gt2reloc` of GTUltra 1.5.8, for GTUltra songs, with its sources in `../src` |
+| `SIDWAVE_SIDWIZARD_DIR` | SID-Wizard 1.9.7 source tree; `64tass` must be on `PATH` |
+| `FURNACE_REGDUMP` | `furnace-regdump`, built with `scripts/furnace-regdump`; a Furnace side never has a complete horizon or audio |
+
+CheeseCutter and SID Factory II files carry their player and need no tool.
+
+`gt2reloc` and `64tass` are built or installed locally, so their own hashes are not pinned. What they produce is:
+
+- Before the adapter uses a `gt2reloc` binary, the binary must build the pinned PSID files from two small songs, once
+  per process. A binary that does not is `player-unverified`.
+- The exporter that `64tass` assembles from the SID-Wizard sources must have the pinned SHA-256.
+
+A GoatTracker subtune with an empty voice is left out by `gt2reloc`. A song from which it would leave out a subtune is
+`player-failed`, and the message names the subtune. A plain GoatTracker song and a SID-Wizard module do not store a
+SID model. The model that the other file stores is used, else an assumed one, and `assumptions` lists it.
+
+`audio` and `perceptual` render the same captured runs with `libsidplayfp`. A run counts only when the engine writes
+the same registers at the same times as the capture, otherwise the result is `INCONCLUSIVE` (`unsupported-runtime`).
+
+Current limits:
+
+- No probe for unreached elements exists yet, so an unreached element that is not byte-identical is `UNKNOWN` (V15).
+- Across two formats most elements have no classification rule, so `project` and therefore `--lossless` do not pass.
+- `audio` and `perceptual` take much longer than the other checks: seconds to minutes for each subtune.
 
 ## Commodore BASIC V2 (`.bas`)
 
@@ -711,6 +746,17 @@ change when the voices are permuted, so `voiceAgreementIdentity`, the share that
 drift); voices dropped; instruments mapped; for a `.sid` or trace input the F-diff of the reconstruct. A1 is not
 computed by `convert`; use `sidsource verify` for compiled tunes. Targets that cannot be read back (`prg`, `sid`, `wav`,
 `events`, `vice-dump`) report `available: false` with the reason.
+
+A ratio with nothing to compare is `null` in JSON and `not compared` in the readable summary. For two empty note lists,
+precision, recall and every F1 are `null`. Recall is `null` without reference notes. `durationOverlap` and the voice
+agreements are `null` when no note matched and the reference has no notes, and `drumIdentity` is `null` when the
+reference has no drum hits.
+
+`timbre` compares waveform, pulse width and cutoff note by note in the register traces of the reference score and of the
+output; an `agreement` with `compared: 0` is `null`. The whole song is traced, up to one hour of music per score.
+`timbre.coverage` reports the player calls of the reference song (`songCalls`), how many of them were traced
+(`comparedCalls`) and `complete`, which is false when the reference or the output was longer than the limit.
+`timbre.calls` is a different count: the note calls that entered the comparison.
 
 For a source that carries notes, `sourceVsOutput` repeats the comparison against the notes of the source file itself,
 read independently of the importer (pitch only, no drum identity). It exists for MIDI. For MusicXML and the trackers

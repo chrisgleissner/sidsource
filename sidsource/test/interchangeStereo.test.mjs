@@ -21,6 +21,7 @@ import { convert } from "../src/interchange/convert.ts";
 import { ctFile, ctInflated, orderList, rowsToSequence, smallSong } from "./helpers/ctFixtures.mjs";
 import { registerNotes, sidRegisterCalls } from "./helpers/sidRegisters.mjs";
 import { scoreNotes, stereoScore } from "./helpers/stereoScore.mjs";
+import { skipUnless } from "./helpers/differentialTools.mjs";
 
 const { CT, CheeseCutterError, ctSongCount, isStereoCt, parseCheeseCutter, songOrderLists, subtuneCount, writeCheeseCutter } = cheeseCutter;
 const read = (text) => exportEvents(parseSidSource(text));
@@ -76,14 +77,14 @@ for (const [name, format] of Object.entries(FORMATS)) {
 
   test(`${name}: the convert command writes six voices, and three with --voices 3`, async () => {
     const input = Buffer.from(stereoScore());
-    const six = await convert(input, { from: "sidsource", to: name, verify: true, driver: stereoDriver });
+    const six = await convert(input, { from: "sidwave", to: name, verify: true, driver: stereoDriver });
     assert.equal(six.metrics.noteF1, 1);
     assert.equal(six.metrics.voiceAgreement, 1);
     assert.equal(six.metrics.voicesDropped, 0);
-    const three = await convert(input, { from: "sidsource", to: name, verify: true, voices: 3, driver: monoDriver });
+    const three = await convert(input, { from: "sidwave", to: name, verify: true, voices: 3, driver: monoDriver });
     assert.equal(format.lists(three.output), 3);
     assert.equal(three.metrics.voicesDropped, 3);
-    if (name === "cheesecutter") assert.equal((await convert(input, { from: "sidsource", to: name, verify: true, driver: monoDriver })).metrics.voicesDropped, 3, "a mono driver holds three voices");
+    if (name === "cheesecutter") assert.equal((await convert(input, { from: "sidwave", to: name, verify: true, driver: monoDriver })).metrics.voicesDropped, 3, "a mono driver holds three voices");
   });
 }
 
@@ -179,8 +180,8 @@ test("a score without a voice on the first SID uses the channels of the first SI
 });
 
 const gtultra = process.env.GTULTRA_RELOC;
-test("GTUltra loads the exported stereo song and its player plays every note of the six voices", { skip: gtultra ? false : "GTULTRA_RELOC does not name the gt2reloc of a GTUltra build" }, () => {
-  const doc = parseSidSource(stereoScore()), dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidsource-gtu-"));
+test("GTUltra loads the exported stereo song and its player plays every note of the six voices", { skip: skipUnless("GTULTRA_RELOC", Boolean(gtultra) && fs.existsSync(gtultra), "GTULTRA_RELOC does not name the gt2reloc of a GTUltra build") }, () => {
+  const doc = parseSidSource(stereoScore()), dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gtu-"));
   try {
     fs.writeFileSync(path.join(dir, "six.sng"), exportGoatTracker(doc).bytes);
     // -U6: six channels. The player for six channels assembles only with buffered register writes (-B1).

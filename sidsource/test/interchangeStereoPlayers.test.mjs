@@ -32,9 +32,9 @@ function assertPlays(trace, doc) {
   assert.deepEqual([trace[100][0x17] & 7, trace[100][0x37] & 7], [4, 4]);
 }
 
-test("SID-Wizard's player for two SIDs plays every note of an exported six-voice module", { skip: noSwm }, () => {
+test("SID-Wizard's player for two SIDs plays every note of an exported six-voice module", { skip: noSwm }, async () => {
   const doc = parseSidSource(stereoScore());
-  assertPlays(swmPlayerCalls(exportSwm(doc).bytes, 420, { sids: 2 }), doc);
+  assertPlays(await swmPlayerCalls(exportSwm(doc).bytes, 420), doc);
 });
 
 test("CheeseCutter's stereo player plays every note of an exported six-voice song", { skip: noCt }, () => {
@@ -58,10 +58,10 @@ function playedShare(trace, yaml, shift) {
 }
 const best = (trace, yaml) => Array.from({ length: 13 }, (_, shift) => ({ shift, ...playedShare(trace, yaml, shift) })).sort((a, b) => b.share - a.share)[0];
 
-test("the importers read the example stereo songs of SID-Wizard and CheeseCutter as six voices", { skip: noSwm || noCt }, () => {
+test("the importers read the example stereo songs of SID-Wizard and CheeseCutter as six voices", { skip: noSwm || noCt }, async () => {
   for (const name of fs.readdirSync(EXAMPLES).filter((f) => f.endsWith(".sws")).sort()) {
     const bytes = fs.readFileSync(path.join(EXAMPLES, name)), result = importSwm(bytes);
-    const match = best(swmPlayerCalls(bytes, 1000, { sids: 2 }), result.yaml);
+    const match = best(await swmPlayerCalls(bytes, 1000), result.yaml);
     assert.ok(match.all > 300, `${name}: ${match.all} notes`);
     assert.equal(match.share, 1, name);
     console.log(`# ${name}: ${(match.share * 100).toFixed(1)} % of ${match.all} notes, shift ${match.shift}`);

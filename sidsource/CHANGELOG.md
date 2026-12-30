@@ -21,7 +21,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - SIDWave is renamed to SIDSource. Install the `sidsource` npm package and use the `sidsource` command.
 - New scores declare `sidsource:` as their language version key.
 - A SID file of a score without `author` names `SIDSOURCE` as author and in the release credit. The PRG is unchanged.
-- **Breaking for library users:** export subpaths and identifiers that contained the former name are renamed, for example the `./sidwave` subpath is now `./sidsource`, and `parseSidwave` to `parseSidSource`.
+- **Breaking for library users:** export subpaths and identifiers that contained the former name are renamed, for example the `./sidwave` subpath is now `./sidsource`, and `parseSidSource` to `parseSidSource`.
 
 ### Compatibility
 
@@ -46,6 +46,22 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `play` uses `afplay` on macOS and Windows PowerShell on Windows when no other audio program is installed.
 - Imports, reconstructions and `generate` write language version 1.8 when it plays the same as 1.7.
 - `compile`, `play` and `watch` leave timing and musical advice to `lint`.
+
+## Unreleased
+
+### Added
+
+- A native adapter for Furnace modules (`src/verify/native/adapters/furnace.ts`), not yet reachable from the command line. It logs the SID writes of each engine tick with `furnace-regdump`, built from the pinned Furnace source.
+- `convert --verify-native`, `--require`, `--lossless` and `--explain`: the source and the output are run in the players of their own editors (GoatTracker, GTUltra, SID-Wizard, CheeseCutter, SID Factory II) and compared by the rules of `doc/conversion-guarantees.md`. With `--require` or `--lossless` nothing is written unless every required check passes. `--report` then writes the report `sidwave.verification/1`. New exit code 6: a required check is inconclusive.
+
+### Changed
+
+- `convert --verify` compares the timbre over the whole song (up to one hour), not only the first 1,500 player calls, and reports the coverage in `metrics.timbre.coverage`. Agreement values of longer songs can differ from earlier versions. The readable summary shows the timbre agreement.
+- `convert --verify`: a ratio with nothing to compare is `null` (`not compared` in the summary) instead of 1. In TypeScript the ratios of `NoteAgreement` and `TimbreMeasure` are `number | null`.
+
+### Fixed
+
+- Furnace export writes the three asset directories. Furnace refused the exported `.fur` files before ("invalid instrument directory data").
 
 ## 0.15.0 - 2026-12-26
 
@@ -334,7 +350,7 @@ First npm release.
 - `diffSidwave(a, b, read, { compile: false })` skips the compile of both scores (`compiledEqual` is null); `sidwave diff` uses it unless `--compile` is given. `TransformValidation` has a new value `"arrange"` (parse the result and run every check of the compiler without assembling the note data) and `TransformOptions.inputChecked`; `sidwave transform` checks with `arrange` by default (`--validate parse|arrange|compile`) and parses the input once for a chain of operations.
 - `mergeSidwave` kept the comments of the ours side only when the keys of its result happened to be in the same order as in the merged data; it now compares the in-place result to the merged data regardless of key order, so comments survive a merge in which both sides changed values.
 - `bin.js` starts `--version` and the authoring commands without loading the other commands (the full command line takes about 0.2 s of CPU to load; `--version` now takes 0.03 s, `format --help` 0.1 s). An unknown command suggests the closest known one.
-- `checkSidwaveCompiles` (`sidwave/compiler`): every check of `compileSidwaveToPrg` without assembling the note data (score rules, instrument table limits, the memory size and the `cpu: turbo` cycle budget), in about 70 % of the compile time; the default check of `sidwave transform`.
+- `checkSidwaveCompiles` (`sidwave/compiler`): every check of `compileSidSourceToPrg` without assembling the note data (score rules, instrument table limits, the memory size and the `cpu: turbo` cycle budget), in about 70 % of the compile time; the default check of `sidwave transform`.
 - The bundled example scores in `data/sound/examples` are now in canonical format (`sidwave format --check` passes). Their PRG and PSID output is byte-identical and every comment is kept; a comment at the end of a line moved to its own line. The scores of `learn/` keep their layout, because the tutorial quotes them verbatim.
 - Sound effects too large for the 64 KB address space are reported as a score error (`$.effects`) by the PRG compile and the game build, instead of an assembler address error.
 - CPU budgets for the authoring commands in `test/performanceBudgets.test.mjs`, and entries in `scripts/bench-perf.mjs`.
@@ -364,7 +380,7 @@ First npm release.
 - Breaking (command line): an invalid score or unreadable input exits 3 (was 1 or 2), an unwritable output exits 3 (was 2), a failed verdict is the only exit 1; `--json` prints `{ ok, command, result | error: { category, message, details } }`; the engine yields to the event loop while rendering.
 - Licence: GPL-2.0-or-later with the SIDWave Player Exception (`LICENSE-EXCEPTION.md`), replacing GPL-2.0-only.
 - The dependency on `6502-toolkit` is `^0.9.0`.
-- `compileSidwaveToSid` accepts a `Uint8Array` for the PRG argument. This widens the parameter type (`Buffer` is a `Uint8Array`); callers are not affected. The compiler results (`CompileResult.prg`, `sid`) remain `Buffer`, because `sidwave` is a Node.js package and its callers use `Buffer` methods on them.
+- `compileSidSourceToSid` accepts a `Uint8Array` for the PRG argument. This widens the parameter type (`Buffer` is a `Uint8Array`); callers are not affected. The compiler results (`CompileResult.prg`, `sid`) remain `Buffer`, because `sidwave` is a Node.js package and its callers use `Buffer` methods on them.
 - `engines.node` is `>=20.19` (was `>=24`).
 - Published files include `CHANGELOG.md` and `bin`.
 

@@ -16,6 +16,56 @@
         "SIDSOURCE_GT_EXAMPLES"
       ]
     },
+    "gtultra": {
+      "name": "GTUltra",
+      "version": "1.5.8 (commit 0bf235173cb5705a11721f459a14759c9da6671c)",
+      "url": "https://codeload.github.com/jpage8580/GTUltra/tar.gz/0bf235173cb5705a11721f459a14759c9da6671c",
+      "source": "https://github.com/jpage8580/GTUltra, source archive of the pinned commit; only its gt2reloc is built",
+      "license": "GPL-2.0 (the file copying in the archive)",
+      "sha256": "dc071d80fed6bf86c1d05bb61c23dd1de4cbac325d9e92fa751b2bfe1ef62a43",
+      "archive": "tar.gz",
+      "build": "gtultra-reloc",
+      "provides": [
+        "GTULTRA_RELOC"
+      ]
+    },
+    "furnace": {
+      "name": "Furnace",
+      "version": "0.6.8.3 (release v0.6.8.3, Linux x86_64)",
+      "url": "https://github.com/tildearrow/furnace/releases/download/v0.6.8.3/furnace-0.6.8.3-linux-x86_64.tar.gz",
+      "source": "https://github.com/tildearrow/furnace, official release archive; it runs on the command line without a display",
+      "license": "GPL-2.0-or-later (furnace/LICENSE in the archive)",
+      "sha256": "298a4e30bbdfe5ad88ed7f3bd90bd657a3f0b2e6e7dfc2091663dda71424d555",
+      "archive": "tar.gz",
+      "provides": [
+        "FURNACE_BIN"
+      ]
+    },
+    "furnace-source": {
+      "name": "Furnace, source of the engine",
+      "version": "0.6.8.3 (tag v0.6.8.3, commit f2619dbd988c92bf9c7173648d191648f60aecbf)",
+      "url": "https://codeload.github.com/tildearrow/furnace/tar.gz/f2619dbd988c92bf9c7173648d191648f60aecbf",
+      "source": "https://github.com/tildearrow/furnace, source archive of the commit of tag v0.6.8.3, with the two submodules the engine needs; only the engine is built, linked with scripts/furnace-regdump",
+      "license": "GPL-2.0-or-later (LICENSE in the archive)",
+      "sha256": "c1136282df952d2488938b7c579ab413863947fd2f8efcbbe7a8399a69498947",
+      "archive": "tar.gz",
+      "build": "furnace-regdump",
+      "submodules": [
+        {
+          "path": "extern/fmt",
+          "url": "https://codeload.github.com/fmtlib/fmt/tar.gz/e57ca2e3685b160617d3d95fcd9e789c4e06ca88",
+          "sha256": "2d18d7b1c393791a180c8321cedd702093b5527625be955178bef8af2b1cf6db"
+        },
+        {
+          "path": "extern/adpcm",
+          "url": "https://codeload.github.com/superctr/adpcm/tar.gz/ef7a217154badc3b99978ac481b268c8aab67bd8",
+          "sha256": "46da29342d2968ff222ba00e07c646e038b76af2e6c86de037c653059a056251"
+        }
+      ],
+      "provides": [
+        "FURNACE_REGDUMP"
+      ]
+    },
     "sidfactory2": {
       "name": "SID Factory II",
       "version": "master commit c72b7106fb7d9e081f982183515d5e73f915859f (2026-11-16)",
