@@ -385,6 +385,18 @@ In 1.8, `pulsetable: {alternate: [820, 2137]}` switches between two widths on su
 the first width at each note. It stores a single XOR mask rather than two table steps. Widths are distinct register
 values (1..4094). Use direct writes for this form.
 
+```yaml
+sidsource: "1.8"
+title: "Alternating pulse widths"
+tempo: 125
+call_rate: 200
+player: {fast_irq: true}
+instruments:
+  pulse: {waveform: pulse, pulsetable: {alternate: [820, 2137]}}
+voices: [{id: 1, instrument: pulse, patterns: {p: {length: 1, groove: "C4 E4 G4 C5"}}}]
+timeline: [{bars: 1, layers: {v1: p}}]
+```
+
 Both tables restart at each attack and advance once per player call. A table is a list of steps, or a mapping with
 `steps` (1..255), its own zero-based `loop`, `reset` and, for pulse tables, `wrap`. Without a loop the last value
 holds. `reset: false` keeps the table running across attacks. An `add` is a change per frame.
