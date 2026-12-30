@@ -32,7 +32,7 @@ const SEGMENT_CYCLES = 42;
 const START_CYCLES = 90;
 
 export const fastVolumePeakCycles = (samples: SidSourceSamples): number =>
-  HIGH_CYCLES + PAGE_CYCLES + Math.max(0, ...[...samples.defs.values()].map(({ loop, segments }) => segments ? SEGMENT_CYCLES : loop ? LOOP_CYCLES : 0));
+  HIGH_CYCLES + PAGE_CYCLES + Math.max(0, ...[...samples.defs.values()].map(({ loop, segments }) => segments ? SEGMENT_CYCLES + 40 : loop ? LOOP_CYCLES : 0));
 
 export function fastVolumeCyclesPerCall(samples: SidSourceSamples, fps: number, clock: number): number {
   const ticks = Math.ceil(samples.rate / fps) + 1;
