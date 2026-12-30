@@ -10,7 +10,7 @@ const score = (callRate, channels) => YAML.stringify({
   sids: [{ id: "left", address: "$D400" }, { id: "right", address: "$D500" }],
   instruments: {
     sweep: { waveform: "pulse", pulse_width: 0.5, adsr: [0, 0, 12, 0],
-      pulsetable: { steps: [{ add: 16, calls: 48 }, { add: -16, calls: 48 }], loop: 1 } },
+      pulsetable: { steps: [{ add: 16, calls: 48 }, { add: -16, calls: 48 }], loop: 0 } },
   },
   voices: channels.map((id, i) => ({
     id, instrument: "sweep",
