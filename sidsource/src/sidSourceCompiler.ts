@@ -660,7 +660,7 @@ function sampleCalls({ samples, fps, totalFrames, clock }: Arrangement): (call: 
  * call may start more than `latest` cycles late. Also undefined for what is not measured: several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
  */
 function measurePlayerCycles(doc: ParsedSidSource, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number, samples: number, queue?: { average: number; latest: number }): number | undefined {
-  if (arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator && !arrangement.samples.fast) || arrangement.perVoiceLoops) return undefined;
+  if (arrangement.instruments.some((inst) => inst.shortStep) || arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator && !arrangement.samples.fast) || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
   const extra = aligned ? 0 : (arrangement.globalTables ?? []).reduce((sum, { table }) => sum + GLOBAL_TABLE_VARIATION_CYCLES + (table.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0), 0);
@@ -1476,6 +1476,7 @@ export interface Instrument {
   pulsetable?: SidSourceRegisterTable;
   filtertable?: SidSourceRegisterTable;
   releaseStart?: "late" | "at_once";
+  shortStep?: { cycles: number; reg?: number; wave?: number; pulseWidth?: number };
   restart?: { frames: number; ad: number; sr: number; test: boolean; silent?: boolean; wave?: number; regate?: boolean; adsr?: boolean; off?: number; level?: number; late?: boolean };
 }
 
@@ -2787,6 +2788,12 @@ function buildInstrument(voice: SidSourceVoice, fx: Record<string, any>, arp: nu
     pulsetable: scaleRegisterTable(fx.pulsetable, factor),
     filtertable: scaleRegisterTable(fx.filtertable, factor, model),
     ...(fx.source_note ? { sourceNote: String(fx.source_note) } : {}),
+    ...(fx.short_step ? { shortStep: {
+      cycles: fx.short_step.cycles,
+      ...(fx.short_step.reg === undefined ? {} : { reg: fx.short_step.reg }),
+      ...(fx.short_step.wave === undefined ? {} : { wave: restartWave(fx.short_step.wave) }),
+      ...(fx.short_step.pulse_width === undefined ? {} : { pulseWidth: fx.short_step.pulse_width }),
+    } } : {}),
     ...(fx.release_start ? { releaseStart: fx.release_start } : {}),
     restart: (fx.hard_restart || speed !== 1) ? {
       frames: (fx.hard_restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES) * factor,
@@ -3164,6 +3171,7 @@ const PLAYER16_CYCLES = { regVibrato: 150, slideAdd: 120, hold: 40, ctrlOverride
 
 function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   const stored = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
+  const hasShortStep = arr.instruments.some((inst) => inst.shortStep);
   const hasWave = arr.instruments.some((inst) => !!inst.wavetable?.length);
   const hasPulse = arr.instruments.some((inst) => !!inst.pulsetable);
   const hasFilter = arr.instruments.some((inst) => !!inst.filtertable);
@@ -3200,6 +3208,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     if (arr.perVoiceLoops) { voicePeaks += peak(); bursts = new Map(); }
     const loopTotal = arr.perVoiceLoops ? own!.total : arr.totalFrames;
     const used = [...new Set(notes.flatMap((note) => note.sets ? noteInstruments(note) : [note.inst]).map((inst) => arr.instruments[inst]!))];
+    if (hasShortStep) regular += 35 + Math.max(0, ...used.map((inst) => inst.shortStep ? inst.shortStep.cycles + 90 : 0));
     // per-call costs (spec cost table): register-unit vibrato, free slide, `note: hold` and the SET override.
     if (used.some((inst) => inst.vibRegQuarter)) regular += PLAYER16_CYCLES.regVibrato;
     if (used.some((inst) => inst.slideAdd !== undefined)) regular += PLAYER16_CYCLES.slideAdd;
@@ -4539,10 +4548,89 @@ function addEffectEngine(code: string, arr: Arrangement, ended: boolean): string
   return code + effectCode(arr.effects!.length, channels, chips, arr.chips![0]!.address, ended, filterOff);
 }
 
+/** A short step is a single transient register pair or control byte after the normal voice writes. */
+function shortStepCode(steps: readonly NonNullable<Instrument["shortStep"]>[]): string {
+  return `
+short_step:
+  ldy v_inst,x
+  lda i_short_step,y
+  beq short_return
+  lda v_ctrl,x
+  and #1
+  beq short_return
+  ldy v_inst,x
+  lda i_short_step,y
+  tay
+  lda short_hi-1,y
+  sta short_jump+2
+  lda short_lo-1,y
+  sta short_jump+1
+short_jump:
+  jmp $FFFF
+short_return:
+  rts
+short_lo: .byte ${steps.map((_, i) => `<short_${i}`).join(",")}
+short_hi: .byte ${steps.map((_, i) => `>short_${i}`).join(",")}
+${steps.map(({ cycles, reg, wave, pulseWidth }, i) => {
+    const pair = reg ?? pulseWidth;
+    const start = reg !== undefined ? 0 : pulseWidth !== undefined ? 2 : 4;
+    const [lo, hi] = reg !== undefined ? ["f_lo", "f_hi"] : ["v_pwlo,x", "v_pwhi,x"];
+    const write = pair === undefined
+      ? `  lda v_ctrl,x
+  and #$0F
+  ora #${wave!}
+  sta (sid_io),y`
+      : `  lda #${pair & 255}
+  sta (sid_io),y
+  iny
+  lda #${pair >> 8}
+  sta (sid_io),y`;
+    const restore = pair === undefined
+      ? `  lda v_ctrl,x
+  sta (sid_io),y`
+      : `  dey
+  lda ${lo}
+  sta (sid_io),y
+  iny
+  lda ${hi}
+  sta (sid_io),y`;
+    const latch = cycles - (pair === undefined ? 25 : 27);
+    return `short_${i}:
+  lda #1
+  sta $DD0D
+  lda #0
+  sta $DD0E
+  lda #${latch & 255}
+  sta $DD04
+  lda #${latch >> 8}
+  sta $DD05
+  ldy voff,x
+${Array.from({ length: start }, () => "  iny\n").join("")}${write}
+  lda #$19
+  sta $DD0E
+short_wait${i}:
+  lda $DD0E
+  lsr
+  bcs short_wait${i}
+${restore}
+  rts`;
+  }).join("\n")}
+`;
+}
+
 function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean, turboOnly: number, includeSamples = true,
   game?: SidSourceGameLayout): string {
   const L: string[] = [];
   const insts = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
+  const shortSteps: NonNullable<Instrument["shortStep"]>[] = [];
+  const shortStepIds = insts.map(({ shortStep }) => {
+    if (!shortStep) return 0;
+    const known = shortSteps.findIndex((other) => JSON.stringify(other) === JSON.stringify(shortStep));
+    return known < 0 ? shortSteps.push(shortStep) : known + 1;
+  });
+  if (shortSteps.length > 255 || (shortSteps.length && (arr.steadyWrites || arr.samples || arr.mirrors || arr.effects || arr.sampler || arr.turbo || game))) {
+    throw new SidSourceValidationError("$.instruments", "short_step supports up to 255 variants and needs direct SID playback without samples, effects or mirrored voices");
+  }
   const hasRestart = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.RESTART));
   const hasLegato = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes[0] === OP.LEGATO));
   const hasPortamento = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes.length > 2));
@@ -4894,6 +4982,20 @@ c_ret:
     if (arr.tuning) playerCode = addTunedLookup(playerCode, arr.tuning, arr.finePitches, arr.pitchClasses);
     if (arr.samples) playerCode = addDigiPlayer(playerCode, arr.samples, arr.chips, [CLOCK_HZ.PAL, CLOCK_HZ.NTSC]);
   }
+  if (shortSteps.length) {
+    // A text badline can stall the two instructions around the CIA deadline. Use the border-only display while playing.
+    playerCode = playerCode.replace(/(init_core:\n[\s\S]*?  sta \$01\n)/, (anchor) => `${anchor}  lda $D011
+  and #$10
+  sta short_display
+  lda $D011
+  and #$6F
+  sta $D011
+`).replace(/(finish_song:\n[\s\S]*?  sta \$01\n)/, (anchor) => `${anchor}  lda $D011
+  and #$6F
+  ora short_display
+  sta $D011
+`).replace("vr_after_write:\n", "vr_after_write:\n  jsr short_step\n") + shortStepCode(shortSteps) + "\nshort_display: .res 1\n";
+  }
   if (arr.initWrites) playerCode = addInitWrites(playerCode, arr.initWrites, arr.chips![0]!.address);
   if (arr.globalTables) playerCode = addGlobalTables(playerCode, arr.globalTables, arr.chips!, !!arr.samples && !arr.samples.oscillator, arr.samples?.fast ? fastVolumeMask(arr.samples) : 0);
   if (arr.idleControl) playerCode = playerCode.replace("  sta $D400,y ; idle control", arr.chips ? "  sta (sid_io),y" : "  sta $D400,y");
@@ -5045,6 +5147,7 @@ c_ret:
     recordLabels.push(name);
     pushByteRows(T, `x${name}`, records.map((v) => `$${hex2(v)}`));
   };
+  if (shortSteps.length) col("i_short_step", shortStepIds);
   col("i_ad", insts.map((i) => i.ad));
   col("i_sr", insts.map((i) => i.sr));
   col("i_wave", insts.map((i) => i.wave));

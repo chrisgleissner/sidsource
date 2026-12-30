@@ -302,6 +302,31 @@ selects a [built-in instrument](#built-in-instruments).
 | `pulsetable`, `filtertable` | list, `{ steps, loop, reset, wrap }`, or `{ use, step }` | none | [Pulse and filter tables](#pulse-and-filter-tables). |
 | `loop` | zero-based step | none | Loop step of the wavetable and of tables written as lists. |
 
+### Short instrument steps
+
+In SIDSource 1.8 an instrument can set `short_step` to play a register value briefly after the voice's ordinary
+writes, then restore the value calculated for that call. The step repeats on every call with the gate on. Specify
+`cycles` (32..2500) and exactly one of `reg` (frequency register, 0..65535), `wave` (a wavetable waveform), or
+`pulse_width` (pulse-width register, 0..4095). The waveform step keeps the gate, TEST, ring and sync bits.
+
+```yaml
+sidsource: "1.8"
+title: "Two-millisecond pitch transient"
+tempo: 120
+instruments:
+  ping:
+    waveform: pulse
+    adsr: [0, 7, 10, 2]
+    short_step: {cycles: 1970, reg: 18000}
+voices: [{id: 1, instrument: ping, patterns: {p: {length: 1, groove: "C4 - G4 -"}}}]
+timeline: [{bars: 1, layers: {v1: p}}]
+```
+
+At 1 MHz, 1970 cycles is approximately two milliseconds. Short steps hold the player until a CIA2 timer expires,
+so multiple voices' steps add to the call's budget. The player blanks the text display during playback to avoid
+badline delays around the transient writes. Short steps need the standalone direct stock-clock player and cannot
+be combined with samples, effects, steady writes, mirrored voices or a game image.
+
 ### Hard restart
 
 Before each new attack the player clears the gate and loads the restart ADSR for `frames` frames, so that the

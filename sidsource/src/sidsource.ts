@@ -639,7 +639,7 @@ export const tickShare = (spacing: number[] | undefined): number => spacing ? sp
 
 const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "call_spacing", "player", "tuning", "global_table", "sidsource", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "call_rate", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
 const VOICE_KEYS = new Set(["id", "sid", "channel", "name", "waveform", "pulse_width", "adsr", "patterns", "instrument", "echo", "unison", "detune", "level", "role", "center", "follow"]);
-const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off", "release_start"]);
+const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off", "release_start", "short_step"]);
 
 /**
  * The keys that the parser accepts at the top level of a score, in a SID voice and in an instrument. A voice with `digi`
@@ -1200,6 +1200,22 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     if (inst.legato !== undefined && typeof inst.legato !== "boolean") throw new SidSourceValidationError(`${path}.${name}.legato`, "expected a boolean");
     if (inst.portamento !== undefined) inst.portamento = parsePortamento(inst.portamento, `${path}.${name}.portamento`);
     const ip = `${path}.${name}`;
+    if (inst.short_step !== undefined) {
+      const stepPath = ip + ".short_step";
+      if (currentVersion !== "1.8") throw new SidSourceValidationError(stepPath, "needs sidsource: 1.8");
+      const step = requireObject(inst.short_step, stepPath, ["cycles", "reg", "wave", "pulse_width"]);
+      const cycles = requireNumber(step.cycles, stepPath + ".cycles", { min: 32, max: 2500, integer: true });
+      if ([step.reg, step.wave, step.pulse_width].filter((value) => value !== undefined).length !== 1) {
+        throw new SidSourceValidationError(stepPath, "choose one of reg, wave or pulse_width");
+      }
+      if (step.wave !== undefined && (typeof step.wave !== "string" || !WAVETABLE_WAVES.has(step.wave))) throw new SidSourceValidationError(stepPath + ".wave", "expected a wavetable waveform");
+      inst.short_step = {
+        cycles,
+        ...(step.reg === undefined ? {} : { reg: requireNumber(step.reg, stepPath + ".reg", { min: 0, max: 65535, integer: true }) }),
+        ...(step.wave === undefined ? {} : { wave: step.wave }),
+        ...(step.pulse_width === undefined ? {} : { pulse_width: requireNumber(step.pulse_width, stepPath + ".pulse_width", { min: 0, max: 4095, integer: true }) }),
+      };
+    }
     if (inst.adsr !== undefined) inst.adsr = parseAdsr(inst.adsr, ip + ".adsr");
     if (inst.pulse_width !== undefined) inst.pulse_width = parsePulseWidth(inst.pulse_width, ip + ".pulse_width");
     for (const key of ["waveform", "wave"]) {
