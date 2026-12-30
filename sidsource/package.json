@@ -143,6 +143,7 @@
     "doc/tracker-diff-and-check.md",
     "doc/hvsc.md",
     "doc/performance.md",
+    "doc/standalone.md",
     "doc/interchange.md",
     "doc/conversion-guarantees.md",
     "doc/analysis.md",

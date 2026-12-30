@@ -49,7 +49,7 @@ timeline:
 
 ## Install and first tune
 
-Use Node.js 22.12 or later. On Linux, if you have no audio player, install `aplay` (the `alsa-utils` package).
+Without Node.js, use a [standalone archive](doc/standalone.md) (not published yet). The npm package requires Node.js 22.12 or later. On Linux, if you have no audio player, install `aplay` (the `alsa-utils` package).
 
 <!-- first-path -->
 ```sh
