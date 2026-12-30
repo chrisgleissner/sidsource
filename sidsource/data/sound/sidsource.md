@@ -294,7 +294,7 @@ selects a [built-in instrument](#built-in-instruments).
 | `pulse_width` | fraction 0 < x ≤ 1, or 1..4094 | voice width | Pulse width. |
 | `ring`, `sync` | boolean | false | Ring modulation or hard sync from the [source channel](#several-sids). |
 | `source_note` | note, or `+N` / `-N` | none | Drives the source channel to that pitch while the note sounds. |
-| `hard_restart` | `{ frames, adsr, test, wave, regate, start_level, late_start }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
+| `hard_restart` | `{ frames, adsr, test, wave, regate, start_level, late_start, attack_start }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
 | `release_start` | `at_once`, `late` | none | Since 1.8: when the release begins after the gate goes off. [Release start](#release-start). |
 | `legato`, `portamento` | as in [note objects](#note-objects) | none | Defaults for the instrument's notes; a note's own value wins. |
 | `vibrato`, `slide` | as in [pattern effects](#pattern-effects) | none | Modulation of every note. |
@@ -316,10 +316,18 @@ envelope starts from zero.
 | `regate` | boolean, or cycles 1..2500 | false | Since 1.8, with `frames: 0`: the gate goes off and on again within the call of the attack. The note before sounds until then, and a new attack can start in every call. A number keeps the gate off for that many cycles. With `steady_writes`, the gaps of voices of one SID that start in the same call pass at the same time. |
 | `start_level` | 1..200 | none | Since 1.8: the envelope jumps to this level of 255 before the attack begins, so a slow attack is heard at once. |
 | `late_start` | boolean | false | Since 1.8: the attack begins about 33 ms after the gate, as it does in many tunes when the envelope counter of the SID misses it. With `frames: 0` or 1 the counter can already be on that way, and the attack then begins 12 to 33 ms after the gate. Cannot be combined with `start_level` or with a number for `regate`. |
+| `attack_start` | `at_once` (1.8) | none | Prepares the envelope counter for a fast attack after a slow release. The player holds release rate 0 for at least 34,000 cycles before the gate, writes attack/decay before it, and writes sustain/release afterwards. |
 
 `frames: 0` cannot set `test` or `wave`, and `adsr` only with `regate`, where it applies while the gate is off: `{ frames: 0, regate: 1500, adsr: [0, 0, 0, 0] }` lets the level fall before the next attack. A note lasts at least `frames` + 1 frames; in 1.8 this
 is needed of the note before the restart only. A restart shorter than 32768
 CPU cycles (about 33 ms) is accepted and reported as `HR-SHORT`.
+
+Use `hard_restart: {frames: 2, attack_start: at_once}` for a fast attack that must start reliably. The compiler
+increases the restart to whole player calls when the selected speed needs it. The preceding note's release is cut
+short by the rate-0 restart, so the preceding note must have room for those calls. On the attack call the additional
+register-order dispatch costs at most 32 CPU cycles per processed voice. This option needs the direct stock-clock
+player with regular calls. It excludes a wavetable on the affected instrument, and cannot be used with
+`regate`, `start_level`, `late_start`, `steady_writes`, mirrored voices or samples.
 
 ```yaml
 sidsource: 1.8
