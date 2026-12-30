@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 
 import { sampleOffsetCycles } from "./sidsource18/sampleStarts.js";
-import { oscillatorCyclesPerCall, oscillatorNmiCycles, oscillatorTop, addOscillatorDigi } from "./sidsource18/oscillatorDigi.js";
+import { oscillatorCyclesPerCall, oscillatorNmiCycles, oscillatorSegmentCycles, oscillatorTop, addOscillatorDigi } from "./sidsource18/oscillatorDigi.js";
 import { packedBytes, packSamples } from "./sidsource18/packedSamples.js";
 import { FAST_VOLUME_MAX_RATE, addFastVolumeDigi, fastVolumeCyclesPerCall, fastVolumeData, fastVolumeMask, fastVolumePeakCycles } from "./sidsource18/fastVolumeDigi.js";
 import { SidSourceValidationError, type SidSourceSamples } from "./sidsource.js";
@@ -49,7 +49,7 @@ function trackCount(samples: SidSourceSamples): number {
 }
 
 export function digiPeakCycles(samples: SidSourceSamples): number {
-  if (samples.oscillator) return oscillatorNmiCycles(samples.oscillator);
+  if (samples.oscillator) return oscillatorNmiCycles(samples.oscillator) + oscillatorSegmentCycles(samples, samples.oscillator, 1);
   if (samples.fast) return fastVolumePeakCycles(samples);
   const tracks = trackCount(samples);
   const loops = new Set(samples.commands.filter(({ name }) => name && samples.defs.get(name)!.loop).map(({ chip }) => chip)).size;
@@ -60,7 +60,13 @@ export function digiPeakCycles(samples: SidSourceSamples): number {
 
 export function validateDigiRate(samples: SidSourceSamples, clocks: number[]): void {
   // The parser chose a period that fits.
-  if (samples.oscillator) return;
+  if (samples.oscillator) {
+    const required = digiPeakCycles(samples) + DIGI_CPU.margin;
+    if (oscillatorSegmentCycles(samples, samples.oscillator, 1) && samples.oscillator.period < required) {
+      throw new SidSourceValidationError("$.samples.rate", `segmented oscillator playback needs at least ${required} cycles per sample; use a lower rate`);
+    }
+    return;
+  }
   const period = digiPeakCycles(samples) + DIGI_CPU.margin;
   const topPitch = Math.max(...samples.commands.filter(({ name }) => name !== undefined).map(({ pitch }) => pitch));
   if (clocks.some((clock) => digiPeriod(clock, samples.rate, topPitch) < period)) {
@@ -71,7 +77,9 @@ export function validateDigiRate(samples: SidSourceSamples, clocks: number[]): v
 }
 
 export function digiCyclesPerCall(samples: SidSourceSamples, fps: number, clock: number): number {
-  if (samples.oscillator) return oscillatorCyclesPerCall(samples.oscillator, fps, clock) + (samples.commands.some(({ offset }) => offset) ? 70 : 0);
+  if (samples.oscillator) return oscillatorCyclesPerCall(samples.oscillator, fps, clock)
+    + oscillatorSegmentCycles(samples, samples.oscillator, Math.ceil(clock / samples.oscillator.period / fps) + 1)
+    + (samples.commands.some(({ offset }) => offset) ? 70 : 0);
   if (samples.fast) return fastVolumeCyclesPerCall(samples, fps, clock);
   const starts = samples.commands.filter(({ name }) => name !== undefined);
   const ticks = Math.ceil(Math.max(...starts.map(({ pitch }) => clock / digiPeriod(clock, samples.rate, pitch))) / fps) + 1;
@@ -96,7 +104,8 @@ export const digiDataBytes = (samples: SidSourceSamples): number =>
 export function digiDataAsm(samples: SidSourceSamples): string {
   const mask = samples.fast ? fastVolumeMask(samples) : 0;
   const names = [...samples.defs.keys()];
-  return [...samples.defs.values()].map(({ data: values, of }, i) => {
+  return [...samples.defs.values()].map(({ data: values, of, segments }, i) => {
+    if (segments) return "";
     if (of) return `digi_data${i} = digi_data${names.indexOf(of.name)}+${of.skip / 2}`;
     const data = samples.fast ? fastVolumeData(values, mask)
       : samples.oscillator?.packed ? packSamples(samples.defs, oscillatorTop(samples.oscillator.period)).samples[i]!.bytes : [...values];
