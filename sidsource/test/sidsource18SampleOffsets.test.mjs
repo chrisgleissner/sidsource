@@ -76,3 +76,17 @@ for (const voice of [undefined, 2]) {
     }), { format: "sid" }));
   });
 }
+
+for (const method of ["volume_fast", "oscillator"]) {
+  test(`${method} delays a segmented one-shot and still advances to its second part`, async () => {
+    const original = score(method, []);
+    const clip = original.samples.defs.hit;
+    original.samples.defs = { a: clip, b: clip, hit: { segments: ["a", "b"] } };
+    const shifted = structuredClone(original);
+    shifted.samples.triggers[1].offset_ms = 10;
+    const a = await starts(parse(original), method), b = await starts(parse(shifted), method);
+    assert.equal(a.length, 4);
+    assert.equal(b.length, 4);
+    assert.ok(Math.abs((b[1] - a[1]) / PAL - 0.01) < 0.0002);
+  });
+}

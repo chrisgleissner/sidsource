@@ -138,7 +138,7 @@ ${cursor(part)}
 digi_start${i}:
   jsr fast_hold
 ${cursor(0)}
-  jmp digi_enable
+${start}
 ${refills}
 `;
     }
