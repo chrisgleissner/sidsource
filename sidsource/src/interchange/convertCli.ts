@@ -13,7 +13,7 @@ import { parseFlags, numberFlag, readBounded, type InterchangeArgs, refuseDriver
 import { ambiguityMessage, convert, inputFormat, type ConvertResult } from "./convert.js";
 import { InterchangeUsageError } from "./errors.js";
 import { detectFormat, findFormat, formatDefinitions, listFormats, resolveTarget } from "./registry.js";
-import type { Loss } from "./loss.js";
+import { lossLines } from "./lossLines.js";
 import { REGISTER_LEVELS } from "../verify/native/compareRegister.js";
 import { GUARANTEES, renderReport, reportJson, type Requirement, type VerificationReport } from "../verify/native/report.js";
 import { verifyConversion } from "../verify/native/verifyConversion.js";
@@ -104,18 +104,6 @@ function choice<T extends string>(a: InterchangeArgs, flag: string, allowed: rea
   if (v === undefined) return undefined;
   if (typeof v !== "string" || !allowed.includes(v as T)) throw new UsageError(`${flag} must be ${allowed.join(" or ")}, not "${String(v)}"`);
   return v as T;
-}
-
-const short = (text: string, n = 150): string => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
-
-function lossLines(losses: readonly Loss[]): string[] {
-  const rank = { lost: 0, approx: 1, info: 2 } as const;
-  return [...losses].sort((a, b) => rank[a.severity] - rank[b.severity]).map((l) => `  ${l.severity.padEnd(6)} ${l.code.padEnd(22)} ${(l.count > 1 ? String(l.count) : "").padStart(4)}  ${short(l.message.split(" | ")[0]!)}`);
-}
-
-function severityCounts(losses: readonly Loss[]): string {
-  const count = (s: Loss["severity"]): number => losses.filter((l) => l.severity === s).length;
-  return `${count("lost")} lost, ${count("approx")} approximate, ${count("info")} info`;
 }
 
 type Target = { flag: "output" | "--keep-score" | "--report"; name: string; written: boolean };
@@ -224,7 +212,7 @@ function stage(io: CliIo, target: string, bytes: Uint8Array | string) {
 async function convertCommand(args: string[], io: CliIo): Promise<number> {
   try { return await convertCommandInner(args, io); } catch (error) {
     // Every usage error of convert points to its help.
-    if (error instanceof UsageError && !/--help/.test(error.message)) throw new UsageError(`${error.message} (see "sidsource convert --help")`);
+    if (error instanceof UsageError && !/--help|use --force/.test(error.message)) throw new UsageError(`${error.message} (see "sidsource convert --help")`);
     throw error;
   }
 }
@@ -397,13 +385,11 @@ function explanationLines(report: VerificationReport): string {
 
 function humanSummary(file: string, result: ConvertResult, outputs: Array<{ kind: string; path: string | null; bytes: number }>, dryRun: boolean, strictFailed: boolean, wouldWrite?: string): string {
   const lines: string[] = [];
-  const how = result.detected.viaFrom ? "from --from" : `detected by ${result.detected.by}, confidence ${result.detected.confidence}`;
   const where = dryRun ? `dry run, would write ${wouldWrite ?? "standard output"}; nothing written` : outputs.filter((o) => o.kind !== "report").map((o) => `${o.kind} ${o.path ?? "standard output"} (${o.bytes} bytes)`).join(", ");
-  lines.push(`${file}: ${result.from} (${how}) -> ${result.to}; ${where || "nothing written"}`);
-  lines.push(`chain: ${result.chain.join(" > ")}`);
+  lines.push(`${file}: ${result.from} -> ${result.to}; ${where || "nothing written"}`);
   if (result.plan.dropped.length) lines.push(`voices dropped: ${result.plan.dropped.map((id) => `v${id}`).join(", ")}`);
-  if (result.losses.length) { lines.push(`losses (${severityCounts(result.losses)}):`); lines.push(...lossLines(result.losses)); }
-  else lines.push("losses: none");
+  const losses = lossLines(result.losses);
+  lines.push(...(losses.length ? ["losses:", ...losses] : ["losses: none"]));
   const m = result.metrics;
   const value = (n: number | null | undefined): string => (n === null || n === undefined ? "not compared" : String(n));
   if (m) {
@@ -423,7 +409,7 @@ function humanSummary(file: string, result: ConvertResult, outputs: Array<{ kind
 }
 
 function formatsCommand(args: string[], io: CliIo): number {
-  if (wantsHelp(args)) { io.out("sidsource formats [--json]\n  List the formats of \"sidsource convert\": read and write support, how each is detected and what it loses.\n"); return EXIT_OK; }
+  if (wantsHelp(args)) { io.out("sidsource formats [--json]\n  List the formats of \"sidsource convert\": read and write support, how each is detected and what it loses.\n\nExample:\n  sidsource formats\n"); return EXIT_OK; }
   const a = parseFlags(args, [], ["--json"]);
   if (a.positional.length) throw new UsageError("formats takes no arguments");
   const list = listFormats();
@@ -439,7 +425,7 @@ function formatsCommand(args: string[], io: CliIo): number {
 }
 
 function infoCommand(args: string[], io: CliIo): number {
-  if (wantsHelp(args)) { io.out("sidsource info <file> [--from <format>] [--json]\n  Detect the format of any supported file and describe it.\n"); return EXIT_OK; }
+  if (wantsHelp(args)) { io.out("sidsource info <file> [--from <format>] [--json]\n  Detect the format of any supported file and describe it.\n\nExample:\n  sidsource info song.sng\n"); return EXIT_OK; }
   const a = parseFlags(args, ["--from"], ["--json"]);
   if (a.positional.length !== 1) throw new UsageError("info needs exactly one file");
   const file = a.positional[0]!;
