@@ -1,6 +1,11 @@
 import test from "#test/runner";
 import assert from "#test/assert";
-import { evaluateAbxResults, guessingProbability } from "../src/replica/abx.ts";
+import * as abx from "../src/replica/abx.js";
+const { guessingProbability } = abx;
+const evaluateAbxResults = (records) => {
+  assert.equal(typeof abx.evaluateAbxResults, "function");
+  return abx.evaluateAbxResults(records);
+};
 
 const saved = (listener, outcomes, pair = "pair-a") => ({ listener, pair, result: { trials: outcomes.length, right: outcomes.filter(Boolean).length,
   answers: outcomes.map((right, i) => ({ excerpt: `excerpt-${i % 2}`, right })) } });
