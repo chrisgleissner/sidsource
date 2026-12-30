@@ -27,6 +27,7 @@ export function guessingProbability(right: number, trials: number): number {
 
 export interface AbxSavedResult {
   listener: string;
+  pair: string;
   result: { trials: number; right: number; answers: Array<{ excerpt: string; right: boolean }> };
 }
 
@@ -36,14 +37,15 @@ export interface AbxEvaluation {
   right: number;
   probabilityByGuessing: number | null;
   perListener: Array<{ listener: string; trials: number; right: number; probabilityByGuessing: number }>;
+  perPair: Array<{ pair: string; listeners: number; trials: number; right: number; probabilityByGuessing: number }>;
 }
 
 /** Pool independent randomized X decisions across listeners and report the exact one-sided binomial tail. */
 export function evaluateAbxResults(entries: AbxSavedResult[]): AbxEvaluation {
-  const ids = new Set<string>();
-  const perListener = entries.map(({ listener, result }) => {
-    if (!listener.trim() || ids.has(listener)) throw new Error(`listener id must be nonempty and unique: ${listener}`);
-    ids.add(listener);
+  const ids = new Set<string>(), listenerCounts = new Map<string, { trials: number; right: number }>(), pairCounts = new Map<string, { listeners: Set<string>; trials: number; right: number }>();
+  const perListener = entries.map(({ listener, pair, result }) => {
+    if (!listener.trim() || !pair?.trim() || ids.has(`${pair}\0${listener}`)) throw new Error(`listener and pair ids must be nonempty and unique: ${listener} / ${pair}`);
+    ids.add(`${pair}\0${listener}`);
     const { trials, right, answers } = result;
     if (!Number.isInteger(trials) || trials < 1 || !Array.isArray(answers) || answers.length !== trials ||
       !Number.isInteger(right) || right < 0 || right > trials || answers.some((answer) => typeof answer?.right !== "boolean" || typeof answer?.excerpt !== "string")) {
@@ -51,11 +53,19 @@ export function evaluateAbxResults(entries: AbxSavedResult[]): AbxEvaluation {
     }
     const counted = answers.filter((answer) => answer.right).length;
     if (counted !== right) throw new Error(`saved right-answer count does not match answers for ${listener}`);
-    return { listener, trials, right, probabilityByGuessing: guessingProbability(right, trials) };
+    const listenerTotal = listenerCounts.get(listener) ?? { trials: 0, right: 0 };
+    listenerTotal.trials += trials; listenerTotal.right += right; listenerCounts.set(listener, listenerTotal);
+    const pairTotal = pairCounts.get(pair) ?? { listeners: new Set<string>(), trials: 0, right: 0 };
+    pairTotal.listeners.add(listener); pairTotal.trials += trials; pairTotal.right += right; pairCounts.set(pair, pairTotal);
+    return { listener, pair, trials, right };
   });
   const trials = perListener.reduce((sum, row) => sum + row.trials, 0);
   const right = perListener.reduce((sum, row) => sum + row.right, 0);
-  return { listeners: perListener.length, trials, right, probabilityByGuessing: trials ? guessingProbability(right, trials) : null, perListener };
+  return {
+    listeners: listenerCounts.size, trials, right, probabilityByGuessing: trials ? guessingProbability(right, trials) : null,
+    perListener: [...listenerCounts].map(([listener, total]) => ({ listener, ...total, probabilityByGuessing: guessingProbability(total.right, total.trials) })),
+    perPair: [...pairCounts].map(([pair, total]) => ({ pair, listeners: total.listeners.size, trials: total.trials, right: total.right, probabilityByGuessing: guessingProbability(total.right, total.trials) })),
+  };
 }
 
 export function abxPage(excerpts: AbxExcerpt[], rate: number, trials = 16): string {

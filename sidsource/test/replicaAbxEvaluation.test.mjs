@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateAbxResults, guessingProbability } from "../src/replica/abx.ts";
 
-const saved = (listener, outcomes) => ({ listener, result: { trials: outcomes.length, right: outcomes.filter(Boolean).length,
+const saved = (listener, outcomes, pair = "pair-a") => ({ listener, pair, result: { trials: outcomes.length, right: outcomes.filter(Boolean).length,
   answers: outcomes.map((right, i) => ({ excerpt: `excerpt-${i % 2}`, right })) } });
 
 test("ABX chance probability is the exact one-sided binomial tail", () => {
@@ -17,14 +17,24 @@ test("ABX evaluation combines listener trials and retains per-listener chance", 
   assert.equal(report.probabilityByGuessing, guessingProbability(16, 32));
   assert.equal(report.perListener[0].probabilityByGuessing, 1 / 65536);
   assert.equal(report.perListener[1].probabilityByGuessing, 1);
+  assert.deepEqual(report.perPair.map(({ pair, listeners, trials, right }) => ({ pair, listeners, trials, right })), [{ pair: "pair-a", listeners: 2, trials: 32, right: 16 }]);
 });
 
 test("ABX evaluation returns no probability without listener data", () => {
-  assert.deepEqual(evaluateAbxResults([]), { listeners: 0, trials: 0, right: 0, probabilityByGuessing: null, perListener: [] });
+  assert.deepEqual(evaluateAbxResults([]), { listeners: 0, trials: 0, right: 0, probabilityByGuessing: null, perListener: [], perPair: [] });
+});
+
+test("ABX evaluation groups repeated listeners separately by pair", () => {
+  const report = evaluateAbxResults([saved("p01", [true, true], "quiet"), saved("p01", [true, false], "dense")]);
+  assert.equal(report.listeners, 1);
+  assert.equal(report.trials, 4);
+  assert.deepEqual(report.perPair.map(({ pair, listeners, trials, right }) => ({ pair, listeners, trials, right })), [
+    { pair: "quiet", listeners: 1, trials: 2, right: 2 }, { pair: "dense", listeners: 1, trials: 2, right: 1 },
+  ]);
 });
 
 test("ABX evaluation rejects duplicate listeners and inconsistent saved files", () => {
   assert.throws(() => evaluateAbxResults([saved("p01", [true]), saved("p01", [false])]), /unique/);
-  assert.throws(() => evaluateAbxResults([{ listener: "p01", result: { trials: 2, right: 1, answers: [{ excerpt: "x", right: true }] } }]), /invalid/);
-  assert.throws(() => evaluateAbxResults([{ listener: "p01", result: { trials: 1, right: 0, answers: [{ excerpt: "x", right: true }] } }]), /does not match/);
+  assert.throws(() => evaluateAbxResults([{ listener: "p01", pair: "pair-a", result: { trials: 2, right: 1, answers: [{ excerpt: "x", right: true }] } }]), /invalid/);
+  assert.throws(() => evaluateAbxResults([{ listener: "p01", pair: "pair-a", result: { trials: 1, right: 0, answers: [{ excerpt: "x", right: true }] } }]), /does not match/);
 });
