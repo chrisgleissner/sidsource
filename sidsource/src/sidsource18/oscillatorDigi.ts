@@ -100,6 +100,16 @@ export function validateOscillatorRate(o: OscillatorDigi, clock: number, rate: n
   }
 }
 
+/** Extra work at a segmented sample's boundary, including the end-vector change. */
+const SEGMENT_DELAY = 31;
+export function oscillatorSegmentCycles(samples: SidSourceSamples, o: OscillatorDigi, ticks: number): number {
+  let shortest = Infinity;
+  for (const { segments } of samples.defs.values()) {
+    for (const name of segments ?? []) shortest = Math.min(shortest, samples.defs.get(name)!.sampleCount);
+  }
+  return Math.ceil(ticks / shortest) * (SEGMENT_DELAY + (o.packed ? PACKED_LOOP_DELAY : 0));
+}
+
 export function oscillatorCyclesPerCall(o: OscillatorDigi, fps: number, clock: number): number {
   return (Math.ceil(clock / o.period / fps) + 1) * (COMMON_NMI_CYCLES + padding(o.period) + (o.packed ? PACKED_COMMON_EXTRA_CYCLES : 0)) + 60;
 }
@@ -237,7 +247,39 @@ digi_start${i}:
   jmp v_read
 `;
     const index = names.indexOf(name);
-    const loop = samples.defs.get(name)!.loop;
+    const { loop, segments } = samples.defs.get(name)!;
+    if (segments) {
+      const tag = (part: number) => `osc_part${i}_${part}`;
+      const cursor = (part: number) => {
+        const index = names.indexOf(segments[part]!);
+        const next = part + 1 < segments.length ? tag(part + 1) : loop ? tag(0) : "osc_end";
+        return `  lda #<digi_data${index}
+  sta osc_fetch+1
+  lda #>digi_data${index}
+  sta osc_fetch+2
+  lda #<${next}
+  sta osc_finish+1
+  lda #>${next}
+  sta osc_finish+2
+${steps ? firstStep(steps.samples[index]!.first) : ""}`;
+      };
+      const refills = segments.map((name, part) => {
+        if (!part && !loop) return "";
+        const run = runCycles(o.period);
+        const first = steps?.samples[names.indexOf(name)]!.first ?? samples.defs.get(name)!.data[0]!;
+        const scaled = Math.min(255, Math.round(first * run / (run - SEGMENT_DELAY - (steps ? PACKED_LOOP_DELAY : 0))));
+        return `
+${tag(part)}:
+${cursor(part)}  lda #${scaled}
+  jmp osc_store`;
+      }).join("");
+      return `
+digi_start${i}:
+  jsr osc_free
+${o.shared ? "  jsr osc_take\n" : ""}${cursor(0)}  jmp digi_enable
+${refills}
+`;
+    }
     return `
 digi_start${i}:
   jsr osc_free

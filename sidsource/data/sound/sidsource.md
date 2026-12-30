@@ -1394,6 +1394,35 @@ voices: []
 timeline: [{ bars: 1 }]
 ```
 
+A `volume_fast` or `oscillator` definition may give a list of two to 255 `segments`. Each names an existing one-shot sample
+or a `volume_fast` `of` slice. Volume segments need an even number of samples. The interrupt continues at the next segment on the next timer
+tick. Referencing the same segment twice reuses its bytes. With `loop: true`, the whole chain repeats until the
+trigger's `length_beats` expires. A segment cannot itself be a chain or a looping definition.
+
+```yaml
+sidsource: "1.8"
+title: "Shared sample sequence"
+tempo: 120
+samples:
+  method: volume_fast
+  rate: 4000
+  defs:
+    low: {hex: "24242424"}
+    high: {hex: "bdbdbdbd"}
+    rhythm: {segments: [low, high, low, high], loop: true}
+  triggers:
+    - {sample: rhythm, bar: 1, beat: 1, length_beats: 4}
+voices: []
+timeline: [{bars: 1}]
+```
+
+A volume or packed oscillator segment takes about one byte for two samples, plus an end marker. An 8-bit oscillator
+segment takes one byte per sample, plus an end marker. At 4000 Hz that is approximately 2 KB/s of unique 4-bit
+data or 4 KB/s of 8-bit data. At 6000 Hz it is approximately 3 KB/s or 6 KB/s respectively. A segmented oscillator
+definition plays at its original pitch. The player also needs a small cursor routine
+per segment occurrence. The compiler budgets time for these transitions and rejects rates at which its NMI
+cannot finish before the next sample.
+
 ### Samples through an oscillator
 
 `samples.method: oscillator` plays 8-bit samples through the oscillator of one SID voice instead of 4-bit samples through

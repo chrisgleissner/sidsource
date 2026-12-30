@@ -529,6 +529,7 @@
       "type": "object",
       "properties": {
         "of": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", "description": "Since 1.8, with method: volume_fast: the sample whose memory this one shares." },
+        "segments": { "type": "array", "minItems": 2, "maxItems": 255, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" }, "description": "Since 1.8: names of shared one-shot segments for volume_fast or oscillator." },
         "skip": { "type": "integer", "minimum": 2, "multipleOf": 2, "description": "Since 1.8, with of: the samples left out at the start." },
         "synth": {"$ref": "#/$defs/sampleSynth"},
         "file": {"type": "string", "minLength": 1},
@@ -558,7 +559,8 @@
         {"required": ["hex"]},
         {"required": ["levels"]},
         {"required": ["kit"]},
-        {"required": ["of"]}
+        {"required": ["of"]},
+        {"required": ["segments"]}
       ]
     },
     "sampleTrigger": {
