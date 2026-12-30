@@ -8,6 +8,7 @@ import { translateProject } from "./project/translate/index.js";
 import { performance } from "node:perf_hooks";
 import type { SidEmulation, SidEngine } from "../engine/types.js";
 import { parseSidSource, SidSourceValidationError, type ParsedSidSource } from "../sidsource.js";
+import { preferredScoreVersion } from "../scoreVersion.js";
 import type { SidSourceReadOptions } from "../sidSourcePcm.js";
 import { SidSourceOperationError, UsageError } from "../cliCore.js";
 import { InterchangeLimitError, InterchangeUsageError } from "./errors.js";
@@ -181,12 +182,13 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   }
 
   const stage = await scoreStage(request);
-  const { read, doc, events, plan, song0 } = stage;
+  const { read, doc, yaml, plan, song0 } = stage;
 
   // Write.
   const writeStart = now();
   const written = await target.write!({
-    doc, yaml: read.yaml, plan, song: song0,
+    doc, yaml, plan, song: song0,
+    ...(options.readOptions ? { readOptions: options.readOptions } : {}),
     ...(options.seconds === undefined ? {} : { seconds: options.seconds }), ...(options.model ? { model: options.model } : {}), ...(options.driver ? { driver: options.driver } : {}),
     ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}),
   });
@@ -223,8 +225,12 @@ async function scoreStage({ bytes, options, source, target, songNumber, notice }
 
   // Normalise: the score must parse as SIDSource.
   const parseStart = now();
+  // Approximate readers select and verify their own version. Exports use the version of the input score.
+  const preferred = source.readIsApproximate || (source.id === "sidsource" && target.id !== "sidsource") ? { text: read.yaml }
+    : preferredScoreVersion(read.yaml, options.readOptions ? { readOptions: options.readOptions } : {});
+  const yaml = preferred.text;
   let doc: ParsedSidSource;
-  try { doc = parseScore(read.yaml, options); } catch (error) {
+  try { doc = preferred.doc ?? parseScore(yaml, options); } catch (error) {
     // A score recovered from a tune or trace is produced by the tool, not by the user: an invalid one is a defect.
     if (source.readIsApproximate && error instanceof SidSourceValidationError) {
       throw new SidSourceOperationError("internal", `reconstruction produced an invalid score (internal): ${error.message}`, { path: error.path }, { cause: error });
@@ -248,7 +254,7 @@ async function scoreStage({ bytes, options, source, target, songNumber, notice }
   const plan = planScore(doc, caps, { song: song0, ...(options.voices === undefined ? {} : { voices: options.voices }) }, events);
   const planMs = now() - planStart;
 
-  return { read, doc, events, plan, song0, readMs, parseMs, eventsMs, planMs };
+  return { read, doc, yaml, events, plan, song0, readMs, parseMs, eventsMs, planMs };
 }
 
 /** Writes from the tracker project. The score is extra information here: for --keep-score and --verify. */
@@ -320,7 +326,7 @@ async function finish(request: Request, done: Done, written: Written): Promise<C
       format: source.id, confidence: viaFrom ? 1 : detection.best?.confidence ?? 0, by: viaFrom ? "--from" : detection.best?.by ?? "magic",
       candidates: detection.candidates, warnings: detection.warnings, viaFrom,
     },
-    chain, output, score: read?.yaml ?? "", losses: grouped, severity: maxSeverity(grouped),
+    chain, output, score: stage?.yaml ?? "", losses: grouped, severity: maxSeverity(grouped),
     ...(metrics ? { metrics } : {}), notices,
     plan: plan ? { voices: plan.voices, dropped: plan.dropped, summary: plan.summary }
       : { voices: [], dropped: [], summary: { song: 0, voicesWithNotes: 0, sids: 0, tempoEntries: 0, tempoRamps: false, instruments: 0, loop: false, durationSeconds: 0 } },
