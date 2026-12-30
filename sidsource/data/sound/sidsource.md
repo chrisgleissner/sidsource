@@ -1374,6 +1374,30 @@ voices: []
 timeline: [{ bars: 1 }]
 ```
 
+### Delaying a sample trigger
+
+In a 1.8 score with regular player calls, `samples.triggers` may add `offset_ms` or `offset_cycles` to a
+nonoverlapping one-shot played by `volume_fast` or `oscillator`. The offset delays the normal first timer
+tick and does not change subsequent ticks or store another copy of the sample. Use a delay shorter than the
+player call period. The ordinary processing time of the trigger still applies.
+
+```yaml
+sidsource: "1.8"
+title: "Delayed drum"
+tempo: 125
+voices: []
+samples:
+  method: volume_fast
+  rate: 4000
+  defs:
+    hit: {synth: {osc: sine, freq: 160, to: 55, ms: 90}}
+  triggers:
+    - {sample: hit, bar: 1, beat: 1}
+    - {sample: hit, bar: 1, beat: 2, offset_ms: 5}
+    - {sample: hit, bar: 1, beat: 3, offset_cycles: 9852}
+timeline: [{bars: 1}]
+```
+
 ### Samples through an oscillator
 
 `samples.method: oscillator` plays 8-bit samples through the oscillator of one SID voice instead of 4-bit samples through
