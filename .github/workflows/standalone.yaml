@@ -1,0 +1,55 @@
+name: Standalone archives
+
+# Builds the archives that run sidsource without an installed Node.js and tests each one on its system. The archives are
+# stored as workflow artifacts only: nothing is released or published.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/standalone.yaml"
+      - "package.json"
+      - "package-lock.json"
+      - "sidsource/**"
+      - "6502-toolkit/**"
+      - "!**/test/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: windows-x64, runner: windows-2025 }
+          - { target: macos-arm64, runner: macos-15 }
+          - { target: macos-x64, runner: macos-15-intel }
+    steps:
+      # The files of the archive must have the bytes of the repository, also on Windows.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Build the archive
+        run: node sidsource/scripts/build-standalone.mjs --target ${{ matrix.target }}
+      - name: Test the unpacked archive without Node.js on the PATH
+        shell: bash
+        run: node sidsource/scripts/test-standalone.mjs artifacts/standalone/sidsource-*-${{ matrix.target }}.[tz]*[!6] "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: sidsource-${{ matrix.target }}
+          path: artifacts/standalone/
+          if-no-files-found: error
+          compression-level: 0
