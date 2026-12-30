@@ -757,11 +757,16 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
  * Returns the IR itself when every row has exactly one call.
  */
 export function onCallGrid(ir: FrameIr, from: number, grid: CallGrid): FrameIr {
+  return finishSteps(onCallGridSteps(ir, from, grid));
+}
+
+function* onCallGridSteps(ir: FrameIr, from: number, grid: CallGrid): Generator<void, FrameIr> {
   if (grid.rowCount === grid.rows.length && !grid.joined) return ir;
   const calls = ir.calls.slice(0, from);
   const base = ir.calls[from]!.startCycle + Math.round(grid.startOffset ?? 0);
   let k = 0;
   for (let row = 0; row < grid.rowCount; row++) {
+    if (row % 1024 === 0) yield;
     const startCycle = base + Math.round(row * grid.rowCycles);
     if (k < grid.rows.length && grid.rows[k] === row) {
       let call = ir.calls[from + k++]!;
@@ -902,7 +907,7 @@ export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw" | "sr">
 
 // ---- step 3 and 4: segmentation and programs -----------------------------------------------------------------------
 
-function extractTracks(ir: FrameIr, first: number): Track[] {
+function* extractTracks(ir: FrameIr, first: number): Generator<void, Track[]> {
   const tracks: Track[] = [];
   const n = ir.calls.length - first;
   for (let sid = 0; sid < ir.sidCount; sid++) {
@@ -914,6 +919,7 @@ function extractTracks(ir: FrameIr, first: number): Track[] {
       };
       const o = voice * 7;
       for (let k = 0; k < n; k++) {
+        if (k % 1024 === 0) yield;
         const { regs: r, control, attacks, releases } = ir.calls[first + k]!.sids[sid]!;
         const attack = attacks?.[voice as 0 | 1 | 2];
         if (attack) t.attacks.set(k, attack);
@@ -2499,10 +2505,8 @@ export function* recoverScoreSteps(source: FrameIr, options: RecoverOptions): Ge
   // higher speed. The start-up steps and the rows use the same grid.
   const grid = callGrid(source, firstCall, options.playPeriodCycles, options.audible);
   yield;
-  ir = onCallGrid(source, firstCall, grid);
-  const extract = (from: number): Track[] => extractTracks(ir, from).filter((t) => t.sid < sidsRecovered);
-  yield;
-  let tracks = extract(firstCall);
+  ir = yield* onCallGridSteps(source, firstCall, grid);
+  let tracks = (yield* extractTracks(ir, firstCall)).filter((t) => t.sid < sidsRecovered);
   // Start-up writes: the player calls before the first note of any voice are written out as `player.start` (SIDSource 1.5), and the rows begin after them.
   // `player.start` writes the first SID only, so a score for several SIDs starts its rows at the first call.
   // No sample plays during these steps, so a score that starts with a recording has none either.
@@ -2510,7 +2514,7 @@ export function* recoverScoreSteps(source: FrameIr, options: RecoverOptions): Ge
   const startSteps = startUp.steps;
   if (startSteps.length) {
     rowStart = firstCall + startUp.calls;
-    tracks = extract(rowStart);
+    tracks = (yield* extractTracks(ir, rowStart)).filter((t) => t.sid < sidsRecovered);
   }
   const rows = ir.calls.length - rowStart;
   // An audible recovery writes the player's own call rate and counts frames in player calls, so that every restart, gate

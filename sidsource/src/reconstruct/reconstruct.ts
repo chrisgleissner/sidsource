@@ -5,10 +5,10 @@
 // reconstructSid: trace a SID tune, recover a SIDSource score, compile it, trace it again and compare the two
 // traces call by call (F-diff).
 
-import { runSteps, yieldToEventLoop } from "../cooperative.js";
+import { finishSteps, runSteps, yieldToEventLoop } from "../cooperative.js";
 import { preferredScoreVersion } from "../scoreVersion.js";
 import { sampleShifts } from "./sampleTiming.js";
-import { attacksOf, envelopeStarts, type Attack } from "../replica/attacks.js";
+import { attacksOf, envelopeStartSteps, type Attack } from "../replica/attacks.js";
 import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import YAML from "yaml";
 import { formatSidSource } from "../format/sidSourceFormat.js";
@@ -16,7 +16,7 @@ import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type
 import { parseSidFile, type SidFile } from "../sidFile.js";
 import { SidSourceValidationError, parseSidSource, type WriteOrder } from "../sidsource.js";
 import { compileSidSourceBytes } from "../sidSourceOps.js";
-import { checkSidSourceCompiles, compileSidSourceToPrg, compileSidSourceToSid, lateCallShare, planSidSourceSidExport } from "../sidSourceCompiler.js";
+import { checkSidSourceCompiles, compileSidSourceToPrg, compileSidSourceToSid, lateCallShareSteps, planSidSourceSidExport } from "../sidSourceCompiler.js";
 import { psidClock, type SidEngine, type TraceResult } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
 import { buildIr, joinBusyVoices, joinCalls, type FrameIr, type IrCall, type IrOptions, type IrClock } from "./ir.js";
@@ -376,12 +376,16 @@ const FEW_LATE_CALLS = 0.01;
  * and a call that comes late writes all registers late.
  */
 export function withFewerLateCalls(recovered: RecoveredScore): RecoveredScore {
+  return finishSteps(fewerLateCallsSteps(recovered));
+}
+
+function* fewerLateCallsSteps(recovered: RecoveredScore): Generator<void, RecoveredScore> {
   if (!(recovered.document.player as { steady_writes?: boolean } | undefined)?.steady_writes) return recovered;
   const document = withoutSteadyWrites(recovered), text = formatSidSource(YAML.stringify(document));
   try {
-    const late = lateCallShare(parseSidSource(recovered.text));
+    const late = yield* lateCallShareSteps(parseSidSource(recovered.text));
     if (late === undefined || late <= FEW_LATE_CALLS) return recovered;
-    const other = lateCallShare(parseSidSource(text));
+    const other = yield* lateCallShareSteps(parseSidSource(text));
     return other !== undefined && other < late ? { ...recovered, document, text } : recovered;
   } catch (error) {
     // A score that does not compile is reported where it is compared with the tune.
@@ -570,7 +574,9 @@ async function wrongStarts(text: string, tune: TraceResult, engine: ReconstructO
     if (!(error instanceof SidSourceValidationError)) throw error;
     return undefined;
   }
-  const own = envelopeStarts(tune), others = envelopeStarts(await engine.trace({ sid, ...request, maxRecords: WHOLE_TUNE_RECORDS }));
+  const own = await runSteps(envelopeStartSteps(tune), request.signal);
+  const otherTrace = await engine.trace({ sid, ...request, maxRecords: WHOLE_TUNE_RECORDS });
+  const others = await runSteps(envelopeStartSteps(otherTrace), request.signal);
   return { attacks: differentStarts(own.attacks, others.attacks), releases: differentStarts(own.releases, others.releases) };
 }
 
@@ -750,12 +756,12 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     }
   }
   // One filter serves all voices of a tune, so an audible recovery writes it as one table instead of once per instrument.
-  const finished = (score: RecoveredScore): RecoveredScore => {
+  const finished = async (score: RecoveredScore): Promise<RecoveredScore> => {
     const whole = withGlobalTable(original, score) ?? score;
-    return stream ? whole : withFewerLateCalls(whole);
+    return stream ? whole : runSteps(fewerLateCallsSteps(whole), signal);
   };
   await pause();
-  if (options.audible) recovered = finished(recovered);
+  if (options.audible) recovered = await finished(recovered);
   if (options.audible && !stream) {
     // The score is told how those attacks and releases begin that are on the other side than in the tune. That moves the
     // counters of the ones behind them, so it is repeated with all that were found, and the best score is kept.
@@ -768,7 +774,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       for (const kind of ["attacks", "releases"] as const) for (const start of wrong[kind]) told[kind].set(`${start.chip}:${start.voice}:${start.cycle}`, start);
       if (told.attacks.size + told.releases.size === known) break;
       const calls = withEnvelopeStarts(original, [...told.attacks.values()], [...told.releases.values()], trace.originCycle);
-      const other = finished(await recover(calls, { title: options.title, audible: true, sids, ...order }));
+      const other = await finished(await recover(calls, { title: options.title, audible: true, sids, ...order }));
       wrong = await wrongStarts(other.text, trace, options.engine, request);
       if (wrong && all(wrong) < least) { least = all(wrong); recovered = other; }
     }
