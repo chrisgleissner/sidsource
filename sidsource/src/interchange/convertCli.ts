@@ -380,7 +380,9 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
 function explanationLines(report: VerificationReport): string {
   const { message, features } = report.explain!;
   const rows = features.map((f) => `  ${f.classification.padEnd(11)} ${f.element}${f.candidate && f.candidate !== f.element ? ` -> ${f.candidate}` : ""}`);
-  return `source features in the output:\n${message ? `  not classified: ${message}\n` : ""}${rows.map((r) => `${r}\n`).join("")}`;
+  const codes = [...new Set(report.losses.map(({ code }) => code))];
+  const losses = codes.length ? `loss codes: ${codes.join(", ")}\n` : "";
+  return `${losses}source features in the output:\n${message ? `  not classified: ${message}\n` : ""}${rows.map((r) => `${r}\n`).join("")}`;
 }
 
 function humanSummary(file: string, result: ConvertResult, outputs: Array<{ kind: string; path: string | null; bytes: number }>, dryRun: boolean, strictFailed: boolean, wouldWrite?: string): string {
