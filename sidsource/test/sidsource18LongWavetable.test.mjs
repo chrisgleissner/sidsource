@@ -10,7 +10,7 @@ const sharedInstruments = Object.fromEntries(names.map((name, n) => [name, {
   waveform: "saw", adsr: [0, 0, 15, 0],
   // Each table is a shifted 175-step window into the same 238-step run.
   wavetable: Array.from({ length: 175 }, (_, k) => {
-    const step = (k + n) % 238;
+    const step = k + n;
     return { wave: ["saw", "pulse", "tri", "noise"][step % 4], reg: 2000 + step * 90, frames: 1 };
   }),
 }]));
@@ -40,12 +40,12 @@ test("a three-minute 400-call/sec score compiles with shared runs in shifted wav
 test("an over-limit wavetable error names the largest source tables deterministically", () => {
   const instruments = Object.fromEntries(names.map((name, n) => [name, {
     waveform: "saw", adsr: [0, 0, 15, 0],
-    wavetable: Array.from({ length: 175 }, (_, k) => ({ wave: "saw", reg: 1000 + n * 175 + k, frames: 1 })),
+    wavetable: Array.from({ length: 160 + n % 21 }, (_, k) => ({ wave: "saw", reg: 1000 + n * 180 + k, frames: 1 })),
   }]));
   const doc = parseSidSource(YAML.stringify({
     sidsource: "1.8", tempo: 240, call_rate: 400, meter: "2/4", length_bars: 64, instruments,
     voices: [{ id: 1, patterns: Object.fromEntries(names.map((name, n) => [`p${n}`, { length: 2, groove: `C4@${name}` }])) }],
     timeline: names.map((_, n) => ({ bars: 1, layers: { v1: `p${n}` } })),
   }));
-  assert.throws(() => compileSidSourceToPrg(doc), /wavetable data exceeds 4080 steps:.*largest tables: tone00 \(175 steps\), tone01 \(175 steps\), tone02 \(175 steps\), tone03 \(175 steps\), tone04 \(175 steps\)/);
+  assert.throws(() => compileSidSourceToPrg(doc), /wavetable data exceeds 4080 steps:.*largest source tables: tone20 \(180 steps\), tone41 \(180 steps\), tone62 \(180 steps\), tone19 \(179 steps\), tone40 \(179 steps\)/);
 });

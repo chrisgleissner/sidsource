@@ -1677,15 +1677,16 @@ export function createInstrumentPool(limit = 63) {
   // only on the base instrument and the replaced values, so it is memoised per base object instead of being rebuilt
   // and serialised for every note.
   const variants = new WeakMap<Instrument, Map<string, number>>();
-  const instVariant = (inst: Instrument, ad: number | undefined, sr: number, filter: number, name?: string): number => {
+  const instVariant = (inst: Instrument, ad: number | undefined, sr: number, filter: number): number => {
     let byKey = variants.get(inst);
     if (!byKey) { byKey = new Map(); variants.set(inst, byKey); }
     const key = `${ad}|${sr}|${filter}`;
     let idx = byKey.get(key);
     if (idx === undefined) {
-      idx = instIndex({ ...inst, ...(ad === undefined ? {} : { ad }), sr, filter }, name);
+      idx = instIndex({ ...inst, ...(ad === undefined ? {} : { ad }), sr, filter });
       byKey.set(key, idx);
     }
+    for (const name of instrumentNames[instObjects.get(inst) ?? 0] ?? []) rememberName(idx, name);
     return idx;
   };
 
@@ -2084,7 +2085,7 @@ function followNotes(
         if (owner !== undefined && owner !== slot) fx.filtertable = undefined;
         const built = buildInstrument({ id: voice.id, waveform: (named.waveform ?? named.wave ?? "pulse") as any,
           pulse_width: named.pulse_width, adsr: named.adsr ?? [2, 2, 10, 3] }, fx, [], 0, 0, timing.fps, doc.speed, midi, sid.model, note.cents);
-        index = pool.instIndex({ ...built, arp: sourceInst.arp, arpSpeed: sourceInst.arpSpeed, filter: filter(built) });
+        index = pool.instIndex({ ...built, arp: sourceInst.arp, arpSpeed: sourceInst.arpSpeed, filter: filter(built) }, voice.instrument);
         shapes.set(key, index);
       }
       inst = pool.instruments[index]!;
@@ -2460,7 +2461,7 @@ function arrangeChip(
           }
           const arranged: ArrangedNote = {
             start: f0, end: f1, midi,
-        inst: legato ? effectiveInstrument(previous!) : instIndex(inst, instrumentName ?? `v${voiceId}`),
+            inst: legato ? effectiveInstrument(previous!) : instIndex(inst, instrumentName),
             legato,
             percussion,
             portamento, glideFrom, gateOff,
@@ -4545,13 +4546,8 @@ function addEffectEngine(code: string, arr: Arrangement, ended: boolean): string
 function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean, turboOnly: number, includeSamples = true,
   game?: SidSourceGameLayout): string {
   const L: string[] = [];
-  const insts = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
-  const instrumentNames = arr.compactColumns
-    ? playerInstruments(arr.instruments).numbers.reduce<string[][]>((stored, number, index) => {
-      for (const name of arr.instrumentNames?.[index] ?? []) if (!stored[number]!.includes(name)) stored[number]!.push(name);
-      return stored;
-    }, insts.map(() => []))
-    : insts.map((_, index) => [...(arr.instrumentNames?.[index] ?? [])]);
+  const compact = arr.compactColumns ? playerInstruments(arr.instruments) : undefined;
+  const insts = compact?.stored ?? arr.instruments;
   const hasRestart = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.RESTART));
   const hasLegato = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes[0] === OP.LEGATO));
   const hasPortamento = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes.length > 2));
@@ -5090,18 +5086,25 @@ c_ret:
    */
   const paged: Array<[string, Set<string>, boolean]> = [];
   const pagedRows: string[] = [];
-  const tableLayout = <R>(prefix: string, name: string, tables: ReadonlyArray<readonly R[]>, groups: string[], maxPages = MAX_TABLE_PAGES,
-    sourceTables: ReadonlyArray<readonly unknown[]> = tables) => {
+  const tableLayout = <R>(prefix: string, name: string, tables: ReadonlyArray<readonly R[]>, groups: string[], maxPages = MAX_TABLE_PAGES) => {
     const plain = layOutTables(tables, groups);
     const wrapsAt = (starts: number[], count: number) => Array.from({ length: count }, (_, i) => Number(tables.some((table, t) => groups[t] === "wrap" && i >= starts[t]! && i < starts[t]! + table.length)));
     if (plain.rows.length <= TABLE_PAGE_STEPS) return { rows: plain.rows, starts: plain.starts, wraps: wrapsAt(plain.starts, plain.rows.length), tabCol: col };
     const { pages, page, starts } = layOutPages(tables, groups);
     if (pages.length > maxPages || pages.some((rows) => rows.length > TABLE_PAGE_STEPS)) {
-      const largest = sourceTables.map((table, index) => ({
-        name: (instrumentNames[index]?.length ? [...instrumentNames[index]!].sort().join("/") : `instrument ${index + 1}`),
-        steps: table.length,
-      })).filter(({ steps }) => steps > 0).sort((a, b) => b.steps - a.steps || a.name.localeCompare(b.name)).slice(0, 5);
-      const detail = largest.length ? `; largest tables: ${largest.map(({ name: instrument, steps }) => `${instrument} (${steps} steps)`).join(", ")}` : "";
+      // Count a table once per authored name, even if several envelopes use it.
+      const byName = new Map<string, number>();
+      arr.instruments.forEach((_, index) => {
+        const stored = compact?.numbers[index] ?? index;
+        const steps = tables[stored]?.length ?? 0;
+        if (!steps) return;
+        const names = arr.instrumentNames?.[index];
+        for (const label of names?.length ? names : [`player instrument #${stored}`]) {
+          byName.set(label, Math.max(steps, byName.get(label) ?? 0));
+        }
+      });
+      const largest = [...byName].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : a > b ? 1 : 0)).slice(0, 5);
+      const detail = largest.length ? `; largest source tables: ${largest.map(([label, steps]) => `${label} (${steps} steps)`).join(", ")}` : "";
       throw new SidSourceValidationError("$.instruments", `${name} data exceeds ${maxPages * TABLE_PAGE_STEPS} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps${detail}`);
     }
     const columns = new Set<string>();
@@ -5140,7 +5143,7 @@ c_ret:
   type StoredRow = Partial<WaveRow> & Pick<WaveRow, "frames" | "setsWave"> & { number?: number; page?: number };
   const storedRows: StoredRow[][] = dictionary
     ? waveRows.map((rows, i) => rows.map(({ frames, setsWave }, k) => ({ number: dictionary.numbers[i]![k]!, page: dictionary.page[i]!, frames: timedWaves ? 0 : frames, setsWave }))) : waveRows;
-  const { rows: wt, starts: wtStart, tabCol: wtCol } = tableLayout("wt", "wavetable", storedRows, [], dictionary ? MAX_DICTIONARY_TABLE_PAGES : MAX_TABLE_PAGES, waveRows);
+  const { rows: wt, starts: wtStart, tabCol: wtCol } = tableLayout("wt", "wavetable", storedRows, [], dictionary ? MAX_DICTIONARY_TABLE_PAGES : MAX_TABLE_PAGES);
   if (hasWavetable) {
     col("i_wtst", wtStart);
     col("i_wtlen", insts.map((i) => i.wavetable?.length ?? 0));
@@ -5195,8 +5198,7 @@ c_ret:
     if (!enabled) continue;
     const tables = insts.map((inst) => inst[name]);
     if (pulses && prefix === "pt") {
-      const { starts, rows: numbers, tabCol } = tableLayout(prefix, name, pulses.numbers, [], MAX_DICTIONARY_TABLE_PAGES,
-        tables.map((table) => table?.steps ?? []));
+      const { starts, rows: numbers, tabCol } = tableLayout(prefix, name, pulses.numbers, [], MAX_DICTIONARY_TABLE_PAGES);
       col("i_ptst", starts);
       col("i_ptlen", tables.map((table) => table?.steps.length ?? 0));
       col("i_ptlp", tables.map((table) => table?.loop ?? 255));
@@ -5207,8 +5209,7 @@ c_ret:
       continue;
     }
     // A wrapping table never shares its steps with a clamping one: `pt_wrap` is a column of the steps.
-    const { rows: steps, starts, wraps, tabCol } = tableLayout(prefix, name, tables.map((table) => table?.steps ?? []), tables.map((table) => table?.wrap ? "wrap" : ""),
-      MAX_TABLE_PAGES, tables.map((table) => table?.steps ?? []));
+    const { rows: steps, starts, wraps, tabCol } = tableLayout(prefix, name, tables.map((table) => table?.steps ?? []), tables.map((table) => table?.wrap ? "wrap" : ""));
     col(`i_${prefix}st`, starts);
     col(`i_${prefix}len`, tables.map((table) => table?.steps.length ?? 0));
     col(`i_${prefix}lp`, tables.map((table) => table?.loop ?? 255));
