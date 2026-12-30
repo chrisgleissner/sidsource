@@ -1227,7 +1227,7 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     }
     if (inst.hard_restart !== undefined) {
       const hp = `${ip}.hard_restart`;
-      const restart = requireObject(inst.hard_restart, hp, ["frames", "adsr", "test", "wave", ...(currentVersion === "1.8" ? ["regate", "start_level", "late_start"] : [])]);
+      const restart = requireObject(inst.hard_restart, hp, ["frames", "adsr", "test", "wave", ...(currentVersion === "1.8" ? ["regate", "start_level", "late_start", "attack_start"] : [])]);
       if (restart.wave !== undefined && restart.wave !== "none" && !(currentVersion === "1.8" && WAVETABLE_WAVES.has(requireText(restart.wave, `${hp}.wave`)))) throw new SidSourceValidationError(`${hp}.wave`, currentVersion === "1.8" ? "expected none or a waveform of a wavetable step" : "expected none");
       const frames = requireNumber(restart.frames ?? 2, `${hp}.frames`, { min: 0, max: 255, integer: true });
       if (restart.test !== undefined && typeof restart.test !== "boolean") throw new SidSourceValidationError(`${hp}.test`, "expected a boolean");
@@ -1243,7 +1243,11 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
         adsr = restart.adsr.map((value: unknown, i: number) =>
           requireNumber(value, `${hp}.adsr[${i}]`, { min: 0, max: 15, integer: true }));
       }
-      inst.hard_restart = { frames, ...(restart.regate && restart.adsr === undefined ? {} : { adsr }), test: restart.test === true, ...(restart.wave !== undefined ? { wave: restart.wave } : {}), ...(restart.regate ? { regate: restart.regate } : {}), ...(restart.start_level ? { start_level: restart.start_level } : {}), ...(restart.late_start ? { late_start: true } : {}) };
+      if (restart.attack_start !== undefined && (restart.attack_start !== "at_once" || !frames || adsr[3] !== 0 ||
+          restart.regate || restart.start_level !== undefined || restart.late_start || inst.wavetable !== undefined)) {
+        throw new SidSourceValidationError(`${hp}.attack_start`, "at_once needs a rate-0 restart without regate, start_level, late_start or a wavetable");
+      }
+      inst.hard_restart = { frames, ...(restart.regate && restart.adsr === undefined ? {} : { adsr }), test: restart.test === true, ...(restart.wave !== undefined ? { wave: restart.wave } : {}), ...(restart.regate ? { regate: restart.regate } : {}), ...(restart.start_level ? { start_level: restart.start_level } : {}), ...(restart.late_start ? { late_start: true } : {}), ...(restart.attack_start ? { attack_start: "at_once" } : {}) };
     }
     if (inst.pulsetable !== undefined && !isTableRef(inst.pulsetable)) inst.pulsetable = normalizeRegisterTable(inst.pulsetable, inst.loop, `${ip}.pulsetable`, "set");
     if (inst.filtertable !== undefined && !isTableRef(inst.filtertable)) inst.filtertable = normalizeRegisterTable(inst.filtertable, inst.loop, `${ip}.filtertable`, "cutoff");
