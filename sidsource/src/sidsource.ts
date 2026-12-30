@@ -597,6 +597,8 @@ export const SIDSOURCE_NOTE_RANGE = { min: 12, max: 107 } as const;
 
 /** The highest `speed` (player calls per frame). */
 export const SIDSOURCE_MAX_SPEED = 8;
+/** Highest explicit call rate; the compiler separately checks the CPU budget. */
+export const SIDSOURCE_MAX_CALL_RATE = 800;
 /** @deprecated Use SIDSOURCE_MAX_SPEED. */
 export const SIDSOURCE_MAX_SPEED_15 = SIDSOURCE_MAX_SPEED;
 /** The shortest pattern length and groove `len` in beats: 1/128 (a call at speed 8). */
@@ -884,7 +886,7 @@ export function parseSidSource(input: string | object, options: SidSourceReadOpt
   const song: ParsedSidSource["song"] = { title, tempo: songs ? songs[0]!.tempo : tempo, mode, length_bars, meter, global_fx, ...(meterSig ? { meterSig } : {}) };
   if (author !== undefined) song.author = author;
   const speed = songs ? songs[0]!.speed : obj.speed === undefined ? 1 : requireNumber(obj.speed, "$.speed", { min: 1, max: SIDSOURCE_MAX_SPEED, integer: true });
-  const callRate = obj.call_rate === undefined ? undefined : requireNumber(obj.call_rate, "$.call_rate", { min: 16, max: 60 * SIDSOURCE_MAX_SPEED });
+  const callRate = obj.call_rate === undefined ? undefined : requireNumber(obj.call_rate, "$.call_rate", { min: 16, max: SIDSOURCE_MAX_CALL_RATE });
   if (callRate !== undefined && songs) throw new SidSourceValidationError("$.call_rate", "call_rate cannot be combined with songs");
   const callSpacing = parseCallSpacing(obj.call_spacing, callRate);
   if (obj.cpu !== undefined && obj.cpu !== "turbo") throw new SidSourceValidationError("$.cpu", "expected turbo");

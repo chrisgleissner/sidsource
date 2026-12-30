@@ -1422,7 +1422,7 @@ when the sample ends. A drum on the beat and a melody behind it can share one vo
 
 ### Player calls per second
 
-`call_rate` (16..480) sets the player calls per second when they are not `speed` calls per video frame. One frame of a
+`call_rate` (16..800) sets the player calls per second when they are not `speed` calls per video frame. One frame of a
 table, glide or delay is then `speed` calls. It cannot be combined with `songs`. Above 90 calls per second, a call that
 lasts longer than the time between two calls does not slow the song down: the player makes up the missed call.
 
