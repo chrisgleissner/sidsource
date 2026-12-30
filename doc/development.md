@@ -23,17 +23,22 @@ The test checks header and payload round trips, then renders every subtune with 
 
 ## Differential tests
 
-The tracker import and export tests compare SIDSource with the original players of GoatTracker, CheeseCutter, SID Factory II, SID-Wizard and JCH NewPlayer. The `differential` CI job runs them against third-party tools and songs that it downloads at test time. Nothing third-party is committed.
+The tracker import and export tests compare SIDSource with the original players of GoatTracker, CheeseCutter, SID Factory II, SID-Wizard and JCH NewPlayer. The `differential` CI job downloads pinned player tools, but does not download HVSC or CGSC music. Nothing third-party is committed.
 
-`sidsource/test/fixtures/differential.lock.json` pins every download by URL, version, licence and SHA-256. To run the tests locally with the same files:
+`sidsource/test/fixtures/differential.lock.json` pins tools and optional corpus fixtures by URL, version, licence and SHA-256. To run the player tests locally without fetching copyrighted music:
 
 ```sh
-node sidsource/scripts/fetch-differential-tools.mjs --dir ~/.cache/sidsource-differential > differential.env
-set -a; . ./differential.env; set +a   # GT2RELOC, SIDSOURCE_*_DIR and SIDSOURCE_DIFFERENTIAL=1
-cd sidsource && node --import tsx/esm --test test/interchange{GoatTracker,CheeseCutter,Sf2,Sf2Drivers,Swm,Jch}.test.mjs
+node sidsource/scripts/fetch-differential-tools.mjs --only goattracker,sidfactory2,cheesecutter,cheesecutter-stereo,sid-wizard --dir ~/.cache/sidsource-differential > differential.env
+set -a; . ./differential.env; set +a   # player tool paths and SIDSOURCE_DIFFERENTIAL=1
+export SIDSOURCE_DIFFERENTIAL_ALLOW_LOCAL_CORPUS_SKIP=1
+# Optional: uncomment and use authorized local copies. HVSC_DIR should contain C64Music contents;
+# CGSC_DIR should contain MUS files (and STR siblings). Pinned CGSC checks run if all pinned files are present.
+# export SIDSOURCE_HVSC_DIR=/path/to/C64Music
+# export SIDSOURCE_CGSC_DIR=/path/to/CGSC
+cd sidsource && node --import tsx/esm --test test/interchange{GoatTracker,CheeseCutter,Sf2,Sf2Drivers,Swm,Jch,Mus}.test.mjs
 ```
 
-Building `gt2reloc` needs `gcc`, `g++`, `make`, `unzip` and the SDL 1.2 development files (`sdl-config`). The script runs the downloaded build with only `PATH`, `HOME` and `CFLAGS` in its environment. With `SIDSOURCE_DIFFERENTIAL=1`, or when the variable of a tool is set, a missing tool is an error instead of a skip.
+Building `gt2reloc` needs `gcc`, `g++`, `make`, `unzip` and the SDL 1.2 development files (`sdl-config`). The script runs the downloaded build with only `PATH`, `HOME` and `CFLAGS` in its environment. With `SIDSOURCE_DIFFERENTIAL=1`, or when the variable of a tool is set, a missing player tool is an error instead of a skip. Setting `SIDSOURCE_HVSC_DIR` makes the JCH corpus check required. Setting `SIDSOURCE_CGSC_DIR` makes the 200-file smoke test required; a general CGSC directory can run that test without containing the pinned reference subset. The pinned-reference tests run when that subset is present. Set `SIDSOURCE_CGSC_PINNED_DIR` to require that all pinned reference files are present.
 
 To re-pin an entry whose bytes changed upstream (for example GitHub re-compressing a source archive, or HVSC replacing a tune), the fetch fails with a checksum mismatch that shows both checksums. Download the URL, check that the content is still the intended release or commit (diff the extracted tree against the previous pin), then replace `sha256` and `version` in the lock file. Update the thresholds of the affected tests only if the measured agreement changed.
 

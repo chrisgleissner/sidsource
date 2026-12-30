@@ -147,7 +147,7 @@ jobs:
           # Nine skips are expected when local HVSC/CGSC copies are absent: one JCH test and eight CGSC tests.
           # All player/tool differential tests remain strict through SIDSOURCE_DIFFERENTIAL=1.
           grep -q '^ℹ skipped 9$' "$RUNNER_TEMP/differential.log"
-          awk '/^[[:space:]]*﹣ / && $0 !~ /HVSC tunes|CGSC:/ { bad=1 } END { exit bad }' "$RUNNER_TEMP/differential.log"
+          awk '/^[[:space:]]*﹣ / && $0 !~ /^[[:space:]]*﹣ (differential: the tune.s own player against the imported score \(HVSC tunes\)|CGSC: 200 random files import without untyped errors|real CGSC songs(:| import as SIDSource 1\.8,))/ { bad=1 } END { exit bad }' "$RUNNER_TEMP/differential.log"
           grep -q '^ℹ fail 0$' "$RUNNER_TEMP/differential.log"
 
   harness-guard:
