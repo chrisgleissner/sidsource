@@ -90,7 +90,7 @@ test("the 400 Hz pulse sweep services every timer deadline for 60 seconds on sto
     const prg = path.join(dir, "sweep.prg");
     fs.writeFileSync(prg, compiled.prg);
     fs.writeFileSync(path.join(dir, "trace.mon"), `trace exec ${address}\nx\n`);
-    const args = ["-default", "-pal", "-warp", "+sound", "-sid2address", "0xd500", "-moncommands", "trace.mon",
+    const args = ["-default", "-pal", "-warp", "+sound", "-sidextra", "1", "-sid2address", "0xd500", "-moncommands", "trace.mon",
       "-monlog", "-monlogname", "ticks.log", "-limitcycles", "64000000", "-autostartprgmode", "1", "-autostart", prg];
     const result = process.platform === "linux" && !process.env.DISPLAY ? spawnSync("xvfb-run", ["-a", vice, ...args], { cwd: dir }) : spawnSync(vice, args, { cwd: dir });
     if (result.error) throw result.error;
