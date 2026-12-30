@@ -1563,6 +1563,8 @@ export interface Arrangement {
   totalFrames: number;
   system: SystemMode;
   instruments: Instrument[];
+  /** Authored instrument names that contribute to each arranged instrument. Diagnostic metadata; not emitted to the player. */
+  instrumentNames?: string[][];
   /** `loop` (tracks): this voice's own stream length and loop target, in player calls. */
   voices: Array<{ notes: ArrangedNote[]; events: StreamEvent[]; loop?: { total: number; frame: number; once?: boolean } }>;
   /** tracks: every voice loops on its own `voices[].loop`; `totalFrames` is the longest first pass. */
@@ -1663,11 +1665,15 @@ export function createInstrumentPool(limit = 63) {
   const instruments: Instrument[] = [{ ad: 0, sr: 0, wave: 0, pw: 0, pwStep: 0, pwMin: 0, pwMax: 0, vibUp: [0, 0], vibDown: [0, 0], vibRate: 0, vibDelay: 0, arp: [], arpSpeed: 0, slideSemis: 0, slideSpeed: 0, slideRecip: 0, filter: 0 }];
   const instKeys = new Map<string, number>();
   const instObjects = new WeakMap<Instrument, number>();
+  const instrumentNames: string[][] = instruments.map(() => []);
+  const rememberName = (index: number, name?: string) => {
+    if (name && !instrumentNames[index]!.includes(name)) instrumentNames[index]!.push(name);
+  };
   // Records exist from 1.8 on; there the limit counts what the player stores.
   const stored = limit > 255 ? new Set([playerInstrumentKey(instruments[0]!)]) : undefined;
-  const instIndex = (inst: Instrument): number => {
+  const instIndex = (inst: Instrument, name?: string): number => {
     const cached = instObjects.get(inst);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) { rememberName(cached, name); return cached; }
     const key = JSON.stringify(inst);
     let idx = instKeys.get(key);
     if (idx === undefined) {
@@ -1675,9 +1681,11 @@ export function createInstrumentPool(limit = 63) {
       stored?.add(playerInstrumentKey(inst));
       if ((stored ? stored.size - 1 : idx) > limit) throw new SidSourceValidationError("$.voices", `more than ${limit} distinct voice/pattern/effect combinations; reuse patterns or effects`);
       instruments.push(inst);
+      instrumentNames.push([]);
       instKeys.set(key, idx);
     }
     instObjects.set(inst, idx);
+    rememberName(idx, name);
     return idx;
   };
 
@@ -1694,10 +1702,11 @@ export function createInstrumentPool(limit = 63) {
       idx = instIndex({ ...inst, ...(ad === undefined ? {} : { ad }), sr, filter });
       byKey.set(key, idx);
     }
+    for (const name of instrumentNames[instObjects.get(inst) ?? 0] ?? []) rememberName(idx, name);
     return idx;
   };
 
-  return { instruments, instIndex, instVariant };
+  return { instruments, instrumentNames, instIndex, instVariant };
 }
 
 /** Maps every `center` voice to the channel of its paired SID on the other pan side. */
@@ -2093,7 +2102,7 @@ function followNotes(
         if (owner !== undefined && owner !== slot) fx.filtertable = undefined;
         const built = buildInstrument({ id: voice.id, waveform: (named.waveform ?? named.wave ?? "pulse") as any,
           pulse_width: named.pulse_width, adsr: named.adsr ?? [2, 2, 10, 3] }, fx, [], 0, 0, timing.fps, doc.speed, midi, sid.model, note.cents);
-        index = pool.instIndex({ ...built, arp: sourceInst.arp, arpSpeed: sourceInst.arpSpeed, filter: filter(built) });
+        index = pool.instIndex({ ...built, arp: sourceInst.arp, arpSpeed: sourceInst.arpSpeed, filter: filter(built) }, voice.instrument);
         shapes.set(key, index);
       }
       inst = pool.instruments[index]!;
@@ -2143,7 +2152,7 @@ function checkDetunedPitch(midi: number, inst: Instrument, cents: number, system
 }
 
 function arrangeChip(
-  doc: ParsedSidSource, { instruments, instIndex }: ReturnType<typeof createInstrumentPool>,
+  doc: ParsedSidSource, { instruments, instrumentNames, instIndex }: ReturnType<typeof createInstrumentPool>,
   volume = 15, sidMod?: FilterModSpec, idByChannel?: ReadonlyMap<number, number>,
   clock?: TimelineClock, findings?: SidSourceFindings, sid?: ParsedSidSource["sids"][number], endTail = 0,
   emitStart = true,
@@ -2469,7 +2478,7 @@ function arrangeChip(
           }
           const arranged: ArrangedNote = {
             start: f0, end: f1, midi,
-            inst: legato ? effectiveInstrument(previous!) : instIndex(inst),
+            inst: legato ? effectiveInstrument(previous!) : instIndex(inst, instrumentName),
             legato,
             percussion,
             portamento, glideFrom, gateOff,
@@ -2626,6 +2635,7 @@ function arrangeChip(
     endTail: end && end.release ? Math.min(Math.ceil(tail), Math.ceil(4 * fps)) : 0,
     system,
     instruments,
+    instrumentNames,
     voices,
     filter: { base, sweep, stepFixed, resonance, mode, used: filterUsed },
   };
@@ -4570,7 +4580,8 @@ function addEffectEngine(code: string, arr: Arrangement, ended: boolean): string
 function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean, turboOnly: number, includeSamples = true,
   game?: SidSourceGameLayout): string {
   const L: string[] = [];
-  const insts = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
+  const compact = arr.compactColumns ? playerInstruments(arr.instruments) : undefined;
+  const insts = compact?.stored ?? arr.instruments;
   const pulseAlternate = insts.some((inst) => inst.pulseAlternate);
   if (pulseAlternate && arr.steadyWrites) {
     throw new SidSourceValidationError("$.instruments", "alternating pulse widths need direct register writes");
@@ -5141,7 +5152,20 @@ pt_alternate:
     if (plain.rows.length <= TABLE_PAGE_STEPS) return { rows: plain.rows, starts: plain.starts, wraps: wrapsAt(plain.starts, plain.rows.length), tabCol: col };
     const { pages, page, starts } = layOutPages(tables, groups);
     if (pages.length > maxPages || pages.some((rows) => rows.length > TABLE_PAGE_STEPS)) {
-      throw new SidSourceValidationError("$.instruments", `${name} data exceeds ${maxPages * TABLE_PAGE_STEPS} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps`);
+      // Count a table once per authored name, even if several envelopes use it.
+      const byName = new Map<string, number>();
+      arr.instruments.forEach((_, index) => {
+        const stored = compact?.numbers[index] ?? index;
+        const steps = tables[stored]?.length ?? 0;
+        if (!steps) return;
+        const names = arr.instrumentNames?.[index];
+        for (const label of names?.length ? names : [`player instrument #${stored}`]) {
+          byName.set(label, Math.max(steps, byName.get(label) ?? 0));
+        }
+      });
+      const largest = [...byName].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : a > b ? 1 : 0)).slice(0, 5);
+      const detail = largest.length ? `; largest source tables: ${largest.map(([label, steps]) => `${label} (${steps} steps)`).join(", ")}` : "";
+      throw new SidSourceValidationError("$.instruments", `${name} data exceeds ${maxPages * TABLE_PAGE_STEPS} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps${detail}`);
     }
     const columns = new Set<string>();
     paged.push([prefix, columns, arr.tightPages || pagesNeedAdd(pages.length)]);
