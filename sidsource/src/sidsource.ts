@@ -597,6 +597,8 @@ export const SIDSOURCE_NOTE_RANGE = { min: 12, max: 107 } as const;
 
 /** The highest `speed` (player calls per frame). */
 export const SIDSOURCE_MAX_SPEED = 8;
+/** Highest explicit call rate; the compiler separately checks the CPU budget. */
+export const SIDSOURCE_MAX_CALL_RATE = 800;
 /** @deprecated Use SIDSOURCE_MAX_SPEED. */
 export const SIDSOURCE_MAX_SPEED_15 = SIDSOURCE_MAX_SPEED;
 /** The shortest pattern length and groove `len` in beats: 1/128 (a call at speed 8). */
@@ -884,7 +886,7 @@ export function parseSidSource(input: string | object, options: SidSourceReadOpt
   const song: ParsedSidSource["song"] = { title, tempo: songs ? songs[0]!.tempo : tempo, mode, length_bars, meter, global_fx, ...(meterSig ? { meterSig } : {}) };
   if (author !== undefined) song.author = author;
   const speed = songs ? songs[0]!.speed : obj.speed === undefined ? 1 : requireNumber(obj.speed, "$.speed", { min: 1, max: SIDSOURCE_MAX_SPEED, integer: true });
-  const callRate = obj.call_rate === undefined ? undefined : requireNumber(obj.call_rate, "$.call_rate", { min: 16, max: 60 * SIDSOURCE_MAX_SPEED });
+  const callRate = obj.call_rate === undefined ? undefined : requireNumber(obj.call_rate, "$.call_rate", { min: 16, max: SIDSOURCE_MAX_CALL_RATE });
   if (callRate !== undefined && songs) throw new SidSourceValidationError("$.call_rate", "call_rate cannot be combined with songs");
   const callSpacing = parseCallSpacing(obj.call_spacing, callRate);
   if (obj.cpu !== undefined && obj.cpu !== "turbo") throw new SidSourceValidationError("$.cpu", "expected turbo");
@@ -913,6 +915,12 @@ export function parseSidSource(input: string | object, options: SidSourceReadOpt
   const effects = obj.effects === undefined ? undefined : parseEffects(obj.effects);
   rejectReserved(obj.global_table !== undefined && songs !== undefined, "global_table with songs", "$.global_table");
   const globalTable = obj.global_table === undefined ? undefined : parseGlobalTable(obj.global_table, currentVersion === "1.8");
+  if (player?.fastIrq && (!callRate || callRate < 200 || callSpacing || songs || samples || sampler || obj.cpu)) {
+    throw new SidSourceValidationError("$.player.fast_irq", "needs regular call_rate of at least 200 Hz on the stock player without samples");
+  }
+  if (player?.rasterLine !== undefined && (song.mode !== "PAL" || speed !== 1 || callRate !== undefined || songs || sampler || obj.cpu || sids.length > 3)) {
+    throw new SidSourceValidationError("$.player.raster_line", "needs a PAL score for one to three SIDs, speed 1 and the stock player clock");
+  }
   if (player?.steadyWrites && samples) throw new SidSourceValidationError("$.player.steady_writes", "steady_writes cannot be combined with samples, whose interrupt writes the same registers");
   if (globalTable && sids.some((sid) => sid.globalTable)) throw new SidSourceValidationError("$.global_table", "choose the global_table of the score or the ones of its sids");
   if (globalTable && sids.length > 1) throw new SidSourceValidationError("$.global_table", `global_table supports one SID${currentVersion === "1.8" ? "; give each entry of sids its own global_table" : ""}`);
@@ -1260,6 +1268,15 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
           requireNumber(value, `${hp}.adsr[${i}]`, { min: 0, max: 15, integer: true }));
       }
       inst.hard_restart = { frames, ...(restart.regate && restart.adsr === undefined ? {} : { adsr }), test: restart.test === true, ...(restart.wave !== undefined ? { wave: restart.wave } : {}), ...(restart.regate ? { regate: restart.regate } : {}), ...(restart.start_level ? { start_level: restart.start_level } : {}), ...(restart.late_start ? { late_start: true } : {}) };
+    }
+    if (isPlainObject(inst.pulsetable) && inst.pulsetable.alternate !== undefined) {
+      const tp = ip + ".pulsetable";
+      if (currentVersion !== "1.8") throw new SidSourceValidationError(tp, "alternate needs sidsource: 1.8");
+      const { alternate } = requireObject(inst.pulsetable, tp, ["alternate"]);
+      if (!Array.isArray(alternate) || alternate.length !== 2) throw new SidSourceValidationError(tp, "alternate needs two pulse widths");
+      inst.pulseAlternate = alternate.map((width, index) => requireNumber(width, `${tp}.alternate[${index}]`, { min: 1, max: 4094, integer: true }));
+      if (inst.pulseAlternate[0] === inst.pulseAlternate[1]) throw new SidSourceValidationError(tp, "alternate needs two different pulse widths");
+      delete inst.pulsetable;
     }
     if (inst.pulsetable !== undefined && !isTableRef(inst.pulsetable)) inst.pulsetable = normalizeRegisterTable(inst.pulsetable, inst.loop, `${ip}.pulsetable`, "set");
     if (inst.filtertable !== undefined && !isTableRef(inst.filtertable)) inst.filtertable = normalizeRegisterTable(inst.filtertable, inst.loop, `${ip}.filtertable`, "cutoff");
@@ -2570,6 +2587,10 @@ export interface PlayerOptions {
   gateLast?: boolean;
   writeOrder?: WriteOrder;
   writeGap?: number;
+  /** Skip BASIC housekeeping in the standalone CIA IRQ for dense high-rate scores. */
+  fastIrq?: boolean;
+  /** PAL raster line used by the standalone PRG installer. */
+  rasterLine?: number;
   /** Register writes of the first player calls, in order; one entry per call. The song starts after the last one. */
   start?: Array<Array<{ reg: number; value: number }>>;
   /** Register writes that init makes after clearing the SID. */
@@ -2584,7 +2605,7 @@ export const PLAYER_START_MAX_WRITES = 32;
  * `steady_writes` (1.8) sends the registers of a call together at the start of the next one. `idle_writes` is true (default), false or "control". `start` lists the register writes ($D400 to $D418 of the first SID) of the first player calls.
  */
 function parsePlayer(raw: unknown, sids: number): PlayerOptions {
-  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes", "gate_first", "gate_last", "write_order", "write_gap"] : [])]);
+  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes", "gate_first", "gate_last", "write_order", "write_gap", "fast_irq", "raster_line"] : [])]);
   if (value.gate_first !== undefined && typeof value.gate_first !== "boolean" && value.gate_first !== "release") throw new SidSourceValidationError("$.player.gate_first", "expected true, false or release");
   if (value.gate_last !== undefined && typeof value.gate_last !== "boolean") throw new SidSourceValidationError("$.player.gate_last", "expected true or false");
   if (value.gate_last && !value.steady_writes) throw new SidSourceValidationError("$.player.gate_last", "needs steady_writes: true");
@@ -2596,6 +2617,16 @@ function parsePlayer(raw: unknown, sids: number): PlayerOptions {
       throw new SidSourceValidationError("$.player.write_order", "expected 1, 2 and 3, or the voices of all SIDs, in any order, with filter before or behind them");
     }
     if (!value.steady_writes) throw new SidSourceValidationError("$.player.write_order", "needs steady_writes: true");
+  }
+  if (value.fast_irq !== undefined && typeof value.fast_irq !== "boolean") {
+    throw new SidSourceValidationError("$.player.fast_irq", "expected true or false");
+  }
+  const rasterLine = value.raster_line === undefined ? undefined : requireNumber(value.raster_line, "$.player.raster_line", { min: 0, max: 301, integer: true });
+  if (rasterLine !== undefined && rasterLine > 35 && rasterLine < 251) {
+    throw new SidSourceValidationError("$.player.raster_line", "choose a PAL border line in 0..35 or 251..301");
+  }
+  if (rasterLine !== undefined && !value.steady_writes) {
+    throw new SidSourceValidationError("$.player.raster_line", "needs steady_writes: true");
   }
   if (value.write_gap !== undefined) value.write_gap = requireNumber(value.write_gap, "$.player.write_gap", { min: 80, max: 600, integer: true });
   if (value.write_gap && !value.steady_writes) throw new SidSourceValidationError("$.player.write_gap", "needs steady_writes: true");
@@ -2622,7 +2653,7 @@ function parsePlayer(raw: unknown, sids: number): PlayerOptions {
     start = value.start.map((step: unknown, i: number) => writes(step, `${path}[${i}]`, 0));
   }
   const init = value.init === undefined ? undefined : writes(value.init, "$.player.init", 1);
-  return { ...(value.write_gap ? { writeGap: value.write_gap as number } : {}), softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(value.steady_writes ? { steadyWrites: true } : {}), ...(value.gate_last ? { gateLast: true } : {}), ...(order ? { writeOrder: order as WriteOrder } : {}), ...(value.gate_first ? { gateFirst: value.gate_first === "release" ? "release" : true } : {}), ...(start ? { start } : {}), ...(init ? { init } : {}) };
+  return { ...(rasterLine === undefined ? {} : { rasterLine }), ...(value.fast_irq ? { fastIrq: true } : {}), ...(value.write_gap ? { writeGap: value.write_gap as number } : {}), softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(value.steady_writes ? { steadyWrites: true } : {}), ...(value.gate_last ? { gateLast: true } : {}), ...(order ? { writeOrder: order as WriteOrder } : {}), ...(value.gate_first ? { gateFirst: value.gate_first === "release" ? "release" : true } : {}), ...(start ? { start } : {}), ...(init ? { init } : {}) };
 }
 
 /**

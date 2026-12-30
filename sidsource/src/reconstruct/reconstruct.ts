@@ -14,7 +14,7 @@ import YAML from "yaml";
 import { formatSidSource } from "../format/sidSourceFormat.js";
 import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type RecoveredSamples, type SampleStream } from "./oscillatorSamples.js";
 import { parseSidFile, type SidFile } from "../sidFile.js";
-import { SidSourceValidationError, parseSidSource, type WriteOrder } from "../sidsource.js";
+import { SIDSOURCE_MAX_CALL_RATE, SidSourceValidationError, parseSidSource, type WriteOrder } from "../sidsource.js";
 import { compileSidSourceBytes } from "../sidSourceOps.js";
 import { checkSidSourceCompiles, compileSidSourceToPrg, compileSidSourceToSid, lateCallShareSteps, planSidSourceSidExport } from "../sidSourceCompiler.js";
 import { psidClock, type SidEngine, type TraceResult } from "../engine/libsidplayfp.js";
@@ -282,8 +282,6 @@ function bytesPastLimit(text: string): number {
 
 /** Fewest player calls per second of a tune whose calls are joined when its score needs more than 1 MHz. */
 const JOINED_RATE = 120;
-/** Most player calls per second that a score can have. */
-const MOST_CALLS = 480;
 
 /** Sample rates that are tried when the player and the samples need more than 1 MHz. */
 const FITTING_RATES = [9_000, 8_000, 7_000, 6_000, 5_000];
@@ -738,15 +736,15 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   }
   // A player that is called more often than 1 MHz allows for this one: two to four of its calls become one.
   const tick = recovered.callGrid.playPeriodCycles;
-  if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && (original.clockHz / tick > MOST_CALLS || needsTurbo(recovered.text))) {
+  if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && (original.clockHz / tick > SIDSOURCE_MAX_CALL_RATE || needsTurbo(recovered.text))) {
     // The voices that change in most calls are the first to change less often.
-    const calmer = original.clockHz / tick <= MOST_CALLS ? joinBusyVoices(original, tick) : undefined;
+    const calmer = original.clockHz / tick <= SIDSOURCE_MAX_CALL_RATE ? joinBusyVoices(original, tick) : undefined;
     const same = calmer ? await recover(calmer, { title: options.title, audible: true, sids, ...order }) : undefined;
     if (calmer && same && !needsTurbo(same.text)) {
       original = calmer;
       recovered = same;
     } else for (const size of [2, 3, 4]) {
-      if (original.clockHz / tick / size > MOST_CALLS) continue;
+      if (original.clockHz / tick / size > SIDSOURCE_MAX_CALL_RATE) continue;
       const joined = joinCalls(original, size, tick);
       const slower = await recover(joined, { title: options.title, audible: true, sids, ...order });
       if (needsTurbo(slower.text)) continue;
