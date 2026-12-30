@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
-// See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// Quality metrics of `sidwave convert --verify`: the output is read back and compared note by note with a reference.
+// See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
+// Quality metrics of `sidsource convert --verify`: the output is read back and compared note by note with a reference.
 
 import type { ParsedSidSource } from "../sidsource.js";
 import { traceDocument, type DocTrace } from "../compose/trace.js";
@@ -41,6 +41,8 @@ export interface ConvertMetrics extends Partial<NoteAgreement> {
   reason?: string;
   /** The reference of the numbers above: the score after the import, before reduction, all voices. */
   reference?: "score-after-import";
+  /** One-based coverage when re-importing an output from a multi-subtune tracker project. */
+  subtunes?: { source: number; output: number; sourceCount: number };
   durationSeconds?: { reference: number; output: number };
   voicesDropped?: number;
   instruments?: { used: number; mapped: number; unmapped: number };
@@ -48,7 +50,7 @@ export interface ConvertMetrics extends Partial<NoteAgreement> {
   sourceVsOutput?: NoteAgreement & { source: string };
   /** Agreement of waveform, pulse width and cutoff per voice and player call, from the register traces of both scores. */
   timbre?: TimbreMetrics;
-  /** F-diff of a reconstruct source. A1 is not computed by convert (see sidwave verify). */
+  /** F-diff of a reconstruct source. A1 is not computed by convert (see sidsource verify). */
   fdiff?: { equal: boolean; differingCalls: number; comparedCalls: number };
 }
 
@@ -348,7 +350,7 @@ export async function verifyOutput(input: VerifyInput): Promise<ConvertMetrics> 
   const used = reference.instruments.length;
   const instruments = target.caps.instruments === "none" ? { used, mapped: 0, unmapped: used } : { used, mapped: used, unmapped: 0 };
   if (!target.read || target.readIsApproximate) {
-    return { available: false, reason: target.read ? `reading ${target.id} is a reconstruct; use "sidwave verify" to compare compiled tunes` : `${target.id} cannot be read back`, voicesDropped: plan.dropped.length, instruments };
+    return { available: false, reason: target.read ? `reading ${target.id} is a reconstruct; use "sidsource verify" to compare compiled tunes` : `${target.id} cannot be read back`, voicesDropped: plan.dropped.length, instruments };
   }
   // Player settings that the target file does not store (GoatTracker's speed multiplier and hard-restart ADSR) come from the write report.
   const settings = input.writeReport as { multiplier?: number; hardRestartAdsr?: number; tempo?: { rowsPerBeat?: number } } | undefined;
@@ -360,7 +362,7 @@ export async function verifyOutput(input: VerifyInput): Promise<ConvertMetrics> 
     ...(rowsPerBeat !== undefined && Number.isInteger(rowsPerBeat) ? { rowsPerBeat } : {}),
   });
   const outputDoc = input.parse(read.yaml);
-  // A target that keeps every song of a multi-song score (SIDWave) is read back with the same songs: compare the selected one. A single-song target has song 0.
+  // A target that keeps every song of a multi-song score (SIDSource) is read back with the same songs: compare the selected one. A single-song target has song 0.
   const song = input.song ?? 0;
   const outputSong = input.referenceDoc?.songs && outputDoc.songs?.length === input.referenceDoc.songs.length ? song : 0;
   const again = exportEvents(outputDoc, { song: outputSong });

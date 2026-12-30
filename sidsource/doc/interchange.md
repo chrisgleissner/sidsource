@@ -17,15 +17,6 @@ Library entry point: `sidsource/export` (`exportEvents`, `exportMidi`, `importMi
 
 Speed: every importer and exporter is linear in the input (maps, sorted arrays and one forward pass; no repeated scans). `test/interchangePerformance.test.mjs` bounds the CPU time (`process.cpuUsage`) on large allowed inputs. Measured on a loaded machine: MusicXML export of 1500 bars 0.41 s, MusicXML import of 2.1 MB 0.63 s without validation, a 56 KB file 0.19 s with SIDSource validation; GoatTracker import of 16,256 rows by 3 channels 0.13 s, small song 0.05 s with validation; Furnace import of 16,384 rows by 3 channels 0.11 s, export of 300 bars 0.16 s. Validation (compiling the result) is the largest part of the import time of a very large score; `--no-validate` skips it.
 
-## Formats
-
-| Direction | Formats |
-| --- | --- |
-| Read and write | SIDSource score, MIDI, MusicXML (also compressed `.mxl` input), GoatTracker, Furnace, CheeseCutter 2.x, SID Factory II (import: drivers 11 to 16; export: driver 11), SID-Wizard |
-| Read only | ABC, ProTracker MOD, Compute! Sidplayer (MUS, STR), JCH NewPlayer 20.G, siddump table |
-| Write only | PRG, WAV, event list (JSON), Commodore BASIC V2 program |
-| PSID or RSID tune, VICE register dump | Read through reconstruction (approximate). A score can be written as PSID or as a VICE dump. |
-
 ## Structured event export
 
 `sidsource export score.yaml` (or `--format events`) writes JSON with the schema `sidsource.events/1`.
@@ -197,7 +188,7 @@ Input bounds: 256 KiB per file (the largest file GoatTracker writes is about 125
 
 Approximate: the first frame of a note (GoatTracker applies the first waveform and not the wavetable pitch on tick 0; the importer starts the wavetable on the first frame), the vibrato depth (GoatTracker's depends on the note), filter cutoff (8 bit to 11 bit by a shift of three), the filter routing (GoatTracker's filter is global and routes the channels named in the filter control byte; SIDSource routes the voice of the instrument that starts the table), relative wavetable offsets (limited to the range of the notes the song plays on the instrument), and tempo changes that are not on a bar line (the rows in between keep the earlier row length).
 
-Not imported (counted in `commands` and `losses`): the wavetable, pulse and filter pointer commands (8xx, 9xx, Axx), per-channel tempo, wavetable command steps (`$F0`-`$FE`: the step is a one-frame pause), the ring, sync and test bits of the waveform command, commands on a note row that need the note's first call, a slide on a note of an instrument with wavetable pitch steps, and, when the compiler would exceed its wavetable steps because every envelope or vibrato variant copies the wavetable, the AD, SR and vibrato commands. The filter table keeps low-pass plus band-pass and the routing mask (`route`); GoatTracker's filter table has no voice-3-off bit. The importer writes SIDSource 1.7. The `--max-version` option and the `maxVersion` import option were removed in sidsource 0.13.0; use the archived npm release `sidwave@0.12.1` to write an older version.
+Not imported (counted in `commands` and `losses`): the wavetable, pulse and filter pointer commands (8xx, 9xx, Axx), per-channel tempo, wavetable command steps (`$F0`-`$FE`: the step is a one-frame pause), the ring, sync and test bits of the waveform command, commands on a note row that need the note's first call, a slide on a note of an instrument with wavetable pitch steps, and, when the compiler would exceed its wavetable steps because every envelope or vibrato variant copies the wavetable, the AD, SR and vibrato commands. The filter table keeps low-pass plus band-pass and the routing mask (`route`); GoatTracker's filter table has no voice-3-off bit. The importer writes SIDSource 1.7. The `--max-version` option and the `maxVersion` import option were removed in sidsource 0.13.0; use sidsource 0.12.1 to write an older version.
 
 Per-version conversions reported in `report.conversions`: `GTS!` (GoatTracker 1.x instruments, pulse parameters turned into a pulse table, the filter table rebuilt, patterns of three bytes, old arpeggio parameters turned into wavetables, portamento and vibrato parameters into the speed table), `GTS2` (three tables, the speed table made on load), `GTS3` (pulse speeds doubled, legato and no-hard-restart flags derived), `GTS4` (flags derived), `GTS5` (none).
 
@@ -221,7 +212,7 @@ Instruments are built from the compiled instrument programs (one GoatTracker ins
 | Vibrato | Speed-table entry, delay `vibdelay` (at least 1 call). A semitone vibrato uses the note-independent form (bit 7): the turn time and the semitone fraction closest to its rate and depth. A register vibrato uses the plain form. |
 | Hard restart | Gate timer = hard-restart calls (smaller than the shortest row); first wave `$09` (test and gate) or `$01`. `none` sets the no-hard-restart bit. The hard-restart ADSR is global in GoatTracker: the most common one is reported as `hardRestartAdsr`, for `gt2reloc -A` and `import --hard-restart-adsr`. Legato sets the no-gate-off bit. |
 
-Each difference is a typed loss: `wavetable.approximated` (clamped or rounded pitches, glides per semitone), `pulse.approximated`, `filter.approximated` (voice 3 off, routing changes, a filter set outside an instrument), `vibrato.approximated`, `hard-restart.approximated` (gate timer limited, a second hard-restart ADSR), `slide.dropped`, `glide.dropped` (portamento between notes), `volume.dropped`, `instrument.simplified` (a note without a program). Patterns are aligned to bars, at most 64 rows and small enough for the 250-byte packed limit; identical patterns are shared, and identical tables are stored once. Lost: notes beyond three voices, two notes on one row.
+Each difference is a typed loss: `wavetable.approximated` (clamped or rounded pitches, glides per semitone), `pulse.approximated`, `filter.approximated` (voice 3 off, routing changes, a filter set outside an instrument), `vibrato.approximated`, `hard-restart.approximated` (gate timer limited, a second hard-restart ADSR), `slide.dropped`, `bend.approximated` (a legato glide from the sounding note is a tone portamento over whole rows, `set.slide` is portamento up or down), `glide.dropped` (a glide of a note with an attack of its own, or an instrument portamento with nothing to glide from), `volume.dropped`, `instrument.simplified` (a note without a program). Patterns are aligned to bars, at most 64 rows and small enough for the 250-byte packed limit; identical patterns are shared, and identical tables are stored once. Lost: notes beyond three voices, two notes on one row.
 
 Round trip: the video score `test/fixtures/goattracker/bridge-tune.yaml` (140 BPM, speed 2) exported and imported with `--speed 2 --hard-restart-adsr 0000` keeps 139.88 BPM and its 10 bars, and the vibrato (as GoatTracker quantises it), filter table, drum wave tables and hard restart of every instrument. Drum identity (the kit) is not read back.
 
@@ -276,6 +267,8 @@ First three voices of the first SID; the row length is chosen as for GoatTracker
 
 `sidsource import song.ct` finds the format by the `CC2` magic or the `.ct` extension. `--song <n>` selects a subtune (1-based, default 1; the report lists how many exist). `sidsource export score.yaml --driver song.ct -o out.ct` writes a song. `--driver` is required. It names either any `.ct` file (its player and layout are reused and its song data is cleared) or the raw CheeseCutter player binary (a PRG with load address `$0E00`, the `player.bin` that CheeseCutter builds). The raw binary path is verified: the test assembles `player_v4.acme` with the ACME sources that ship in the local checkout (compiled with the system C compiler and a 10-line program of our own; skipped when either is missing), exports with that binary and compares the result in the player: gate 1.00/1.00, note 0.91/0.98, best shift 4. The exported file embeds that driver, so the GPL-2.0 licence of the driver applies to the output, as it does to every song CheeseCutter saves. Without `--driver` the command stops and says so.
 
+`sidsource convert song.ct out.ct` does not go through a score. It passes the whole song to the writer as a tracker project (`doc/design/tracker-project.md`): patterns, instruments, tables, commands, all subtunes and both SIDs of a stereo song are kept, and the player of the source is used, so `--driver` is not needed. With `--driver` the player of that file replaces it, which the report names as a loss. A sequence whose rows are not stored in four bytes each, as the editor stores them, is refused.
+
 ### Import
 
 The importer follows the player: order list entries (transposition byte `$81`-`$EF` is `value - $A0` semitones, `$80` keeps the last value, `$F0`-`$F7` wraps), the sequence byte stream (instrument `$C0`-`$EF`, duration `$F0`-`$FF`, tie `$5F`, note and command), and the instrument table (AD, SR, restart type and arpeggio delay, restart waveform, filter pointer, pulse pointer, restart SR, wave pointer). Both the editor's four-byte rows and the packed streams the packer writes are read.
@@ -304,7 +297,7 @@ Input bounds: the file is at most 1,000,000 bytes and inflates to at most 400,00
 
 ### Export
 
-Three voices, or six with a driver of the stereo editor (see [Two SIDs](#two-sids-in-tracker-files)). The row length is the largest frame count from 3 to 12 at which every note start and end is within one frame of a row; the song speed is that value minus one. A score with `tracks` gets one order list per voice, with the length, the loop entry and the transpositions of that voice; passages that differ only in transposition share a sequence, and a voice with `loop: false` ends in a sequence of rests. For any other score, sequences are the editor's four-byte rows, 16 rows long (32 or 64 when 128 sequences are not enough), and the last one ends with the song, so the last note keeps its length; identical sequences are shared, so a score whose beats are a whole number of frames long (125.3114 BPM on PAL is 24 frames per beat) repeats them exactly. A legato note that changes the pitch is written as a tie note. Instruments: ADSR, waveform, ring and sync, a fixed pulse width, arpeggios as a wave table loop, and wavetable programs as wave and delay rows; the restart is a two-frame hard restart with zero ADSR. The player writes a restart waveform on the first call of every note, so a wavetable program whose first step has the gate on gives that call to the restart waveform, and the rest of the program plays on the same calls as in SIDSource. A slide in register units is a slide command (type 0 up, type 1 down) on the row of each note. Lost, and listed in the report: glides and portamento, levels, volume changes, wavetable offsets below the note (the wave table adds only upwards), wavetable programs that do not fit the 255 rows, more than three voices, two notes on one row. A score that exceeds a capacity of the format (instruments, wave table rows, sequences) exits 5.
+Three voices, or six with a driver of the stereo editor (see [Two SIDs](#two-sids-in-tracker-files)). The row length is the largest frame count from 3 to 12 at which every note start and end is within one frame of a row; the song speed is that value minus one. A score with `tracks` gets one order list per voice, with the length, the loop entry and the transpositions of that voice; passages that differ only in transposition share a sequence, and a voice with `loop: false` ends in a sequence of rests. For any other score, sequences are the editor's four-byte rows, 16 rows long (32 or 64 when 128 sequences are not enough), and the last one ends with the song, so the last note keeps its length; identical sequences are shared, so a score whose beats are a whole number of frames long (125.3114 BPM on PAL is 24 frames per beat) repeats them exactly. A legato note that changes the pitch is written as a tie note. Instruments: ADSR, waveform, ring and sync, a fixed pulse width, arpeggios as a wave table loop, and wavetable programs as wave and delay rows; the restart is a two-call hard restart with the envelope of the score (one attack and decay for the song, sustain and release per instrument). The player writes a restart waveform on the first call of every note, so a wavetable program whose first step has the gate on gives that call to the restart waveform, and the rest of the program plays on the same calls as in SIDSource. A slide in register units is a slide command (type 0 up, type 1 down) on the row of each note. Lost, and listed in the report: glides and portamento, levels, volume changes, wavetable offsets below the note (the wave table adds only upwards), wavetable programs that do not fit the 255 rows, more than three voices, two notes on one row. A score that exceeds a capacity of the format (instruments, wave table rows, sequences) exits 5.
 
 ### Differential check against the player
 
@@ -323,6 +316,8 @@ CPU time (`process.cpuUsage`): import of the largest allowed song (3 voices of 5
 `.sf2` song files of SID Factory II import and export for drivers 11.00 to 11.05 (the default driver of the editor, and its 2-, 3- and 4-SID variants with 6, 9 and 12 tracks; a driver 11 above 11.05 is refused with a message). Songs of [drivers 12 to 16](#drivers-12-to-16-import-only) import. An `.sf2` file is a C64 PRG: a load address and a memory image that holds a 6502 driver, header blocks that describe it (id `0x1337` at the load address, then descriptor, driver common addresses, tables, instrument descriptor and music data blocks), and the song data. The container layout, the order list coding and the sequence coding were read from SID Factory II's loader and data sources (`driver_info.cpp`, `datasource_orderlist.cpp`, `datasource_sequence.cpp`; upstream `Chordian/sidfactory2`, GPL-2.0). The table semantics follow the driver notes (`dist/documentation/notes_driver11.txt`) and were checked against the driver in each example song. No code is copied, and SIDSource contains no driver and no song.
 
 `sidsource import song.sf2` finds the format by the `0x1337` id or the `.sf2` extension (a file is read as one song, so `--song` accepts only 1: of a file with several songs, the editor's order list pointers select the song that was current when it was saved, that song is imported, and the report says how many songs are not). `sidsource export score.yaml --driver sf2driver11_05.prg -o out.sf2` writes a song. `--driver` is required and names an `.sf2` file (its driver is reused, its song data cleared) or a driver 11 PRG from the SID Factory II distribution (`SIDFactoryII/drivers/sf2driver11_*.prg`). The output embeds the driver, so the driver's licence (GPL-2.0) applies to the file, as for every song the editor saves. Without `--driver` the command stops and says so.
+
+`sidsource convert song.sf2 out.sf2` of a driver 11 song does not go through a score. It passes the whole song to the writer as a tracker project (`doc/design/tracker-project.md`): sequences, order lists, instruments and their names, all tables and all songs of the file are kept, and the driver of the source is used, so `--driver` is not needed. With `--driver` that driver replaces it, which the report names as a loss; commands that it does not have are left out and reported. A song of drivers 12 to 16 still goes through the score and needs `--driver`.
 
 ### Drivers 12 to 16 (import only)
 
@@ -403,13 +398,15 @@ Both importers hand the song to `trackerSongToScore` (`src/interchange/trackerSc
 - **Structure.** Every order list entry stays an entry. A sequence becomes a pattern (named by its sequence number in hexadecimal). The rows of a sequence depend on the state that the voice carries into it (a note that is still sounding, the pitch effects, the instrument), so a sequence that is entered in another state becomes another pattern (`01`, `01_1`, ...). The transposition of an entry stays on the entry (`02+5`); only when a note would leave the SIDSource range does the pattern hold octave-moved pitches for that transposition. The loop point of each list is exact (`loop_to`). Voices of the same structure share sections on a `timeline`; otherwise each voice has its own list in `tracks`. The old losses "tracks padded with rests" and "a loop to another position than the start" no longer occur.
 - **Tempo.** The tempo table of SID Factory II (values repeat) and the speed or speed list of CheeseCutter become an exact frame grid, `tempo: { frames: [...] }`, at most 16 counts. A list that has no such period is approximated by the best period of up to 16 counts, and the report says how many rows differ. CheeseCutter speed commands change the row length of all voices at once, so they are not a property of a pattern: the grid follows the row length after the last speed change when that part is at least a quarter of the song.
 - **First frame.** The first call of a note keeps the previous frequency register in the driver (CheeseCutter: the restart call). It is written as a first wavetable step `note: hold`. SID Factory II instruments that an arpeggio command changes do not get it: the arpeggio keeps running through the first frame. Instruments that a slide bends do not get it either, because SIDSource refuses a bend on a wavetable with pitch steps.
+- **Waveform $09 of the first frame (TEST and gate).** A score writes it as `hard_restart.test` (GoatTracker and SID-Wizard import) or as a first wavetable step `test: true, gate: true` without a waveform (CheeseCutter and SID Factory II import, so that SIDSource plays the rest of the wavetable on the same calls as the source player). The GoatTracker, SID-Wizard, CheeseCutter and SID Factory II exporters treat both forms alike: they write the source player's own first-frame setting and start the wavetable on the second call.
+- **Hard restart envelope (export).** CheeseCutter, SID-Wizard and SID Factory II export write `hard_restart.adsr`. SID Factory II keeps each envelope in a row of its hard restart table; the driver applies the row of the instrument of the note that follows. SID-Wizard keeps the editor's default envelope when the score's is zero.
 - **Frequency table.** The table stored in the driver (SID Factory II: 96 entries, high bytes then low bytes, found at the end of the driver code; CheeseCutter: the pointer of the file) is written as `tuning.registers`, so notes use the driver's register values and the extreme notes are not clamped.
-- **`--max-version`.** Removed in sidsource 0.13.0. Every imported score is SIDSource 1.7 and always uses `tracks`, the frame grid and `hold`; `sidsource convert --max-version` is a usage error. Use the archived npm release `sidwave@0.12.1` to write scores in an older version.
+- **`--max-version`.** Removed in sidsource 0.13.0. Every imported score is SIDSource 1.7 and always uses `tracks`, the frame grid and `hold`; `sidsource convert --max-version` is a usage error. Use sidsource 0.12.1 to write scores in an older version.
 - **Not mapped (still approximated).** Pitch and ADSR commands on held notes are still instrument variants, not mid-note `set` changes, and the wave, pulse and filter tables are still converted to one program per instrument variant, not to shared `tables`. These changes need the builder to take instrument programs; the importers write SIDSource instrument definitions directly (`rawInstruments`).
 
 ## WAV and stems
 
-`sidsource render` renders the mix through the libsidplayfp engine (the `libsidplayfp-wasm` package) as a 16-bit mono WAV. `--engine sidlite` selects the fast SIDLite model (default `residfp`; `--emulation` is an alias), `--model` forces the SID model, `--seconds` and `--rate` set the length and rate (default 48000 Hz; `--sample-rate` is an alias). `--song` is 1-based like the other run commands.
+`sidsource render` renders the mix through the libsidplayfp engine (the optional `libsidplayfp-wasm` package) as a 16-bit mono WAV. `--engine sidlite` selects the fast SIDLite model (default `residfp`; `--emulation` is an alias), `--model` forces the SID model, `--seconds` and `--rate` set the length and rate (default 48000 Hz; `--sample-rate` is an alias). `--song` is 1-based like the other run commands.
 
 `sidsource render score.yaml --stems -o dir` (`-o -` is refused; the default directory is `<name>-stems`) writes `<name>.mix.wav`, one `<name>.v<id>.wav` per voice and `<name>.stems.json`. Each stem is a compile of the score in which the layers of all other voices are rests, rendered through the same player. The idle SID is not silent in the emulation (a constant offset for each voice and the master volume), so a score with every voice muted is rendered as well and subtracted from the stems; a stem holds only what its voice adds. A voice that echoes, follows or doubles another voice cannot be separated from its source and is rendered together with it (`voices` in the manifest lists both).
 
@@ -554,7 +551,7 @@ sidsource info unknown.bin                   # detect and describe any supported
 
 | Id | Reads | Writes | Extensions | Detected by |
 |---|---|---|---|---|
-| `sidsource` | yes | yes | `.yaml` `.yml` `.sidsource` | top-level key `sidsource:` (older scores: `song:` and `voices:`) |
+| `sidsource` | yes | yes | `.yaml` `.yml` `.sidsource` or `.sidwave` | top-level key `sidsource:` (older scores: `song:` and `voices:`) |
 | `sid` | approximate (reconstruct) | yes | `.sid` | magic `PSID` or `RSID` |
 | `midi` | yes | yes | `.mid` `.midi` `.smf` | header chunk `MThd` |
 | `musicxml` | yes (also compressed `.mxl`) | yes | `.musicxml` `.xml` (`.mxl` input only) | root element `score-partwise` or `score-timewise` |
@@ -588,7 +585,7 @@ The rules, the reasons for `INCONCLUSIVE`, the exit codes and the report are in
 | --- | --- |
 | `GT2RELOC` | `gt2reloc` of GoatTracker 2.77, with its sources in `../src` |
 | `GTULTRA_RELOC` | `gt2reloc` of GTUltra 1.5.8, for GTUltra songs, with its sources in `../src` |
-| `SIDWAVE_SIDWIZARD_DIR` | SID-Wizard 1.9.7 source tree; `64tass` must be on `PATH` |
+| `SIDSOURCE_SIDWIZARD_DIR` | SID-Wizard 1.9.7 source tree; `64tass` must be on `PATH` |
 | `FURNACE_REGDUMP` | `furnace-regdump`, built with `scripts/furnace-regdump`; a Furnace side never has a complete horizon or audio |
 
 CheeseCutter and SID Factory II files carry their player and need no tool.
@@ -693,7 +690,11 @@ clear magic (0.9 or more), the content wins and a warning is printed.
 
 `read` (importer, or reconstruct for a `.sid`) then `normalise` (the result is parsed as a SIDSource score) then `plan`
 (ScorePlan, below) then `write` (exporter). With `--verify` the output is read again and compared with the score.
-Converting a SIDSource score to the same format is a plain copy through the writer. The input and output of a
+Converting a SIDSource score to the same format is a plain copy through the writer.
+
+GoatTracker to GoatTracker and SID-Wizard to SID-Wizard do not pass through the score (see `design/tracker-project.md`): the whole project is kept, all
+subtunes included, and the chain is `read`, `project`, `write`. The score is still built for `--keep-score` and `--verify`.
+`--song` keeps one subtune and `--title` sets the title. `--voices` below the number of channels uses the chain above. The input and output of a
 converted pair are always checked first: nothing is written when any output file exists (without `--force`) or when
 the output is the input.
 
@@ -805,7 +806,7 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | sf2 | furnace | 1.00 | 1.00 | 0.96 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, which the target writes as one row length, so note ends move by up to a frame |
 | sf2 | sidwizard | 1.00 | 1.00 | 0.96 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, which the target writes as one row length, so note ends move by up to a frame |
 | sf2 | cheesecutter | 1.00 | 1.00 | 0.96 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, which the target writes as one row length, so note ends move by up to a frame |
-| sf2 | sf2 | 1.00 | 1.00 | 1.00 | 1.00 | exact on the fixture; the fixture song has one tempo and plain instruments |
+| sf2 | sf2 | 1.00 | 1.00 | 1.00 | 1.00 | the tracker project is kept |
 <!-- quality:sf2:end -->
 
 <!-- quality:sid:start -->
@@ -866,7 +867,7 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | goattracker | sidsource | 1.00 | 1.00 | 1.00 | 1.00 | exact round trip |
 | goattracker | midi | 1.00 | 1.00 | 0.77 | 0.93 | the tracker's row grid is read back on the 0.25 beat grid |
 | goattracker | musicxml | 1.00 | 1.00 | 0.77 | 0.93 | the tracker's row grid is read back on the 0.25 beat grid |
-| goattracker | goattracker | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid |
+| goattracker | goattracker | 1.00 | 1.00 | 1.00 | 1.00 | the tracker project is kept |
 | goattracker | furnace | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid |
 | goattracker | sidwizard | 1.00 | 1.00 | 0.76 | 1.00 | notes and ends move to the row grid |
 | goattracker | cheesecutter | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides |
@@ -894,7 +895,7 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | sidwizard | musicxml | 1.00 | 1.00 | 0.92 | 1.00 | the tracker's row grid is read back on the 0.25 beat grid |
 | sidwizard | goattracker | 1.00 | 1.00 | 0.96 | 1.00 | notes and ends move to the row grid |
 | sidwizard | furnace | 1.00 | 1.00 | 0.96 | 1.00 | notes and ends move to the row grid |
-| sidwizard | sidwizard | 1.00 | 1.00 | 0.83 | 1.00 | notes and ends move to the row grid |
+| sidwizard | sidwizard | 1.00 | 1.00 | 1.00 | 1.00 | the tracker project is kept |
 | sidwizard | cheesecutter | 1.00 | 1.00 | 0.96 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides |
 | sidwizard | sf2 | 1.00 | 1.00 | 0.96 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides |
 <!-- quality:sidwizard:end -->

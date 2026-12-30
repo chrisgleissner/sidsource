@@ -45,17 +45,24 @@ The musical state is the state of the SID registers at the end of each player ca
 
 | Item | Must agree |
 | --- | --- |
-| Gate bit | exactly, in the same call |
+| Gate bit | exactly, in the same call, also for an idle voice (V26) |
 | Waveform, sync, ring and test bits | exactly |
 | Attack, decay, sustain, release | exactly |
 | Frequency | within 5 cents or one register unit, whichever is larger; compared when a waveform is selected and the test bit is clear |
 | Pulse width | within 8 units of 4096; compared when the pulse waveform is selected |
 | Filter cutoff | within 4 units of 2048; compared when at least one voice is routed to the filter |
-| Resonance, routing, filter mode, voice 3 off, volume | exactly |
+| Resonance | exactly; compared when at least one voice is routed to the filter |
+| Routing, filter mode, voice 3 off, volume | exactly |
 
 - **V20** One item outside these limits in one call is a `FAIL`. There is no score, average or permitted number of errors.
 - **V24** Clock and cycles between player calls must be equal in both executions for `musical`, `register` and `audio`; otherwise the result is `FAIL`. When the source format does not store the call rate, both executions use the same assumed rate and the report lists it in `assumptions`. When one file stores the SID model and the other does not, both executions use the stored model, and the report lists it as an assumption of the side that does not store it. When neither file stores it, both executions use the model assumed for the reference. Different SID models are `environment-mismatch` only when both files store a model. The models are compared for the SIDs that both sides have.
 - **V25** The frequency of a voice that is the sync or ring source of another voice is always compared, also when the voice itself is silent.
+- **V26** Registers that cannot be heard because nothing has played yet are not compared. A voice is **idle** until its first gate-on in either execution of the subtune, counted over the compared range including the init routine. The following applies to both executions:
+  - While a voice is idle, its waveform, sync, ring and test bits, envelope, frequency, pulse width, routing bit and test-bit sequence (V22) are not compared. Its gate bit is compared.
+  - A voice that is the sync or ring source of a voice that is compared is compared itself, idle or not, by the rules of the table and of V25. Resonance, like cutoff, is compared only while a voice is routed to the filter in either execution. The routing bit of the external input is always compared. Filter mode, voice 3 off and volume of a SID on which no voice has been gated yet are not compared if each execution changes the register `$D418` at most once in the calls before the first gate-on of that SID. With more changes in either execution they are compared in all these calls, because repeated changes are audible as samples. From its first gate-on a voice is compared in every call, also after a release.
+
+  The differences that these rules skip are counted in `idleDifferences`.
+- **V27** `musical` does not claim equal audio. State that V21 and V26 leave out can still have small effects: an envelope value before the first gate-on can delay that attack, the oscillator phase or the noise sequence at the first note can differ, a 6581 lets a silent voice through faintly, and a single volume step is a click. `register` and `audio` compare all of this.
 - **V21** Before a gate-on, players prepare the next note in different ways. Each adapter declares the number of calls of its player's hard restart for the instrument, at most 3. In the calls that lie inside the windows of both players, and only while the gate is off, differences of waveform, sync, ring, test, envelope, frequency and pulse width do not fail the check. They are counted in `restartDifferences`. The gate bit is always compared. A player without a declared window has none.
 - **V22** Writes that change a register more than once within a call are compared by `register`, not by `musical`. When a call contains two or more changes of the same gate bit, of the same test bit or of the volume register, the call's sequence of changed values is also compared, exactly.
 - **V23** The tolerances are constants of the report (`tolerances`). They are not options and are not widened for a format.
@@ -89,7 +96,7 @@ Players start with different latency. Alignment is the number of calls by which 
 ### Horizon
 
 - **V40** All subtunes are compared. A subtune that was not compared makes the result `INCONCLUSIVE`.
-- **V41** The horizon of a subtune is `complete` only by `recurrence`: at the start of a call, the complete machine state of an execution (RAM, CPU registers and flags, SID registers, bank register) equals an earlier one. With loop start *s* and period *p* for each side and alignment *k*, the compared range starts at the first call, reaches at least max(*s* of the reference, *s* of the candidate - *k*) + lcm(*p*) in calls of the reference, and contains two passes of each loop. Equal output over this range proves equal output for all later calls.
+- **V41** The horizon of a subtune is `complete` only by `recurrence`: at the start of a call, the complete machine state of an execution (RAM, CPU registers and flags, SID registers, bank register) equals an earlier one. With loop start *s* and period *p* for each side and alignment *k*, the compared range starts at the first call, reaches at least max(*s* of the reference, *s* of the candidate - *k*) + lcm(*p*) in calls of the reference, and contains two passes of each loop. Equal output over this range proves equal output for all later calls. Whether a voice is idle (V26) is not part of the machine state: it changes once, at the first gate-on, so a call before that gate-on is exempt while its repetition one loop later is compared. The range holds two passes of each loop and therefore every first gate-on that can happen. `musical` compares at least up to *g* + lcm(*p*) - 1, where *g* is the call of the last first gate-on. Every state of the loop is then compared once after the last change of what is exempt, which is the strictest comparison that a later call can receive. When the loop of a SID without a gate-on changes `$D418`, the range holds at least two of these changes, so V26 counts the same as for an unlimited range.
 - **V42** Otherwise the horizon is `limited`, with the basis `two-passes` when it covers the introduction and two passes of a loop common to all voices, and else `limit`. Slowly drifting state can differ after two passes, so `two-passes` proves nothing about later calls. The report gives the verified number of calls and seconds. A single check may be `PASS` for a limited horizon, but a required check then counts as inconclusive (`horizon-limited`).
 - **V43** The default limit is 90,000 calls for each subtune (30 minutes at 50 Hz). A limit is never applied silently.
 - **V44** A subtune in which neither execution sets a gate bit is left out of `musical`. `register` and `audio` compare it like any other subtune, and the level of `register` follows from all subtunes. When no subtune sets a gate bit, `musical` is `empty-comparison`. A subtune in which neither side writes to a SID after the init routine is reported as `silent`. A gate-on in only one execution is a `FAIL`.
@@ -155,7 +162,7 @@ Players start with different latency. Alignment is the number of calls by which 
   "guarantees": {
     "binary": { "status": "NOT_RUN" },
     "project": { "status": "PASS", "compared": 412, "elements": { "EXACT": 398, "EQUIVALENT": 14 }, "differences": [] },
-    "musical": { "status": "PASS", "compared": 27648, "restartDifferences": 212, "tolerances": { "cents": 5, "frequencyUnits": 1, "pulse": 8, "cutoff": 4, "restartCalls": 3 } },
+    "musical": { "status": "PASS", "compared": 27648, "restartDifferences": 212, "idleDifferences": 96, "tolerances": { "cents": 5, "frequencyUnits": 1, "pulse": 8, "cutoff": 4, "restartCalls": 3 } },
     "register": { "status": "FAIL", "compared": 180224, "level": "none", "limits": { "cycles": 2000 }, "firstDivergence": { "cycle": {}, "call": {}, "tolerance": {} } },
     "audio": { "status": "INCONCLUSIVE", "reason": "timeout", "message": "..." },
     "perceptual": { "status": "NOT_RUN", "approximate": true }

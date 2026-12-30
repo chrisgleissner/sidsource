@@ -20,6 +20,37 @@ export function programOf(inst: ExportedInstrument): InstrumentProgram {
   };
 }
 
+/**
+ * A score writes the first frame of a note, waveform $09 (TEST and gate), either as `hard_restart.test` or as a first wave step
+ * with test, gate and no waveform (the CheeseCutter and SID Factory II importers, whose tables SIDSource has to play in phase).
+ * This returns the first form, which every exporter writes, for a program in either. An instrument that only closes the gate has
+ * no field for it and keeps its step, unless the target writes $09 on every note (`always`).
+ */
+export function firstFrameProgram(program: InstrumentProgram, always = false): InstrumentProgram {
+  const restart = program.hardRestart;
+  if (restart === "none" ? !always : restart.test) return program;
+  const wave = program.wave;
+  if (!wave || wave.start || wave.loop === 0 || wave.steps.length < 2 || wave.steps.some((step) => "jump" in step)) return program;
+  const first = wave.steps[0] as WaveStep;
+  const still = first.pitch === undefined || first.pitch === "hold" || (typeof first.pitch === "object" && "rel" in first.pitch && first.pitch.rel === 0);
+  if (!first.test || !first.gate || (first.waveform !== undefined && waveformBits(first.waveform)) || first.ring || first.sync || first.slideTo || !still) return program;
+  const dropped = first.calls <= 1;
+  const steps = dropped ? wave.steps.slice(1) : [{ ...first, calls: first.calls - 1 }, ...wave.steps.slice(1)];
+  return {
+    ...program,
+    hardRestart: restart === "none" ? restart : { ...restart, test: true },
+    wave: { ...wave, steps, ...(dropped && wave.loop !== undefined ? { loop: wave.loop - 1 } : {}) },
+  };
+}
+
+/** The hard-restart envelope of an instrument as the AD and SR registers; zero, the SIDSource default, when its notes only close the gate. */
+export function restartEnvelope(program: InstrumentProgram | undefined): [number, number] {
+  const restart = program?.hardRestart;
+  if (!restart || restart === "none") return [0, 0];
+  const [a, d, s, r] = restart.adsr;
+  return [(a << 4) | d, (s << 4) | r];
+}
+
 /** A table without jump steps: playback continues at step `loop` after the last step, or stays on it. */
 export interface FlatTable<S> {
   steps: S[];

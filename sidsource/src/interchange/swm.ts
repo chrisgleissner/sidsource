@@ -14,6 +14,7 @@
 // The file has no length field for the sequence and pattern areas, so the reader works backwards from the end,
 // where the lengths are known, as the packer's depacker does.
 
+import { isDeepStrictEqual } from "./deepEqual.js";
 import { InterchangeUsageError } from "./errors.js";
 
 export class SwmError extends InterchangeUsageError {
@@ -55,10 +56,14 @@ export interface SwmPattern {
   /** Number of rows (the header of the block). */
   length: number;
   rows: SwmRow[];
+  /** The row bytes as stored; written again while they still decode to `rows`. */
+  packed?: Uint8Array;
 }
 
 export interface SwmInstrument {
   name: string;
+  /** The name field as stored; used while it still decodes to `name`. */
+  nameBytes?: Uint8Array;
   /** Data bytes without the size byte: 16 fixed bytes, then the three tables. */
   data: Uint8Array;
 }
@@ -95,7 +100,8 @@ export function swmSubtuneCount(sequenceCount: number, kind: "swm" | "sws"): num
   return sequenceCount === 0 ? 1 : Math.floor((sequenceCount - 1) / per) + 1;
 }
 
-function text(bytes: Uint8Array): string {
+/** A text field without its padding; control characters become "?". */
+export function swmText(bytes: Uint8Array): string {
   let end = bytes.length;
   while (end > 0 && (bytes[end - 1] === 0x20 || bytes[end - 1] === 0)) end--;
   return Buffer.from(bytes.subarray(0, end)).toString("latin1").replace(/[\x00-\x1f]/g, "?");
@@ -168,7 +174,7 @@ export function parseSwm(input: Uint8Array): SwmModule {
     const sizeByte = take(1, `instrument ${i} size`)[0]!;
     if (sizeByte < SWM_INSTRUMENT_FIXED + 1) throw new SwmError(`instrument ${i}: size ${sizeByte} is smaller than the fixed part`);
     const data = take(sizeByte, `instrument ${i} data`);
-    instruments[i - 1] = { name: text(name), data: Uint8Array.from(data) };
+    instruments[i - 1] = { name: swmText(name), nameBytes: Uint8Array.from(name), data: Uint8Array.from(data) };
   }
 
   const patterns: SwmPattern[] = [];
@@ -191,7 +197,7 @@ export function parseSwm(input: Uint8Array): SwmModule {
     if (covered !== size - 1) throw new SwmError(`pattern ${i}: a packed run crosses the start of the pattern`);
     const data = b.subarray(start, at);
     at = start;
-    patterns[i - 1] = { length, rows: decodePatternRows(data, length, `pattern ${i}`) };
+    patterns[i - 1] = { length, rows: decodePatternRows(data, length, `pattern ${i}`), packed: Uint8Array.from(data) };
   }
 
   const sequences: Uint8Array[] = [];
@@ -208,7 +214,7 @@ export function parseSwm(input: Uint8Array): SwmModule {
 
   return {
     kind, loadAddress: b[0]! | (b[1]! << 8), speed, defaultPatternLength: h(11), driver: h(19), tuning: h(20),
-    author: text(b.subarray(HEADER_AT + 24, HEADER_AT + SWM_HEADER_BYTES)),
+    author: swmText(b.subarray(HEADER_AT + 24, HEADER_AT + SWM_HEADER_BYTES)),
     sequences, patterns, instruments, chordTable, tempoTable, subtuneTempos, header: Uint8Array.from(b.subarray(HEADER_AT, HEADER_AT + SWM_HEADER_BYTES)),
   };
 }
@@ -244,6 +250,13 @@ export function encodePatternRows(rows: readonly SwmRow[]): number[] {
     i++;
   }
   return out;
+}
+
+function decodesTo(packed: Uint8Array, rows: readonly SwmRow[]): boolean {
+  try { return isDeepStrictEqual(decodePatternRows(packed, rows.length, "pattern"), rows); } catch (error) {
+    if (error instanceof SwmError) return false;
+    throw error;
+  }
 }
 
 /** Bytes of a pattern before NOP packing: one to four per row. */
@@ -282,7 +295,7 @@ export function writeSwm(m: SwmModule, options: SwmWriteOptions = {}): Uint8Arra
   header[16] = m.tempoTable.length;
   header[19] = m.driver;
   header[20] = m.tuning;
-  if (text(header.subarray(24)) !== m.author) { header.fill(0x20, 24); header.set(Buffer.from(m.author.slice(0, 40), "latin1"), 24); }
+  if (swmText(header.subarray(24)) !== m.author) { header.fill(0x20, 24); header.set(Buffer.from(m.author.slice(0, 40), "latin1"), 24); }
   const subtunes = swmSubtuneCount(m.sequences.length, m.kind);
   const wide = options.limits === "reader";
   if (m.sequences.length > SWM_MAX_SEQUENCES || m.patterns.length > (wide ? SWM_MAX_PATTERNS : SWM_WRITE_MAX_PATTERNS) || m.instruments.length > (wide ? SWM_MAX_INSTRUMENTS : SWM_WRITE_MAX_INSTRUMENTS) || subtunes > (wide ? SWM_MAX_SUBTUNES : SWM_WRITE_MAX_SUBTUNES)) {
@@ -291,14 +304,15 @@ export function writeSwm(m: SwmModule, options: SwmWriteOptions = {}): Uint8Arra
   out.push(...header);
   for (const s of m.sequences) { out.push(...s, s.length); }
   m.patterns.forEach((p, i) => {
-    const bytes = encodePatternRows(p.rows);
+    const bytes = p.packed && decodesTo(p.packed, p.rows) ? p.packed : encodePatternRows(p.rows);
     // The size byte counts the bytes of the unpacked pattern plus the end mark.
     const size = patternUnpackedBytes(p.rows) + 1;
     if (size > 255) throw new SwmError(`pattern ${i + 1} needs ${size} bytes unpacked; the format allows 255`);
     out.push(...bytes, size, p.length);
   });
   for (const ins of m.instruments) {
-    out.push(...ins.data, ins.data.length, ...Buffer.from(ins.name.slice(0, SWM_NAME_BYTES).padEnd(SWM_NAME_BYTES, " "), "latin1"));
+    const name = ins.nameBytes?.length === SWM_NAME_BYTES && swmText(ins.nameBytes) === ins.name ? ins.nameBytes : Buffer.from(ins.name.slice(0, SWM_NAME_BYTES).padEnd(SWM_NAME_BYTES, " "), "latin1");
+    out.push(...ins.data, ins.data.length, ...name);
   }
   out.push(...m.chordTable, ...m.tempoTable);
   for (const [a, c] of m.subtuneTempos) out.push(a, c);
@@ -319,7 +333,7 @@ export function parseSwi(b: Uint8Array): SwiFile {
   if (size < SWM_INSTRUMENT_FIXED + 1 || size !== nameAt - 1 - 2) throw new SwmError(`instrument size byte ${size} does not match the file length`);
   const data = Uint8Array.from(b.subarray(2, 2 + size));
   validateInstrument(data, "instrument");
-  return { loadAddress: b[0]! | (b[1]! << 8), instrument: { name: text(b.subarray(nameAt)), data } };
+  return { loadAddress: b[0]! | (b[1]! << 8), instrument: { name: swmText(b.subarray(nameAt)), data } };
 }
 
 export function writeSwi(instrument: SwmInstrument, loadAddress = 0x3333): Uint8Array {

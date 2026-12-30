@@ -28,7 +28,11 @@ const MST_NOFINEVIB = 0, MST_FINEVIB = 1, MST_FUNKTEMPO = 2, MST_PORTAMENTO = 3;
 /** GoatTracker's default `finevibrato` setting (-V option); used to convert GTS2 vibrato parameters. */
 const FINEVIBRATO = MST_FINEVIB;
 
-export interface GtInstrument { ad: number; sr: number; ptr: [number, number, number, number]; vibdelay: number; gatetimer: number; firstwave: number; name: string }
+export interface GtInstrument {
+  ad: number; sr: number; ptr: [number, number, number, number]; vibdelay: number; gatetimer: number; firstwave: number; name: string;
+  /** The 16-byte name field of a GTS3 to GTS5 file. */
+  nameBytes?: Uint8Array;
+}
 export interface GtSong {
   /** Magic of the file: GTS!, GTS2, GTS3, GTS4 or GTS5. */
   magic: string;
@@ -47,6 +51,17 @@ export interface GtSong {
   patterns: Uint8Array[];
   /** What the loader converted (empty for GTS3-GTS5). */
   conversions: string[];
+  /** The 32-byte title, author and copyright fields. */
+  textBytes?: [Uint8Array, Uint8Array, Uint8Array];
+  /** GTS3 to GTS5: the number of instruments and the number of rows of each table that the file stores. */
+  instrumentCount?: number;
+  tableLengths?: number[];
+  /** The editor settings that GTUltra appends. */
+  settings?: Uint8Array;
+  /** Per subsong, the order lists 4 to 6 that are stored and that GTUltra does not play (a song set to three channels). */
+  unplayed?: Uint8Array[][];
+  /** Bytes after the end of the song. */
+  trailer?: Uint8Array;
 }
 
 const emptyInstrument = (): GtInstrument => ({ ad: 0, sr: 0, ptr: [0, 0, 0, 0], vibdelay: 0, gatetimer: 0, firstwave: 0, name: "" });
@@ -132,7 +147,8 @@ export function parseGoatTracker(input: Uint8Array): GtSong {
     ltable: Array.from({ length: 4 }, () => new Uint8Array(GT.MAX_TABLELEN)), rtable: Array.from({ length: 4 }, () => new Uint8Array(GT.MAX_TABLELEN)),
     patterns: [], conversions: [],
   };
-  song.name = text(r.bytes(32)); song.author = text(r.bytes(32)); song.copyright = text(r.bytes(32));
+  song.textBytes = [Uint8Array.from(r.bytes(32)), Uint8Array.from(r.bytes(32)), Uint8Array.from(r.bytes(32))];
+  [song.name, song.author, song.copyright] = [text(song.textBytes[0]), text(song.textBytes[1]), text(song.textBytes[2])];
   if (magic !== "GTS!" && magic !== "GTS2" && isStereo(input, r.pos)) song.channels = 6;
   readOrderLists(r, song.songs, song.channels);
   const readPatterns4 = (convert?: (rows: Uint8Array) => void): void => {
@@ -154,10 +170,14 @@ export function parseGoatTracker(input: Uint8Array): GtSong {
     for (let c = 1; c <= amount; c++) {
       const i = song.instruments[c]!;
       i.ad = r.u8(); i.sr = r.u8(); i.ptr = [r.u8(), r.u8(), r.u8(), r.u8()]; i.vibdelay = r.u8(); i.gatetimer = r.u8(); i.firstwave = r.u8();
-      i.name = nameOf(r.bytes(GT.MAX_INSTRNAMELEN));
+      i.nameBytes = Uint8Array.from(r.bytes(GT.MAX_INSTRNAMELEN));
+      i.name = nameOf(i.nameBytes);
     }
+    song.instrumentCount = amount;
+    song.tableLengths = [];
     for (let c = 0; c < 4; c++) {
       const size = r.u8();
+      song.tableLengths.push(size);
       song.ltable[c]!.set(r.bytes(size)); song.rtable[c]!.set(r.bytes(size));
     }
     readPatterns4();
@@ -165,9 +185,11 @@ export function parseGoatTracker(input: Uint8Array): GtSong {
     // or 12 channels is stored as pairs of subsongs with six channels each.
     if (input[r.pos] === ULTRA_SETTINGS && r.pos + 18 <= input.length) {
       const channels = input[r.pos + 14]!;
-      if (channels === 3 && song.channels === 6) { song.channels = 3; song.songs = song.songs.map((lists) => lists.slice(0, 3)); }
+      song.settings = Uint8Array.from(r.bytes(18));
+      if (channels === 3 && song.channels === 6) { song.channels = 3; song.unplayed = song.songs.map((lists) => lists.slice(3)); song.songs = song.songs.map((lists) => lists.slice(0, 3)); }
       if (channels > 6) song.conversions.push(`the song has ${channels} channels in GTUltra, stored as pairs of subsongs; each subsong is read as a song of six channels`);
     }
+    if (r.pos < input.length) song.trailer = Uint8Array.from(input.subarray(r.pos));
   } else if (magic === "GTS2") {
     const amount = r.u8();
     if (amount > GT.MAX_INSTR - 1) throw new GoatTrackerError(`the file has ${amount} instruments; the limit is ${GT.MAX_INSTR - 1}`);
@@ -415,33 +437,43 @@ const pad = (value: string, size: number): Uint8Array => {
   return out;
 };
 
-/** Writes a GTS5 song file (the format of GoatTracker 2.77). */
-export function writeGoatTracker(song: Pick<GtSong, "name" | "author" | "copyright" | "songs" | "instruments" | "ltable" | "rtable" | "patterns">): Uint8Array {
+/** A text field: the stored bytes while they still say the text, else the text padded with zeros. */
+const field = (value: string, raw: Uint8Array | undefined, size: number): Uint8Array => (raw?.length === size && text(raw) === value ? raw : pad(value, size));
+
+/** Decodes a text field as the parser does. */
+export const gtText = text;
+
+/** Writes a GTS5 song file (the format of GoatTracker 2.77). The fields after `patterns` keep what a parsed file stored. */
+export function writeGoatTracker(song: Pick<GtSong, "name" | "author" | "copyright" | "songs" | "instruments" | "ltable" | "rtable" | "patterns">
+  & Partial<Pick<GtSong, "textBytes" | "instrumentCount" | "tableLengths" | "settings" | "unplayed" | "trailer">>): Uint8Array {
   if (song.songs.some((lists) => lists.length !== 3 && lists.length !== 6)) throw new GoatTrackerError("a song has three order lists, or six in a stereo song");
   const out: number[] = [0x47, 0x54, 0x53, 0x35];
   const put = (bytes: ArrayLike<number>) => { for (let i = 0; i < bytes.length; i++) out.push(bytes[i]! & 0xff); };
-  put(pad(song.name, 32)); put(pad(song.author, 32)); put(pad(song.copyright, 32));
+  [song.name, song.author, song.copyright].forEach((value, i) => put(field(value, song.textBytes?.[i], 32)));
   out.push(song.songs.length);
-  for (const lists of song.songs) for (const list of lists) {
+  for (const [s, lists] of song.songs.entries()) for (const list of [...lists, ...(song.unplayed?.[s] ?? [])]) {
     // list = entries, LOOPSONG, loop position
     out.push(list.length - 1);
     put(list);
   }
-  let highest = 0;
-  for (let c = 1; c < GT.MAX_INSTR; c++) { const i = song.instruments[c]!; if (i.ad || i.sr || i.ptr[0] || i.ptr[1] || i.ptr[2] || i.ptr[3] || i.vibdelay) highest = c; }
+  let highest = song.instrumentCount ?? 0;
+  for (let c = highest + 1; c < GT.MAX_INSTR; c++) { const i = song.instruments[c]!; if (i.ad || i.sr || i.ptr[0] || i.ptr[1] || i.ptr[2] || i.ptr[3] || i.vibdelay) highest = c; }
   out.push(highest);
   for (let c = 1; c <= highest; c++) {
     const i = song.instruments[c]!;
     out.push(i.ad, i.sr, i.ptr[0], i.ptr[1], i.ptr[2], i.ptr[3], i.vibdelay, i.gatetimer, i.firstwave);
-    put(pad(i.name, GT.MAX_INSTRNAMELEN));
+    put(field(i.name, i.nameBytes, GT.MAX_INSTRNAMELEN));
   }
   for (let c = 0; c < 4; c++) {
     let len = GT.MAX_TABLELEN;
-    while (len > 0 && !(song.ltable[c]![len - 1]! | song.rtable[c]![len - 1]!)) len--;
+    const stored = song.tableLengths?.[c] ?? 0;
+    while (len > stored && !(song.ltable[c]![len - 1]! | song.rtable[c]![len - 1]!)) len--;
     out.push(len);
     put(song.ltable[c]!.subarray(0, len)); put(song.rtable[c]!.subarray(0, len));
   }
   out.push(song.patterns.length);
   for (const rows of song.patterns) { out.push(rows.length / 4); put(rows); }
+  put(song.settings ?? []);
+  put(song.trailer ?? []);
   return Uint8Array.from(out);
 }

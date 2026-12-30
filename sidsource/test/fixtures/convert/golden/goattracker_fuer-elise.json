@@ -159,22 +159,7 @@
     "outputUnmatched": 0
    }
   },
-  "losses": [
-   {
-    "stage": "write",
-    "code": "hard-restart.approximated",
-    "severity": "info",
-    "count": 1,
-    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0F00 or gt2reloc -A0F00."
-   },
-   {
-    "stage": "write",
-    "code": "volume.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
-   }
-  ]
+  "losses": []
  },
  "goattracker:fuer-elise -> furnace": {
   "ok": true,
@@ -328,7 +313,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -382,7 +367,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -419,17 +404,11 @@
   "losses": [
    {
     "stage": "write",
-    "code": "tempo.quantised",
+    "code": "warning",
     "severity": "approx",
-    "count": 1,
-    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
-   },
-   {
-    "stage": "write",
-    "code": "expression.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Note velocities (3 distinct values) are not exported; the module plays at full volume."
+    "count": 10,
+    "where": "pattern 1,pattern 2,pattern 3,pattern 4,pattern 6,pattern 11,pattern 13,pattern 14,pattern 15,pattern 16",
+    "message": "pattern 1: a release of the gate takes effect later, by the gate lead. | pattern 2: a release of the gate takes effect later, by the gate lead. | pattern 3: a release of the gate takes effect later, by the gate lead. | pattern 4: a release of the gate takes effect later, by the gate lead. | pattern 6: a release of the gate takes effect later, by the gate lead. | pattern 11: a release of the gate takes effect later, by the gate lead. | pattern 13: a release of the gate takes effect later, by the gate lead. | pattern 14: a release of the gate takes effect later, by the gate lead. | pattern 15: a release of the gate takes effect later, by the gate lead. | pattern 16: a release of the gate takes effect later, by the gate lead."
    }
   ]
  },

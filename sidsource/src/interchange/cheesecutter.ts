@@ -80,7 +80,8 @@ export interface CtSong {
   trailer: Uint8Array;
 }
 
-const text = (b: Uint8Array): string => Array.from(b, (c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : c === 0 ? " " : "?")).join("").trimEnd();
+/** A text field as the parser reads it. */
+export const ctText = (b: Uint8Array): string => Array.from(b, (c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : c === 0 ? " " : "?")).join("").trimEnd();
 
 /** Table location in the image: a pointer, a length, and a bounds check. */
 export function tableAt(song: Pick<CtSong, "pointers" | "image">, index: number, length: number, what: string): number {
@@ -115,7 +116,7 @@ export function parseCheeseCutter(bytes: Uint8Array): CtSong {
   const pointers: number[] = [];
   for (let i = 0; i < CT.PTR_COUNT; i++) pointers.push(image[CT.PTR_TABLE + i * 2]! | (image[CT.PTR_TABLE + i * 2 + 1]! << 8));
   const instrumentNames: string[] = [];
-  for (let i = 0; i < CT.INSTRUMENTS; i++) instrumentNames.push(text(d.subarray(CT.INSTRUMENT_NAMES + i * 32, CT.INSTRUMENT_NAMES + i * 32 + 32)));
+  for (let i = 0; i < CT.INSTRUMENTS; i++) instrumentNames.push(ctText(d.subarray(CT.INSTRUMENT_NAMES + i * 32, CT.INSTRUMENT_NAMES + i * 32 + 32)));
   const orderLists: Uint8Array[][] = [];
   for (let s = 0; s < CT.SUBTUNES; s++) {
     const voices: Uint8Array[] = [];
@@ -124,8 +125,8 @@ export function parseCheeseCutter(bytes: Uint8Array): CtSong {
   }
   const song: CtSong = {
     version, clock, multiplier, sidModel, fppres, ...(second ? { second } : {}), speeds, highlight, highlightOffset,
-    title: text(d.subarray(CT.TITLE, CT.TITLE + 32)), author: text(d.subarray(CT.TITLE + 32, CT.TITLE + 64)),
-    release: text(d.subarray(CT.TITLE + 64, CT.TITLE + 96)), message: text(d.subarray(CT.TITLE + 96, CT.TITLE + 128)),
+    title: ctText(d.subarray(CT.TITLE, CT.TITLE + 32)), author: ctText(d.subarray(CT.TITLE + 32, CT.TITLE + 64)),
+    release: ctText(d.subarray(CT.TITLE + 64, CT.TITLE + 96)), message: ctText(d.subarray(CT.TITLE + 96, CT.TITLE + 128)),
     instrumentNames, image, pointers, orderLists, trailer: Uint8Array.from(d.subarray(CT.SUBTUNE_DATA + CT.SUBTUNES * 3 * CT.TRACK_BYTES)),
   };
   // The tables the importer reads must lie inside the image.

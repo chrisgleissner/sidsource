@@ -51,16 +51,25 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Added
 
+- `sidwave diff` compares two GoatTracker, SID-Wizard, CheeseCutter or SID Factory II files in musical terms, with file size, peak player cycles when the native player is available, `--audible` for the time ranges that play differently, and the same git diff driver. See `doc/tracker-diff-and-check.md`.
+- `sidwave check` reports size, load range, zero page, cycles, play rate and SID addresses of a score or tracker file; `--max-bytes` and `--max-cycles` fail with exit code 5, or 6 when the value cannot be determined.
 - A native adapter for Furnace modules (`src/verify/native/adapters/furnace.ts`), not yet reachable from the command line. It logs the SID writes of each engine tick with `furnace-regdump`, built from the pinned Furnace source.
 - `convert --verify-native`, `--require`, `--lossless` and `--explain`: the source and the output are run in the players of their own editors (GoatTracker, GTUltra, SID-Wizard, CheeseCutter, SID Factory II) and compared by the rules of `doc/conversion-guarantees.md`. With `--require` or `--lossless` nothing is written unless every required check passes. `--report` then writes the report `sidwave.verification/1`. New exit code 6: a required check is inconclusive.
 
 ### Changed
 
+- `convert` from GoatTracker to GoatTracker keeps the whole project: all subtunes, the order lists, patterns, instruments and tables as stored (unused ones included), GTUltra stereo songs and their settings. The output is no longer rebuilt from the SIDWave score, so `--verify-native` and `--lossless` can pass. `--voices` below the number of channels of the song still converts through the score.
+- `convert` from SID-Wizard to SID-Wizard keeps the whole project in the same way: all subtunes, order lists, patterns, instruments with their tables, the chord table, the tempo programs and the editor settings.
 - `convert --verify` compares the timbre over the whole song (up to one hour), not only the first 1,500 player calls, and reports the coverage in `metrics.timbre.coverage`. Agreement values of longer songs can differ from earlier versions. The readable summary shows the timbre agreement.
 - `convert --verify`: a ratio with nothing to compare is `null` (`not compared` in the summary) instead of 1. In TypeScript the ratios of `NoteAgreement` and `TimbreMeasure` are `number | null`.
 
 ### Fixed
 
+- Conversions between GoatTracker, SID-Wizard, CheeseCutter and SID Factory II: the first frame of a note with waveform $09 is written once, as the target player's own first-frame setting. A `note: hold` wavetable step is exported as a held pitch; it was written as the lowest note.
+- SID-Wizard export no longer pads a song that is shorter than a whole number of patterns to 32 rows, so the song loops where the score loops.
+- CheeseCutter, SID-Wizard and SID Factory II export write the hard restart envelope of the score; they wrote a fixed one.
+- GoatTracker export writes legato glides and `set.slide` as portamento commands; they were written as plain notes.
+- SID-Wizard import and export: a filter table sweep step adds its byte to the 11-bit cutoff. It was taken as eight times that.
 - Furnace export writes the three asset directories. Furnace refused the exported `.fur` files before ("invalid instrument directory data").
 
 ## 0.15.0 - 2026-12-26

@@ -169,17 +169,19 @@
   "losses": [
    {
     "stage": "write",
-    "code": "hard-restart.approximated",
-    "severity": "info",
+    "code": "warning",
+    "severity": "approx",
     "count": 1,
-    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0F00 or gt2reloc -A0F00."
+    "where": "pattern 1",
+    "message": "pattern 1: a release of the gate takes effect earlier, by the gate lead."
    },
    {
     "stage": "write",
-    "code": "volume.dropped",
+    "code": "pulse.modulation",
     "severity": "approx",
     "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+    "where": "player timing",
+    "message": "player timing: one pulse width is one step higher, so that the player writes the other widths exactly."
    }
   ]
  },
@@ -337,7 +339,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -398,7 +400,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -414,18 +416,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.647,
-    "compared": 272
+    "agreement": 1,
+    "compared": 176
    },
    "pulse": {
-    "agreement": 0.654,
-    "compared": 272
+    "agreement": 1,
+    "compared": 176
    },
    "cutoff": {
     "agreement": null,
     "compared": 0
    },
-   "calls": 272,
+   "calls": 176,
    "notes": {
     "matched": 4,
     "referenceUnmatched": 0,

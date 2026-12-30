@@ -16,7 +16,7 @@ Start here:
 Write    generate new score             complete continue, harmonise, accompany
          transform transpose, retime    format tidy the text
          diff compare two scores        merge three-way merge
-Check    validate syntax and limits     lint likely musical problems
+Check    validate syntax, lint, and enforce build limits
 Build    compile PRG, SID, game player  render WAV file or stems
          retarget other clock or chip   lock pin library versions
          bundle score with libraries

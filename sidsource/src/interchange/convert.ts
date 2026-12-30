@@ -3,18 +3,22 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // The convert hub: detect, read, normalise, reduce (ScorePlan), write, and optionally verify by re-importing.
 
+import { TARGET_CAPABILITIES } from "./project/capabilities.js";
+import { translateProject } from "./project/translate/index.js";
 import { performance } from "node:perf_hooks";
 import type { SidEmulation, SidEngine } from "../engine/types.js";
 import { parseSidSource, SidSourceValidationError, type ParsedSidSource } from "../sidsource.js";
 import { preferredScoreVersion } from "../scoreVersion.js";
 import type { SidSourceReadOptions } from "../sidSourcePcm.js";
 import { SidSourceOperationError, UsageError } from "../cliCore.js";
-import { InterchangeUsageError } from "./errors.js";
+import { InterchangeLimitError, InterchangeUsageError } from "./errors.js";
 import { exportEvents, type ExportedScore } from "./events.js";
 import { detectFormat, formatDefinitions, getFormat, resolveTarget, type Detection, type FormatDefinition } from "./registry.js";
-import { groupLosses, maxSeverity, type Loss, type LossSeverity } from "./loss.js";
+import { groupLosses, LossCode, maxSeverity, type Loss, type LossSeverity } from "./loss.js";
 import { planScore, type ScorePlanResult } from "./scorePlan.js";
 import { verifyOutput, type ConvertMetrics } from "./convertMetrics.js";
+import { classificationLosses } from "./project/classification.js";
+import { selectSubtune, type TrackerProject } from "./project/model.js";
 export type { ConvertMetrics } from "./convertMetrics.js";
 
 export interface ConvertOptions {
@@ -38,6 +42,8 @@ export interface ConvertOptions {
   model?: "6581" | "8580";
   /** Driver file for a target that embeds one (CheeseCutter, SID Factory II): an existing song of that format or a driver binary. */
   driver?: Uint8Array;
+  /** The caller needs `ConvertResult.score`. A conversion through the tracker project works without one. */
+  keepScore?: boolean;
   /** Re-import the output and compare it with the input score. */
   verify?: boolean;
   /**
@@ -65,7 +71,10 @@ export interface ConvertResult {
   chain: string[];
   /** The output file content. */
   output: Uint8Array;
-  /** The intermediate score as SIDSource text. */
+  /**
+   * The intermediate score as SIDSource text. A conversion through the tracker project does not write its output from it, and
+   * leaves it empty when the input cannot be expressed as a score and neither `keepScore` nor `verify` asks for one.
+   */
   score: string;
   /** Losses grouped by stage and code. */
   losses: Loss[];
@@ -96,6 +105,9 @@ export function ambiguityMessage(name: string, detection: Detection, size?: numb
   const fixes = detection.candidates.slice(0, 3).map((c) => `--from ${c.id}`).join(" or ");
   return `cannot tell the format of ${name} with confidence: candidates ${list}. Pass ${fixes}.`;
 }
+
+/** Pairs of different formats that convert through the translated tracker project. */
+const TRANSLATED_PAIRS = new Set(["goattracker>sidwizard", "sidwizard>goattracker"]);
 
 /** Importers that spread their voices over several SIDs. */
 const SIDS_FORMATS = ["mod", "midi", "musicxml"];
@@ -145,9 +157,62 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   if (songNumber !== undefined && (!Number.isInteger(songNumber) || songNumber < 1)) throw new UsageError(`--song is 1-based; ${songNumber} is not a song number`);
   if (songNumber !== undefined && songNumber > 1 && !source.songs) throw new UsageError(`--song ${songNumber}: ${source.name} holds one song; --song is 1-based`);
 
+  const request: Request = { bytes, options, source, target, songNumber, notice };
+  const done = { detection, viaFrom, detectMs, t0, notices };
+
+  // A tracker format that works on the tracker project keeps what a score cannot hold. A pair of different formats takes
+  // this path once it is listed here: the project of the source is then translated into the terms of the target.
+  let scoreFallbackSubtunes = 0;
+  if ((source.id === target.id || TRANSLATED_PAIRS.has(`${source.id}>${target.id}`)) && source.readProject && target.writeProject) {
+    const start = now();
+    const project = source.readProject(bytes);
+    if (project) {
+      scoreFallbackSubtunes = project.subtunes.length;
+      if (songNumber !== undefined && songNumber > scoreFallbackSubtunes) {
+        throw new InterchangeUsageError(`--song ${songNumber} does not exist; ${options.inputName ?? "the input"} has ${scoreFallbackSubtunes} song${scoreFallbackSubtunes === 1 ? "" : "s"}`);
+      }
+      const voiceLimit = options.voices;
+      if (voiceLimit !== undefined && project.subtunes.some((s) => s.channels.length > voiceLimit)) {
+        notice("--voices: converted through the SIDSource score, which keeps the voices with the most notes");
+      } else {
+        const result = await convertProject(project, now() - start, request, done);
+        if (result) return result;
+      }
+    }
+  }
+
+  const stage = await scoreStage(request);
+  const { read, doc, yaml, plan, song0 } = stage;
+
+  // Write.
+  const writeStart = now();
+  const written = await target.write!({
+    doc, yaml, plan, song: song0,
+    ...(options.readOptions ? { readOptions: options.readOptions } : {}),
+    ...(options.seconds === undefined ? {} : { seconds: options.seconds }), ...(options.model ? { model: options.model } : {}), ...(options.driver ? { driver: options.driver } : {}),
+    ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}),
+  });
+  const writeMs = now() - writeStart;
+  const output = typeof written.bytes === "string" ? new Uint8Array(Buffer.from(written.bytes, "utf8")) : written.bytes;
+
+  const all: Loss[] = [...read.losses, ...plan.losses, ...written.losses];
+  if (scoreFallbackSubtunes > 1 && !all.some((loss) => loss.code === LossCode.SONGS_DROPPED)) {
+    const count = scoreFallbackSubtunes - 1;
+    all.push({ stage: "write", code: LossCode.SONGS_DROPPED, severity: "lost", count,
+      message: `Conversion through the score keeps subtune ${songNumber ?? 1} and drops ${count} other subtune${count === 1 ? "" : "s"}.` });
+  }
+  const chain = [`read:${source.id}`, "normalise", `plan:${target.id}`, `write:${target.id}`];
+  return finish(request, done, { stage, output, losses: all, chain, writeReport: written.report, writeMs });
+}
+
+interface Request { bytes: Uint8Array; options: ConvertOptions; source: FormatDefinition; target: FormatDefinition; songNumber: number | undefined; notice: (message: string) => void }
+interface Done { detection: Detection; viaFrom: boolean; detectMs: number; t0: number; notices: string[] }
+
+/** The source as a score: read, parsed, exported as events and planned for the target. */
+async function scoreStage({ bytes, options, source, target, songNumber, notice }: Request) {
   // Read.
   const readStart = now();
-  const read = await source.read(bytes, {
+  const read = await source.read!(bytes, {
     name: options.inputName ?? "input",
     ...(songNumber === undefined ? {} : { song: songNumber }),
     ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.voices === undefined ? {} : { voices: options.voices }), ...(options.sids === undefined ? {} : { sids: options.sids }),
@@ -160,11 +225,9 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
 
   // Normalise: the score must parse as SIDSource.
   const parseStart = now();
-  // Export the same score a separate import would write. Approximate readers already
-  // select and verify their output version during reconstruction.
-  // An export does not change the version of the score it reads.
-  const preferred = source.readIsApproximate || (source.id === "sidsource" && target.id !== "sidsource") ? { text: read.yaml } : preferredScoreVersion(read.yaml,
-    options.readOptions ? { readOptions: options.readOptions } : {});
+  // Approximate readers select and verify their own version. Exports use the version of the input score.
+  const preferred = source.readIsApproximate || (source.id === "sidsource" && target.id !== "sidsource") ? { text: read.yaml }
+    : preferredScoreVersion(read.yaml, options.readOptions ? { readOptions: options.readOptions } : {});
   const yaml = preferred.text;
   let doc: ParsedSidSource;
   try { doc = preferred.doc ?? parseScore(yaml, options); } catch (error) {
@@ -191,40 +254,83 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const plan = planScore(doc, caps, { song: song0, ...(options.voices === undefined ? {} : { voices: options.voices }) }, events);
   const planMs = now() - planStart;
 
-  // Write.
-  const writeStart = now();
-  const written = await target.write!({
-    doc, yaml, plan, song: song0,
-    ...(options.readOptions ? { readOptions: options.readOptions } : {}),
-    ...(options.seconds === undefined ? {} : { seconds: options.seconds }), ...(options.model ? { model: options.model } : {}), ...(options.driver ? { driver: options.driver } : {}),
-    ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}),
-  });
-  const writeMs = now() - writeStart;
-  const output = typeof written.bytes === "string" ? new Uint8Array(Buffer.from(written.bytes, "utf8")) : written.bytes;
+  return { read, doc, yaml, events, plan, song0, readMs, parseMs, eventsMs, planMs };
+}
 
-  const all: Loss[] = [...read.losses, ...plan.losses, ...written.losses];
-  const chain = [`read:${source.id}`, "normalise", `plan:${target.id}`, `write:${target.id}`];
+/** Writes from the tracker project. The score is extra information here: for --keep-score and --verify. */
+async function convertProject(project: TrackerProject, projectMs: number, request: Request, done: Done): Promise<ConvertResult | undefined> {
+  const { options, source, target, songNumber, notice } = request;
+  let stage: Awaited<ReturnType<typeof scoreStage>> | undefined;
+  try { stage = await scoreStage(request); } catch (error) {
+    if (options.verify || options.keepScore) throw error;
+    notice(`the input has no SIDSource score: ${(error as Error).message}`);
+  }
+  const writeStart = now();
+  const dropped = songNumber === undefined ? 0 : project.subtunes.length - 1;
+  const selected = songNumber === undefined ? project : selectSubtune(project, songNumber - 1);
+  const named = { ...selected, ...(options.title === undefined ? {} : { texts: { ...project.texts, title: { text: options.title } } }) };
+  let written: ReturnType<NonNullable<FormatDefinition["writeProject"]>>;
+  if (source.id === target.id) written = target.writeProject!(named, options.driver ? { driver: options.driver } : {});
+  else {
+    try {
+      const translation = translateProject(named, TARGET_CAPABILITIES[target.id]!);
+      const output = target.writeProject!(translation.project, options.driver ? { driver: options.driver } : {});
+      // The writer compares what it wrote with the translated project; the translator says what became of the source.
+      const lost = output.classifications.filter((c) => c.classification !== "EXACT" && c.classification !== "EQUIVALENT");
+      written = { bytes: output.bytes, classifications: [...translation.classifications, ...lost] };
+    } catch (error) {
+      if (!(error instanceof InterchangeUsageError) && !(error instanceof InterchangeLimitError)) throw error;
+      notice(`converted through the SIDSource score: ${error.message}`);
+      return undefined;
+    }
+  }
+  const writeMs = now() - writeStart;
+  const losses = classificationLosses(written.classifications);
+  if (dropped) losses.push({ stage: "write", code: LossCode.SONGS_DROPPED, severity: "lost", count: dropped, message: `--song ${songNumber}: the other ${dropped} song${dropped === 1 ? " is" : "s are"} not written.` });
+  if (stage) stage.readMs += projectMs;
+  return finish(request, done, { stage, output: written.bytes, losses, chain: [`read:${source.id}`, "project", `write:${target.id}`], writeReport: { classification: written.classifications }, writeMs, readMs: projectMs, projectSubtunes: project.subtunes.length });
+}
+
+interface Written {
+  stage: Awaited<ReturnType<typeof scoreStage>> | undefined;
+  output: Uint8Array; losses: Loss[]; chain: string[]; writeReport: unknown; writeMs: number; readMs?: number; projectSubtunes?: number;
+}
+
+/** Verifies on request and builds the result. */
+async function finish(request: Request, done: Done, written: Written): Promise<ConvertResult> {
+  const { bytes, options, source, target } = request;
+  const { stage, output, chain } = written;
+  const { detection, viaFrom, detectMs, t0, notices } = done;
+  const read = stage?.read;
+  const plan = stage?.plan;
+  const readMs = stage?.readMs ?? written.readMs ?? 0, parseMs = stage?.parseMs ?? 0, eventsMs = stage?.eventsMs ?? 0, planMs = stage?.planMs ?? 0, writeMs = written.writeMs;
   let metrics: ConvertMetrics | undefined;
   let verifyMs = 0;
-  if (options.verify) {
+  if (options.verify && stage) {
     const verifyStart = now();
-    metrics = await verifyOutput({ target, source, sourceBytes: bytes, output, reference: events, ...(options.timbre ? { referenceDoc: doc } : {}), song: song0, plan, options: { ...(options.mode ? { mode: options.mode } : {}), ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.onsetToleranceSeconds === undefined ? {} : { onsetToleranceSeconds: options.onsetToleranceSeconds }) }, parse: (yaml) => parseScore(yaml, options), writeReport: written.report });
-    if (read.fdiff) metrics.fdiff = read.fdiff;
+    metrics = await verifyOutput({ target, source, sourceBytes: bytes, output, reference: stage.events, ...(options.timbre ? { referenceDoc: stage.doc } : {}), song: stage.song0, plan: stage.plan, options: { ...(options.mode ? { mode: options.mode } : {}), ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.onsetToleranceSeconds === undefined ? {} : { onsetToleranceSeconds: options.onsetToleranceSeconds }) }, parse: (yaml) => parseScore(yaml, options), writeReport: written.writeReport });
+    if (metrics.available && written.projectSubtunes !== undefined && written.projectSubtunes > 1) {
+      const sourceSubtune = request.songNumber ?? 1;
+      metrics.subtunes = { source: sourceSubtune, output: 1, sourceCount: written.projectSubtunes };
+      request.notice(`--verify compared source subtune ${sourceSubtune} of ${written.projectSubtunes} with output subtune 1. Use --verify-native to check the whole project.`);
+    }
+    if (stage.read.fdiff) metrics.fdiff = stage.read.fdiff;
     verifyMs = now() - verifyStart;
     chain.push(`verify:${target.id}`);
   }
   const totalMs = now() - t0;
-  const grouped = groupLosses(all);
+  const grouped = groupLosses(written.losses);
   return {
     from: source.id, to: target.id,
     detected: {
       format: source.id, confidence: viaFrom ? 1 : detection.best?.confidence ?? 0, by: viaFrom ? "--from" : detection.best?.by ?? "magic",
       candidates: detection.candidates, warnings: detection.warnings, viaFrom,
     },
-    chain, output, score: yaml, losses: grouped, severity: maxSeverity(grouped),
+    chain, output, score: stage?.yaml ?? "", losses: grouped, severity: maxSeverity(grouped),
     ...(metrics ? { metrics } : {}), notices,
-    plan: { voices: plan.voices, dropped: plan.dropped, summary: plan.summary },
-    reports: { ...(read.report === undefined ? {} : { read: read.report }), ...(written.report === undefined ? {} : { write: written.report }) },
+    plan: plan ? { voices: plan.voices, dropped: plan.dropped, summary: plan.summary }
+      : { voices: [], dropped: [], summary: { song: 0, voicesWithNotes: 0, sids: 0, tempoEntries: 0, tempoRamps: false, instruments: 0, loop: false, durationSeconds: 0 } },
+    reports: { ...(read?.report === undefined ? {} : { read: read.report }), ...(written.writeReport === undefined ? {} : { write: written.writeReport }) },
     timings: {
       detectMs: round(detectMs), readMs: round(readMs), parseMs: round(parseMs), eventsMs: round(eventsMs), planMs: round(planMs), writeMs: round(writeMs), verifyMs: round(verifyMs), totalMs: round(totalMs),
       overheadMs: round(totalMs - readMs - parseMs - eventsMs - writeMs - verifyMs),

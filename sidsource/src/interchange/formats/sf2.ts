@@ -10,6 +10,7 @@ import { importSf2 } from "../sf2Import.js";
 import { exportSf2 } from "../sf2Export.js";
 import type { FormatDefinition } from "../formatTypes.js";
 import { lossesFromText } from "../loss.js";
+import { readSf2Project, writeSf2Project } from "../project/sf2.js";
 import { warningLosses } from "../builtinFormats.js";
 
 export const SID_FACTORY_II: FormatDefinition = {
@@ -17,7 +18,7 @@ export const SID_FACTORY_II: FormatDefinition = {
   magic: (bytes) => (bytes.length > 8 && bytes[2] === 0x37 && bytes[3] === 0x13 ? 0.9 : 0),
   detection: "a PRG whose first two bytes after the load address are the id 0x1337",
   caps: { kind: "tracker", maxVoices: 12, tempo: "grid", instruments: "native", expression: "none", drumHits: false, loop: true, metadata: false },
-  lossSummary: "write needs --driver (an .sf2 file or a driver 11 PRG); no drums, filter tables or glides; import: drivers 11 to 16, not NP20",
+  lossSummary: "write needs --driver (an .sf2 file or a driver 11 PRG) unless the source is an .sf2 file of a driver 11, which keeps its driver and whole project; otherwise no drums, filter tables or glides; import: drivers 11 to 16, not NP20",
   // `ctx.validate` is not passed on: the importer finds from its own score check which parts SIDSource cannot hold and imports
   // again without them, so without the check it could return a score that SIDSource rejects.
   read: (bytes, ctx) => {
@@ -34,6 +35,8 @@ export const SID_FACTORY_II: FormatDefinition = {
     const { bytes, losses, warnings, ...report } = result;
     return { bytes, losses: [...lossesFromText("write", losses), ...warningLosses("write", warnings)], report };
   },
+  readProject: (bytes) => readSf2Project(bytes),
+  writeProject: writeSf2Project,
   describe: (bytes) => {
     try { const s = parseSf2(bytes); return { driver: `${s.driver.major}.${String(s.driver.minor).padStart(2, "0")}`, tracks: s.music.tracks }; } catch (error) {
       throw new InterchangeUsageError(`not a valid SID Factory II song: ${(error as Error).message}`);

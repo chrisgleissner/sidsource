@@ -65,6 +65,8 @@ export interface ExportedNoteEffects {
   /** Frames after the note start at which the gate closes early (SIDSource `gate_off`), in seconds. */
   gateOffSeconds?: number;
   chord?: { offsets: number[]; callsPerStep: number };
+  /** `set.slide` changes on the note's ties: from `seconds` after the note start, `add` frequency register units per call (0 stops). */
+  slides?: Array<{ seconds: number; add: number }>;
 }
 
 export interface ExportedNote {
@@ -361,6 +363,11 @@ function buildEvents(doc: ParsedSidSource, options: EventExportOptions): Exporte
       if (note.accented) effects.accented = true;
       if (note.portamento && (note.glideFrom !== undefined || previous)) {
         effects.bend = { from: note.glideFrom ?? previous!.midi, to: note.midi, seconds: round6(note.portamento / fps) };
+      }
+      let add = inst.slideAdd ?? 0;
+      for (const set of note.sets ?? []) {
+        const next = set.inst === undefined ? add : arr.instruments[set.inst]!.slideAdd ?? 0;
+        if (next !== add) (effects.slides ??= []).push({ seconds: round6((set.frame - note.start) / fps), add: add = next });
       }
       if (note.gateOff !== undefined) effects.gateOffSeconds = round6(note.gateOff / fps);
       if (note.chord) effects.chord = { offsets: note.chord.offsets, callsPerStep: note.chord.speed };

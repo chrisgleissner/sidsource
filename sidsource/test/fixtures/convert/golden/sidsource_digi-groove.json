@@ -205,7 +205,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.996,
+    "agreement": 1,
     "compared": 13722
    },
    "pulse": {
@@ -213,7 +213,7 @@
     "compared": 9542
    },
    "cutoff": {
-    "agreement": 0.872,
+    "agreement": 0.894,
     "compared": 4180
    },
    "calls": 13722,
@@ -233,13 +233,6 @@
    },
    {
     "stage": "write",
-    "code": "glide.dropped",
-    "severity": "lost",
-    "count": 24,
-    "message": "24 glides and portamento notes are exported as plain notes."
-   },
-   {
-    "stage": "write",
     "code": "pulse.approximated",
     "severity": "approx",
     "count": 1,
@@ -251,6 +244,13 @@
     "severity": "approx",
     "count": 1,
     "message": "A vibrato of ±0.15 semitones at 5 Hz plays as ±0.188 semitones at 4.18 Hz (GoatTracker vibrato turns after a whole number of calls and moves by a power-of-two fraction of a semitone)."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Glides, portamento and pitch slides are exported as portamento commands over whole rows."
    },
    {
     "stage": "write",
@@ -520,7 +520,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -616,7 +616,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",

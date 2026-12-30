@@ -34,6 +34,7 @@ const FAST: Record<string, () => Promise<Runner>> = {
   format: async () => (await import("./cliFormat.js")).runFormatCli,
   diff: async () => (await import("./cliDiff.js")).runDiffCli,
   merge: async () => (await import("./cliMerge.js")).runMergeCli,
+  check: async () => (await import("./cliCheck.js")).runCheckCli,
   transform: async () => (await import("./cliTransform.js")).runTransformCli,
   generate: async () => (await import("./cliGenerate.js")).runGenerateCli,
   play: async () => (await import("./cliPlay.js")).runPlayCli,

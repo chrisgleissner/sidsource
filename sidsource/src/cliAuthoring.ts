@@ -80,6 +80,16 @@ export function splitList(text: string): string[] {
 
 export interface AuthoringContext { io: CliIo; json: boolean }
 
+/** Reports a command failure with the shared CLI text and JSON format and returns its category exit code. */
+export function reportFailure(command: string, json: boolean, io: CliIo, error: unknown): number {
+  const report = classifyError(error);
+  if (json) io.out(`${JSON.stringify(envelope(command, false, { error: report }), null, 2)}\n`);
+  else if (report.category === "usage") io.err(`sidsource: ${report.message}\n${usageHint(report.message, command)}`);
+  else if (report.category === "validation" && typeof report.details.file === "string") io.err(`${fileMessage(report.details.file, report.message)}\n`);
+  else io.err(`sidsource: ${plainMessage(report.message)}\n`);
+  return EXIT_CODES[report.category];
+}
+
 /** Runs `body`, prints a failure in the form requested (text, or the JSON envelope) and returns the exit code. */
 export function runAuthoring(
   command: string, help: string, spec: FlagSpec, args: readonly string[], io: CliIo,
@@ -91,12 +101,7 @@ export function runAuthoring(
     if (parsed.help) { io.out(help); return 0; }
     return body(parsed, { io, json: parsed.json });
   } catch (error) {
-    const report = classifyError(error);
-    if (json) io.out(`${JSON.stringify(envelope(command, false, { error: report }), null, 2)}\n`);
-    else if (report.category === "usage") io.err(`sidsource: ${report.message}\n${usageHint(report.message, command)}`);
-    else if (report.category === "validation" && typeof report.details.file === "string") io.err(`${fileMessage(report.details.file, report.message)}\n`);
-    else io.err(`sidsource: ${plainMessage(report.message)}\n`);
-    return EXIT_CODES[report.category];
+    return reportFailure(command, json, io, error);
   }
 }
 

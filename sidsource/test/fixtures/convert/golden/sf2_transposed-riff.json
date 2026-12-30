@@ -209,14 +209,7 @@
     "code": "glide.dropped",
     "severity": "lost",
     "count": 32,
-    "message": "32 glides and portamento notes are exported as plain notes."
-   },
-   {
-    "stage": "write",
-    "code": "wavetable.approximated",
-    "severity": "approx",
-    "count": 1,
-    "message": "An absolute wavetable note outside C#0..B-7 is limited to that range."
+    "message": "32 glides and portamento notes are exported in part or as plain notes: a glide of a note with an attack of its own, or rows that hold a tempo command."
    },
    {
     "stage": "write",
@@ -271,6 +264,13 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch."
    },
    {
     "stage": "write",
@@ -427,10 +427,24 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 instrument(s) restart with another attack and decay: CheeseCutter has one for the whole song."
    },
    {
     "stage": "write",
@@ -446,7 +460,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.996,
+    "agreement": 1,
     "compared": 478
    },
    "pulse": {
@@ -464,75 +478,25 @@
     "outputUnmatched": 0
    }
   },
-  "losses": [
-   {
-    "stage": "read",
-    "code": "timing.approximated",
-    "severity": "approx",
-    "count": 1,
-    "message": "Main volume and the global filter are approximated."
-   },
-   {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 32,
-    "message": "32 glides and 0 instruments with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "plan",
-    "code": "metadata.dropped",
-    "severity": "info",
-    "count": 1,
-    "message": "The title and the author are not stored in the target."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
-    "code": "glide.dropped",
-    "severity": "lost",
-    "count": 32,
-    "message": "32 glides and portamento notes are exported as plain notes."
-   },
-   {
-    "stage": "write",
-    "code": "instrument.simplified",
-    "severity": "approx",
-    "count": 1,
-    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
-   },
-   {
-    "stage": "write",
-    "code": "timing.row-grid",
-    "severity": "approx",
-    "count": 1,
-    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
-   }
-  ]
+  "losses": []
  },
  "sf2:transposed-riff -> sidwizard": {
   "ok": true,
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.875,
-    "compared": 545
+    "agreement": 0.992,
+    "compared": 481
    },
    "pulse": {
-    "agreement": 0.871,
-    "compared": 482
+    "agreement": 1,
+    "compared": 418
    },
    "cutoff": {
     "agreement": null,
     "compared": 0
    },
-   "calls": 545,
+   "calls": 481,
    "notes": {
     "matched": 42,
     "referenceUnmatched": 0,
@@ -553,6 +517,13 @@
     "severity": "lost",
     "count": 32,
     "message": "32 glides and 0 instruments with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 wavetable step(s) use a register pitch, a hold, a glide or a loop beyond the first 16 table rows, which the instrument's wave table cannot hold; they play the note's pitch or end without the loop."
    },
    {
     "stage": "write",

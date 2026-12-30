@@ -101,7 +101,7 @@ The public API is not final. Names may change before 1.0.
 - [Command line](doc/command-line.md): every command, exit codes, playing.
 - [Game player](doc/game.md): call contract, songs and sound effects.
 - [Library](doc/library.md): formatting, transforming, retargeting, emulation and verification.
-- [Authoring commands](doc/authoring.md): format, diff, merge and assembler includes.
+- [Authoring commands](doc/authoring.md): format, diff, merge and assembler includes. [Tracker diff and build checks](doc/tracker-diff-and-check.md) covers comparing tracker files and enforcing byte or cycle limits.
 - [Conversion](doc/interchange.md): MIDI, MusicXML and tracker formats.
 - [Analysis](doc/analysis.md) and [preservation bundles](doc/preservation.md).
 - [HVSC tools](doc/hvsc.md): SID headers, song lengths and STIL.

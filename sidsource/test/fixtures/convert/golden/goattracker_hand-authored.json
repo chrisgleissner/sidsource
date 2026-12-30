@@ -174,22 +174,7 @@
     "outputUnmatched": 0
    }
   },
-  "losses": [
-   {
-    "stage": "write",
-    "code": "hard-restart.approximated",
-    "severity": "info",
-    "count": 1,
-    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0F00 or gt2reloc -A0F00."
-   },
-   {
-    "stage": "write",
-    "code": "volume.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
-   }
-  ]
+  "losses": []
  },
  "goattracker:hand-authored -> furnace": {
   "ok": true,
@@ -352,7 +337,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -413,7 +398,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -429,18 +414,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.464,
-    "compared": 358
+    "agreement": 1,
+    "compared": 166
    },
    "pulse": {
-    "agreement": 0.489,
-    "compared": 184
+    "agreement": 1,
+    "compared": 88
    },
    "cutoff": {
     "agreement": null,
     "compared": 0
    },
-   "calls": 358,
+   "calls": 166,
    "notes": {
     "matched": 8,
     "referenceUnmatched": 0,
@@ -450,10 +435,19 @@
   "losses": [
    {
     "stage": "write",
-    "code": "expression.dropped",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 1,
+    "where": "copyright",
+    "message": "copyright: the copyright has no field in the target."
+   },
+   {
+    "stage": "write",
+    "code": "warning",
     "severity": "approx",
     "count": 1,
-    "message": "Note velocities (2 distinct values) are not exported; the module plays at full volume."
+    "where": "pattern 0",
+    "message": "pattern 0: a release of the gate takes effect later, by the gate lead."
    }
   ]
  }

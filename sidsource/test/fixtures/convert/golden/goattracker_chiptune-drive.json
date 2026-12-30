@@ -173,22 +173,7 @@
     "outputUnmatched": 0
    }
   },
-  "losses": [
-   {
-    "stage": "write",
-    "code": "hard-restart.approximated",
-    "severity": "info",
-    "count": 1,
-    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0F00 or gt2reloc -A0F00."
-   },
-   {
-    "stage": "write",
-    "code": "volume.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
-   }
-  ]
+  "losses": []
  },
  "goattracker:chiptune-drive -> furnace": {
   "ok": true,
@@ -313,7 +298,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.995,
     "compared": 1303
    },
    "pulse": {
@@ -351,7 +336,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -367,7 +352,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.995,
     "compared": 1303
    },
    "pulse": {
@@ -412,7 +397,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -449,17 +434,19 @@
   "losses": [
    {
     "stage": "write",
-    "code": "tempo.quantised",
+    "code": "metadata.dropped",
     "severity": "approx",
-    "count": 1,
-    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
+    "count": 4,
+    "where": "instrument 1,instrument 5,instrument 6,instrument 8",
+    "message": "instrument 1: the name is cut to 8 characters. | instrument 5: the name is cut to 8 characters. | instrument 6: the name is cut to 8 characters. | instrument 8: the name is cut to 8 characters."
    },
    {
     "stage": "write",
-    "code": "expression.dropped",
+    "code": "warning",
     "severity": "approx",
-    "count": 1,
-    "message": "Note velocities (5 distinct values) are not exported; the module plays at full volume."
+    "count": 6,
+    "where": "pattern 1,pattern 2,pattern 5,pattern 6,pattern 7,pattern 8",
+    "message": "pattern 1: a release of the gate takes effect later, by the gate lead. | pattern 2: a release of the gate takes effect later, by the gate lead. | pattern 5: a release of the gate takes effect later, by the gate lead. | pattern 6: a release of the gate takes effect later, by the gate lead. | pattern 7: a release of the gate takes effect later, by the gate lead. | pattern 8: a release of the gate takes effect later, by the gate lead."
    }
   ]
  }

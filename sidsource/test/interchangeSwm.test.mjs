@@ -356,3 +356,51 @@ test("CPU time: a 100-pattern module (13.6 KB, 15,000 notes) reads, converts and
   assert.ok(read.ms < 500 && write.ms < 500 && imp.ms < 8000 && exp.ms < 8000);
   bytes = undefined;
 });
+
+test("hard_restart.test is read from a first-frame waveform with TEST, not from the instrument's test switch alone", () => {
+  const module = (waveform) => {
+    const instrument = instrumentBytes({ name: "A" });
+    const data = Uint8Array.from(instrument.data);
+    data[0] = 0x0a; data[15] = waveform;
+    return buildSwm({ seqs: [[1, 0xff, 0], [0xfe], [0xfe]], patterns: [P1], instruments: [{ ...instrument, data }] });
+  };
+  const restart = (waveform) => Object.values(yaml.parse(importSwm(module(waveform)).yaml).instruments)[0].hard_restart;
+  assert.equal(restart(0x09).test, true);
+  assert.equal(restart(0x01).test, undefined);
+});
+
+test("export does not pad a song to the pattern length, so it loops where the score loops", () => {
+  const doc = parseSidSource(yaml.stringify({
+    sidwave: 1.7, title: "Short", tempo: 125.3114,
+    instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
+    voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C4 E4 G4 E4" } } }],
+    timeline: [{ section: "one", bars: 1, layers: { v1: "a" } }],
+  }));
+  const result = exportSwm(doc);
+  assert.ok(result.report.rows < 32, String(result.report.rows));
+  for (const pattern of parseSwm(result.bytes).patterns) assert.equal(pattern.length, result.report.rows);
+});
+
+test("export writes the hard restart envelope of the score, and the editor's default when it is zero", () => {
+  const registers = (adsr) => {
+    const score = { sidwave: 1.7, title: "Restart", tempo: 125.3114, instruments: { a: { waveform: "saw", adsr: [0, 4, 8, 3], ...(adsr ? { hard_restart: { adsr } } : {}) } },
+      voices: [{ id: 1, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: "C4 C4 C4 C4" } } }],
+      timeline: [{ section: "one", bars: 1, layers: { v1: "p" } }] };
+    return [...parseSwm(exportSwm(parseSidSource(yaml.stringify(score))).bytes).instruments[0].data.slice(1, 3)];
+  };
+  assert.deepEqual(registers([1, 2, 3, 4]), [0x12, 0x34]);
+  assert.deepEqual(registers(), [0x0f, 0x00]);
+});
+
+test("a filter sweep step of SID-Wizard adds to the 11-bit cutoff, in both directions", () => {
+  const score = { sidwave: 1.7, title: "Sweep", tempo: 125.3114,
+    instruments: { a: { waveform: "saw", adsr: [0, 4, 8, 3], filtertable: { steps: [{ cutoff: 256, resonance: 8, type: "lowpass", frames: 1 }, { add: 32, frames: 20 }] } } },
+    voices: [{ id: 1, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: "C4 C4 C4 C4" } } }],
+    timeline: [{ section: "one", bars: 1, layers: { v1: "p" } }] };
+  const bytes = exportSwm(parseSidSource(yaml.stringify(score))).bytes;
+  const sweep = instrumentTables(parseSwm(bytes).instruments[0].data, "a").filter[1];
+  // 20 calls of 32 units are 19 adds and the call that advances: 34 a call.
+  assert.equal(sweep.b, 34);
+  const step = Object.values(yaml.parse(importSwm(bytes).yaml).instruments)[0].filtertable.steps[1];
+  assert.equal(step.add, 34);
+});

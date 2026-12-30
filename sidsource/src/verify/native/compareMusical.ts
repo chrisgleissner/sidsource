@@ -66,6 +66,36 @@ function restartCalls(run: Execution, sids: number, end: number, window: Restart
   return marked;
 }
 
+/** What is exempt until when (V26). Calls are numbered like those of the reference. */
+type Idle = {
+  /** For each voice the first call with a gate-on in either execution; `Infinity` for a voice that is never gated. */
+  voice: number[];
+  /** For each SID, the calls before this one do not compare filter mode, voice 3 off and volume; 0 when every call does. */
+  volume: number[];
+};
+
+function idleCalls(pair: RunPair, sids: number, end: number): Idle {
+  const voice = new Array<number>(sids * 3).fill(Infinity);
+  const sides = ([[pair.reference, 0], [pair.candidate, pair.alignment]] as const).map(([run, shift]) => {
+    const state = new Uint8Array(sids * SID_REGISTERS);
+    /** For each SID the calls of the first two changes of $D418. */
+    const changes = Array.from({ length: sids }, (): number[] => []);
+    const last = run.loop ? end + shift : Math.min(run.calls, end + shift);
+    for (let n = 0; n <= last; n++) {
+      const call = n === 0 ? 0 : n - shift;
+      const { gateOn, volume } = play(run, n, state);
+      gateOn.forEach((on, v) => { if (on) voice[v] = Math.min(voice[v]!, call); });
+      volume.forEach((values, sid) => { if (changes[sid]!.length < 2) changes[sid]!.push(...values.slice(0, 2).map(() => call)); });
+    }
+    return changes;
+  });
+  const volume = Array.from({ length: sids }, (_, sid) => {
+    const gated = Math.min(...voice.slice(sid * 3, sid * 3 + 3));
+    return sides.some((changes) => changes[sid]!.length > 1 && changes[sid]![1]! < gated) ? 0 : gated;
+  });
+  return { voice, volume };
+}
+
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 function frequencyAgrees(a: number, b: number): boolean {
@@ -73,15 +103,19 @@ function frequencyAgrees(a: number, b: number): boolean {
   return a > 0 && b > 0 && Math.abs(1200 * Math.log2(b / a)) <= TOLERANCES.cents;
 }
 
-type Subtune = { compared: number; restartDifferences: number; divergence?: Divergence };
+type Subtune = { compared: number; restartDifferences: number; idleDifferences: number; divergence?: Divergence };
 
 function compareSubtune(pair: RunPair, horizon: Horizon, options: MusicalOptions): Subtune {
   const { reference, candidate, alignment } = pair;
   const sids = sidCount(pair), voices = sids * 3;
   const a = new Uint8Array(sids * SID_REGISTERS), b = new Uint8Array(a.length);
-  const result: Subtune = { compared: 0, restartDifferences: 0 };
-  const windowA = restartCalls(reference, sids, horizon.calls, options.restartWindows?.reference, pair.index);
-  const windowB = restartCalls(candidate, sids, horizon.calls + alignment, options.restartWindows?.candidate, pair.index);
+  const result: Subtune = { compared: 0, restartDifferences: 0, idleDifferences: 0 };
+  const idle = idleCalls(pair, sids, horizon.calls);
+  // A voice that is first gated late in a loop is compared from then on. The calls before it repeat after one period of
+  // both loops, so the range reaches one such period from the last first gate-on (V41).
+  const end = horizon.complete ? Math.max(horizon.calls, ...idle.voice.filter(Number.isFinite).map((call) => call + horizon.loopCalls! - 1)) : horizon.calls;
+  const windowA = restartCalls(reference, sids, end, options.restartWindows?.reference, pair.index);
+  const windowB = restartCalls(candidate, sids, end + alignment, options.restartWindows?.candidate, pair.index);
   play(reference, 0, a);
   play(candidate, 0, b);
   result.divergence = leadInGate(pair, "reference", 0, a) ?? leadInGate(pair, "candidate", 0, b);
@@ -104,7 +138,7 @@ function compareSubtune(pair: RunPair, horizon: Horizon, options: MusicalOptions
     if (result.divergence) return result;
   }
 
-  for (let call = Math.max(1, 1 - alignment); call <= horizon.calls; call++) {
+  for (let call = Math.max(1, 1 - alignment); call <= end; call++) {
     const x = play(reference, call, a), y = play(candidate, call + alignment, b);
     let found: Divergence | undefined;
     const fail = (sid: number, register: number, expected: number, observed: number) => {
@@ -117,12 +151,22 @@ function compareSubtune(pair: RunPair, horizon: Horizon, options: MusicalOptions
     };
     for (let sid = 0; sid < sids; sid++) {
       const base = sid * SID_REGISTERS;
+      // A voice is exempt while it is idle and neither syncs nor ring modulates a voice that is compared (V26).
+      const compared = [0, 1, 2].map((v) => call >= idle.voice[sid * 3 + v]!);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let v = 0; v < 3; v++) {
+          const next = base + ((v + 1) % 3) * 7 + 4;
+          if (compared[(v + 1) % 3] && (a[next]! | b[next]!) & 6) compared[v] = true;
+        }
+      }
+      const skip = (differs: boolean) => { if (differs) result.idleDifferences++; };
       for (let v = 0; v < 3; v++) {
         const voice = sid * 3 + v, r = base + v * 7;
         const p = a[r + 4]!, q = b[r + 4]!;
         const restart = windowA[call * voices + voice] === 1 && windowB[(call + alignment) * voices + voice] === 1 && !((p | q) & 1);
         const excusable = (register: number, expected: number, observed: number) => {
-          if (restart) result.restartDifferences++;
+          if (!compared[v]) result.idleDifferences++;
+          else if (restart) result.restartDifferences++;
           else fail(sid, register, expected, observed);
         };
         result.compared++;
@@ -143,8 +187,15 @@ function compareSubtune(pair: RunPair, horizon: Horizon, options: MusicalOptions
         if ((tx.length > 1 || ty.length > 1) && !same(tx, ty)) excusable(v * 7 + 4, p, q);
       }
       const cutoff = (s: Uint8Array) => (s[base + 21]! & 7) | (s[base + 22]! << 3);
-      if ((a[base + 23]! | b[base + 23]!) & 7 && Math.abs(cutoff(a) - cutoff(b)) > TOLERANCES.cutoff) fail(sid, 22, cutoff(a), cutoff(b));
-      for (const reg of [23, 24]) if (a[base + reg] !== b[base + reg]) fail(sid, reg, a[base + reg]!, b[base + reg]!);
+      const routed = ((a[base + 23]! | b[base + 23]!) & 7) !== 0;
+      if (routed && Math.abs(cutoff(a) - cutoff(b)) > TOLERANCES.cutoff) fail(sid, 22, cutoff(a), cutoff(b));
+      // Resonance with a routed voice, the routing bits of the compared voices, and that of the external input.
+      const p = a[base + 23]!, q = b[base + 23]!;
+      const mask = compared.reduce((bits, on, v) => (on ? bits | (1 << v) : bits), (routed ? 0xf0 : 0) | 8);
+      if ((p ^ q) & mask) fail(sid, 23, p, q);
+      else skip(p !== q);
+      if (call < idle.volume[sid]!) skip(a[base + 24] !== b[base + 24]);
+      else if (a[base + 24] !== b[base + 24]) fail(sid, 24, a[base + 24]!, b[base + 24]!);
       const vx = x.volume[sid]!, vy = y.volume[sid]!;
       if ((vx.length > 1 || vy.length > 1) && !same(vx, vy)) fail(sid, 24, a[base + 24]!, b[base + 24]!);
     }
@@ -157,7 +208,7 @@ function compareSubtune(pair: RunPair, horizon: Horizon, options: MusicalOptions
 }
 
 export function compareMusical(pairs: readonly SubtunePair[], options: MusicalOptions = {}): MusicalResult {
-  const result: MusicalResult = { status: "INCONCLUSIVE", compared: 0, restartDifferences: 0, tolerances: { ...TOLERANCES }, subtunes: [] };
+  const result: MusicalResult = { status: "INCONCLUSIVE", compared: 0, restartDifferences: 0, idleDifferences: 0, tolerances: { ...TOLERANCES }, subtunes: [] };
   let reason: InconclusiveReason | undefined, message: string | undefined, clockMismatch = false;
   for (const input of pairs) {
     const gate = inspectPair(input);
@@ -177,6 +228,7 @@ export function compareMusical(pairs: readonly SubtunePair[], options: MusicalOp
     const sub = compareSubtune(gate.pair, horizon, options);
     result.compared += sub.compared;
     result.restartDifferences += sub.restartDifferences;
+    result.idleDifferences += sub.idleDifferences;
     result.firstDivergence ??= sub.divergence;
   }
   if (clockMismatch) {

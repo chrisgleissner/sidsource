@@ -153,6 +153,8 @@ jobs:
             test/nativeAdapterImports.test.mjs \
             test/verifyConversionMutations.test.mjs \
             test/convertLosslessNative.test.mjs \
+            test/interchangeCorpus.test.mjs \
+            test/interchangeGenerated.test.mjs \
             test/differentialTools.test.mjs 2>&1 | tee "$RUNNER_TEMP/differential.log"
           # Nine skips are expected when local HVSC/CGSC copies are absent: one JCH test and eight CGSC tests.
           # All player/tool differential tests remain strict through SIDSOURCE_DIFFERENTIAL=1.

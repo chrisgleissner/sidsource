@@ -10,6 +10,7 @@ import { importCheeseCutter } from "../cheesecutterImport.js";
 import { driverTemplate, exportCheeseCutter } from "../cheesecutterExport.js";
 import type { FormatDefinition } from "../formatTypes.js";
 import { lossesFromText } from "../loss.js";
+import { readCheeseCutterProject, writeCheeseCutterProject } from "../project/cheesecutter.js";
 import { warningLosses } from "../builtinFormats.js";
 
 export const CHEESECUTTER: FormatDefinition = {
@@ -17,7 +18,7 @@ export const CHEESECUTTER: FormatDefinition = {
   magic: (bytes) => (bytes.length > 3 && bytes[0] === 0x43 && bytes[1] === 0x43 && bytes[2] === 0x32 ? 1 : 0),
   detection: "the magic CC2 followed by a zlib stream",
   caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "none", drumHits: false, loop: true, metadata: true },
-  lossSummary: "write needs --driver (a .ct file or the player binary); up to three voices, or six with a driver of the stereo editor (2.9-2SID); no drums or glides",
+  lossSummary: "write needs --driver (a .ct file or the player binary) unless the source is a .ct file, which keeps its player and whole project; otherwise up to three voices, or six with a driver of the stereo editor (2.9-2SID); no drums or glides",
   driverVoices: (driver) => {
     // The writer reports a driver that is not usable.
     try { return isStereoCt(driverTemplate(driver).song) ? 6 : 3; } catch { return undefined; }
@@ -38,6 +39,8 @@ export const CHEESECUTTER: FormatDefinition = {
     const { bytes, losses, warnings, ...report } = result;
     return { bytes, losses: [...lossesFromText("write", losses), ...warningLosses("write", warnings)], report };
   },
+  readProject: (bytes) => readCheeseCutterProject(bytes),
+  writeProject: writeCheeseCutterProject,
   describe: (bytes) => {
     try { const s = parseCheeseCutter(bytes); return { version: s.version, subtunes: ctSongCount(s), ...(isStereoCt(s) ? { sids: 2 } : {}) }; } catch (error) {
       throw new InterchangeUsageError(`not a valid CheeseCutter song: ${(error as Error).message}`);

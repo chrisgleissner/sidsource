@@ -184,18 +184,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.755,
-    "compared": 2764
+    "agreement": 0.775,
+    "compared": 2773
    },
    "pulse": {
-    "agreement": 0.839,
-    "compared": 1760
+    "agreement": 0.99,
+    "compared": 1769
    },
    "cutoff": {
     "agreement": 0.958,
     "compared": 306
    },
-   "calls": 2764,
+   "calls": 2773,
    "notes": {
     "matched": 82,
     "referenceUnmatched": 36,
@@ -203,13 +203,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "write",
-    "code": "glide.dropped",
-    "severity": "lost",
-    "count": 18,
-    "message": "18 glides and portamento notes are exported as plain notes."
-   },
    {
     "stage": "write",
     "code": "timing.multispeed",
@@ -230,6 +223,13 @@
     "severity": "approx",
     "count": 1,
     "message": "A vibrato of ±0.319481 semitones at 5.87397 Hz plays as ±0.313 semitones at 5.01 Hz (GoatTracker vibrato turns after a whole number of calls and moves by a power-of-two fraction of a semitone)."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Glides, portamento and pitch slides are exported as portamento commands over whole rows."
    },
    {
     "stage": "write",
@@ -506,7 +506,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",

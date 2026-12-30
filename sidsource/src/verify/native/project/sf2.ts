@@ -49,7 +49,8 @@ export function readSf2Project(bytes: Uint8Array): Project {
     const u16 = () => u8() | (u8() << 8);
     const string = () => {
       let out = "";
-      for (let c = u8(); c !== 0; c = u8()) out += String.fromCharCode(c);
+      // Screen codes of the mixed-case character set: 1 to 26 are the lower-case letters, the rest used here is ASCII.
+      for (let c = u8(); c !== 0; c = u8()) out += String.fromCharCode(c <= 26 ? c + 0x60 : c);
       return out;
     };
     if (id === 1) {

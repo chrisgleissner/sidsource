@@ -285,6 +285,9 @@ test("a chain gives the same bytes as the two-step import then export", { timeou
     for (const target of WRITABLE_FORMATS) {
       if (target === "sid" && input.format === "sid") continue;
       if (raised && (target === "sid" || target === "prg")) continue;
+      // Project conversions keep tracker data outside the score. The project tests check those paths.
+      if (target === input.format && ["goattracker", "sidwizard", "cheesecutter", "sf2"].includes(target)) continue;
+      if ([input.format, target].sort().join() === "goattracker,sidwizard") continue;
       if (ENGINE_TARGETS.includes(target) || !results.has(caseKey(input, target))) continue; // engine targets are not part of the identity check
       const direct = results.get(caseKey(input, target)).result?.output;
       const ok = direct !== undefined;

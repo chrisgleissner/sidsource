@@ -6,7 +6,7 @@ import { BASE, C4, instrument, pattern, sng } from "./helpers/projectKit.mjs";
 import { gts, VERSIONS } from "./helpers/gtFixtures.mjs";
 import { buildSwm, instrumentBytes, P1, P2, HAND, HAND_SWS } from "./helpers/swmKit.mjs";
 import { ctFile, smallSong, structureSong } from "./helpers/ctFixtures.mjs";
-import { smallSf2, structureSf2, tempoSf2 } from "./helpers/sf2Fixtures.mjs";
+import { sf2File, smallSf2, structureSf2, tempoSf2 } from "./helpers/sf2Fixtures.mjs";
 import { FORBIDDEN_FOR_ADAPTERS, importGraph } from "./helpers/importGraph.mjs";
 
 const gt = (song) => ({ format: "goattracker", bytes: sng(song) });
@@ -222,4 +222,15 @@ test("binary passes only when converting back gives the source bytes", async () 
   const error = await compareBinary(source, output, () => { throw new Error("no exporter"); });
   assert.equal(error.status, "INCONCLUSIVE");
   assert.equal(error.reason, "player-failed");
+});
+
+test("SID Factory II table names are read from screen codes", () => {
+  // The drivers store lower-case letters as the screen codes 1 to 26.
+  const ascii = sf2File({ tracks: [[[0xa0, 0]]], sequences: { 0: [0xa0, 0x30] }, wave: { 0: [0x41, 0x00], 1: [0x7f, 0x00] } });
+  const screen = Buffer.from(ascii);
+  const at = screen.indexOf("Wave\0");
+  screen.set([0x57, 0x01, 0x16, 0x05], at);
+  const result = compareProject({ format: "sf2", bytes: ascii }, { format: "sf2", bytes: screen });
+  // The bytes of the name belong to the driver, which is compared as bytes.
+  assert.deepEqual(result.differences.map((d) => d.element), ["driver"]);
 });
