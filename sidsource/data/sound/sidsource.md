@@ -296,6 +296,7 @@ selects a [built-in instrument](#built-in-instruments).
 | `source_note` | note, or `+N` / `-N` | none | Drives the source channel to that pitch while the note sounds. |
 | `hard_restart` | `{ frames, adsr, test, wave, regate, start_level, late_start, attack_start }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
 | `release_start` | `at_once`, `late` | none | Since 1.8: when the release begins after the gate goes off. [Release start](#release-start). |
+| `short_step` | `{ cycles, reg }`, `{ cycles, wave }`, or `{ cycles, pulse_width }` | none | Briefly override a SID register at the start of each call. [Short instrument steps](#short-instrument-steps). |
 | `legato`, `portamento` | as in [note objects](#note-objects) | none | Defaults for the instrument's notes; a note's own value wins. |
 | `vibrato`, `slide` | as in [pattern effects](#pattern-effects) | none | Modulation of every note. |
 | `wavetable` | list of steps, or `{ use, step }` | none | [Wavetable](#wavetable). |
