@@ -13,6 +13,7 @@ import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import YAML from "yaml";
 import { formatSidSource } from "../format/sidSourceFormat.js";
 import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type RecoveredSamples, type SampleStream } from "./oscillatorSamples.js";
+import { analyzeFm, fmLossDetail, fmSummary, type FmReport, type FmSummary } from "../sidFm.js";
 import { parseSidFile, type SidFile } from "../sidFile.js";
 import { SIDSOURCE_MAX_CALL_RATE, SidSourceValidationError, parseSidSource, type WriteOrder } from "../sidsource.js";
 import { compileSidSourceBytes } from "../sidSourceOps.js";
@@ -50,6 +51,8 @@ export interface ReconstructOptions {
    * rarely matches later.
    */
   verify?: "staged" | "full";
+  /** False: do not look for a part on the FM chip. Used for imported register traces, which have no tune to run. */
+  fm?: boolean;
 }
 
 /** Seconds of the first, cheap verification trace of the recompiled score. */
@@ -106,6 +109,11 @@ export interface ReconstructReport {
   horizon: { seconds: number; cycles: number; calls: number; clock: IrClock; song: number };
   callRate: { periodCycles: number; callsPerFrame: number; callsPerFrameExact: number; irregularShare: number };
   unsupported: UnsupportedFeature[];
+  /**
+   * Present when the tune has a part on the FM chip. The score holds SID voices only, so the part is not in it: `unsupported`
+   * has an entry of kind "fm", and neither verdict below is true. The F-diff compares the SID registers only.
+   */
+  fm?: FmSummary;
   /** F-diff of the complete IRs: register state, in-call control write order, call timing. */
   fdiff: FDiffSummary;
   /** F-diff of the register state after each call only: in-call control write order is ignored. A tune that does not rewrite the control register in every call still matches here. */
@@ -163,6 +171,8 @@ export interface ReconstructResult {
   report: ReconstructReport;
   /** The PSID of the recompiled score; absent when the score did not compile. */
   compiled?: Uint8Array;
+  /** The FM part with its notes, when the tune has one. */
+  fm?: FmReport;
   timings: ReconstructTimings;
 }
 
@@ -1001,8 +1011,17 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     report.fdiffState = report.fdiff;
   }
   signal?.throwIfAborted();
+  // FM notes count their time from the call that is row 0 of the score, so that they line up with its SID notes.
+  const rowZero = original.calls[recovered.rowStart];
+  const fm = options.fm === false ? undefined : await analyzeFm(sidBytes, { engine: options.engine, song, seconds, clock, ...(rowZero ? { originCycle: rowZero.startCycle + recovered.startOffset } : {}), ...cancellation });
+  if (fm) {
+    report.fm = fmSummary(fm);
+    report.unsupported.push({ kind: "fm", detail: fmLossDetail(fm, "the score"), evidence: { registerWrites: fm.registerWrites, notes: fm.noteCount, drumHits: fm.percussionCount } });
+    report.strictExact = false;
+    report.registerStateExact = false;
+  }
   const cpu = process.cpuUsage(cpu0);
   timings.totalMs = performance.now() - t0;
   timings.totalCpuMs = (cpu.user + cpu.system) / 1000;
-  return { score: scoreText, report, ...(compiledBytes ? { compiled: compiledBytes } : {}), timings };
+  return { score: scoreText, report, ...(compiledBytes ? { compiled: compiledBytes } : {}), ...(fm ? { fm } : {}), timings };
 }

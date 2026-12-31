@@ -6,7 +6,12 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Added
 
+- SID files that use the FM chip of an SFX Sound Expander or FM-YAM: `analyze` lists the FM notes and instruments, and `render` and `play` take `--fm-chip YM3812|YM3526` (default YM3812).
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
+
+### Fixed
+
+- Tunes with an FM part are no longer read as if they had none. `reconstruct`, `convert`, `preserve`, `extract-instruments`, `isolate` and `trace` report the FM part as lost (`convert` names each FM voice); `compare`, `verify` and `replica` compare the FM register writes; `sid info`, `sid edit` and `play` name the chip. A tune that writes to the chip without the header flag is detected; `render` plays it with the chip, and `play` does when the data holds the store.
 
 ## 0.18.1 - 2026-12-29
 

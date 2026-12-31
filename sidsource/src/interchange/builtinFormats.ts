@@ -10,7 +10,8 @@ import { normalizeScoreText } from "../scoreVersionKey.js";
 import { parseSidSource } from "../sidsource.js";
 import { sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { reconstructSid, type ReconstructReport } from "../reconstruct/reconstruct.js";
-import { parseSidFile } from "../sidFile.js";
+import { fmHint, parseSidFile } from "../sidFile.js";
+import { fmVoices, type FmReport } from "../sidFm.js";
 import { compileSidSourceBytes, describeSidSource } from "../sidSourceOps.js";
 import { InterchangeUsageError } from "./errors.js";
 import { exportEvents } from "./events.js";
@@ -260,13 +261,23 @@ export const PRG: FormatDefinition = {
 };
 
 /** Losses of a reconstruct (from a PSID or from an imported trace), as structured losses of the read stage. */
-export function reconstructLosses(report: ReconstructReport, what: string): Loss[] {
+export function reconstructLosses(report: ReconstructReport, what: string, fm?: FmReport): Loss[] {
   const losses: Loss[] = [
     { stage: "read", code: "reconstruct.horizon", severity: "approx", count: report.horizon.calls, message: `Only the first ${report.horizon.seconds} s (${report.horizon.calls} player calls) of ${what} were analysed.` },
   ];
-  for (const u of report.unsupported) losses.push({ stage: "read", code: `reconstruct.${u.kind}`, severity: "lost", count: 1, message: u.detail });
+  for (const u of report.unsupported) {
+    const loss: Loss = { stage: "read", code: `reconstruct.${u.kind}`, severity: "lost", count: 1, message: u.detail };
+    const voices = u.kind === "fm" && fm ? fmVoices(fm) : [];
+    if (voices.length) {
+      loss.count = fm!.noteCount + fm!.percussionCount || voices.length;
+      loss.where = voices.map((voice) => voice.name).join(",");
+      loss.message += ` ${voices.length} FM voice${voices.length === 1 ? " is" : "s are"} lost: ${voices.map((voice) => `${voice.name} (${voice.detail})`).join(", ")}.`;
+    }
+    losses.push(loss);
+  }
   if (report.languageExtensions.length) losses.push({ stage: "read", code: "reconstruct.extensions", severity: "info", count: report.languageExtensions.length, message: `${report.languageExtensions.length} constructs of the tune have no SIDSource equivalent and were approximated.` });
-  if (!report.strictExact) {
+  // A tune with an FM part is never strictly exact; its SID part can still be without a difference.
+  if (!report.strictExact && !(report.fm && report.fdiff.equal)) {
     losses.push({ stage: "read", code: "reconstruct.fdiff", severity: "approx", count: report.fdiff.differingCalls, message: `F-diff: the recovered score differs from the tune in ${report.fdiff.differingCalls} register-class differences over ${report.fdiff.comparedCalls} compared player calls (a call can differ in several classes).` });
   }
   return losses;
@@ -295,14 +306,14 @@ export const SID: FormatDefinition = {
       throw error;
     }
     const { score, report } = recovered;
-    const losses = reconstructLosses(report, `subtune ${song}`);
+    const losses = reconstructLosses(report, `subtune ${song}`, recovered.fm);
     return { yaml: score, losses, report, approximate: true, fdiff: { equal: report.strictExact, differingCalls: report.fdiff.differingCalls, comparedCalls: report.fdiff.comparedCalls } };
   },
   write: ({ doc, song }) => {
     const { bytes, summary } = compileSidSourceBytes(doc, { format: "sid", song });
     return { bytes, losses: lossesFromText("write", summary.warnings), report: summary };
   },
-  describe: (bytes) => { const s = parseSidFile(bytes); return { magic: String.fromCharCode(...bytes.subarray(0, 4)), version: s.version, title: s.name, author: s.author, released: s.released, songs: s.songs, startSong: s.startSong, clock: s.clock, loadAddress: s.loadAddress, initAddress: s.initAddress, playAddress: s.playAddress }; },
+  describe: (bytes) => { const s = parseSidFile(bytes); return { magic: String.fromCharCode(...bytes.subarray(0, 4)), version: s.version, title: s.name, author: s.author, released: s.released, songs: s.songs, startSong: s.startSong, clock: s.clock, loadAddress: s.loadAddress, initAddress: s.initAddress, playAddress: s.playAddress, ...(fmHint(s) ? { fm: fmHint(s) } : {}) }; },
 };
 
 export const BUILTIN_FORMATS: FormatDefinition[] = [SIDSOURCE_SCORE, SID, MIDI, MUSICXML, GOATTRACKER, FURNACE, WAV, PRG, EVENTS];

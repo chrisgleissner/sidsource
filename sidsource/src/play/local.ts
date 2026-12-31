@@ -4,6 +4,7 @@
 // The local target renders in 20 ms slices. Streaming players receive slices on stdin.
 // Built-in macOS and Windows players read bounded WAV files.
 
+import { unflaggedFmOption } from "../sidFile.js";
 import { accessSync, constants, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, isAbsolute, join, resolve } from "node:path";
 import { SidSourceOperationError } from "../cliCore.js";
@@ -143,6 +144,7 @@ export interface LocalPlaybackOptions {
   skipSeconds?: number;
   sampleRate?: number;
   model?: "6581" | "8580";
+  fmChip?: "YM3812" | "YM3526";
   clock?: SidClock;
   engine: SidEngine;
   player: AudioPlayer;
@@ -190,7 +192,7 @@ export function startLocalPlayback(options: LocalPlaybackOptions): Playback {
       await engine.render({
         sid: options.sid, seconds: total, maxSeconds: total, sampleRate, channels: 1, signal: abort.signal,
         ...(options.song === undefined ? {} : { song: options.song }),
-        ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}),
+        ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}), ...(options.fmChip ? { oplModel: options.fmChip } : {}), ...unflaggedFmOption(options.sid),
         onSamples: async (samples) => {
           const from = Math.min(skip, samples.length);
           skip -= from;
@@ -285,7 +287,7 @@ function startFilePlayback(options: LocalPlaybackOptions, args: NonNullable<Audi
       await engine.render({
         sid: options.sid, seconds: total, maxSeconds: total, sampleRate, channels: 1, signal: abort.signal,
         ...(options.song === undefined ? {} : { song: options.song }),
-        ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}),
+        ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}), ...(options.fmChip ? { oplModel: options.fmChip } : {}), ...unflaggedFmOption(options.sid),
         onSamples: async (slice) => {
           const from = Math.min(skip, slice.length);
           skip -= from;

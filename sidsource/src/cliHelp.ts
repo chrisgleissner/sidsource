@@ -173,6 +173,7 @@ stereo. --stems writes the mix, one file per voice and a manifest (default <name
   --rate <hz>             Also --sample-rate (default 48000).
   --engine residfp|sidlite    Also --emulation (default residfp).
   --channels 1|2
+  --fm-chip YM3812|YM3526 FM chip of a .sid that uses an SFX Sound Expander or FM-YAM (default YM3812).
   --force                 Overwrite stems.
   --no-sampler            SID voices only.
   --sampler-gain <dB>     Added to the calibrated sampler level (default 0).

@@ -7,7 +7,7 @@
 import { extname } from "node:path";
 import { SidSourceOperationError, UsageError, withFile } from "../cliCore.js";
 import type { SidClock, SidEmulation, SidEngine } from "../engine/types.js";
-import { parseSidFile } from "../sidFile.js";
+import { fmHint, parseSidFile } from "../sidFile.js";
 import { parseSidSource, SidSourceValidationError, type ParsedSidSource } from "../sidsource.js";
 import { compileSidSourceToPrg, compileSidSourceToSid, planSidSourceSidExport, type CompileResult } from "../sidSourceCompiler.js";
 import type { SidSourceReadOptions } from "../sidSourcePcm.js";
@@ -124,6 +124,11 @@ export function buildPlayTune(source: PlaySource, options: TuneOptions): PlayTun
     if (options.song !== undefined && options.song > file.songs) throw new SidSourceOperationError("input", `--song ${options.song}: the file has ${file.songs} song${file.songs === 1 ? "" : "s"} (1 is the first)`);
     const notes = [...source.notes];
     if (file.magic === "RSID" && options.target === "local") notes.push("an RSID tune may need C64 ROMs, which the local engine does not have; if it stays silent, use --target vice");
+    if (fmHint(file)) {
+      notes.push(options.target === "local"
+        ? "the tune uses the FM chip of an SFX Sound Expander or FM-YAM at $DF00, which the local engine plays"
+        : "the tune uses the FM chip of an SFX Sound Expander or FM-YAM at $DF00; without that hardware only the SID part sounds");
+    }
     return {
       title: file.name, sid: source.bytes, ...(options.song === undefined ? {} : { song: options.song }), skipSeconds: 0, startBar: 1, loop: true,
       ...(file.clock === "PAL" || file.clock === "NTSC" ? { clock: file.clock as SidClock } : {}),

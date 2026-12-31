@@ -364,6 +364,34 @@ function flagsWord(f: Fields): number {
   return w;
 }
 
+// ---- FM chip ----------------------------------------------------------------------------
+
+/** A SID already lies on the ports of the FM chip ($DF40 and $DF50), so writes there are not for an FM chip. */
+export const sidOnFmPorts = (file: Pick<SidFile, "sidAddresses">): boolean => file.sidAddresses.some((address) => address + 0x1f >= 0xdf40 && address <= 0xdf5f);
+
+/**
+ * A store with an absolute address to the FM data register $DF50 (STA, STX, STY, and STA indexed) in the C64 data. A hint
+ * for a tune that uses the chip without the header flag; a packed or relocating player does not show it.
+ */
+export function fmStoresInImage(file: Pick<SidFile, "payload">): boolean {
+  const data = file.payload;
+  for (let i = 0; i + 2 < data.length; i++) {
+    if (data[i + 1] === 0x50 && data[i + 2] === 0xdf && [0x8d, 0x8e, 0x8c, 0x9d, 0x99].includes(data[i]!)) return true;
+  }
+  return false;
+}
+
+/** Whether the header or the data shows that the tune uses the FM chip of an SFX Sound Expander or FM-YAM. */
+export function fmHint(file: Pick<SidFile, "v5" | "sidAddresses" | "payload">): "flag" | "stores" | undefined {
+  if (file.v5?.fmOpl) return "flag";
+  return !sidOnFmPorts(file) && fmStoresInImage(file) ? "stores" : undefined;
+}
+
+/** Render option for a tune whose data writes to the FM chip and whose header does not ask for it. */
+export function unflaggedFmOption(sid: Uint8Array): { forceOpl?: true } {
+  try { return fmHint(parseSidFile(sid)) === "stores" ? { forceOpl: true } : {}; } catch { return {}; }
+}
+
 // ---- parse -----------------------------------------------------------------------------
 export function parseSidFile(bytes: Uint8Array, options: ParseOptions = {}): SidFile {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;

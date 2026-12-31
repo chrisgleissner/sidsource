@@ -163,6 +163,8 @@ function emit(io: CliIo, options: Options, command: string, ok: boolean, result:
   io.out(options.json ? `${JSON.stringify(envelope(command, ok, { result }), null, 2)}\n` : text);
 }
 
+const lostLines = (losses: Array<{ message: string }> | undefined): string => losses?.map((entry) => `lost: ${entry.message}\n`).join("") ?? "";
+
 async function analyzeCommand(io: CliIo, options: Options): Promise<number> {
   reject(options, "analyze", [["output", "-o"], ["force", "--force"], ["format", "--format"]]);
   const file = one(options, "analyze");
@@ -211,7 +213,7 @@ async function isolateCommand(io: CliIo, options: Options): Promise<number> {
   });
   if (outPath === undefined) io.outBytes(result.wav); else writeFile(io, outPath, result.wav, [file], options.force);
   const { wav, ...summary } = result;
-  const line = `${outPath ?? "standard output"}: voice ${result.voice} ${result.mode === "solo" ? "alone" : "muted"}, ${result.horizon.seconds} s, method ${result.method}, ${result.coupling.nonAdditive ? `non-additive (${result.coupling.reasons.join("; ")})` : "additive"}, reconstruction ${result.reconstructionStrictExact ? "strictly exact" : "not strictly exact"}\n`;
+  const line = `${outPath ?? "standard output"}: voice ${result.voice} ${result.mode === "solo" ? "alone" : "muted"}, ${result.horizon.seconds} s, method ${result.method}, ${result.coupling.nonAdditive ? `non-additive (${result.coupling.reasons.join("; ")})` : "additive"}, reconstruction ${result.reconstructionStrictExact ? "strictly exact" : "not strictly exact"}\n${lostLines(result.losses)}`;
   const text = options.json ? `${JSON.stringify(envelope("isolate", true, { result: { file, output: outPath ?? null, bytes: wav.length, ...summary } }), null, 2)}\n` : line;
   if (toStdout) io.err(text); else io.out(text);
   return EXIT_OK;
@@ -282,8 +284,8 @@ async function extractCommand(io: CliIo, options: Options): Promise<number> {
   const toStdout = options.output === undefined || options.output === "-";
   const outPath = toStdout ? undefined : resolve(io.cwd, options.output!);
   if (outPath) writeFile(io, outPath, result.library, [file], options.force);
-  const summary = { file, output: outPath ?? null, libraryName: result.libraryName, instruments: result.instruments.map((i) => ({ name: i.name, usedByVoices: i.usedByVoices, patternEntries: i.patternEntries, programs: i.programs })), external: result.external, provenance: result.provenance };
-  const line = `${outPath ?? "standard output"}: ${result.instruments.length} instrument${result.instruments.length === 1 ? "" : "s"} in library ${result.libraryName}${result.external.length ? `; not copied (not defined in the score): ${result.external.join(", ")}` : ""}\n`;
+  const summary = { file, output: outPath ?? null, libraryName: result.libraryName, instruments: result.instruments.map((i) => ({ name: i.name, usedByVoices: i.usedByVoices, patternEntries: i.patternEntries, programs: i.programs })), external: result.external, provenance: result.provenance, ...(result.losses ? { losses: result.losses } : {}) };
+  const line = `${outPath ?? "standard output"}: ${result.instruments.length} instrument${result.instruments.length === 1 ? "" : "s"} in library ${result.libraryName}${result.external.length ? `; not copied (not defined in the score): ${result.external.join(", ")}` : ""}\n${lostLines(result.losses)}`;
   if (options.json) {
     if (toStdout) throw new UsageError("extract-instruments --json needs -o <file>; without it the library itself is written to standard output");
     io.out(`${JSON.stringify(envelope("extract-instruments", true, { result: summary }), null, 2)}\n`);
