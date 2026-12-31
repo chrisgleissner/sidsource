@@ -15,7 +15,7 @@ import { psidClock, type SidClock, type SidEngine, type SystemRoms, type TraceRe
 import { WHOLE_TUNE_RECORDS } from "./engine/types.js";
 import { irOfTrace } from "./reconstruct/reconstruct.js";
 import { leadingCalls } from "./reconstruct/recover.js";
-import { fmStoresInImage, parseSidFile, sidOnFmPorts } from "./sidFile.js";
+import { fmStoresInImage, parseSidFile, sidOnFmPorts, fmHint } from "./sidFile.js";
 
 export type FmChip = "YM3812" | "YM3526";
 export const DEFAULT_FM_CHIP: FmChip = "YM3812";
@@ -377,6 +377,19 @@ export function decodeFm(capture: FmCapture, chip: FmChip = DEFAULT_FM_CHIP): Pi
  */
 export async function analyzeFm(bytes: Uint8Array, options: FmOptions & { chip?: FmChip }): Promise<FmReport | undefined> {
   return (await readFm(bytes, options))?.report;
+}
+
+/** Longest run that looks for a write of an unflagged tune before it is played. */
+const PLAY_CHECK_SECONDS = 30;
+
+/**
+ * Render option that adds the FM chip for a tune whose header does not ask for it. Only a run that shows a write adds it;
+ * the run is made for a tune whose data holds a store to $DF50.
+ */
+export async function unflaggedFmOption(bytes: Uint8Array, options: FmOptions): Promise<{ forceOpl?: true }> {
+  if (fmHint(parseSidFile(bytes)) !== "stores") return {};
+  const report = await analyzeFm(bytes, { ...options, seconds: Math.min(options.seconds, PLAY_CHECK_SECONDS) });
+  return report ? { forceOpl: true } : {};
 }
 
 async function readFm(bytes: Uint8Array, options: FmOptions & { chip?: FmChip }): Promise<{ report: FmReport; capture?: FmCapture } | undefined> {

@@ -66,9 +66,9 @@ For a score, techniques are read from the instrument definitions that voices use
 
 ## Tunes that use the FM chip
 
-A SID file can use the Yamaha FM chip of an SFX Sound Expander or FM-YAM cartridge (YM3526 or YM3812, address register $DF40, data register $DF50). A version 5 header says so with flag bit 11; some older files write to the chip without a flag. SIDSource scores and the SIDSource language hold SID voices only.
+A SID file can use the Yamaha FM chip of an SFX Sound Expander or FM-YAM cartridge (YM3526 or YM3812, address register $DF40, data register $DF50). A version 5 header says so with flag bit 11. SIDSource scores and the SIDSource language hold SID voices only.
 
-**Detection.** A tune with the flag always has an FM part. A tune without it has one when it writes to the data register: the writes are looked for in the first 5 seconds, and over the whole horizon when the C64 data holds a store to $DF50. A tune without the flag that starts to use the chip later and does not hold such a store is not detected. `sid info` does not run the tune, so it uses the flag and the store only. `play --target local` adds the chip for an unflagged tune only when the data holds the store.
+**Detection.** A tune with the flag always has an FM part. A tune without it has one when it writes to the data register: the writes are looked for in the first 5 seconds, and over the whole horizon when the C64 data holds a store to $DF50. A tune without the flag that starts to use the chip later and does not hold such a store is not detected. `sid info`, `sid edit` and `play` do not judge an unflagged tune by the store: the bytes can be other data, so they say "may use". `play --target local` adds the chip only after a run of at most 30 s shows a write, and runs that check only when the data holds the store.
 
 **Capture.** The engine reports SID writes only. SIDSource renders a copy of the tune whose header places one more SID at $DF40, and reads the two ports of the FM chip from the trace of that SID. The copy does not have the FM chip, so a tune whose writes depend on the chip's timers or status register can write other values there than it does on hardware. A tune with three or more SIDs keeps the first two in the copy.
 

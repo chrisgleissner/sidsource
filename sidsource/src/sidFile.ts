@@ -381,15 +381,13 @@ export function fmStoresInImage(file: Pick<SidFile, "payload">): boolean {
   return false;
 }
 
-/** Whether the header or the data shows that the tune uses the FM chip of an SFX Sound Expander or FM-YAM. */
+/**
+ * What the file alone says about the FM chip. "flag": the header asks for it. "stores": the data holds the bytes of a
+ * store to $DF50, which can also be other data, so only a run shows whether the tune writes to the chip.
+ */
 export function fmHint(file: Pick<SidFile, "v5" | "sidAddresses" | "payload">): "flag" | "stores" | undefined {
   if (file.v5?.fmOpl) return "flag";
   return !sidOnFmPorts(file) && fmStoresInImage(file) ? "stores" : undefined;
-}
-
-/** Render option for a tune whose data writes to the FM chip and whose header does not ask for it. */
-export function unflaggedFmOption(sid: Uint8Array): { forceOpl?: true } {
-  try { return fmHint(parseSidFile(sid)) === "stores" ? { forceOpl: true } : {}; } catch { return {}; }
 }
 
 // ---- parse -----------------------------------------------------------------------------

@@ -400,7 +400,8 @@ export function editSidHeader(bytes: Uint8Array, fields: SidEditFields, options:
     if (error instanceof SidFileError) throw new SidFileError(error.code, `the edit would produce an invalid file: ${error.message}${hintFor(error)}`);
     throw error;
   }
-  if (fmHint(after)) warnings.push("the tune uses the FM chip of an SFX Sound Expander or FM-YAM; the edit keeps its data and, in version 5, its header flag");
+  const fm = fmHint(after);
+  if (fm) warnings.push(`the tune ${fm === "flag" ? "uses" : "may use"} the FM chip of an SFX Sound Expander or FM-YAM; the edit keeps its data and, in version 5, its header flag`);
   const known = new Set(before.warnings);
   const fresh = after.warnings.filter((w) => !known.has(w));
   if (options.strict && fresh.length > 0) throw new SidFileError("bad_field", `the edit would produce a file that deviates from the specification (--strict): ${fresh.join("; ")}`);

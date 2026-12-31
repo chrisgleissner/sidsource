@@ -11,7 +11,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
-- Tunes with an FM part are no longer read as if they had none. `reconstruct`, `convert`, `preserve`, `extract-instruments`, `isolate` and `trace` report the FM part as lost (`convert` names each FM voice); `compare`, `verify` and `replica` compare the FM register writes; `sid info`, `sid edit` and `play` name the chip. A tune that writes to the chip without the header flag is detected; `render` plays it with the chip, and `play` does when the data holds the store.
+- Tunes with an FM part are no longer read as if they had none. `reconstruct`, `convert`, `preserve`, `extract-instruments`, `isolate` and `trace` report the FM part as lost (`convert` names each FM voice); `compare`, `verify` and `replica` compare the FM register writes; `sid info`, `sid edit` and `play` name the chip. A tune that writes to the chip without the header flag is detected; `render` plays it with the chip, and local `play` does when the data holds a store to $DF50 and a run shows a write.
 
 ## 0.18.1 - 2026-12-29
 

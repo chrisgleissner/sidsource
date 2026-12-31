@@ -2,11 +2,11 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { assemblyToPrgDetailed } from "6502-toolkit/assembler";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.js";
-import { analyzeFm, compareFm, fmChannelHz } from "../src/sidFm.js";
+import { analyzeFm, compareFm, fmChannelHz, unflaggedFmOption } from "../src/sidFm.js";
 import { analyzeSid, formatAnalysis } from "../src/analyze/analysis.js";
 import { compare } from "../src/analyze/compare.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
-import { unflaggedFmOption } from "../src/sidFile.js";
+import { editSidHeader } from "../src/sidEdit.js";
 import { convert } from "../src/interchange/index.js";
 import { parseSmf } from "../src/interchange/smf.js";
 import { fmHint, parseSidFile } from "../src/sidFile.js";
@@ -122,10 +122,16 @@ test("the decoded pitch is the pitch of the rendered sound, for both chip models
   }
 });
 
-test("the FM writes of a subtune other than the first are captured", async () => {
-  const two = Uint8Array.from(flagged);
+test("the FM writes of the selected subtune are captured", async () => {
+  // Two subtunes; init gets the subtune number less one in A, and only the second writes one more register.
+  const source = `init:\n  sta song\n  lda #$0f\n  sta $d418\n  rts\nplay:\n  lda #$0f\n  sta $d418\n${fm([[0x01, 0x20]])}\n  rts\nsecond:\n  rts\nsong:\n  .byte 0`
+    .replace("sta $d418\n  rts\nplay", `sta $d418\n  lda song\n  beq first\n${fm([[0x02, 0x00]])}\nfirst:\n  rts\nplay`);
+  const two = tune(source);
   two[0x0f] = 2;
-  for (const song of [1, 2]) assert.equal((await analyzeFm(two, { engine, seconds: SECONDS, song })).registerWrites, 28, `song ${song}`);
+  const first = await analyzeFm(two, { engine, seconds: 1, song: 1 });
+  const second = await analyzeFm(two, { engine, seconds: 1, song: 2 });
+  assert.ok(first.registerWrites > 0, "subtune 1");
+  assert.equal(second.registerWrites, first.registerWrites + 1, "subtune 2");
 });
 
 test("a channel that plays samples through its F-number has no notes", async () => {
@@ -184,6 +190,24 @@ test("a conversion reports the FM voices as lost, with number and place, and wri
   }
 });
 
+// An unflagged program whose first FM write is in player call 301, 6 s after the start: 250 calls, then 50 more.
+const LATE = `init:\n  lda #$0f\n  sta $d418\n  rts\nplay:\n  lda high\n  bne past\n  inc low\n  lda low\n  cmp #250\n  bne done\n  inc high\n  lda #0\n  sta low\n  rts\npast:\n  inc low\n  lda low\n  cmp #51\n  bne done\n${fm([[0xb0, 0x32]])}\ndone:\n  rts\nlow:\n  .byte 0\nhigh:\n  .byte 0`;
+
+test("a tune without the flag that first writes to the chip after 5 s is detected", async () => {
+  const late = tune(LATE, { flags: PAL_8580, version: 2 });
+  assert.equal((await analyzeFm(late, { engine, seconds: 7 })).registerWrites, 1);
+  assert.deepEqual(await unflaggedFmOption(late, { engine, seconds: 7 }), { forceOpl: true });
+});
+
+test("the bytes of a store to $DF50 alone do not add the chip, and are reported as a possibility", async () => {
+  // `sta $df50` behind the rts is data: it is never executed.
+  const bytes = tune("init:\n  rts\nplay:\n  rts\n  sta $df50", { flags: PAL_8580, version: 2 });
+  assert.equal(sidInfo(bytes).fm, "stores");
+  assert.deepEqual(await unflaggedFmOption(bytes, { engine, seconds: 7 }), {});
+  assert.equal(await analyzeFm(bytes, { engine, seconds: 7 }), undefined);
+  assert.match(editSidHeader(bytes, { author: "x" }).warnings.join("\n"), /the tune may use the FM chip/);
+});
+
 test("info, trace and render name the chip", async () => {
   assert.equal(sidInfo(flagged).fm, "flag");
   assert.equal(sidInfo(unflagged).fm, "stores");
@@ -204,6 +228,6 @@ test("an unflagged tune that writes to the chip is played with it", async () => 
   const { wav } = await renderTune({ source: "fm.sid", kind: "sid", bytes, md5: "" }, { seconds: 1, sampleRate: 48000, emulation: "sidlite" });
   const samples = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.length));
   near(frequencyOf(samples.subarray(12000, 36000), 48000), 440, 2.5, "rendered by render");
-  const local = await engine.render({ sid: bytes, seconds: 1, sampleRate: 48000, ...unflaggedFmOption(bytes) });
+  const local = await engine.render({ sid: bytes, seconds: 1, sampleRate: 48000, ...await unflaggedFmOption(bytes, { engine, seconds: 1 }) });
   near(frequencyOf(local.samples.subarray(12000, 36000), 48000), 440, 2.5, "rendered as play does");
 });

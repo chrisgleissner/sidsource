@@ -150,8 +150,8 @@ export interface SidInfo {
   /** Lengths in seconds from the songlengths database, one per song, where the database has the file. */
   songlengths?: Array<number | null>;
   /**
-   * Present when the tune uses the FM chip: by the header flag, or by a store to $DF50 in its data. The part is named
-   * only, because this function does not run the tune; "analyze" counts its writes and notes.
+   * "flag": the header asks for the FM chip. "stores": the tune may use it, because its data holds the bytes of a store to
+   * $DF50. This function does not run the tune; "analyze" counts its writes and notes.
    */
   fm?: "flag" | "stores";
 }
