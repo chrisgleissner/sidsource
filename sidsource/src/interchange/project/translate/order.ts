@@ -5,10 +5,11 @@
 
 import { LossCode } from "../../loss.js";
 import type { TargetCapabilities } from "../capabilities.js";
-import type { Channel, Command, Note, OrderEntry, Pattern, Row, TrackerProject } from "../model.js";
+import { isDeepStrictEqual } from "../../deepEqual.js";
+import type { Channel, Command, Lasts, Note, OrderEntry, Pattern, Row, TrackerProject } from "../model.js";
 import { splitPatterns } from "../patterns.js";
 import type { CommandContext, CommandTranslator } from "./commands.js";
-import type { Use } from "./instruments.js";
+import type { TranslatedInstruments, Use } from "./instruments.js";
 import type { TranslationLog } from "./log.js";
 
 const FUNK = [9, 6];
@@ -59,12 +60,15 @@ const PRIORITY: Command["kind"][] = ["portamento", "tempo", "slide", "vibrato", 
 const priority = (c: Command): number => { const at = PRIORITY.indexOf(c.kind); return at < 0 ? PRIORITY.length : at; };
 
 export function translateRows(project: TrackerProject, pattern: Pattern, context: PatternContext, source: TargetCapabilities, target: TargetCapabilities,
-  commands: CommandTranslator, log: TranslationLog): Row[] {
+  commands: CommandTranslator, instruments: TranslatedInstruments, log: TranslationLog): Row[] {
   const element = `pattern ${pattern.id}`;
   let { instrument, pitch, rowCalls, funk } = context;
   let waiting: number | undefined;
   /** The effect that the row before had, while the target would keep it or the source still runs it. */
   let kept: Command | undefined, running: Command | undefined;
+  /** The row of the last note that started, while the vibrato of its instrument has not started. */
+  let vibratoFrom: number | undefined;
+  const lastsIn = (caps: TargetCapabilities, c: Command): Lasts => (c.kind === "portamento" ? caps.portamentoLasts ?? caps.lasts : caps.lasts);
   const rows = pattern.rows.map((row, r): Row => {
     let note: Note = row.note;
     let number = row.instrument;
@@ -85,41 +89,68 @@ export function translateRows(project: TrackerProject, pattern: Pattern, context
       }
       pitch = note.pitch + context.transpose;
       const [low, high] = target.pitches;
-      const clamped = Math.min(high, Math.max(low, note.pitch));
-      if (clamped !== note.pitch) { log.approximate(element, "a note outside the range of the target is moved into it", 0, LossCode.PITCH_OCTAVE); note = { ...note, pitch: clamped }; }
+      const wanted = note.pitch - instruments.shift(instrument);
+      const clamped = Math.min(high, Math.max(low, wanted));
+      if (clamped !== wanted) log.approximate(element, "a note outside the range of the target is moved into it", 0, LossCode.PITCH_OCTAVE);
+      if (clamped !== note.pitch) note = { ...note, pitch: clamped };
+      if (note.restart) vibratoFrom = r;
     } else if (note.kind !== "rest" && note.kind !== "raw" && source.releaseAtLead !== target.releaseAtLead) {
       log.approximate(element, `a release of the gate takes effect ${target.releaseAtLead ? "earlier" : "later"}, by the gate lead`);
     } else if (note.kind === "raw") {
       log.unsupported(element, "a note value that the target does not have is left out");
       note = { kind: "rest" };
     }
-    const at: CommandContext = { element, pitch, instrument, rowCalls, funk };
+    const at: CommandContext = { element, pitch, instrument, rowCalls, funk, onNote: row.note.kind === "on" && row.note.restart };
     const translated: Command[] = [];
     let effect: Command | undefined;
     for (const command of row.commands) {
-      const out = commands(command, at);
+      // A note that keeps the instrument ends these effects of its own row in such a player.
+      const ends = note.kind === "on" && !note.restart && (command.kind === "slide" || command.kind === "vibrato");
+      if (ends && source.legatoEndsEffects) continue;
+      if (ends && target.legatoEndsEffects) log.unsupported(element, `the ${command.kind} on a note that keeps its instrument does not act`);
+      let out = commands(command, at);
+      if (out?.kind === "portamento" && out.rate === "immediate" && target.legatoNote) {
+        if (note.kind === "on") { note = { ...note, restart: false }; out = undefined; }
+      }
       if (command.kind === "tempo" && command.cycle) {
         rowCalls = Math.round(command.cycle.reduce((a, b) => a + b, 0) / command.cycle.length);
         if (command.cycle.length === 2) funk = command.cycle;
       }
+      // The source ends its effect here; a target with a command for that writes it.
+      if (command.kind === "stop") { kept = undefined; running = undefined; }
       if (!out) continue;
       translated.push(out);
       if ((out.kind === "slide" && out.rate) || (out.kind === "vibrato" && out.shape)) effect = out;
+      if (out.kind === "portamento" && out.rate !== "immediate") effect = out;
     }
     // A note that does not start the instrument again is a portamento without a rate.
-    if (note.kind === "on" && !note.restart && !translated.some((c) => c.kind === "portamento")) translated.unshift({ kind: "portamento", rate: "immediate", lasts: target.lasts });
-    if (note.kind === "on") { kept = undefined; running = undefined; }
+    if (note.kind === "on" && !note.restart && !target.legatoNote && !translated.some((c) => c.kind === "portamento")) translated.unshift({ kind: "portamento", rate: "immediate", lasts: target.lasts });
+    if (note.kind === "on") {
+      // A new note ends every effect but one that lasts until another command replaces it.
+      if (kept && lastsIn(target, kept) !== "changed") kept = undefined;
+      if (running && lastsIn(source, running) !== "changed") running = undefined;
+    }
     if (!effect) {
       // An effect that lasts longer in the target is ended; one that lasts longer in the source is repeated.
-      if (kept && source.lasts === "row" && target.lasts !== "row" && !translated.length) {
+      if (kept && lastsIn(source, kept) === "row" && lastsIn(target, kept) !== "row" && !translated.length) {
         const stop = commands.stop(kept);
         if (stop) translated.push(stop);
         kept = undefined;
-      } else if (running && source.lasts !== "row" && target.lasts === "row" && !translated.length) {
+      } else if (running && lastsIn(source, running) !== "row" && lastsIn(target, running) === "row" && !translated.length) {
         translated.push(running);
         log.note(element, "EXPANDED", "an effect is repeated on the rows that it lasts");
       }
-    } else { kept = effect; if (source.lasts !== "row") running = effect; }
+    } else {
+      // A command that would start the swing of a running vibrato again is left out.
+      if (target.vibratoRestarts && effect.kind === "vibrato" && note.kind !== "on" && kept && isDeepStrictEqual(kept, effect)) translated.splice(translated.indexOf(effect), 1);
+      kept = effect;
+      if (lastsIn(source, effect) !== "row") running = effect;
+    }
+    const vibrato = instruments.vibrato(instrument);
+    if (vibrato && vibratoFrom !== undefined && !translated.length && (r - vibratoFrom + 1) * rowCalls > vibrato.delay) {
+      translated.push({ kind: "vibrato", shape: vibrato.shape, lasts: target.lasts });
+      vibratoFrom = undefined;
+    }
     if (translated.length > target.commandsPerRow) {
       translated.sort((a, b) => priority(a) - priority(b));
       for (const c of translated.splice(target.commandsPerRow)) log.unsupported(element, `a row holds ${target.commandsPerRow} command${target.commandsPerRow > 1 ? "s" : ""}; the ${c.kind} command is left out`);
@@ -127,7 +158,7 @@ export function translateRows(project: TrackerProject, pattern: Pattern, context
     const columns = target.commandsPerRow > 1 ? row.columns : undefined;
     return { note, ...(number === undefined ? {} : { instrument: number }), commands: translated, ...(columns && translated.length === row.commands.length ? { columns } : {}) };
   });
-  if (kept && source.lasts === "row" && target.lasts !== "row") log.approximate(element, "an effect of the last row can continue into the next pattern");
+  if (kept && lastsIn(source, kept) === "row" && lastsIn(target, kept) !== "row") log.approximate(element, "an effect of the last row can continue into the next pattern");
   return rows;
 }
 
@@ -202,6 +233,11 @@ export function translateOrders(project: TrackerProject, patterns: readonly Patt
         order.push({ pattern: silence(), repeat: 1 });
         end = undefined;
         log.note(element, "EXPANDED", "the voice stops in a pattern without notes that repeats");
+      } else if (!loop && end === "song" && !target.voiceEnd && !target.songEnd) {
+        loop = { entry: order.length, from: "entry" };
+        order.push({ pattern: silence(), repeat: 1 });
+        end = undefined;
+        log.approximate(element, "the song does not stop: the voice goes on in a pattern without notes");
       } else if (!loop && end === "song" && target.voiceEnd) {
         end = "voice";
         if (subtune.channels.some((c) => c.loop)) log.approximate(element, "the other voices play on when this list ends");

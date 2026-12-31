@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { convert } from "../src/interchange/convert.ts";
+import { convert, TRANSLATED_PAIRS } from "../src/interchange/convert.ts";
+import { nativeAgreement, playersFor } from "./helpers/playerNotes.mjs";
 import { classifyError } from "../src/cliCore.ts";
 import { runCli } from "../src/cli.ts";
 import { ENGINE_SOURCES, ENGINE_TARGETS, MISSING_FIXTURES, READABLE_FORMATS, READABLE_TARGETS, WRITABLE_FORMATS, caseKey, caseList, goldenFile, driverOptions, inputs, runCase, TIMBRE_FIXTURE, TIMBRE_FLOORS } from "./helpers/convertMatrix.mjs";
@@ -90,7 +91,7 @@ function thresholds() {
   return table;
 }
 
-test("re-import note F1, duration overlap and voice agreement of each pair reach the thresholds of doc/interchange.md", () => {
+test("re-import note F1, duration overlap and voice agreement of each pair reach the thresholds of doc/interchange.md", async () => {
   const table = thresholds();
   for (const source of READABLE_FORMATS.filter((f) => withEngine || !ENGINE_SOURCES.includes(f))) {
     for (const target of READABLE_TARGETS) {
@@ -103,8 +104,15 @@ test("re-import note F1, duration overlap and voice agreement of each pair reach
     const [inputId, target] = key.split(" -> ");
     if (!READABLE_TARGETS.includes(target) || !outcome.ok) continue;
     const source = inputId.split(":")[0];
-    const m = outcome.result.metrics;
+    let m = outcome.result.metrics;
     assert.ok(m?.available, `${key}: no metrics`);
+    // This fixture changes its speed once. Its imported score, the reference of the other cases, has one row grid, that of
+    // the later speed, so it does not hold the times of the source. A conversion through the tracker project keeps them:
+    // the reference here is what the CheeseCutter player itself plays, against what the player of the target plays.
+    if (inputId === "cheesecutter:structure" && TRANSLATED_PAIRS.has(`${source}>${target}`)) {
+      if (!playersFor(target)) continue;
+      m = await nativeAgreement(Buffer.from(inputs().find((i) => i.id === inputId).bytes), outcome.result.output, target);
+    }
     const row = table.get(`${source} -> ${target}`);
     const needed = outcome.result.plan.summary.voicesWithNotes > 3 ? row.over3 : row.upTo3;
     const fail = (what, got, want) => assert.ok(got >= want, `${key}: ${what} ${got} is below ${want} (${row.reason}); precision ${m.precision}, recall ${m.recall}, drum identity ${m.drumIdentity}`);
@@ -291,7 +299,7 @@ test("a chain gives the same bytes as the two-step import then export", { timeou
       if (raised && (target === "sid" || target === "prg")) continue;
       // Project conversions keep tracker data outside the score. The project tests check those paths.
       if (target === input.format && ["goattracker", "sidwizard", "cheesecutter", "sf2"].includes(target)) continue;
-      if ([input.format, target].sort().join() === "goattracker,sidwizard") continue;
+      if (TRANSLATED_PAIRS.has(`${input.format}>${target}`)) continue;
       if (ENGINE_TARGETS.includes(target) || !results.has(caseKey(input, target))) continue; // engine targets are not part of the identity check
       const direct = results.get(caseKey(input, target)).result?.output;
       const ok = direct !== undefined;

@@ -46,10 +46,12 @@ test("a song is converted through the project and keeps every element, without a
   }
 });
 
+// The command names chord 1 and the index table of the fixture holds 0 for it: the player reads that table, as the trace in
+// convertTranslateCt.test.mjs shows.
 test("the model holds the values of the player", () => {
   const project = read(ctFile(structureSong()));
   assert.deepEqual(project.patterns.find((p) => p.id === 1).rows.slice(0, 4).map((r) => [r.note, r.instrument, r.commands]), [
-    [{ kind: "on", pitch: 36, restart: true }, 0, [{ kind: "chord", ref: { table: 3, position: 4 } }]],
+    [{ kind: "on", pitch: 36, restart: true }, 0, [{ kind: "chord", ref: { table: 3, position: 0 } }]],
     [{ kind: "rest" }, undefined, []], [{ kind: "rest" }, undefined, []], [{ kind: "on", pitch: 40, restart: false }, undefined, []],
   ]);
   assert.deepEqual(project.patterns.find((p) => p.id === 1).rows[8].commands, [{

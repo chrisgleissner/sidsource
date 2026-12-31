@@ -21,6 +21,8 @@ export interface CommandContext {
   rowCalls: number;
   /** The row lengths that the funk tempo command without a value goes back to. */
   funk: number[];
+  /** Whether the row of the command starts a note. */
+  onNote?: boolean;
 }
 
 export interface CommandTranslator {
@@ -51,25 +53,46 @@ export function commandTranslator(source: TrackerProject, sourceCaps: TargetCapa
     return ref ? { kind: "table", table: kind, ref } : undefined;
   };
 
-  const translate = (c: Command, context: CommandContext): Command | undefined => {
+  /** A command of the target that is a table program where the target has no command for it. */
+  const asTable = (kind: Command["kind"]): boolean => (kind === "pulse" && target.commandTables.includes("pulse"))
+    || (kind === "filter" && target.commandTables.includes("filter"))
+    || (kind === "chord" && sourceCaps.wave.chordAdds && target.commandTables.includes("wave"));
+  // The filter mode that the song uses, for a command that names resonance and routing without one.
+  const songMode = source.tables.flatMap((t) => t.entries).map((e) => (e.kind === "raw" ? e.meaning : e)).flatMap((e) => (e.kind === "filter" && e.mode !== undefined ? [e.mode] : []))[0] ?? 0x10;
+
+  const translate = (command: Command, context: CommandContext): Command | undefined => {
+    // The row of the source that the command came from means nothing in the target.
+    const { entry: _entry, ...rest } = command;
+    const c = rest as Command;
     const element = context.element;
     const drop = (what: string): undefined => { log.unsupported(element, what); return undefined; };
-    if (c.kind !== "raw" && c.kind !== "table" && !target.commands.includes(c.kind) && !(c.kind === "pulse" && target.commandTables.includes("pulse"))) {
-      return drop(`the ${c.kind} command is left out`);
-    }
-    const lasts = target.lasts;
+    // Without a command to end it, the effect ends where the rows of the target end it.
+    if (c.kind === "stop") return target.commands.includes("stop") ? c : undefined;
+    if (c.kind !== "raw" && c.kind !== "table" && !target.commands.includes(c.kind) && !asTable(c.kind)) return drop(`the ${c.kind} command is left out`);
+    const lasts = c.kind === "portamento" ? target.portamentoLasts ?? target.lasts : target.lasts;
     switch (c.kind) {
       case "slide": return { kind: "slide", direction: c.direction, rate: c.rate ? rate(c.rate, context, element) : null, lasts };
       case "portamento":
         return { kind: "portamento", rate: c.rate === "immediate" ? "immediate" : rate(c.rate, context, element), lasts };
-      case "vibrato": return { kind: "vibrato", shape: c.shape ? translateShape(c.shape, [context.pitch], sourceCaps, target, clocks, element, log) : null, lasts };
+      case "vibrato": return { kind: "vibrato", shape: c.shape ? translateShape(c.shape, [context.pitch], sourceCaps, target, clocks, element, log, context.rowCalls) : null, lasts };
       case "envelope": {
         const { kind, attack, decay, sustain, release } = c;
-        if (target.commands.includes("delay")) return { kind, ...(attack === undefined ? {} : { attack }), ...(decay === undefined ? {} : { decay }), ...(sustain === undefined ? {} : { sustain }), ...(release === undefined ? {} : { release }) };
-        // A target that writes a register byte takes the other half from the instrument.
+        const given = { kind, ...(attack === undefined ? {} : { attack }), ...(decay === undefined ? {} : { decay }), ...(sustain === undefined ? {} : { sustain }), ...(release === undefined ? {} : { release }) };
+        if (target.envelope === "fields") return given;
+        // A target that writes a register byte, or all of them, takes the rest from the instrument.
         const envelope = byId.get(context.instrument)?.envelope ?? [0, 0, 0, 0];
-        const low = attack !== undefined || decay !== undefined, high = sustain !== undefined || release !== undefined;
-        if (low && high) log.approximate(element, "only attack and decay of an envelope command are written");
+        if (target.envelope === "nibble") {
+          if (Object.keys(given).length === 2) return given;
+          if ([attack, decay, sustain, release].includes(undefined)) log.approximate(element, "half of the envelope is taken from the instrument");
+          return { kind, attack: attack ?? envelope[0], decay: decay ?? envelope[1], sustain: sustain ?? envelope[2], release: release ?? envelope[3] };
+        }
+        let low = attack !== undefined || decay !== undefined;
+        const high = sustain !== undefined || release !== undefined;
+        if (low && high) {
+          // One register fits: the one that the command changes against the instrument.
+          low = !((attack ?? envelope[0]) === envelope[0] && (decay ?? envelope[1]) === envelope[1]);
+          log.approximate(element, "only one register of an envelope command is written");
+        }
         if ((low ? attack === undefined || decay === undefined : sustain === undefined || release === undefined)) log.approximate(element, "half of an envelope register is taken from the instrument");
         return low ? { kind, attack: attack ?? envelope[0], decay: decay ?? envelope[1] } : { kind, sustain: sustain ?? envelope[2], release: release ?? envelope[3] };
       }
@@ -94,7 +117,16 @@ export function commandTranslator(source: TrackerProject, sourceCaps: TargetCapa
       case "filter": {
         const { cutoff, resonance, mode } = c;
         const route = c.route === "voice" ? undefined : c.route;
-        if (target.commands.includes("delay")) return { ...c };
+        if (!target.commands.includes("filter")) {
+          if (cutoff === undefined && resonance === undefined && route === undefined && mode === undefined) return undefined;
+          if (cutoff === undefined && mode === undefined) log.approximate(element, "the filter command also sets the filter mode");
+          const params = resonance !== undefined || route !== undefined || mode !== undefined
+            ? { mode: mode ?? songMode, resonance: resonance ?? 0, route: c.route ?? "voice" as const } : {};
+          const ref = instruments.filter(context.instrument, { ...params, ...(cutoff === undefined ? {} : { set: Math.round(cutoff / 16) * 16 }) } as never);
+          if (ref) log.note(element, "EXPANDED", "the filter is set by a table step, which ends the running filter program");
+          return ref ? { kind: "table", table: "filter", ref } : drop("the filter does not change");
+        }
+        if (target.filterCommand === "full") return { ...c };
         // A target whose command holds either the cutoff, or the resonance with the routed voices.
         if (mode !== undefined) log.unsupported(element, "the filter mode does not change", LossCode.FILTER_DROPPED);
         if (cutoff !== undefined) {
@@ -111,16 +143,26 @@ export function commandTranslator(source: TrackerProject, sourceCaps: TargetCapa
           log.approximate(element, "the tempo of one voice does not alternate", 0, LossCode.TEMPO_SIMPLIFIED);
           cycle = [Math.round(cycle.reduce((a, b) => a + b, 0) / cycle.length)];
         }
-        return { kind: "tempo", scope: c.scope, cycle: translateCycle(cycle, clocks, target, element, log) };
+        let scope = c.scope;
+        if (scope === "voice" && !target.voiceTempo) { log.approximate(element, "the tempo of one voice becomes the tempo of the song", 0, LossCode.TEMPO_SIMPLIFIED); scope = "all"; }
+        return { kind: "tempo", scope, cycle: translateCycle(cycle, clocks, target, element, log) };
       }
       case "delay": return { kind: "delay", calls: Math.round(c.calls / clocks.scale.row) };
-      case "detune": case "chord": return c;
+      case "detune": return c;
+      case "chord": {
+        if (sourceCaps.wave.chordAdds === target.wave.chordAdds) return c;
+        if (!c.ref) return undefined;
+        const ref = sourceCaps.wave.chordAdds ? instruments.chord(context.instrument, c.ref.table, c.ref.position, context.onNote ?? false) : undefined;
+        if (ref) log.note(element, "EXPANDED", "the chord is written out in a wave program of its own");
+        return ref ? { kind: "table", table: "wave", ref } : drop("the chord does not play");
+      }
       case "offset": return drop("the frequency is not written");
       case "raw": return drop(c.meaning ? `a command that ${c.meaning.replace(/^the /, "the ")} is left out` : "a command is left out");
     }
   };
   return Object.assign(translate, {
     stop(command: Command): Command | undefined {
+      if (target.stop === "command") return { kind: "stop" };
       if (command.kind === "slide" && target.commands.includes("slide")) return { kind: "slide", direction: command.direction, rate: null, lasts: target.lasts };
       if (command.kind === "vibrato" && target.commands.includes("vibrato")) return { kind: "vibrato", shape: null, lasts: target.lasts };
       return undefined;

@@ -62,6 +62,7 @@ Commands act from `rules.commandCall` of their row. `lasts` of `slide`, `portame
 | `chord`: chord table position, calls for each note | - | yes | yes | arpeggio, speed + 1 (the first note one call less) |
 | `pulse`: 12-bit width | - | high nibble | - | - |
 | `offset`: 16-bit frequency written | - | - | - (its command 3 is `detune`) | - |
+| `stop`: ends the running slide, vibrato or portamento | - | - | command 8 | - |
 
 A table entry acts in the call in which the player reaches it. Several instruments can start at different positions of one table. A `raw` entry keeps two bytes that the typed `meaning` would write differently, and a `raw` command says what it does.
 
@@ -92,9 +93,44 @@ CheeseCutter counts `gateLead` and the tempo in calls of its sequencer, which ru
 
 ## Translation
 
-`project/translate/` turns a project of one format into a project in the terms of another. `translateProject(project, capabilities)` knows the project and `TARGET_CAPABILITIES`; it does not depend on a pair of formats. The result names its source format in `source.translatedFrom`, holds no `origin` bytes and no extras, and is what the writer of the target takes. GoatTracker and SID-Wizard convert to each other this way.
+`project/translate/` turns a project of one format into a project in the terms of another. `translateProject(project, capabilities)` knows the project and `TARGET_CAPABILITIES`; it does not depend on a pair of formats. The result names its source format in `source.translatedFrom`, holds no `origin` bytes and no extras, and is what the writer of the target takes. GoatTracker, SID-Wizard and CheeseCutter convert to each other this way.
 
 The steps are clocks (`clocks.ts`), instruments and tables (`instruments.ts`, `tables.ts`), commands (`commands.ts`), order lists and patterns (`order.ts`) and texts (`texts.ts`). Each element that does not keep its meaning is classified. What the target lacks is left out, classified UNSUPPORTED, and the conversion goes on; `--lossless` then fails. A song that exceeds a size limit of the target (an order list, a table, the number of different instruments) is converted through the score, with a notice.
+
+### Differences between players
+
+Where players differ, the capabilities say how and the steps act on that. A target without a form for a value takes the nearest one, or a longer form that plays closer:
+
+- A wave step of a CheeseCutter player names a pitch, and its delay is stored in the step after it (`wave.holdPitch`, `wave.delayOnNext`). A step of several calls is followed by a step without a waveform that carries the delay.
+- A CheeseCutter wave step cannot go below the note (`wave.negativePitch`). The program is written higher and the notes of its instrument lower by as much.
+- Its pulse and filter steps each name the next one, and row 0 is where a stopped table waits (`sweep.nextInStep`). The first call of a filter sweep does not add (`sweep.filterDelay`): the step writes the value of the first addition. A row command reaches the first 32 rows, so the programs that commands start are placed there.
+- It has no filter cutoff command: the command becomes a filter table step. A chord command of a source adds notes to the running wave program (`wave.chordAdds`); for a target without that, the wave program with the chord is written out.
+- An effect of CheeseCutter lasts until the next note and a portamento until command 8 (`lasts`, `portamentoLasts`, `stop`). A vibrato command starts its swing again, so a repeated one is left out while it runs.
+- It has no instrument vibrato (`vibrato.instrument`): a vibrato command on the row in which the vibrato starts plays it.
+- It has one attack and decay value for all hard restarts, in row 0 of the command table (`restart.sharedAttackDecay`): the most frequent one is taken.
+- It has no tempo of one voice and one alternating tempo, in the chord table (`voiceTempo`, `tempoTable`).
+
+A writer of another target whose player has one of these forms (register slide rates, chords, a command table: SID Factory II) sets the same fields.
+
+Limits of CheeseCutter as a target:
+
+- A released or restored gate of a row acts two calls after the row, and GoatTracker acts its gate lead before the row, so a note ends a few calls late (or early, in the other direction).
+- A pulse width is stored in steps of 16.
+- SID-Wizard routes a voice to the filter in the call of the note and sets mode, resonance and cutoff from the call after it. A CheeseCutter step sets mode,
+  resonance and voices together, so the routing comes one call late.
+- A command acts in the third call of its row, and a row holds one command. The second command of a SID-Wizard row is left out.
+- An instrument does not route its voice to the filter and has no tables of its own: the 63 free rows of the pulse and of the filter table hold the programs of all instruments. A song that does not fit, or has more than 48 different instruments, is converted through the score.
+- A vibrato of an instrument starts on a row, not between two rows, and a note that goes on into another pattern does not start it there.
+- Speed commands that all set the speed the song has from its first row on are left out: a command for rows of 3 calls can skip the call that moves to the next pattern.
+- A SID-Wizard song with two SIDs needs a stereo driver.
+
+Limits of CheeseCutter as a source:
+
+- CheeseCutter acts a command two calls after the start of the row, GoatTracker at its start.
+- CheeseCutter runs the filter program of an instrument in the call that starts the note, GoatTracker and SID-Wizard from the call after it.
+- A CheeseCutter envelope command sets both envelope registers, and a GoatTracker or SID-Wizard row holds one command: the register that differs from the instrument is written.
+- A portamento that runs over notes that start the instrument is a glide only on the notes that keep it.
+- A SID-Wizard instrument holds 37 table rows and a SID-Wizard song 36 instruments and 127 order list bytes; larger songs are converted through the score.
 
 Limits of GoatTracker and SID-Wizard that stay:
 
@@ -104,6 +140,9 @@ Limits of GoatTracker and SID-Wizard that stay:
 - The two players hold different slide rates and vibrato depths; a vibrato shallower than the smallest of SID-Wizard is left out.
 - A `.sng` file does not store how many times a frame the song is played.
 - SID-Wizard has no copyright text, and some commands of each player have no equal in the other.
+
+**No example song of the three editors passes `musical` yet in a conversion to or from CheeseCutter**, on the score path or on the project path. The results on
+the test corpus, where one case holds one feature, do not carry over to whole songs.
 
 ## Classification
 
@@ -115,4 +154,4 @@ A writer returns one classification for each source element, with the classes of
 
 ## Introduction
 
-A pair of formats changes to the project path when, over the corpus, it passes at least every case that the score path passes. Until then the score path stays the default for this pair.
+A pair of formats changes to the project path when, over the corpus, it passes at least every case that the score path passes. Until then the score path stays the default for this pair. `scripts/interchange-paths.mjs` measures both paths of a pair: the `musical` status of each case and the share of item-calls that agree.

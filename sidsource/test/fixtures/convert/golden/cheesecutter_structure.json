@@ -192,45 +192,56 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.991,
-    "compared": 468
+    "agreement": 0.065,
+    "compared": 1112
    },
    "pulse": {
-    "agreement": 1,
-    "compared": 208
+    "agreement": 0.023,
+    "compared": 512
    },
    "cutoff": {
     "agreement": null,
     "compared": 0
    },
-   "calls": 468,
+   "calls": 1112,
    "notes": {
-    "matched": 48,
-    "referenceUnmatched": 0,
-    "outputUnmatched": 0
+    "matched": 5,
+    "referenceUnmatched": 43,
+    "outputUnmatched": 43
    }
   },
   "losses": [
    {
-    "stage": "read",
-    "code": "timing.approximated",
+    "stage": "write",
+    "code": "warning",
     "severity": "approx",
-    "count": 1,
-    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+    "count": 5,
+    "where": "instrument 1,instrument 3,pattern 1,pattern 2,pattern 3",
+    "message": "instrument 1: the hard restart writes the envelope of the player, not that of the instrument. | instrument 3: the hard restart writes the envelope of the player, not that of the instrument. | pattern 1: the chord is written out in a wave program of its own; a release of the gate takes effect earlier, by the gate lead; the depth of the vibrato does not grow; the vibrato stops in the call that reads a row, so that its swings fall on other calls; the depth or the speed of the vibrato differs; an effect is repeated on the rows that it lasts (largest error 3 %). | pattern 2: a release of the gate takes effect earlier, by the gate lead. | pattern 3: a release of the gate takes effect earlier, by the gate lead."
    },
    {
     "stage": "write",
-    "code": "hard-restart.approximated",
-    "severity": "info",
-    "count": 1,
-    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
+    "code": "command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "where": "pulse table 1,filter table 2",
+    "message": "pulse table 1: 1 steps that nothing starts are left out. | filter table 2: 1 steps that nothing starts are left out."
    },
    {
     "stage": "write",
-    "code": "volume.dropped",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 3,
+    "where": "clock,SID models,player of song",
+    "message": "clock: the target does not store the clock. | SID models: the target does not store the SID models. | player of song: the player is left out."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
     "severity": "approx",
-    "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+    "count": 3,
+    "where": "instrument 1,instrument 2,instrument 3",
+    "message": "instrument 1 is not written as it is: a value differs (start.gate). | instrument 2 is not written as it is: a value differs (start.gate). | instrument 3 is not written as it is: a value differs (start.gate)."
    }
   ]
  },

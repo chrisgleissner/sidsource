@@ -107,7 +107,8 @@ export function ambiguityMessage(name: string, detection: Detection, size?: numb
 }
 
 /** Pairs of different formats that convert through the translated tracker project. */
-const TRANSLATED_PAIRS = new Set(["goattracker>sidwizard", "sidwizard>goattracker"]);
+export const TRANSLATED_PAIRS = new Set(["goattracker>sidwizard", "sidwizard>goattracker",
+  "goattracker>cheesecutter", "sidwizard>cheesecutter", "cheesecutter>goattracker", "cheesecutter>sidwizard"]);
 
 /** Importers that spread their voices over several SIDs. */
 const SIDS_FORMATS = ["mod", "midi", "musicxml"];

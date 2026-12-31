@@ -144,7 +144,7 @@ function encodeCommand(c: Command, speeds: SpeedTable): [number, number] {
       return unsupported(c);
     }
     case "raw": return [c.code, byte(c.value, "command parameter")];
-    case "delay": case "detune": case "chord": case "pulse": case "offset": return unsupported(c);
+    case "delay": case "detune": case "chord": case "pulse": case "offset": case "stop": return unsupported(c);
   }
 }
 

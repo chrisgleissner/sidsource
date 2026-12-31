@@ -303,24 +303,19 @@
   "losses": [
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "warning",
+    "severity": "approx",
+    "count": 10,
+    "where": "pattern 1,pattern 2,pattern 3,pattern 4,pattern 6,pattern 11,pattern 13,pattern 14,pattern 15,pattern 16",
+    "message": "pattern 1: a release of the gate takes effect later, by the gate lead. | pattern 2: a release of the gate takes effect later, by the gate lead. | pattern 3: a release of the gate takes effect later, by the gate lead. | pattern 4: a release of the gate takes effect later, by the gate lead. | pattern 6: a release of the gate takes effect later, by the gate lead. | pattern 11: a release of the gate takes effect later, by the gate lead. | pattern 13: a release of the gate takes effect later, by the gate lead. | pattern 14: a release of the gate takes effect later, by the gate lead. | pattern 15: a release of the gate takes effect later, by the gate lead. | pattern 16: a release of the gate takes effect later, by the gate lead."
    },
    {
     "stage": "write",
-    "code": "instrument.simplified",
+    "code": "metadata.dropped",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
-   },
-   {
-    "stage": "write",
-    "code": "timing.row-grid",
-    "severity": "approx",
-    "count": 1,
-    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+    "where": "title",
+    "message": "the title is cut to the 32 characters of the field, or a character of it is not stored."
    }
   ]
  },

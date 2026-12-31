@@ -171,7 +171,7 @@ function tableCommand([type, a, b]: ArrayLike<number> & Iterable<number>): Comma
       return { kind: "vibrato", shape: { depth: { unit: "register", value: b! * 4 }, callsPerDirection: calls, firstCalls: Math.ceil(calls / 2), firstDirection: "up" }, lasts: "note" };
     }
     case 7: return { kind: "portamento", rate: { unit: "register", value: value & 0xfff }, lasts: "changed" };
-    case 8: return { kind: "raw", code: 8, value, meaning: "stops the running slide, vibrato or portamento" };
+    case 8: return { kind: "stop" };
     default: return { kind: "raw", code: type!, value, meaning: "no effect" };
   }
 }
@@ -188,6 +188,7 @@ function tableBytes(c: Command): number[] | undefined {
       return shape?.depth.unit === "register" ? [5, clamped(shape.callsPerDirection, 1, 255), clamped(shape.depth.value / 4, 0, 255)] : undefined;
     }
     case "detune": return word(3, c.value & 0xffff);
+    case "stop": return word(8, 0);
     case "envelope":
       return c.attack !== undefined && c.decay !== undefined && c.sustain !== undefined && c.release !== undefined
         ? [4, ((c.attack & 15) << 4) | (c.decay & 15), ((c.sustain & 15) << 4) | (c.release & 15)] : undefined;
@@ -197,11 +198,12 @@ function tableBytes(c: Command): number[] | undefined {
 }
 
 /** A command byte of a row from $40 on. */
-function byteCommand(byte: number, chords: ArrayLike<number>): Command {
+/** `starts`: the chord starts that the player reads from its index table (player_v4.acme, `chordindex`). */
+function byteCommand(byte: number, chords: ArrayLike<number>, starts: ArrayLike<number> = chordStarts(chords)): Command {
   const nibble = byte & 15;
   if (byte < 0x80) return { kind: "table", table: byte < 0x60 ? "pulse" : "filter", ref: { table: byte < 0x60 ? PULSE : FILTER, position: byte & 0x1f } };
   if (byte < 0xa0) {
-    const position = chordStarts(chords)[byte & 0x1f];
+    const position = starts[byte & 0x1f];
     return position === undefined || position >= SIZE.chord ? { kind: "raw", code: byte, value: 0, meaning: "plays a chord that the chord table does not hold" } : { kind: "chord", ref: { table: CHORD, position } };
   }
   if (byte < 0xb0) return { kind: "envelope", attack: nibble };
@@ -214,11 +216,11 @@ function byteCommand(byte: number, chords: ArrayLike<number>): Command {
 }
 
 /** The command byte that needs no command table row, or undefined. */
-function commandByte(c: Command, chords: ArrayLike<number>): number | undefined {
+function commandByte(c: Command, chords: ArrayLike<number>, starts: ArrayLike<number> = chordStarts(chords)): number | undefined {
   switch (c.kind) {
     case "table": return (c.table === "pulse" || c.table === "filter") && !c.relative && c.ref && c.ref.position < 32 ? (c.table === "pulse" ? 0x40 : 0x60) + c.ref.position : undefined;
     case "chord": {
-      const index = c.ref ? chordStarts(chords).indexOf(c.ref.position) : -1;
+      const index = c.ref ? Array.from(starts).indexOf(c.ref.position) : -1;
       return index < 0 ? undefined : 0x80 + index;
     }
     case "envelope": {
@@ -232,23 +234,23 @@ function commandByte(c: Command, chords: ArrayLike<number>): number | undefined 
       if (c.cycle.length === 1 && calls! >= 3 && calls! <= 16) return 0xf0 + calls! - 1;
       return equal(c.cycle, funkCycle(chords)) ? 0xf1 : undefined;
     }
-    case "raw": return c.code >= 0x80 && c.code < 256 && equal(byteCommand(c.code, chords), c) ? c.code : undefined;
+    case "raw": return c.code >= 0x80 && c.code < 256 && equal(byteCommand(c.code, chords, starts), c) ? c.code : undefined;
     default: return undefined;
   }
 }
 
 // --- patterns, instruments, order lists --------------------------------------------------------------------------------
 
-function decodeRow(bytes: ArrayLike<number>, at: number, commands: readonly number[][], chords: ArrayLike<number>): Row {
+function decodeRow(bytes: ArrayLike<number>, at: number, commands: readonly number[][], chords: ArrayLike<number>, starts?: ArrayLike<number>): Row {
   const instrument = bytes[at]!, tie = bytes[at + 1]!, stored = bytes[at + 2]!, command = bytes[at + 3]!;
   const value = stored - 0x60;
   const note: Note = value === 0 ? { kind: "rest" } : value === 1 ? { kind: "off" } : value === 2 ? { kind: "gate-on" }
     : { kind: "on", pitch: value, restart: tie !== CT.TIE_MARK };
-  const decoded: Command[] = !command ? [] : command < 0x40 ? [{ ...tableCommand(commands[command]!), entry: { table: COMMAND, position: command } }] : [byteCommand(command, chords)];
+  const decoded: Command[] = !command ? [] : command < 0x40 ? [{ ...tableCommand(commands[command]!), entry: { table: COMMAND, position: command } }] : [byteCommand(command, chords, starts)];
   return { note, ...(instrument >= 0xc0 && instrument < 0xf0 ? { instrument: instrument - 0xc0 } : {}), commands: decoded };
 }
 
-function decodeRows(bytes: Uint8Array, id: number, commands: readonly number[][], chords: ArrayLike<number>): Row[] {
+function decodeRows(bytes: Uint8Array, id: number, commands: readonly number[][], chords: ArrayLike<number>, starts?: ArrayLike<number>): Row[] {
   const rows: Row[] = [];
   for (let at = 0; at < ROWS * 4 && bytes[at] !== CT.END_MARK; at += 4) {
     const instrument = bytes[at]!, tie = bytes[at + 1]!, note = bytes[at + 2]!;
@@ -256,7 +258,7 @@ function decodeRows(bytes: Uint8Array, id: number, commands: readonly number[][]
     if (!((instrument >= 0xc0 && instrument <= 0xf0) && (tie === 0xf0 || tie === CT.TIE_MARK) && note >= 0x60 && note < 0xc0)) {
       throw new CheeseCutterError(`sequence ${id}, row ${at / 4}: not a row as the editor stores it`);
     }
-    rows.push(decodeRow(bytes, at, commands, chords));
+    rows.push(decodeRow(bytes, at, commands, chords, starts));
   }
   return rows;
 }
@@ -366,7 +368,7 @@ export function readCheeseCutterProject(bytes: Uint8Array): TrackerProject {
   const O = CT.OFS, image = song.image, at = (index: number, length: number): Uint8Array => image.subarray(song.pointers[index]!, song.pointers[index]! + length);
   const stereo = isStereoCt(song), chips = stereo ? 2 : 1;
   const notes = at(O.arpeggioFirst, SIZE.wave), waves = image.subarray(song.pointers[O.arpeggioSecond]!, song.pointers[O.arpeggioSecond]! + SIZE.wave);
-  const pulse = at(O.pulseProgram, 256), filter = at(O.filterProgram, 256), chords = at(O.chordNotes, SIZE.chord);
+  const pulse = at(O.pulseProgram, 256), filter = at(O.filterProgram, 256), chords = at(O.chordNotes, SIZE.chord), starts = at(O.chordStarts, 32);
   const commandColumns = at(O.commandTable, 192);
   const commands = Array.from({ length: SIZE.command }, (_, r) => [commandColumns[r]!, commandColumns[SIZE.command + r]!, commandColumns[SIZE.command * 2 + r]!]);
 
@@ -401,7 +403,7 @@ export function readCheeseCutterProject(bytes: Uint8Array): TrackerProject {
   const patterns: Pattern[] = areas(song).sequences.flatMap((start, id) => {
     const stored = image.subarray(start, start + CT.SEQ_BYTES);
     if (!named.has(id) && BLANK_SEQUENCE.every((b, i) => stored[i] === b)) return [];
-    return [{ id, rows: decodeRows(stored, id, commands, chords), origin: { id: `pattern ${id}`, bytes: Uint8Array.from(stored) } }];
+    return [{ id, rows: decodeRows(stored, id, commands, chords, starts), origin: { id: `pattern ${id}`, bytes: Uint8Array.from(stored) } }];
   });
 
   const used = new Set(patterns.flatMap((p) => p.rows.flatMap((r) => (r.instrument === undefined ? [] : [r.instrument]))));
@@ -415,6 +417,9 @@ export function readCheeseCutterProject(bytes: Uint8Array): TrackerProject {
   }).filter((i): i is Instrument => i !== undefined);
 
   const text = (field: number): Uint8Array => data.subarray(CT.TITLE + 32 * field, CT.TITLE + 32 * field + 32);
+  // The editor derives the chord index from the end marks of the chord table; a file may hold another one, which plays.
+  const derived = chordStarts(chords);
+  if (starts.some((v, i) => v !== ((derived[i] ?? 0) & 255))) extras.push({ kind: "chord-index", element: "chord table", bytes: Uint8Array.from(starts) });
   extras.push({ kind: "message", element: "song", bytes: Uint8Array.from(text(3)) });
   extras.push({ kind: "fine-pitch", element: "song", bytes: Uint8Array.from([song.fppres, ...(song.second ? [song.second.fppres] : [])]) });
   extras.push({ kind: "row-highlight", element: "song", bytes: Uint8Array.of(song.highlight, song.highlightOffset) });
@@ -445,7 +450,7 @@ const LEFT_OUT: Partial<Record<Command["kind"], string>> = {
   slide: "the pitch does not slide", portamento: "the pitch does not glide to the note", vibrato: "the note has no vibrato",
   envelope: "the envelope keeps its values", waveform: "the waveform does not change", table: "the table does not start", filter: "the filter does not change",
   volume: "the volume does not change", tempo: "the speed does not change", delay: "the note is not delayed", detune: "the note is not detuned",
-  chord: "the chord does not play", pulse: "the pulse width does not change", offset: "the frequency is not set", raw: "the command does not act",
+  chord: "the chord does not play", pulse: "the pulse width does not change", offset: "the frequency is not set", raw: "the command does not act", stop: "the running effect goes on",
 };
 
 const unsupportedCommand = (element: string, command: Command, why: string): Classified => ({
@@ -503,7 +508,8 @@ export function writeCheeseCutterProject(source: TrackerProject, options: { driv
     return entry ? preserved([chordByte(entry)], chordOrigin?.subarray(r, r + 1), ([v]) => chordEntry(v!))[0]! : 0;
   });
   im.set(chords, p[O.chordNotes]!);
-  chordStarts(chords).forEach((at, i) => { im[p[O.chordStarts]! + i] = at & 255; });
+  const starts = (own ? project.extras.find((e) => e.kind === "chord-index")?.bytes : undefined) ?? chordStarts(chords);
+  Array.from(starts).forEach((at, i) => { im[p[O.chordStarts]! + i] = at & 255; });
 
   const waveEntries = entriesOf("wave"), waveOrigin = originOf("wave");
   const encoded = encodeWave(waveEntries);
@@ -540,7 +546,7 @@ export function writeCheeseCutterProject(source: TrackerProject, options: { driv
   const commandFor = (c: Command, element: string): number => {
     const same = (r: number): boolean => r > 0 && equal(tableCommand(commands[r]!), value(c));
     if (c.entry && same(c.entry.position)) return c.entry.position;
-    const byte = commandByte(c, chords);
+    const byte = commandByte(c, chords, starts);
     if (byte !== undefined) return byte;
     const bytes = tableBytes(c);
     if (!bytes) { out.push(unsupportedCommand(element, c, "CheeseCutter has no such command")); return 0; }
@@ -571,11 +577,11 @@ export function writeCheeseCutterProject(source: TrackerProject, options: { driv
         0x60 + (pitch >= 0 && pitch < 0x60 ? pitch : 0), row.commands[0] ? commandFor(row.commands[0], element) : 0,
       ];
       const kept = origin ? [...origin.subarray(4 * r, 4 * r + 4)] : undefined;
-      const unchanged = kept?.[0] !== CT.END_MARK && kept?.[2] !== undefined && kept[2] >= 0x60 && equal(decodeRow(kept, 0, commands, chords), row);
+      const unchanged = kept?.[0] !== CT.END_MARK && kept?.[2] !== undefined && kept[2] >= 0x60 && equal(decodeRow(kept, 0, commands, chords, starts), row);
       bytes.set(unchanged ? kept : written, 4 * r);
     });
     if (pattern.rows.length < ROWS) bytes[pattern.rows.length * 4] = CT.END_MARK;
-    im.set(origin && equal(decodeRows(origin, pattern.id, commands, chords), pattern.rows) ? origin : bytes, sequences[pattern.id]!);
+    im.set(origin && equal(decodeRows(origin, pattern.id, commands, chords, starts), pattern.rows) ? origin : bytes, sequences[pattern.id]!);
   }
 
   const names: string[] = [];

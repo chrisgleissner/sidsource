@@ -9,7 +9,13 @@ import type { TargetCapabilities } from "../capabilities.js";
 import type { FilterEntry, PulseEntry, Table, TableEntry, TypedEntry, WaveEntry } from "../model.js";
 import type { TranslationLog } from "./log.js";
 
-export interface Program { steps: TypedEntry[]; /** Index of the step that follows the last one; undefined: it stops. */ loop?: number }
+export interface Program {
+  steps: TypedEntry[];
+  /** Index of the step that follows the last one; undefined: it stops. */
+  loop?: number;
+  /** Semitones that the steps were raised by; the notes that play the program are lowered by as much. */
+  shift?: number;
+}
 
 const typed = (entry: TableEntry): TypedEntry => (entry.kind === "raw" ? entry.meaning : entry);
 
@@ -20,7 +26,8 @@ export function readProgram(table: Table | undefined, position: number): Program
   if (!table) return { steps };
   let i = position;
   while (i < table.entries.length) {
-    if (at.has(i)) return { steps, loop: at.get(i)! };
+    // A jump back to a place without a step after it, such as a jump to itself, ends the program.
+    if (at.has(i)) return at.get(i)! < steps.length ? { steps, loop: at.get(i)! } : { steps };
     const entry = typed(table.entries[i]!);
     if (entry.kind === "end") return { steps };
     if (entry.kind === "jump") {
@@ -64,6 +71,8 @@ export interface WaveContext {
   control: number;
   /** The notes of the chord of the instrument, and whether it starts again after the last one. */
   chord?: { notes: number[]; loops: boolean };
+  /** For a target without pitches below the note: the semitones to raise every relative pitch by. */
+  shift?: number;
   log: TranslationLog;
 }
 
@@ -101,13 +110,27 @@ export function translateWave(program: Program, target: TargetCapabilities, cont
   }
   const loopAction = loopForever ?? (program.loop === undefined ? undefined : startOf[program.loop]);
 
+  // A target without pitches below the note plays the program raised, and the notes lowered by as much.
+  let shift = context.shift;
+  if (!target.wave.negativePitch) {
+    const relative = (p: WaveEntry["pitch"]): number[] => (typeof p === "object" && "rel" in p ? [p.rel] : []);
+    shift ??= Math.max(0, -Math.min(0, ...actions.flatMap((a) => relative(a.pitch))));
+    for (const action of actions) {
+      if (!relative(action.pitch).length) continue;
+      const rel = relative(action.pitch)[0]! + shift;
+      if (rel < 0) log.approximate(element, "a pitch below the note cannot be written");
+      action.pitch = { rel: Math.max(0, rel) };
+    }
+    if (shift) log.note(element, "EXPANDED", `the wave program is written ${shift} semitones up and its notes as much lower`);
+  }
+
   const out = new Builder<WaveEntry>();
   const wave = (control: number | null, pitch: WaveEntry["pitch"], extra: Partial<WaveEntry> = {}): WaveEntry => ({ kind: "wave", wait: 0, control, pitch, ...extra });
   // A step without a waveform: one entry holds at most 16 calls.
   const pause = (calls: number): void => {
     for (let left = calls; left > 0; left -= 16) {
       const n = Math.min(16, left);
-      out.push(target.wave.delay === "wait" ? wave(null, "hold", { wait: n - 1 }) : wave(null, "hold", { hold: n - 1 }));
+      out.push(target.wave.delay === "wait" ? wave(null, "hold", { wait: n - 1 }) : wave(null, "hold", n > 1 ? { hold: n - 1 } : target.wave.delayOnNext ? {} : { hold: 0 }));
     }
   };
   let control = context.control;
@@ -137,12 +160,34 @@ export function translateWave(program: Program, target: TargetCapabilities, cont
       pause(action.after);
     } else if (target.wave.delay === "hold" && written === null) {
       const held = Math.min(15, action.after);
-      out.push(wave(null, action.pitch, { ...detune, hold: held }));
+      out.push(wave(null, action.pitch, { ...detune, ...(held || !target.wave.delayOnNext ? { hold: held } : {}) }));
       pause(action.after - held);
     } else {
       out.push(wave(written, action.pitch, detune));
       pause(action.after);
     }
+  });
+  const built = out.program();
+  const result = target.wave.delayOnNext || !target.wave.holdPitch ? carried(built, target) : built;
+  return shift ? { ...result, shift } : result;
+}
+
+/**
+ * The steps for a player that names a pitch in every step and stores a delay in the following step: a pause repeats the
+ * pitch before it, and a step of several calls is followed by a step without a waveform that carries its delay and takes
+ * the last of those calls.
+ */
+function carried(program: Program, target: TargetCapabilities): Program {
+  const out = new Builder<WaveEntry>();
+  let last: WaveEntry["pitch"] = { rel: 0 };
+  (program.steps as WaveEntry[]).forEach((step, i) => {
+    if (i === program.loop) out.mark();
+    const { hold = 0, ...rest } = step;
+    const pitch = !target.wave.holdPitch && step.pitch === "hold" ? last : step.pitch;
+    last = pitch;
+    if (!target.wave.delayOnNext) { out.push({ ...step, pitch }); return; }
+    out.push({ ...rest, pitch, ...(hold > 1 ? { hold: hold - 1 } : {}) });
+    if (hold) out.push({ kind: "wave", wait: 0, control: null, pitch });
   });
   return out.program();
 }
@@ -178,6 +223,15 @@ function runs(program: Program, source: TargetCapabilities, context: SweepContex
       const previous = steps[i - 1] as FilterEntry | undefined;
       if (source.sweep.idle === 0 && filter && !params && previous && previous.set === undefined && previous.mode !== undefined && program.loop !== i && before && "set" in before) before.set.set = step.set;
       else list.push({ set });
+      // A step that writes a value and sweeps: a sweep without a delay adds to the value in the same call.
+      if (!params && step.add && step.calls > 0) {
+        if (!step.delay && step.set !== undefined) set.set = (step.set + step.add) & (filter ? 0xffff : 4095);
+        if (step.calls > 1) list.push({ add: step.add, count: step.calls - 1, idle: step.idle ?? 0 });
+      }
+    } else if (step.delay && step.add) {
+      // The first call of the sweep does not add.
+      list.push({ add: 0, count: 0, idle: step.delay });
+      if (step.calls > step.delay) list.push({ add: step.add, count: step.calls - step.delay, idle: step.idle ?? 0 });
     } else {
       const count = step.calls;
       list.push({ add: step.add ?? 0, count, idle: step.idle ?? (count || !source.sweep.idle ? 0 : source.sweep.idle) });
@@ -230,6 +284,12 @@ function paused(list: readonly Run[], loop: number | undefined, { every, at }: {
   return { list: out, loop: seen.values().next().value! };
 }
 
+/** A step that sets a pulse width: a player that sets it in larger steps adds the rest in the same call. */
+export function setPulse(width: number, target: TargetCapabilities): PulseEntry {
+  const rest = width % target.sweep.pulseSetStep;
+  return { kind: "pulse", set: width - rest, ...(target.sweep.nextInStep ? { add: rest } : {}), calls: 1 };
+}
+
 /** The width that a player with coarse pulse writes for one. */
 const coarse = (width: number): number => (width & 0xff0) | (width >> 8);
 
@@ -259,7 +319,10 @@ export function translateSweep(program: Program, source: TargetCapabilities, tar
   let params: { mode?: number; resonance?: number; route?: number | "voice" } = {};
   let cutoff: number | undefined;
   const step = (entry: Omit<FilterEntry, "kind">): void => out.push({ ...entry, kind } as PulseEntry | FilterEntry);
-  const sweep = (add: number, calls: number, idle = 0): void => step({ add, calls, ...(target.sweep.idle ? { idle: target.sweep.idle } : {}), ...(idle ? { idle } : {}) });
+  const delay = kind === "filter" && target.sweep.filterDelay ? { delay: 1 } : {};
+  const sweep = (add: number, calls: number, idle = 0): void => step({ add, calls, ...(target.sweep.idle ? { idle: target.sweep.idle } : {}), ...(idle ? { idle } : {}), ...delay });
+  /** A step that writes a value. */
+  const write = (entry: Omit<FilterEntry, "kind" | "calls">): void => step({ ...entry, ...(target.sweep.nextInStep ? { add: 0 } : {}), calls: 1, ...delay });
   /** `calls` calls without change. */
   const pause = (calls: number): void => {
     for (let left = calls; left > 0;) {
@@ -274,8 +337,22 @@ export function translateSweep(program: Program, source: TargetCapabilities, tar
       // The change in the unit of the target; where it is not whole, two sweeps with neighbouring rates keep the sum.
       const total = Math.round((add * count) / unit), rate = Math.trunc(total / count), more = Math.abs(total - rate * count);
       if (total * unit !== add * count || more) log.approximate(element, `the ${kind} sweep changes in steps of ${unit}`);
+      let value = from;
       for (const [r, n] of [[rate + Math.sign(total), more], [rate, count - more]] as const) {
-        for (let left = n; left > 0; left -= 127) sweep(r * unit, Math.min(127, left));
+        for (let left = n; left > 0; left -= 127) {
+          const calls = Math.min(127, left), change = r * unit;
+          if (!delay.delay) sweep(change, calls);
+          else {
+            // The first call of the step does not add: it writes the value that the first addition would give.
+            const first = value === undefined ? undefined : value + change;
+            if (first !== undefined && first >= 0 && first <= 254 * 16 && first % 16 === 0) step({ set: first, add: change, calls, ...delay });
+            else {
+              sweep(change, calls + 1);
+              log.approximate(element, `each ${kind} sweep starts one call late`);
+            }
+          }
+          value = value === undefined ? undefined : value + change * calls;
+        }
       }
       return;
     }
@@ -302,7 +379,13 @@ export function translateSweep(program: Program, source: TargetCapabilities, tar
       params = { ...params, ...(mode === undefined ? {} : { mode }), ...(resonance === undefined ? {} : { resonance }), ...(route === undefined ? {} : { route }) };
       cutoff = set ?? cutoff;
       const hasParams = mode !== undefined || resonance !== undefined || route !== undefined;
-      if (kind === "pulse") step({ set: set !== undefined && rounded ? coarse(set) : set, calls: 1 });
+      if (kind === "pulse" && set !== undefined) step(setPulse(rounded ? coarse(set) : set, target));
+      else if (kind === "pulse") write({});
+      else if (target.sweep.paramsWithCutoff) {
+        const stored = set === undefined ? {} : { set: Math.min(254 * 16, Math.round(set / 16) * 16) };
+        if (hasParams) write({ mode: params.mode ?? 0, resonance: params.resonance ?? 0, route: params.route === undefined || params.route === "voice" ? context.route : params.route, ...stored });
+        else write(stored);
+      }
       else if (target.sweep.idle) {
         // One step holds mode, resonance, voices and cutoff.
         const value = set ?? known[i];

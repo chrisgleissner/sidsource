@@ -694,7 +694,13 @@ Converting a SIDSource score to the same format is a plain copy through the writ
 
 GoatTracker to GoatTracker and SID-Wizard to SID-Wizard do not pass through the score (see `design/tracker-project.md`): the whole project is kept, all
 subtunes included, and the chain is `read`, `project`, `write`. The score is still built for `--keep-score` and `--verify`.
-`--song` keeps one subtune and `--title` sets the title. `--voices` below the number of channels uses the chain above. The input and output of a
+`--song` keeps one subtune and `--title` sets the title. `--voices` below the number of channels uses the chain above.
+
+GoatTracker, SID-Wizard and CheeseCutter convert to each other the same way: the project of the source is translated into the terms of the target, with patterns,
+instruments, tables, commands and subtunes, and each element that does not keep its meaning is a loss (`design/tracker-project.md`, with the limits). A
+CheeseCutter output still needs `--driver`, the player of an empty song. No example song of the three editors passes the `musical` check of `verify` yet in
+a conversion that involves CheeseCutter: the players differ in timing, effects and tables, and real songs use many of these at once. A song that exceeds a size limit of the target (instruments, a table, an order list)
+is converted through the score, with a notice. The input and output of a
 converted pair are always checked first: nothing is written when any output file exists (without `--force`) or when
 the output is the input.
 
@@ -795,6 +801,9 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | cheesecutter | cheesecutter | 1.00 | 1.00 | 1.00 | 1.00 | exact on the fixture; the fixture song has one tempo and plain instruments |
 | cheesecutter | sf2 | 1.00 | 1.00 | 1.00 | 1.00 | exact on the fixture; the fixture song has one tempo and plain instruments |
 <!-- quality:cheesecutter:end -->
+
+On the fixture that changes its speed, the `goattracker` and `sidwizard` rows are measured against what the CheeseCutter player itself plays: the imported
+score has one row grid, while these conversions go through the tracker project and keep both row lengths.
 
 <!-- quality:sf2:start -->
 | Source | Target | Note F1, at most 3 voices | Note F1, more than 3 voices | Duration overlap | Voice agreement | Reason |

@@ -34,10 +34,11 @@ export function scaledCalls(calls: number, scale: number, element: string, what:
 }
 
 /** A cycle of row lengths as the target holds it: each value in range, and not longer than the target's commands hold. */
-export function translateCycle(cycle: readonly number[], clocks: Clocks, caps: TargetCapabilities, element: string, log: TranslationLog): number[] {
-  const [low, high] = caps.clocks.tempo;
+export function translateCycle(cycle: readonly number[], clocks: Clocks, caps: TargetCapabilities, element: string, log: TranslationLog,
+  [low, high]: readonly [number, number] = caps.clocks.tempo): number[] {
   let out = cycle.map((v) => scaledCalls(v, clocks.scale.row, element, "a row", log));
-  if (out.length > caps.clocks.cycle) {
+  // A table of the song can hold one longer cycle.
+  if (out.length > (caps.tempoTable ? 32 : caps.clocks.cycle)) {
     const mean = out.reduce((a, b) => a + b, 0) / out.length;
     if (out.some((v) => v !== out[0])) log.approximate(element, `a tempo program of ${out.length} row lengths becomes rows of ${Math.round(mean)} calls`, 0, LossCode.TEMPO_SIMPLIFIED);
     out = [Math.round(mean)];
@@ -59,8 +60,9 @@ export function translateRestart(instrument: Instrument, clocks: Clocks, caps: T
   const sourceRestart = instrument.restart;
   const prepares = instrument.gateLead > 0 && sourceRestart !== null && (sourceRestart.gateOff || sourceRestart.envelope !== null || sourceRestart.control !== null);
   if (!prepares) {
-    // A target that needs a lead for every instrument gets the shortest one, without any write in it.
-    return { gateLead: low, restart: null };
+    // A target that needs a lead for every instrument gets the shortest one, without any write in it, unless its player
+    // always switches the gate off there.
+    return { gateLead: low, restart: caps.restart.alwaysGateOff && caps.restart.optionalEnvelope && low ? { gateOff: true, envelope: null, control: null } : null };
   }
   const lead = scaledCalls(instrument.gateLead, clocks.scale.row, element, "the gate lead", log);
   const gateLead = Math.min(high, Math.max(Math.max(low, 1), lead));
@@ -77,7 +79,7 @@ export function translateRestart(instrument: Instrument, clocks: Clocks, caps: T
     }
   }
   // A target that writes an envelope in every restart is given the own envelope of the instrument when there is none.
-  if (envelope === null && caps.restart.envelope === "instrument") envelope = instrument.envelope;
+  if (envelope === null && caps.restart.envelope === "instrument" && !caps.restart.optionalEnvelope) envelope = instrument.envelope;
   if (control !== null && !caps.restart.control) { control = null; log.approximate(element, "the hard restart does not write its waveform"); }
   return { gateLead, restart: { gateOff, envelope, control } };
 }

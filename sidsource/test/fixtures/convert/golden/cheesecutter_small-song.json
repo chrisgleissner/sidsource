@@ -198,25 +198,36 @@
   },
   "losses": [
    {
-    "stage": "read",
-    "code": "timing.approximated",
+    "stage": "write",
+    "code": "warning",
     "severity": "approx",
-    "count": 1,
-    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+    "count": 3,
+    "where": "instrument 1,pattern 1,pattern 2",
+    "message": "instrument 1: the hard restart writes the envelope of the player, not that of the instrument. | pattern 1: a release of the gate takes effect earlier, by the gate lead. | pattern 2: a release of the gate takes effect earlier, by the gate lead."
    },
    {
     "stage": "write",
-    "code": "hard-restart.approximated",
-    "severity": "info",
-    "count": 1,
-    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
+    "code": "command.dropped",
+    "severity": "lost",
+    "count": 3,
+    "where": "pulse table 1,filter table 2,chord table 3",
+    "message": "pulse table 1: 1 steps that nothing starts are left out. | filter table 2: 1 steps that nothing starts are left out. | chord table 3: the target has no chord table."
    },
    {
     "stage": "write",
-    "code": "volume.dropped",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 3,
+    "where": "clock,SID models,player of song",
+    "message": "clock: the target does not store the clock. | SID models: the target does not store the SID models. | player of song: the player is left out."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
     "severity": "approx",
-    "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+    "count": 2,
+    "where": "instrument 1,instrument 2",
+    "message": "instrument 1 is not written as it is: a value differs (start.gate). | instrument 2 is not written as it is: a value differs (start.gate)."
    }
   ]
  },
@@ -524,25 +535,28 @@
   },
   "losses": [
    {
-    "stage": "read",
-    "code": "timing.approximated",
-    "severity": "approx",
-    "count": 1,
-    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+    "stage": "write",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 4,
+    "where": "copyright,clock,SID models,player of song",
+    "message": "copyright: the copyright has no field in the target. | clock: the target does not store the clock. | SID models: the target does not store the SID models. | player of song: the player is left out."
    },
    {
     "stage": "write",
-    "code": "wavetable.dropped",
+    "code": "warning",
     "severity": "approx",
     "count": 2,
-    "message": "2 wavetable step(s) use a register pitch, a hold, a glide or a loop beyond the first 16 table rows, which the instrument's wave table cannot hold; they play the note's pitch or end without the loop."
+    "where": "instrument 1,instrument 2",
+    "message": "instrument 1: one call of each pulse sweep lags by one step; the first call of a note does not switch the gate alone. | instrument 2: the first call of a note does not switch the gate alone."
    },
    {
     "stage": "write",
-    "code": "expression.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Note velocities (2 distinct values) are not exported; the module plays at full volume."
+    "code": "command.dropped",
+    "severity": "lost",
+    "count": 2,
+    "where": "pulse table 1,filter table 2",
+    "message": "pulse table 1: 1 steps that nothing starts are left out. | filter table 2: 1 steps that nothing starts are left out."
    }
   ]
  },

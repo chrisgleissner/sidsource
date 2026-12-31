@@ -24,7 +24,7 @@ export async function convertProject(bytes, source, target, sids = 1) {
     // A conversion to the same format keeps the player of the source; another player would be a changed project.
     const bytesOfDriver = source === target ? undefined : driver(target, sids);
     const result = await convert(bytes, { from: source, to: target, inputName: `song.${FORMATS[source].extension}`, ...(bytesOfDriver ? { driver: bytesOfDriver } : {}) });
-    return { output: Buffer.from(result.output), losses: result.losses };
+    return { output: Buffer.from(result.output), losses: result.losses, chain: result.chain, notices: result.notices };
   } catch (error) {
     const { category, message } = classifyError(error);
     return { error: { category, message: message.replace(/\/[^\s'"]*\//g, "").slice(0, 200) } };

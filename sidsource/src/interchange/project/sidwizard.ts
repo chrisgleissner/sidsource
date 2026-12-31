@@ -659,7 +659,7 @@ const EFFECT: Record<Command["kind"], string> = {
   envelope: "the envelope does not change", waveform: "the waveform does not change", table: "the table is not moved",
   filter: "the filter does not change", volume: "the volume does not change", tempo: "the tempo does not change",
   delay: "the note starts on time", detune: "the detune is missing", chord: "the chord is not played",
-  pulse: "the pulse width does not change", offset: "the frequency is not written", raw: "its effect is missing",
+  pulse: "the pulse width does not change", offset: "the frequency is not written", raw: "its effect is missing", stop: "the running effect goes on",
 };
 
 /** Moves ids to where a module has them: patterns and instruments from 1, the chord and tempo table, three tables each. */

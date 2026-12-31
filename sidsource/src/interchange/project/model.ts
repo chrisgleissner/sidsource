@@ -60,6 +60,8 @@ type CommandValue =
    */
   | { kind: "filter"; cutoff?: number; resonance?: number; route?: number | "voice"; mode?: number }
   | { kind: "volume"; value: number }
+  /** Ends the running slide, vibrato or portamento; the pitch stays where it is. */
+  | { kind: "stop" }
   /**
    * Calls for each row. `cycle` holds one value, several that alternate, or null for the funk tempo pair that is already set;
    * `start` is then the value of the pair that the next row uses.
