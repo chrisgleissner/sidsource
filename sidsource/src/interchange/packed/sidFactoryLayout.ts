@@ -20,7 +20,7 @@ export interface DriverLayout {
   codeSize: number;
   /** Bytes from the code top to the first data address: the code, its constants and its variables. */
   size: number;
-  /** SHA-256 of the code with every operand set to zero. */
+  /** SHA-256 of the code with the operands that the packer moves set to zero. */
   sha256: string;
   /** The words of the driver common header block. */
   common: number[];
@@ -35,7 +35,7 @@ export interface DriverLayout {
 const ZERO_PAGE: ReadonlySet<string> = new Set([Mode.Zp, Mode.ZpX, Mode.ZpY, Mode.IndX, Mode.IndY]);
 const ABSOLUTE: ReadonlySet<string> = new Set([Mode.Abs, Mode.AbsX, Mode.AbsY, Mode.Ind]);
 
-export interface Operand { at: number; kind: "zeroPage" | "absolute" | "other" }
+export interface Operand { at: number; kind: "zeroPage" | "absolute" | "immediate" | "other" }
 
 /** The operands of the code, read instruction by instruction as the packer does. */
 export function operands(code: Uint8Array): Operand[] {
@@ -43,15 +43,20 @@ export function operands(code: Uint8Array): Operand[] {
   for (let at = 0; at < code.length;) {
     const { mode } = OPCODES_BY_BYTE[code[at]!]!;
     const size = opcodeSize(mode);
-    if (size > 1 && at + size <= code.length) out.push({ at: at + 1, kind: ZERO_PAGE.has(mode) ? "zeroPage" : ABSOLUTE.has(mode) && size === 3 ? "absolute" : "other" });
+    if (size > 1 && at + size <= code.length) out.push({ at: at + 1, kind: ZERO_PAGE.has(mode) ? "zeroPage" : ABSOLUTE.has(mode) && size === 3 ? "absolute" : mode === Mode.Imm ? "immediate" : "other" });
     at += size;
   }
   return out;
 }
 
 export function codeHash(code: Uint8Array): string {
+  // Immediate values and I/O addresses stay: the packer does not change them, and a changed one changes the sound. Other
+  // one-byte operands are left out: the code region holds variables of the player, which differ from file to file.
   const masked = Uint8Array.from(code);
-  for (const { at, kind } of operands(code)) masked.fill(0, at, at + (kind === "absolute" ? 2 : 1));
+  for (const { at, kind } of operands(code)) {
+    if (kind === "zeroPage" || kind === "other") masked[at] = 0;
+    else if (kind === "absolute" && !isIo(code[at]! | (code[at + 1]! << 8))) masked.fill(0, at, at + 2);
+  }
   return createHash("sha256").update(masked).digest("hex");
 }
 

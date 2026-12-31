@@ -139,7 +139,9 @@ const ultraSong = (model) => Buffer.concat([gts(), Buffer.from([0x1f, 1, 1, 1, 0
 test("the container reader counts the subtunes that the editor stores and reads GTUltra's SID model", () => {
   const stored = (songs) => readGoatTracker(gts("GTS5", { songs })).subtunes;
   assert.deepEqual(stored([[0, 1, 2], [0, null, 2], [1, 0, 2]]), [true, false, true]);
-  assert.deepEqual(stored([[0, 1, 2], [null, null, null], [0, null, 2]]), [true]);
+  // A later song with any pattern list is a subtune that the file stores, so it is reported and not left out (V40).
+  assert.deepEqual(stored([[0, 1, 2], [null, null, null], [0, null, 2]]), [true, false, false]);
+  assert.deepEqual(stored([[0, 1, 2], [null, null, null], [null, null, null]]), [true]);
   assert.deepEqual([0, 1].map((model) => readGoatTracker(ultraSong(model)).settings.sidModel), ["6581", "8580"]);
 });
 
@@ -254,7 +256,7 @@ test("stand-in relocator: the image, the call timing and the assumptions of a pl
     const [{ image: machine, startupCalls }] = project.subtunes;
     assert.deepEqual([machine.initAddress, machine.playAddress, machine.clock, machine.cyclesPerCall, machine.bankRegister, startupCalls], [0x1000, 0x1003, "PAL", 19656, 0x37, 7]);
     assert.deepEqual([machine.sidAddresses, machine.sidModels], [[0xd400, 0xd420], ["6581", "6581"]]);
-    assert.deepEqual(project.assumptions.map((a) => a.field), ["clock", "callRate", "speedMultiplier", "hardRestartAdsr", "sidModel"]);
+    assert.deepEqual(project.assumptions.map((a) => a.field), ["clock", "callRate", "speedMultiplier", "hardRestartAdsr", "sidModel", "sidAddresses"]);
     assert.ok(play(project.subtunes[0], 16).gateOns[0].length > 0, "the player of the PSID runs");
   });
 });
@@ -295,7 +297,8 @@ test("stand-in relocator: GTUltra gets the channel count, and a plain song the d
     assert.deepEqual(lastInput(), stored(2));
     const [{ image: machine }] = own.subtunes;
     assert.deepEqual([machine.clock, machine.sidModels, machine.cyclesPerCall], ["NTSC", ["8580", "8580"], gtCyclesPerCall("NTSC", 2)]);
-    assert.deepEqual(own.assumptions, []);
+    // GTUltra's settings have no SID addresses, so those are assumed even here.
+    assert.deepEqual(own.assumptions.map((a) => a.field), ["sidAddresses"]);
 
     const refusal = async (song) => (await goatTrackerAdapter.load(song, { env: over })).message;
     assert.match(await refusal(stored(17)), /multiplier 17 is out of range/);
@@ -313,4 +316,13 @@ test("stand-in relocator: a start tempo below 2 from instrument 63 is refused", 
     const failure = await goatTrackerAdapter.load(song, { env: over });
     assert.deepEqual([failure.reason, failure.message], ["no-adapter", "the song starts with a funk tempo set by instrument 63"]);
   });
+});
+
+test("a trailing subtune with an empty voice is counted, so it is never silently left out (V40)", { skip: noGt }, async () => {
+  // Subtune 2 plays a pattern on voice 1 and has no order list entry on the others; the relocator leaves it out.
+  const song = gts("GTS5", { songs: [[0, 1, 2], [1, null, null]] });
+  assert.deepEqual(readGoatTracker(song).subtunes, [true, false]);
+  const result = await goatTrackerAdapter.load(song, { env });
+  assert.equal(result.reason, "player-failed", JSON.stringify(result.assumptions));
+  assert.match(result.message, /subtune 2 of the file has an empty voice/);
 });

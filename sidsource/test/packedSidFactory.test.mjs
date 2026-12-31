@@ -5,7 +5,9 @@ import test from "#test/runner";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { driverLayout } from "../src/interchange/packed/sidFactoryLayout.ts";
+import os from "node:os";
+import { codeHash, driverLayout } from "../src/interchange/packed/sidFactoryLayout.ts";
+import { runCli } from "../src/cli.js";
 import { packSf2, sidFactoryFormat, SID_FACTORY_PACKED } from "../src/interchange/packed/sidFactory.ts";
 import { cell, parseSf2, tableOf } from "../src/interchange/sf2.ts";
 import { convert } from "../src/interchange/convert.ts";
@@ -106,13 +108,13 @@ test("a packed tune is turned back into its song", () => {
 });
 
 test("a tune of the first packer, which moved only operands that name the start of a section, is decoded", () => {
-  // $1044 is the second column of the instrument table, four rows into it. The first packer left such an operand alone.
-  const layout = driverLayout(fakeDriverFile([0x1044]));
-  const tune = packedTune([0x1044]);
+  // $1045 is row 1 of the second column of the instrument table, which starts at $1044. The first packer left such an operand alone.
+  const layout = driverLayout(fakeDriverFile([0x1045]));
+  const tune = packedTune([0x2045]);
   const song = sidFactoryFormat(() => [layout]).decode(image(tune), layout, {});
   assert.ok(song.notes.some((n) => n.code === "unpack.early-packer" && n.severity === "approx"));
-  // The editor's packer of today moves it: $1036 after trimming, $2036 after the move. That tune is decoded without the note.
-  const today = packedTune([0x2036]);
+  // The editor's packer of today moves it with its column: $1037 after trimming, $2037 after the move. That tune is decoded without the note.
+  const today = packedTune([0x2037]);
   assert.ok(!sidFactoryFormat(() => [layout]).decode(image(today), layout, {}).notes.some((n) => n.code === "unpack.early-packer"));
 });
 
@@ -123,7 +125,36 @@ test("a tune with a byte that packing the song does not give is refused", () => 
   const stale = Uint8Array.from(FIXTURE);
   stale[0x3e] ^= 1; // the low byte of the first order list pointer
   assert.throws(() => format.decode(image(stale), LAYOUT, {}), /do not follow the pointer tables/);
+  // The second sequence pointer is read from nowhere: only packing the decoded song again shows that it is wrong.
+  const pointer = Uint8Array.from(FIXTURE);
+  pointer[0x45] ^= 1;
+  assert.throws(() => format.decode(image(pointer), LAYOUT, {}), /packing the decoded song again differs at \$2045/);
   assert.equal(format.recognise(image(Uint8Array.from(FIXTURE, (v, i) => (i === 9 ? 0xb9 : v)))), undefined);
+});
+
+/** Header fields of a PSID that enters the fake driver as the packer's files do. */
+const header = (changes = {}) => ({ init: 0x2000, play: 0x2006, songs: 1, startSong: 1, clock: "PAL", model: "6581", cia: [false], ...changes });
+const withHeader = (changes) => format.decode({ ...image(FIXTURE), sid: header(changes) }, LAYOUT, {});
+
+test("a tune that its header does not play through the driver once per frame is refused", () => {
+  assert.equal(withHeader({}).player, "SID Factory II driver 12.00.1");
+  assert.throws(() => withHeader({ play: 0x2009 }), /does not call the driver to play it/);
+  assert.throws(() => withHeader({ cia: [true] }), /CIA timer/);
+  // On NTSC the KERNAL's timer and the video frame have the same rate.
+  assert.equal(withHeader({ cia: [true], clock: "NTSC" }).settings.clock, "NTSC");
+});
+
+test("a start song other than the first is reported as a difference", () => {
+  const note = withHeader({ startSong: 2, songs: 2 }).notes.find((n) => n.code === "unpack.start-song");
+  assert.equal(note?.severity, "approx");
+});
+
+test("a changed immediate value or I/O address is another driver; a moved address is not", () => {
+  // LDA #$0F, STA $D418, LDA $1100, RTS.
+  const hash = (volume, sid, data) => codeHash(Uint8Array.from([0xa9, volume, 0x8d, lo(sid), hi(sid), 0xad, lo(data), hi(data), 0x60]));
+  assert.notEqual(hash(0x03, 0xd418, 0x1100), hash(0x0f, 0xd418, 0x1100));
+  assert.notEqual(hash(0x0f, 0xd438, 0x1100), hash(0x0f, 0xd418, 0x1100));
+  assert.equal(hash(0x0f, 0xd418, 0x2200), hash(0x0f, 0xd418, 0x1100));
 });
 
 // --- the drivers of SID Factory II -------------------------------------------------------------------------------------
@@ -156,21 +187,24 @@ function songFor(file, { songs = 1, waveRow = 1 } = {}) {
     put(8, 0, [0, 15]);
     put(1, 1, [0x12, 0x34, 0x41, 0x28]);
   }
+  // The order lists of further songs take the place of the first sequences; the editor moves those behind the lists.
+  const sequence0 = Math.max(m.sequence0, m.orderList1 + songs * 3 * m.orderListSize);
   const sequences = [[0x80, 0, 0x7f], [0xa1, 0x83, 0x30, 0x32, 0x7f], [0x80, 0, 0x7f], [0xa1, 0x87, 0x20, 0x7f]];
   for (let n = 0; n < m.sequenceCount; n++) {
-    const at = m.sequence0 + n * m.sequenceSize;
+    const at = sequence0 + n * m.sequenceSize;
     if (n < sequences.length) image.set(sequences[n], at);
     image[m.sequencePointersLow + n] = lo(at);
     image[m.sequencePointersHigh + n] = hi(at);
   }
   for (let song = 0; song < songs; song++) {
+    put(8, song, [0, 15]); // The init table has one row for each song: the tempo row and the volume.
     for (const [track, sequence] of [1, 3, 1].entries()) {
       const at = m.orderList1 + (song * 3 + track) * m.orderListSize;
       image.set([0xa0 + (song && track === 0 ? 7 : 0), sequence, 0xff, 0], at);
       if (song === 0) { image[m.orderListPointersLow + track] = lo(at); image[m.orderListPointersHigh + track] = hi(at); }
     }
   }
-  const end = m.sequence0 + sequences.length * m.sequenceSize;
+  const end = sequence0 + sequences.length * m.sequenceSize;
   return Uint8Array.from([lo(driver.loadAddress), hi(driver.loadAddress), ...image.subarray(driver.loadAddress, end)]);
 }
 
@@ -220,4 +254,17 @@ test("convert reads a packed .prg and writes every target from the SIDSource tex
   const back = await convert(prg, { inputName: "tune.prg", to: "sf2", driver: fs.readFileSync(path.join(DRIVERS, "sf2driver11_00.prg")) });
   assert.deepEqual(back.chain, through("sf2"));
   await assert.rejects(() => convert(prg, { inputName: "tune.prg", to: "sf2" }), /--driver/);
+  assert.ok(text.losses.some((loss) => loss.code === "unpack.names"));
+  // An NTSC header gives an NTSC score, in convert and in import.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "packed-sf2-"));
+  const tune = packSf2(sf2, driverLayout(sf2), 0x1000, 2, 1);
+  const psid = Buffer.alloc(0x7c);
+  psid.write("PSID", 0);
+  for (const [at, value] of [[4, 2], [6, 0x7c], [8, 0x1000], [10, 0x1000], [12, 0x1006], [14, 1], [16, 1], [0x76, 0x0018]]) psid.writeUInt16BE(value, at);
+  const sid = Buffer.concat([psid, Buffer.from(tune)]);
+  assert.match(String.fromCharCode(...(await convert(sid, { inputName: "tune.sid", to: "sidsource" })).output), /mode: NTSC/);
+  fs.writeFileSync(path.join(dir, "tune.sid"), sid);
+  let err = "";
+  assert.equal(await runCli(["import", "tune.sid", "-o", "tune.yaml"], { cwd: dir, env: {}, out: () => {}, err: (s) => { err += s; }, outBytes: () => {} }), 0, err);
+  assert.match(fs.readFileSync(path.join(dir, "tune.yaml"), "utf8"), /mode: NTSC/);
 });

@@ -85,8 +85,8 @@ function headerBlocks(layout: DriverLayout, sequence0: number): number[] {
 
 interface Rebuilt { sf2: Uint8Array; songs: number; sequences: number }
 
-/** The .sf2 song of a packed tune. With `startsOnly`, only operands that name the start of a section were moved. */
-function unpackSong(image: PackedImage, layout: DriverLayout, startsOnly: boolean): Rebuilt {
+/** The .sf2 song of a packed tune. */
+function unpackSong(image: PackedImage, layout: DriverLayout): Rebuilt {
   const data = image.data, m = layout.music;
   const delta = (image.load - CODE_TOP) & 0xffff;
   const dataAt = CODE_TOP + layout.size;
@@ -107,14 +107,13 @@ function unpackSong(image: PackedImage, layout: DriverLayout, startsOnly: boolea
   const zeroPage = zeroPages.length ? Math.min(...zeroPages) : layout.zeroPage;
   const refs = new Map(layout.refs);
   const moved = new Map<number, number>();
-  const starts = new Set(sectionsOf(layout).filter((s) => !s.column).map((s) => s.source));
   for (const { at, kind } of list) {
     if (kind === "zeroPage") driver[at] = (code[at]! - zeroPage + layout.zeroPage) & 255;
     if (kind !== "absolute") continue;
     const value = code[at]! | (code[at + 1]! << 8);
     if (isIo(value)) continue;
     const back = (value - delta) & 0xffff, address = refs.get(at);
-    if (address !== undefined && (!startsOnly || starts.has(address))) moved.set(address, back);
+    if (address !== undefined) moved.set(address, back);
     const restored = address ?? back;
     driver[at] = restored & 255;
     driver[at + 1] = restored >> 8;
@@ -336,8 +335,11 @@ export function packSf2(bytes: Uint8Array, layout: DriverLayout, load: number, z
   return out;
 }
 
-/** Player calls, and songs, that are compared between the tune and its .sf2 song. */
-const COMPARED_CALLS = 1500, COMPARED_SONGS = 8;
+/**
+ * The work of the comparison is bounded by emulated amounts, not by time: player calls, songs, and cycles of an init
+ * routine. The same file gives the same result on every machine.
+ */
+const COMPARED_CALLS = 1500, COMPARED_SONGS = 8, INIT_CYCLES = 2_000_000;
 
 /**
  * The first song whose writes to the SID differ between the tune and the .sf2 song in the same driver, or undefined. The
@@ -348,7 +350,7 @@ function differingSong(image: PackedImage, sf2: Uint8Array, layout: DriverLayout
   const clock = image.sid?.clock === "NTSC" ? "NTSC" : "PAL";
   const run = (memory: Array<{ address: number; data: Uint8Array }>, initAddress: number, playAddress: number, a: number) => captureExecution({
     memory, initAddress, playAddress, a, x: 0, y: 0, clock, cyclesPerCall: FRAME_CYCLES[clock], sidAddresses: [0xd400], bankRegister: 0x35,
-  }, { maxCalls: COMPARED_CALLS });
+  }, { maxCalls: COMPARED_CALLS, initBudget: INIT_CYCLES });
   for (let s = 0; s < Math.min(songs, COMPARED_SONGS); s++) {
     // The editor selects a song by the order list pointers.
     const memory = song.image.slice();
@@ -369,40 +371,33 @@ function decode(image: PackedImage, layout: DriverLayout): PackedSong {
   const code = image.data.subarray(0, layout.codeSize);
   const zeroPages = operands(code).filter((o) => o.kind === "zeroPage").map((o) => code[o.at]!);
   const zeroPage = zeroPages.length ? Math.min(...zeroPages) : layout.zeroPage;
-  /** The .sf2 song when packing it gives the file, by the rules of the editor's packer or of its first version. */
-  const attempt = (startsOnly: boolean): Rebuilt => {
-    const rebuilt = unpackSong(image, layout, startsOnly);
-    const packed = packSf2(rebuilt.sf2, layout, image.load, zeroPage, rebuilt.songs, startsOnly);
-    const differs = packed.length !== image.data.length ? Math.min(packed.length, image.data.length) : packed.findIndex((v, i) => v !== image.data[i]);
-    if (differs >= 0) throw new PackedError(`packing the decoded song again differs at $${((image.load + differs) & 0xffff).toString(16).toUpperCase().padStart(4, "0")}`);
-    return rebuilt;
+  const { sf2, songs, sequences } = unpackSong(image, layout);
+  const difference = (startsOnly: boolean): number => {
+    const packed = packSf2(sf2, layout, image.load, zeroPage, songs, startsOnly);
+    return packed.length !== image.data.length ? Math.min(packed.length, image.data.length) : packed.findIndex((v, i) => v !== image.data[i]);
   };
-  let rebuilt: Rebuilt, early = false;
-  try {
-    rebuilt = attempt(false);
-  } catch (error) {
-    if (!(error instanceof PackedError)) throw error;
-    try {
-      rebuilt = attempt(true);
-      early = true;
-    } catch (second) {
-      // The reason against the editor's own packer is the one to report.
-      throw second instanceof PackedError ? error : second;
-    }
+  const differs = difference(false);
+  const early = differs >= 0 && difference(true) < 0;
+  if (differs >= 0 && !early) throw new PackedError(`packing the decoded song again differs at $${((image.load + differs) & 0xffff).toString(16).toUpperCase().padStart(4, "0")}`);
+  if (image.sid) {
+    const update = (image.load + layout.common[2]! - CODE_TOP) & 0xffff;
+    if (image.sid.play !== update) throw new PackedError("the file does not call the driver to play it, so it can be played differently from the song");
+    // The KERNAL's timer runs 60 times a second, which is once per frame on NTSC only.
+    if (image.sid.clock !== "NTSC" && image.sid.cia.some(Boolean)) throw new PackedError("the PSID header calls the player from the CIA timer, not once per PAL frame");
   }
-  const { sf2, songs, sequences } = rebuilt;
   const notes: PackedNote[] = [{ severity: "info", code: "unpack.names", message: "A packed tune holds no names of instruments, songs or table rows, and no editor settings." }];
   if (early) notes.push({ severity: "approx", code: "unpack.early-packer", message: "The tune was packed by the first packer of SID Factory II, which left addresses inside a table unmoved; the tune can play differently from the .sf2 song." });
   // The compared drivers drive one SID.
   const differing = layout.music.tracks === 3 && !early ? differingSong(image, sf2, layout, songs) : undefined;
   if (differing !== undefined) notes.push({ severity: "approx", code: "unpack.plays-differently", message: `Song ${differing} of the .sf2 file writes other values to the SID than the tune within ${COMPARED_CALLS} player calls; the packer drops table rows that such a tune reads.` });
   const startSong = image.sid?.startSong ?? 1;
-  if (startSong > 1) notes.push({ severity: "info", code: "unpack.start-song", message: `The tune starts with song ${startSong}; the .sf2 file starts with song 1.` });
+  if (startSong > 1) notes.push({ severity: "approx", code: "unpack.start-song", message: `The tune starts with song ${startSong}; song 1 is read.` });
   return {
     bytes: sf2,
     player: `SID Factory II driver ${versionText(layout.version)}`,
     notes,
-    settings: { speed: 1, hardRestartAdsr: 0, ...(image.sid ? { clock: image.sid.clock, model: image.sid.model } : {}) },
+    // The clock selects the frame rate of the import. The other settings are GoatTracker's and are not used.
+    settings: { speed: 1, hardRestartAdsr: 0, pitches: { first: 0, values: [] }, alternative: false, buffered: false, ...(image.sid ? { clock: image.sid.clock, model: image.sid.model } : {}) },
     facts: { driver: versionText(layout.version), tracks: layout.music.tracks, songs, sequences },
   };
 }

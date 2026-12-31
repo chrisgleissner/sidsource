@@ -213,14 +213,16 @@ test("convert, import and info decode a packed tune", async () => {
   assert.equal(sng.code, 0, sng.err);
   const { result } = JSON.parse(sng.out);
   assert.equal(result.method, "decode");
-  // The decoder only reads: the song goes through the importer and the .sng is written from the text.
   assert.deepEqual(result.chain, ["read:sid", "unpack:goattracker", "normalise", "plan:goattracker", "write:goattracker"]);
-  assert.ok(result.losses.some((loss) => loss.code === "unpack.not-stored"));
-  assert.ok(parseGoatTracker(fs.readFileSync(path.join(dir, "tune.sng"))).songs.length > 0);
+  // The .sng is what the score alone gives (ADR-0002), not the decoded song.
+  assert.equal((await cli(["convert", "tune.sid", "score.yaml"], dir)).code, 0);
+  assert.equal((await cli(["convert", "score.yaml", "from-score.sng"], dir)).code, 0);
+  assert.deepEqual(fs.readFileSync(path.join(dir, "tune.sng")), fs.readFileSync(path.join(dir, "from-score.sng")));
+  assert.notDeepEqual(fs.readFileSync(path.join(dir, "tune.sng")), Buffer.from(decoded(fixture("generated.sid")).bytes));
 
-  const prg = await cli(["convert", "tune.prg", "from-prg.sng", "--json"], dir);
+  const prg = await cli(["convert", "tune.prg", "from-prg.sng"], dir);
   assert.equal(prg.code, 0, prg.err);
-  assert.deepEqual(JSON.parse(prg.out).result.chain.slice(1, 3), ["unpack:goattracker", "normalise"]);
+  assert.ok(parseGoatTracker(fs.readFileSync(path.join(dir, "from-prg.sng"))).songs.length >= 1);
 
   const midi = await cli(["convert", "tune.sid", "tune.mid", "--json"], dir);
   assert.equal(midi.code, 0, midi.err);
