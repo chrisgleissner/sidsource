@@ -61,7 +61,10 @@ test("the overview lists every record with its status, under its topic", () => {
 });
 
 test("every record has the sections of a record, and the spec template those of an extension", () => {
-  for (const name of records) for (const heading of RECORD) assert.ok(headings(name).includes(heading), `${name} has no section "${heading}"`);
+  for (const name of ["_TEMPLATE.md", ...records]) {
+    assert.deepEqual(headings(name), RECORD, name);
+    assert.match(text(name), /^# (\d{4}|NNNN)\. .+\n\nDate: .+\n\nTopic: .+\n\nStatus: .+\n/, name);
+  }
   for (const heading of EXTENSION) assert.ok(headings("../specs/_TEMPLATE.md").includes(heading), heading);
 });
 

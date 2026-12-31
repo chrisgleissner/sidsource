@@ -71,7 +71,7 @@ The test `languageDecisions.test.mjs` answers a part of question 5: it fails whe
 
 ## Write a record
 
-One file for each decision, `NNNN-short-name.md`, with title, date, topic, status, context, decision, consequences, how it is checked and links. The status is Proposed, Accepted, Rejected or "Superseded by" with the number.
+Copy [the template](_TEMPLATE.md) to `NNNN-short-name.md`, one file for each decision. The format is that of Michael Nygard (title, date, status, context, decision, consequences) with three additions: topic, how it is checked, and links. The status is Proposed, Accepted, Rejected or "Superseded by" with the number.
 
 - **Number:** the next free one, whatever the topic. It is the name of the record and says nothing about its topic or importance. A number is never changed and never used again, so links keep working.
 - **Topic:** one of Product, Language, Player, Conversion, Tools and Project. The list above is grouped by it, so a record that is written later appears beside the related ones. A new topic is added only when a record fits none of them.
