@@ -21,10 +21,11 @@ import type { FurnaceProject, FurnaceSubtune } from "./adapters/furnace.js";
 import { sha256 } from "./adapters/pinnedTool.js";
 import { AUDIO_SAMPLE_RATE, AudioFailure, renderExecution, renderSeconds } from "./audio.js";
 import { compareMusical } from "./compareMusical.js";
-import { compareRegister, REGISTER_LEVELS } from "./compareRegister.js";
+import { compareRegister, REGISTER_LEVELS, type RunPair } from "./compareRegister.js";
+import { hardwareMismatch } from "./pairDifference.js";
 import { captureExecution, CLOCK_HZ, DEFAULT_LIMIT_CALLS, FRAME_CYCLES, MAX_ALIGNMENT } from "./execution.js";
 import { findAdapter, NATIVE_ADAPTERS, type RegisteredAdapter } from "./adapters/registry.js";
-import { compareBinary, compareProject, PROJECT_READERS, type ProjectResult } from "./project/compare.js";
+import { compareBinary, compareProject, PROJECT_READERS, type Probe, type ProjectResult } from "./project/compare.js";
 import type { ProjectFormat } from "./project/model.js";
 import {
   requirementName, type AudioResult, type Explanation, type Guarantee, type Guarantees, type PerceptualResult, type Requirement,
@@ -76,12 +77,63 @@ const isFailure = (loaded: Loaded | NativeFailure): loaded is NativeFailure => "
 /** Clock and SIDs of a subtune, from its machine image or, without one, from its execution. */
 const machineOf = (subtune: Subtune) => ("image" in subtune ? subtune.image : subtune.execution);
 
-function projectCheck(source: VerifyFile, output: VerifyFile): ProjectResult {
+function projectCheck(source: VerifyFile, output: VerifyFile, probe?: Probe): ProjectResult {
   if (!(source.format in PROJECT_READERS) || !(output.format in PROJECT_READERS)) {
     const format = source.format in PROJECT_READERS ? output.format : source.format;
     return { status: "INCONCLUSIVE", reason: "no-adapter", message: `there is no project reader for ${format}`, compared: 0, elements: {}, classifications: [], differences: [], differenceCount: 0 };
   }
-  return compareProject({ format: source.format as ProjectFormat, bytes: source.bytes }, { format: output.format as ProjectFormat, bytes: output.bytes });
+  return compareProject({ format: source.format as ProjectFormat, bytes: source.bytes }, { format: output.format as ProjectFormat, bytes: output.bytes },
+    probe ? { probe } : {});
+}
+
+/** Probes of one conversion at most; an element behind them stays `UNKNOWN`. */
+const MAX_PROBES = 200;
+const PROBE_LIMIT_CALLS = 30_000;
+
+type ProbeAnswer = ReturnType<Probe>;
+
+/**
+ * V15: plays the copy of each project that the readers build for one element, with the editors' own players, and
+ * compares the first subtune by `musical` over its complete horizon.
+ */
+async function playProbe(source: VerifyFile, output: VerifyFile, request: Parameters<Probe>[0], options: VerifyOptions, deadline: number): Promise<ProbeAnswer> {
+  const copy = (file: VerifyFile, bytes: Uint8Array, id: string) => {
+    const probed = PROJECT_READERS[file.format as ProjectFormat](bytes).probe?.(id);
+    return probed ? { ...file, bytes: probed } : undefined;
+  };
+  const a = copy(source, request.source, request.element);
+  const b = copy(output, request.candidate, request.candidateElement ?? request.element);
+  if (!a || !b) return "unavailable";
+  const bounded = { ...options, limitCalls: Math.min(PROBE_LIMIT_CALLS, options.limitCalls ?? PROBE_LIMIT_CALLS) };
+  const x = await loadSide("reference", a, bounded, deadline);
+  const y = await loadSide("candidate", b, bounded, deadline);
+  if (isFailure(x) || isFailure(y)) return "unavailable";
+  const first = (p: Loaded): Loaded => ({ ...p, subtunes: p.subtunes.slice(0, 1) } as Loaded);
+  const reference = first(withModels(x, y, "reference")), candidate = first(withModels(y, x, "candidate"));
+  const captured = await capture(reference, candidate, bounded, deadline);
+  const windows = (side: "reference" | "candidate") => (call: Parameters<Subtune["restartWindow"]>[0], subtune: number) =>
+    captured.subtunes[subtune - 1]![side]!.restartWindow(call, subtune);
+  const result = compareMusical(captured.pairs, { restartWindows: { reference: windows("reference"), candidate: windows("candidate") } });
+  if (result.status === "FAIL") return "different";
+  return result.status === "PASS" && result.subtunes[0]?.horizon?.complete ? "confirmed" : "unavailable";
+}
+
+/** `project`, then again with the answers for the elements that asked for a probe. */
+async function probedProject(source: VerifyFile, output: VerifyFile, options: VerifyOptions, deadline: number): Promise<ProjectResult> {
+  const requests: Parameters<Probe>[0][] = [];
+  const key = (r: Parameters<Probe>[0]) => `${r.element}\n${r.candidateElement ?? ""}`;
+  const project = projectCheck(source, output, (request) => (requests.push(request), "unavailable"));
+  // A probe can only confirm, so it cannot change a FAIL that other elements caused. Across formats a probe would not
+  // play the element in the context of the song, so none runs (V17).
+  if (!requests.length || project.status === "FAIL" || source.format !== output.format) return project;
+  const answers = new Map<string, ProbeAnswer>();
+  for (const request of [...new Map(requests.map((r) => [key(r), r])).values()].slice(0, MAX_PROBES)) {
+    await yieldToEvents();
+    options.signal?.throwIfAborted();
+    if (Date.now() >= deadline) break;
+    answers.set(key(request), await playProbe(source, output, request, options, deadline));
+  }
+  return projectCheck(source, output, (request) => answers.get(key(request)) ?? "unavailable");
 }
 
 type Models = readonly string[];
@@ -157,8 +209,9 @@ async function capture(reference: Loaded | NativeFailure, candidate: Loaded | Na
     if (!x || !y) { unrun("empty-comparison", `subtune ${i + 1} exists only in the ${x ? "source" : "output"}`); continue; }
     const alignment = y.startupCalls - x.startupCalls;
     if (Math.abs(alignment) > MAX_ALIGNMENT) { unrun("no-adapter", `subtune ${i + 1} would need an alignment of ${alignment} calls; at most ${MAX_ALIGNMENT} are allowed`); continue; }
+    const assumed = [reference, candidate].some((p) => p.assumptions.some((a) => a.field === "sidAddresses"));
     result.pairs.push({
-      index: i + 1, alignment,
+      index: i + 1, alignment, ...(assumed ? { sidAddressesAssumed: true } : {}),
       reference: run(x),
       candidate: run(y),
     });
@@ -176,9 +229,16 @@ async function audioChecks(captured: Captured, subtunes: readonly SubtuneSummary
   let samples = 0, windows = 0, badWindows = 0, rulesSha256: string | undefined;
   let difference: AudioResult["firstDifference"];
   let perceptualFail = false;
+  let differs: string | undefined;
   for (const [i, pair] of captured.pairs.entries()) {
     const summary = subtunes[i];
     const run = captured.subtunes[i]!;
+    // Another clock, call rate or SID address is a difference without a render (V24).
+    const mismatch = pair.reference && pair.candidate ? hardwareMismatch(pair as RunPair) : undefined;
+    if (mismatch) {
+      differs = mismatch;
+      continue;
+    }
     const failure = pair.reason ?? pair.reference?.failure?.reason ?? pair.candidate?.failure?.reason;
     if (failure || !pair.reference || !pair.candidate || !summary?.horizon) {
       reason ??= failure ?? "player-failed";
@@ -222,14 +282,17 @@ async function audioChecks(captured: Captured, subtunes: readonly SubtuneSummary
   }
   if (!samples) { reason ??= "empty-comparison"; }
   for (const check of checks) {
-    const failed = check === audio ? difference !== undefined : perceptualFail;
-    const checkReason = check === audio ? reason : windows ? reason : reason ?? "empty-comparison";
+    const failed = check === audio ? difference !== undefined || differs !== undefined : perceptualFail;
+    // Perceptual does not compare hardware, so a mismatch leaves it without a result.
+    const open = check === audio ? reason : reason ?? (differs ? "environment-mismatch" : undefined);
+    const checkReason = check === audio ? open : windows ? open : open ?? "empty-comparison";
     check.status = failed ? "FAIL" : checkReason ? "INCONCLUSIVE" : "PASS";
     if (!failed && checkReason) {
       check.reason = checkReason;
       if (message) check.message = relative(message);
     }
   }
+  if (wanted.has("audio") && differs && !difference) audio.message = differs;
   if (wanted.has("audio")) {
     audio.compared = samples;
     if (difference) audio.firstDifference = difference;
@@ -332,10 +395,6 @@ export async function verifyConversion(source: VerifyFile, output: VerifyFile, o
 
   const deadline = Date.now() + (options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS);
   const wanted = new Set<Guarantee>(["project", "musical", "register", ...required.map((r) => r.guarantee)]);
-  const project = projectCheck(source, output);
-  const { classifications: _, ...summary } = project;
-  guarantees.project = summary.message ? { ...summary, message: relative(summary.message) } : summary;
-
   if (wanted.has("binary")) {
     const binary = await compareBinary({ format: source.format as ProjectFormat, bytes: source.bytes }, output.bytes,
       async (bytes) => (await convert(bytes, { from: output.format, to: source.format, inputName: basename(output.name), ...(options.signal ? { signal: options.signal } : {}) })).output);
@@ -372,6 +431,11 @@ export async function verifyConversion(source: VerifyFile, output: VerifyFile, o
     guarantees.perceptual = audio.perceptual;
     engine = audio.engine;
   }
+
+  // Last, so that the probes of `project` cannot take the time of the other checks.
+  const project = await probedProject(source, output, options, deadline);
+  const { classifications: _, ...summary } = project;
+  guarantees.project = summary.message ? { ...summary, message: relative(summary.message) } : summary;
 
   // Every compared subtune needs a complete horizon; a subtune without one was not compared at all.
   const limited = subtunes.some((s) => s.horizon && !s.horizon.complete) || registerSubtunes.some((s) => s.horizon && !s.horizon.complete);
