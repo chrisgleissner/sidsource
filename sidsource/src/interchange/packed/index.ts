@@ -5,11 +5,12 @@
 
 import { parseSidFile } from "../../sidFile.js";
 import { GOATTRACKER_PACKED } from "./goattracker.js";
+import { SIDWIZARD_PACKED } from "./sidwizard.js";
 import { PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedSong } from "./types.js";
 
 export { PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedNote, type PackedSong } from "./types.js";
 
-const PACKED_FORMATS: readonly PackedFormat<never>[] = [GOATTRACKER_PACKED as unknown as PackedFormat<never>];
+const PACKED_FORMATS: readonly PackedFormat<never>[] = [GOATTRACKER_PACKED, SIDWIZARD_PACKED] as unknown as PackedFormat<never>[];
 
 /** The C64 image of a .sid or .prg file; undefined when the bytes are neither. */
 export function packedImage(bytes: Uint8Array, kind: "sid" | "prg"): PackedImage | undefined {
@@ -32,7 +33,6 @@ export interface Recognised {
 
 /** The format whose player the image holds. */
 export function recognisePacked(image: PackedImage): Recognised | undefined {
-  // The players drive one SID.
   for (const format of PACKED_FORMATS) {
     const match = format.recognise(image);
     if (match !== undefined) return { format, decode: (options = {}) => format.decode(image, match, options) };

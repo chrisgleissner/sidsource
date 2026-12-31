@@ -38,7 +38,7 @@ files are never overwritten without --force.
 Examples:
   sidsource convert song.sng song.mid                 GoatTracker song to MIDI
   sidsource convert tune.mid tune.sid                 MIDI to a playable SID file
-  sidsource convert tune.sid tune.sng                 SID to a GoatTracker song: decoded when GoatTracker packed it, else traced
+  sidsource convert tune.sid tune.sng                 SID to a GoatTracker song: decoded when GoatTracker or SID-Wizard saved it, else traced
   sidsource convert score.yaml --to musicxml          SIDSource score to MusicXML, written to score.musicxml
   sidsource convert song.fur song.sng --dry-run       show the detection, the chain and the expected losses, write nothing
   sidsource convert unknown.bin out.mid --from sidsource  name the input format when it cannot be detected
@@ -54,7 +54,7 @@ Options:
   --seconds <s>        Horizon of a .sid read, length of a WAV render, end of a BASIC program.
   --model 6581|8580    SID model of a WAV render (default 6581).
   --method auto|decode|trace
-                       How a .sid or .prg input is read. decode: turn a tune packed by GoatTracker 2 back into its song,
+                       How a .sid or .prg input is read. decode: turn a tune packed by GoatTracker 2 or SID-Wizard back into its song,
                        or fail. trace: recover a .sid by tracing it. auto (default): decode when the result is exact,
                        else trace; a .prg or .wav output is traced.
   --driver <file>      Driver for a CheeseCutter or SID Factory II output: an existing song of that format or a driver binary.

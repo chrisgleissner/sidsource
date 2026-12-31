@@ -324,13 +324,22 @@ importers.set("goattracker", (bytes, a) => {
 for (const kind of ["sid", "prg"] as const) {
   importers.set(kind, (bytes, a) => {
     const attempt = decodePacked(bytes, kind);
-    if (!attempt.ok) throw new UsageError(`cannot decode this .${kind} (${attempt.reason}). import reads a tune packed by GoatTracker 2 only${kind === "sid" ? "; \"sidsource convert\" recovers other tunes by tracing them" : ""}`);
+    if (!attempt.ok) throw new UsageError(`cannot decode this .${kind} (${attempt.reason}). import reads a tune packed by GoatTracker 2 or SID-Wizard only${kind === "sid" ? "; \"sidsource convert\" recovers other tunes by tracing them" : ""}`);
     const { settings, notes } = attempt.song;
     const header = kind === "sid" ? parseSidFile(bytes) : undefined;
     const song = numberFlag(a, "--song") ?? header?.startSong;
     const mode = (a.flags.get("--mode") as string | undefined) ?? (settings.clock === "NTSC" ? "NTSC" : "PAL");
     if (mode !== "PAL" && mode !== "NTSC") throw new UsageError("--mode must be PAL or NTSC");
     try {
+      if (attempt.format.target === "sidwizard") {
+        const title = a.flags.get("--title") ?? header?.name;
+        const result = importSwm(attempt.song.bytes, {
+          mode, validate: !a.flags.has("--no-validate"),
+          ...(song === undefined ? {} : { subtune: song }), ...(typeof title === "string" && title ? { title } : {}),
+        });
+        result.report.warnings.push(...notes.map((note) => note.message));
+        return result;
+      }
       const result = importGoatTracker(attempt.song.bytes, {
         speed: Math.min(4, Math.max(1, settings.speed)), hardRestartAdsr: settings.hardRestartAdsr, mode, validate: !a.flags.has("--no-validate"),
         ...(song === undefined ? {} : { song }), ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}),

@@ -178,8 +178,10 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   return source.id === "sid" ? { ...result, method: "trace" } : result;
 }
 
+interface Unpacked { song: PackedSong; format: string }
+
 /** The decoded song of a .sid or .prg input, or nothing when the input is to be read in the usual way. */
-function unpack(bytes: Uint8Array, options: ConvertOptions, source: FormatDefinition, target: FormatDefinition, notice: (message: string) => void): PackedSong | undefined {
+function unpack(bytes: Uint8Array, options: ConvertOptions, source: FormatDefinition, target: FormatDefinition, notice: (message: string) => void): Unpacked | undefined {
   const method = options.method ?? "auto";
   if (source.id !== "sid" && source.id !== "prg") {
     if (options.method !== undefined) throw new UsageError(`--method applies to a .sid or .prg input; the input is ${source.id}`);
@@ -188,7 +190,7 @@ function unpack(bytes: Uint8Array, options: ConvertOptions, source: FormatDefini
   if (method === "trace" || (method === "auto" && source.id === "sid" && PLAYBACK_TARGETS.has(target.id))) return undefined;
   if (source.id === target.id) return undefined;
   const attempt = decodePacked(bytes, source.id, { unverifiedEntry: method === "decode" });
-  if (attempt.ok) return attempt.song;
+  if (attempt.ok) return { song: attempt.song, format: attempt.format.target };
   const name = options.inputName ?? "the input";
   if (method === "decode") throw new InterchangeUsageError(`cannot decode ${name}: ${attempt.reason}`);
   if (attempt.recognised) notice(`${name} was not decoded (${attempt.reason})${source.id === "sid" ? "; it is traced instead" : ""}`);
@@ -196,34 +198,37 @@ function unpack(bytes: Uint8Array, options: ConvertOptions, source: FormatDefini
 }
 
 /** Converts a decoded song as the editor's format, and reports it as the input it came from. */
-async function decodedResult(song: PackedSong, request: Request, done: Done): Promise<ConvertResult> {
+async function decodedResult({ song, format: decodedFormat }: Unpacked, request: Request, done: Done): Promise<ConvertResult> {
   const { options, source, target, notice } = request;
-  const format = getFormat("goattracker");
+  const format = getFormat(decodedFormat);
   const speed = Math.min(4, Math.max(1, song.settings.speed));
   const notes: Loss[] = song.notes.map(({ severity, code, message }) => ({ stage: "read", code, severity, count: 1, message }));
-  if (speed !== song.settings.speed && target.id !== "goattracker") {
+  if (speed !== song.settings.speed && decodedFormat === "goattracker" && target.id !== "goattracker") {
     notes.push({ stage: "read", code: "unpack.speed", severity: "approx", count: 1, message: `The tune is played at speed multiplier ${song.settings.speed}; it is converted as ${speed}.` });
   }
   const inner: Request = {
     ...request, bytes: song.bytes, source: format,
     // A score holds one song: the start song of the file. The editor's own format holds them all.
     songNumber: request.songNumber,
-    readSettings: { speed, hardRestartAdsr: song.settings.hardRestartAdsr },
+    ...(decodedFormat === "goattracker" ? { readSettings: { speed, hardRestartAdsr: song.settings.hardRestartAdsr } } : {}),
   };
-  if (target.id !== "goattracker" && inner.songNumber === undefined) {
+  if ((decodedFormat !== "goattracker" || target.id !== "goattracker") && inner.songNumber === undefined) {
     const start = packedStartSong(request.bytes, source);
     if (start > 1) inner.songNumber = start;
   }
+  // ADR-0002: a decoded SID-Wizard module is read into the text like any module; it is never written out as it was decoded,
+  // nor translated as a tracker project. The GoatTracker decoder predates the record and keeps its direct path.
+  if (decodedFormat === "sidwizard") inner.throughText = true;
   let result: ConvertResult;
-  if (target.id === "goattracker" && options.song === undefined && options.voices === undefined && options.title === undefined) {
+  if (decodedFormat === "goattracker" && target.id === decodedFormat && options.song === undefined && options.voices === undefined && options.title === undefined) {
     const stage = options.keepScore || options.verify ? await scoreStage(inner) : undefined;
-    result = await finish(inner, done, { stage, output: song.bytes, losses: [], chain: ["write:goattracker"], writeReport: undefined, writeMs: 0 });
+    result = await finish(inner, done, { stage, output: song.bytes, losses: [], chain: [`write:${decodedFormat}`], writeReport: undefined, writeMs: 0 });
   } else {
     result = await convertSource(inner, done);
   }
   notice(`decoded the ${song.player} song data; the tune was not traced`);
   const losses = groupLosses([...notes, ...result.losses]);
-  const chain = [`read:${source.id}`, "unpack:goattracker", ...result.chain.filter((step) => !step.startsWith("read:"))];
+  const chain = [`read:${source.id}`, `unpack:${decodedFormat}`, ...result.chain.filter((step) => !step.startsWith("read:"))];
   return {
     ...result, from: source.id, losses, severity: maxSeverity(losses), chain, method: "decode",
     detected: { ...result.detected, format: source.id }, reports: { ...result.reports, read: { ...song.facts, decoded: true } },
@@ -237,7 +242,7 @@ async function convertSource(request: Request, done: Done): Promise<ConvertResul
   // A tracker format that works on the tracker project keeps what a score cannot hold. A pair of different formats takes
   // this path once it is listed here: the project of the source is then translated into the terms of the target.
   let scoreFallbackSubtunes = 0;
-  if ((source.id === target.id || TRANSLATED_PAIRS.has(`${source.id}>${target.id}`)) && source.readProject && target.writeProject) {
+  if (!request.throughText && (source.id === target.id || TRANSLATED_PAIRS.has(`${source.id}>${target.id}`)) && source.readProject && target.writeProject) {
     const start = now();
     const project = source.readProject(bytes);
     if (project) {
@@ -285,6 +290,8 @@ interface Request {
   bytes: Uint8Array; options: ConvertOptions; source: FormatDefinition; target: FormatDefinition; songNumber: number | undefined; notice: (message: string) => void;
   /** Player settings of a decoded song, which its file does not hold. */
   readSettings?: { speed: number; hardRestartAdsr: number };
+  /** Write the target from the SIDSource text even where a tracker project could be carried over. */
+  throughText?: boolean;
 }
 interface Done { detection: Detection; viaFrom: boolean; detectMs: number; t0: number; notices: string[] }
 
