@@ -773,6 +773,17 @@
         "vibrato": { "$ref": "#/$defs/vibrato", "required": ["rate"], "anyOf": [{ "required": ["depth"] }, { "required": ["depth_reg"] }] },
         "slide": { "$ref": "#/$defs/fx/properties/slide" },
         "hard_restart": { "$ref": "#/$defs/hardRestart" },
+        "short_step": {
+          "type": "object", "additionalProperties": false, "required": ["cycles"],
+          "description": "Since 1.8: one timed register step in each gated call.",
+          "oneOf": [{ "required": ["reg"] }, { "required": ["wave"] }, { "required": ["pulse_width"] }],
+          "properties": {
+            "cycles": { "type": "integer", "minimum": 32, "maximum": 2500 },
+            "reg": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "wave": { "enum": ["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse", "noise+tri", "noise+saw", "noise+pulse", "noise+tri+saw", "noise+tri+pulse", "noise+saw+pulse", "noise+tri+saw+pulse"] },
+            "pulse_width": { "type": "integer", "minimum": 0, "maximum": 4095 }
+          }
+        },
         "source_note": { "type": "string", "pattern": "^(?:[+-][0-9]+|[A-Ga-g][#b]?[0-7])$", "description": "Pitch of the silent source oscillator under a sync or ring voice." },
         "pulsetable": { "oneOf": [{ "$ref": "#/$defs/pulsetable" }, { "$ref": "#/$defs/tableRef" },
           { "type": "object", "additionalProperties": false, "required": ["alternate"], "properties": {

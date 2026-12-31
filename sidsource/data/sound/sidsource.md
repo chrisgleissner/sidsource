@@ -296,11 +296,39 @@ selects a [built-in instrument](#built-in-instruments).
 | `source_note` | note, or `+N` / `-N` | none | Drives the source channel to that pitch while the note sounds. |
 | `hard_restart` | `{ frames, adsr, test, wave, regate, start_level, late_start, attack_start }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
 | `release_start` | `at_once`, `late` | none | Since 1.8: when the release begins after the gate goes off. [Release start](#release-start). |
+| `short_step` | `{ cycles, reg }`, `{ cycles, wave }`, or `{ cycles, pulse_width }` | none | Briefly override a SID register at the start of each call. [Short instrument steps](#short-instrument-steps). |
 | `legato`, `portamento` | as in [note objects](#note-objects) | none | Defaults for the instrument's notes; a note's own value wins. |
 | `vibrato`, `slide` | as in [pattern effects](#pattern-effects) | none | Modulation of every note. |
 | `wavetable` | list of steps, or `{ use, step }` | none | [Wavetable](#wavetable). |
 | `pulsetable`, `filtertable` | list, `{ steps, loop, reset, wrap }`, or `{ use, step }` | none | [Pulse and filter tables](#pulse-and-filter-tables). |
 | `loop` | zero-based step | none | Loop step of the wavetable and of tables written as lists. |
+
+### Short instrument steps
+
+In SIDSource 1.8 an instrument can set `short_step` to play a register value briefly after the voice's ordinary
+writes, then restore the value calculated for that call. The step repeats on every call with the gate on. Specify
+`cycles` (32..2500) and exactly one of `reg` (frequency register, 0..65535), `wave` (a wavetable waveform), or
+`pulse_width` (pulse-width register, 0..4095). The waveform step keeps the gate, TEST, ring and sync bits.
+
+```yaml
+sidsource: "1.8"
+title: "Two-millisecond pitch transient"
+tempo: 120
+instruments:
+  ping:
+    waveform: pulse
+    adsr: [0, 7, 10, 2]
+    short_step: {cycles: 1970, reg: 18000}
+voices: [{id: 1, instrument: ping, patterns: {p: {length: 1, groove: "C4 - G4 -"}}}]
+timeline: [{bars: 1, layers: {v1: p}}]
+```
+
+At 1 MHz, 1970 cycles is approximately two milliseconds. Short steps hold the player until a CIA2 timer expires,
+so multiple voices' steps add to the call's budget. The player blanks the text display during playback to avoid
+badline delays around the transient writes. Short steps reserve CIA2 Timer A and assume the stock VIC-II interrupt
+configuration. Use them in a standalone player or SID host that leaves that timer and raster compare to the score.
+Short steps need the direct stock-clock player and cannot
+be combined with samples, effects, steady writes, mirrored voices or a game image.
 
 ### Hard restart
 
