@@ -5,6 +5,7 @@
 // reimplemented here. `convert` reaches them only through the registry (registry.ts).
 
 import { constants, inflateSync } from "node:zlib";
+import { decodePacked, type PackedAttempt, packedImage, recognisePacked } from "./packed/index.js";
 import { createLibsidplayfpEngine } from "../engine/libsidplayfp.js";
 import { normalizeScoreText } from "../scoreVersionKey.js";
 import { parseSidSource } from "../sidsource.js";
@@ -247,12 +248,19 @@ export const WAV: FormatDefinition = {
   },
 };
 
+/** A PRG has no header; a packed tune is known by its player. */
+function packedPrgMagic(bytes: Uint8Array): number {
+  if (bytes.length > 0x10002 || startsWith(bytes, "PSID") || startsWith(bytes, "RSID")) return 0;
+  const image = packedImage(bytes, "prg");
+  return image && recognisePacked(image) ? 0.9 : 0;
+}
+
 export const PRG: FormatDefinition = {
   id: "prg", name: "C64 program (PRG)", extensions: [".prg"],
-  magic: () => 0,
-  detection: "extension only (a PRG has no header)",
+  magic: packedPrgMagic,
+  detection: "extension only (a PRG has no header), or the player of a tune that GoatTracker 2 packed",
   caps: { kind: "program", tempo: "exact", instruments: "native", expression: "exact", loop: true, metadata: false },
-  lossSummary: "write only: the compiled player and score; the title and author are not stored; cannot be read back",
+  lossSummary: "write only: the compiled player and score; the title and author are not stored; only a tune that GoatTracker 2 packed can be read",
   write: ({ doc, song }) => {
     const { bytes, summary } = compileSidSourceBytes(doc, { format: "prg", song });
     return { bytes, losses: lossesFromText("write", summary.warnings), report: summary };
@@ -270,6 +278,12 @@ export function reconstructLosses(report: ReconstructReport, what: string): Loss
     losses.push({ stage: "read", code: "reconstruct.fdiff", severity: "approx", count: report.fdiff.differingCalls, message: `F-diff: the recovered score differs from the tune in ${report.fdiff.differingCalls} register-class differences over ${report.fdiff.comparedCalls} compared player calls (a call can differ in several classes).` });
   }
   return losses;
+}
+
+/** What `info` says about a tune that an editor packed. */
+function packedFacts(packed: PackedAttempt): Record<string, unknown> {
+  if (packed.ok) return { packed: { ...packed.song.facts, decodes: true } };
+  return packed.recognised ? { packed: { player: "GoatTracker 2", decodes: false, reason: packed.reason } } : {};
 }
 
 export const SID: FormatDefinition = {
@@ -302,7 +316,7 @@ export const SID: FormatDefinition = {
     const { bytes, summary } = compileSidSourceBytes(doc, { format: "sid", song });
     return { bytes, losses: lossesFromText("write", summary.warnings), report: summary };
   },
-  describe: (bytes) => { const s = parseSidFile(bytes); return { magic: String.fromCharCode(...bytes.subarray(0, 4)), version: s.version, title: s.name, author: s.author, released: s.released, songs: s.songs, startSong: s.startSong, clock: s.clock, loadAddress: s.loadAddress, initAddress: s.initAddress, playAddress: s.playAddress }; },
+  describe: (bytes) => { const s = parseSidFile(bytes); const packed = decodePacked(bytes, "sid"); return { ...packedFacts(packed), magic: String.fromCharCode(...bytes.subarray(0, 4)), version: s.version, title: s.name, author: s.author, released: s.released, songs: s.songs, startSong: s.startSong, clock: s.clock, loadAddress: s.loadAddress, initAddress: s.initAddress, playAddress: s.playAddress }; },
 };
 
 export const BUILTIN_FORMATS: FormatDefinition[] = [SIDSOURCE_SCORE, SID, MIDI, MUSICXML, GOATTRACKER, FURNACE, WAV, PRG, EVENTS];

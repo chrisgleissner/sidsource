@@ -13,6 +13,8 @@ Every fact in an analysis report carries a `basis` field.
 
 The report field `limits` lists what bounds the facts for this input (for example that the cycle figures are write spans, or that the compiler rejected the reconstruction).
 
+`analyze` reconstructs a SID tune from its trace also when `sidsource convert` could decode it (a tune packed by GoatTracker 2, see [packed tunes](interchange.md#packed-tunes-sid-and-prg)). To analyse the decoded song, convert the tune to a score first: `sidsource convert tune.sid tune.yaml`.
+
 ## `sidsource analyze <file> [--song n] [--seconds s] [--songlengths file] [--json]`
 
 The file is a SIDSource score or a SID file. A SID tune is reconstructed first (`reconstructSid`), and the analysis runs on the reconstruction and on the register trace of the original tune. The horizon is `--seconds`, else the Songlengths entry given with `--songlengths`, else 30 s, and is always reported. A score is analysed statically; `analyzeScore(text, { engine })` additionally traces the compiled score and measures techniques and resources in the trace.
