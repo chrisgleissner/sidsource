@@ -5,7 +5,7 @@
 
 import { callEntry, callWrites, SID_REGISTERS } from "./execution.js";
 import { decideHorizon } from "./horizon.js";
-import { divergence, inspectPair, isSilent, leadInGate, setsGate, sidCount, summary, type RunPair } from "./compareRegister.js";
+import { divergence, inspectPair, isSilent, leadInGate, lengthDifference, setsGate, sidCount, summary, type RunPair } from "./compareRegister.js";
 import type {
   Divergence, Execution, Horizon, InconclusiveReason, MusicalOptions, MusicalResult, RestartWindow, SubtunePair,
 } from "./types.js";
@@ -209,13 +209,13 @@ function compareSubtune(pair: RunPair, horizon: Horizon, options: MusicalOptions
 
 export function compareMusical(pairs: readonly SubtunePair[], options: MusicalOptions = {}): MusicalResult {
   const result: MusicalResult = { status: "INCONCLUSIVE", compared: 0, restartDifferences: 0, idleDifferences: 0, tolerances: { ...TOLERANCES }, subtunes: [] };
-  let reason: InconclusiveReason | undefined, message: string | undefined, clockMismatch = false;
+  let reason: InconclusiveReason | undefined, message: string | undefined, mismatch: string | undefined;
   for (const input of pairs) {
     const gate = inspectPair(input);
     if (gate.reason && !reason) ({ reason, message } = gate);
-    if (!gate.pair || gate.clockMismatch) {
-      if (gate.clockMismatch) {
-        clockMismatch = true;
+    if (!gate.pair || gate.mismatch) {
+      if (gate.mismatch) {
+        mismatch ??= gate.mismatch;
         result.firstDivergence ??= divergence(gate.pair!, 0, "timing");
       }
       result.subtunes.push(summary(input));
@@ -223,17 +223,21 @@ export function compareMusical(pairs: readonly SubtunePair[], options: MusicalOp
     }
     const horizon = decideHorizon(gate.pair.reference, gate.pair.candidate, input.alignment, options.limitCalls);
     result.subtunes.push(summary(input, horizon, !gate.reason && isSilent(gate.pair, horizon)));
+    const length = lengthDifference(gate.pair, options.limitCalls);
     // A subtune without a gate in both executions is left out of this check; `register` and `audio` compare it (V44).
-    if (!setsGate(gate.pair, horizon)) continue;
+    if (!setsGate(gate.pair, horizon)) {
+      result.firstDivergence ??= length;
+      continue;
+    }
     const sub = compareSubtune(gate.pair, horizon, options);
     result.compared += sub.compared;
     result.restartDifferences += sub.restartDifferences;
     result.idleDifferences += sub.idleDifferences;
-    result.firstDivergence ??= sub.divergence;
+    result.firstDivergence ??= sub.divergence ?? length;
   }
-  if (clockMismatch) {
+  if (mismatch) {
     result.status = "FAIL";
-    result.message = "clock or cycles per call differ";
+    result.message = mismatch;
   } else if (result.firstDivergence) {
     result.status = "FAIL";
   } else {

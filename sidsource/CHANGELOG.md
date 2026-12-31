@@ -8,6 +8,15 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
 
+### Fixed
+
+- `convert --verify-native`: `project` no longer passes when an element that a player selects by number (such as GoatTracker instrument 1 or 63, or instrument 0 of CheeseCutter and SID Factory II) moved or changed.
+- A GoatTracker subtune with an empty voice at the end of a file is no longer left out of `musical`, `register` and `audio`.
+- Different SID addresses fail `musical`, `register` and `audio`, unless a file does not store them; the report then lists them in `assumptions`.
+- Two Furnace modules whose songs end at different calls fail with a `length` divergence.
+- `audio` is `FAIL`, not `INCONCLUSIVE`, when clock or call rate differ.
+- `project` runs the probes of V15: an element that the song never reaches can be `EQUIVALENT` when a copy that plays it sounds the same in both players. Across formats, instruments, patterns and the tables that only they use are classified the same way, so `project` can pass.
+
 ## 0.18.1 - 2026-12-29
 
 ### Changed

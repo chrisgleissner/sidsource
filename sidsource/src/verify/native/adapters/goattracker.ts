@@ -185,12 +185,15 @@ async function load(project: Uint8Array, options: NativeOptions): Promise<Native
   const sidModel = settings?.sidModel ?? DEFAULT_SID_MODEL;
 
   const reason = "the song file does not store it; the default of the editor is used";
-  const assumptions = settings ? [] : [
+  // No song file stores the SID addresses: the relocator takes them as an option.
+  const addresses = psid.sidAddresses.length > 1 ? [{ field: "sidAddresses", value: psid.sidAddresses.map((a) => `$${a.toString(16).toUpperCase()}`).join(", "), reason }] : [];
+  const assumptions = settings ? addresses : [
     { field: "clock", value: clock, reason },
     { field: "callRate", value: CLOCK_HZ[clock] / gtCyclesPerCall(clock, multiplier), reason },
     { field: "speedMultiplier", value: multiplier, reason },
     { field: "hardRestartAdsr", value: adParam, reason },
     { field: "sidModel", value: sidModel, reason },
+    ...addresses,
   ];
   const restartWindow = restartWindowOf(song);
   const image = {

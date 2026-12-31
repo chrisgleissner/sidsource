@@ -5,8 +5,8 @@ import { compareBinary, compareProject } from "../src/verify/native/project/comp
 import { BASE, C4, instrument, pattern, sng } from "./helpers/projectKit.mjs";
 import { gts, VERSIONS } from "./helpers/gtFixtures.mjs";
 import { buildSwm, instrumentBytes, P1, P2, HAND, HAND_SWS } from "./helpers/swmKit.mjs";
-import { ctFile, smallSong, structureSong } from "./helpers/ctFixtures.mjs";
-import { sf2File, smallSf2, structureSf2, tempoSf2 } from "./helpers/sf2Fixtures.mjs";
+import { ctFile, rowsToSequence, smallSong, structureSong } from "./helpers/ctFixtures.mjs";
+import { seqBytes, sf2File, smallSf2, structureSf2, tempoSf2 } from "./helpers/sf2Fixtures.mjs";
 import { FORBIDDEN_FOR_ADAPTERS, importGraph } from "./helpers/importGraph.mjs";
 
 const gt = (song) => ({ format: "goattracker", bytes: sng(song) });
@@ -233,4 +233,105 @@ test("SID Factory II table names are read from screen codes", () => {
   const result = compareProject({ format: "sf2", bytes: ascii }, { format: "sf2", bytes: screen });
   // The bytes of the name belong to the driver, which is compared as bytes.
   assert.deepEqual(result.differences.map((d) => d.element), ["driver"]);
+});
+
+test("an element that the player selects by number pairs by that number, not along the references", () => {
+  // Pattern 0 starts without an instrument, so the channel plays instrument 1 (`initsong` of gplay.c).
+  const source = change((s) => { s.patterns[0] = pattern([[0, C4], [2, C4 + 4, 2]]); });
+  const swapped = change((s) => {
+    s.instruments = [s.instruments[1], s.instruments[0]];
+    s.patterns[0] = pattern([[0, C4], [2, C4 + 4, 1]]);
+    s.patterns[1][0][1] = 1;
+  });
+  const result = check(source, swapped);
+  assert.equal(result.status, "FAIL", JSON.stringify(result.differences));
+  assert.equal(of(result, "instrument 1"), "APPROXIMATE");
+});
+
+test("an added instrument 63 sets the start tempo, so playback reaches it", () => {
+  const source = change((s) => { while (s.instruments.length < 62) s.instruments.push(instrument(`x${s.instruments.length}`)); });
+  const added = structuredClone(source);
+  added.instruments.push(instrument("tempo", { ad: 0x0c, wave: 0 }));
+  const result = check(source, added);
+  assert.equal(result.status, "FAIL");
+  assert.deepEqual(result.differences, [{ element: "instrument 63", classification: "added", reachable: true }]);
+});
+
+test("CheeseCutter and SID Factory II start every voice with instrument 0", () => {
+  // Both instruments are named on notes; the note before the first of them plays instrument 0.
+  const ct = (first, a, b) => ({ format: "cheesecutter", bytes: ctFile(smallSong({
+    sequences: {
+      1: rowsToSequence([{ note: 36 }, { note: 40, inst: first }, { note: 43, inst: 1 - first }, { note: 1 }]),
+      2: rowsToSequence([{ note: 24, inst: 1 - first }, { note: 1 }]),
+    },
+    instruments: { 0: a, 1: b },
+  })) });
+  const one = [0x08, 0xa5, 0x80, 0x41, 0, 1, 0, 1], two = [0x2a, 0x89, 0x00, 0x21, 0, 0, 0, 3];
+  const cc = compareProject(ct(1, one, two), ct(0, two, one));
+  assert.equal(cc.status, "FAIL", JSON.stringify(cc.differences));
+  assert.equal(of(cc, "instrument 0"), "APPROXIMATE");
+
+  const sf = (first, a, b) => ({ format: "sf2", bytes: sf2File({
+    tracks: [[[0, 1]], [[0, 0]], [[0, 0]]],
+    sequences: { 1: seqBytes([[null, 0x30], [first, 0x34], [1 - first, 0x37], [null, 0]]) },
+    instruments: { 0: a, 1: b },
+    wave: { 0: [0x41, 0], 1: [0x7f, 0], 2: [0x21, 0], 3: [0x7f, 2] },
+  }) });
+  const x = [0x08, 0xa5, 0x80, 0, 0, 0], y = [0x2a, 0x89, 0x80, 0, 0, 2];
+  const other = compareProject(sf(1, x, y), sf(0, y, x));
+  assert.equal(other.status, "FAIL", JSON.stringify(other.differences));
+  assert.equal(of(other, "instrument 0"), "APPROXIMATE");
+});
+
+test("SID Factory II instrument flags select HR rows by number, so swapped rows are a difference", () => {
+  const sf = (hr) => ({ format: "sf2", bytes: smallSf2({ hr }) });
+  const result = compareProject(sf({ 0: [0x0f, 0], 1: [0x11, 0x22], 2: [0x33, 0x44] }), sf({ 0: [0x0f, 0], 1: [0x33, 0x44], 2: [0x11, 0x22] }));
+  assert.equal(result.status, "FAIL", JSON.stringify(result.differences));
+  assert.equal(of(result, "hr 1"), "APPROXIMATE");
+});
+
+test("SID-Wizard reads instrument 1 for a note before any instrument, so it pairs by its number", () => {
+  const lead = instrumentBytes({ name: "lead", ad: 0x19 }), other = instrumentBytes({ name: "other", ad: 0x2a, wave: 0x11 });
+  const swm = (second, instruments) => {
+    const packed = [0x31, 0x7e, 0xb5, second, 0x7e];
+    return { format: "sidwizard", bytes: buildSwm({ seqs: [[1, 0xff, 0], [0xfe], [0xfe]], patterns: [{ packed, unpacked: packed.length, rows: 4 }], instruments }) };
+  };
+  const result = compareProject(swm(2, [lead, other]), swm(1, [other, lead]));
+  assert.equal(result.status, "FAIL", JSON.stringify(result.differences));
+  assert.equal(of(result, "instrument 1"), "APPROXIMATE");
+});
+
+test("V17: across formats a probe confirms instruments, patterns and what only they use, and nothing else", () => {
+  const source = gt(change((s) => { s.title = "Fixture"; s.author = "Tester"; }));
+  const swm = { format: "sidwizard", bytes: buildSwm({
+    author: "Tester:Fixture", seqs: [[0x01, 0x02, 0xff, 0x00], [0x03, 0xff, 0x00], [0x03, 0xff, 0x00]], patterns: [P1, P2, P1],
+    instruments: [instrumentBytes({ name: "lead" }), instrumentBytes({ name: "bass" })],
+  }) };
+  const asked = [];
+  const confirmed = compareProject(source, swm, { probe: (r) => (asked.push(`${r.element}>${r.candidateElement}`), "confirmed") });
+  for (const element of ["format version", "instrument 1", "instrument 2", "pattern 0", "pattern 1", "pattern 2", "wave table 0", "wave table 2", "pulse table 0"]) {
+    assert.equal(of(confirmed, element), "EQUIVALENT", element);
+  }
+  // The output numbers its patterns from 1; the order lists name the partners.
+  assert.deepEqual(asked.filter((a) => a.startsWith("pattern")), ["pattern 0>pattern 1", "pattern 1>pattern 2", "pattern 2>pattern 3"]);
+  const different = compareProject(source, swm, { probe: () => "different" });
+  assert.equal(different.status, "INCONCLUSIVE");
+  assert.equal(of(different, "instrument 1"), "UNKNOWN");
+  assert.equal(of(different, "wave table 0"), "UNKNOWN", "nothing that uses the table is confirmed");
+  const one = compareProject(source, swm, { probe: (r) => (r.element === "instrument 1" ? "unavailable" : "confirmed") });
+  assert.equal(of(one, "wave table 0"), "UNKNOWN");
+  assert.equal(of(one, "wave table 2"), "EQUIVALENT");
+});
+
+test("V17: an output that starts a later subtune at another tempo fails, because probes play only the first", () => {
+  const source = gt(change((s) => { s.title = "Fixture"; s.author = "Tester"; s.subtunes = [s.subtunes[0], s.subtunes[0]]; }));
+  const swm = (second) => ({ format: "sidwizard", bytes: buildSwm({
+    author: "Tester:Fixture", seqs: [0, 1].flatMap(() => [[0x01, 0x02, 0xff, 0x00], [0x03, 0xff, 0x00], [0x03, 0xff, 0x00]]), patterns: [P1, P2, P1],
+    instruments: [instrumentBytes({ name: "lead" }), instrumentBytes({ name: "bass" })], subtunes: [[0x86, 0x83], second],
+  }) });
+  const probe = () => "confirmed";
+  assert.equal(compareProject(source, swm([0x86, 0x83]), { probe }).differences.filter((d) => d.classification === "added").length, 0);
+  const other = compareProject(source, swm([0x84, 0x83]), { probe });
+  assert.equal(other.status, "FAIL");
+  assert.deepEqual(other.differences.filter((d) => d.classification === "added"), [{ element: "subtune tempo 2", classification: "added", reachable: true }]);
 });

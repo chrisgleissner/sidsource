@@ -150,6 +150,7 @@ function sameFormat(a: Project, b: Project, probe: (element: string, candidateEl
 
   // Playback reaches both projects from the elements with a fixed place; references pair the rest.
   for (const e of a.elements) {
+    if (e.numbered) pair(e.id, e.id);
     if (e.reachable && !e.refs.length && targets.has(e.id) && (e.kind === "text" || e.kind === "setting" || e.kind === "version" || e.kind === "subtunes" || e.kind === "sids" || e.kind === "tempo" || e.kind === "driver")) pair(e.id, e.id);
     if (e.kind === "orderlist" || (e.kind === "tempo" && e.refs.length)) pair(e.id, e.id);
   }
@@ -158,18 +159,19 @@ function sameFormat(a: Project, b: Project, probe: (element: string, candidateEl
   const sourceSignature = signatures(a), targetSignature = signatures(b);
   const free = new Map<string, Element[]>();
   for (const e of b.elements) {
+    if (e.numbered) continue;
     const key = targetSignature(e);
     if (!free.has(key)) free.set(key, []);
     free.get(key)!.push(e);
   }
   const passes: ((e: Element) => string | undefined)[] = [
-    (e) => { const t = targets.get(e.id); return t && !owners.has(t.id) && targetSignature(t) === sourceSignature(e) ? t.id : undefined; },
+    (e) => { const t = targets.get(e.id); return t && !t.numbered && !owners.has(t.id) && targetSignature(t) === sourceSignature(e) ? t.id : undefined; },
     (e) => free.get(sourceSignature(e))?.find((t) => !owners.has(t.id))?.id,
-    (e) => (targets.has(e.id) && !owners.has(e.id) ? e.id : undefined),
+    (e) => (targets.has(e.id) && !targets.get(e.id)!.numbered && !owners.has(e.id) ? e.id : undefined),
   ];
   for (const pass of passes) {
     for (const e of a.elements) {
-      if (partners.has(e.id)) continue;
+      if (partners.has(e.id) || e.numbered) continue;
       const found = pass(e);
       if (found === undefined) continue;
       pair(e.id, found);
@@ -182,7 +184,8 @@ function sameFormat(a: Project, b: Project, probe: (element: string, candidateEl
     const first = found[0];
     if (first === undefined) return { element: e.id, classification: "UNSUPPORTED" };
     const result = (classification: Classification): ElementResult => ({ element: e.id, classification, candidate: found.join(", ") });
-    if (found.some((id) => valueKey(targets.get(id)!) !== valueKey(e))) {
+    // The player selects it by number, so another number is another meaning.
+    if ((e.numbered && (found.length > 1 || first !== e.id)) || found.some((id) => valueKey(targets.get(id)!) !== valueKey(e))) {
       return result(e.kind === "version" ? "UNKNOWN" : "APPROXIMATE");
     }
     // A shared element that became copies, or two elements that became one.
@@ -192,7 +195,8 @@ function sameFormat(a: Project, b: Project, probe: (element: string, candidateEl
     if (same) return result("EXACT");
     return result(e.reachable ? "EQUIVALENT" : probe(e.id, first));
   });
-  const added = b.elements.filter((e) => !owners.has(e.id)).map((e): Difference => ({ element: e.id, classification: "added", reachable: e.reachable }));
+  const added = b.elements.filter((e) => !owners.has(e.id) || (e.numbered && !owners.get(e.id)!.has(e.id)))
+    .map((e): Difference => ({ element: e.id, classification: "added", reachable: e.reachable }));
   return { results, added };
 }
 
@@ -203,8 +207,9 @@ export type PairRule = (element: Element, source: Project, candidate: Project) =
 export const PAIR_RULES: Partial<Record<`${ProjectFormat}>${ProjectFormat}`, PairRule>> = {};
 
 /**
- * Across formats only titles, authors, the counts, the order structure, the notes and instrument names are classified.
- * Order structure and notes are only ever confirmed: two formats may spell the same music in other ways.
+ * Across formats, titles, authors, the counts, the order structure, the notes and instrument names are compared as data.
+ * Order structure and notes are only ever confirmed: two formats may spell the same music in other ways. Instruments and
+ * patterns are played by probe (V17), and what only they refer to follows from them.
  */
 function acrossFormats(a: Project, b: Project, probe: (element: string, candidateElement?: string) => Classification): Outcome {
   const results: ElementResult[] = [];
@@ -255,10 +260,12 @@ function acrossFormats(a: Project, b: Project, probe: (element: string, candidat
     const found = t.instruments[i]?.name?.trim() === name ? t.instruments[i] : t.instruments.find((o) => o.name?.trim() === name);
     const cut = found ?? t.instruments.find((o) => o.name?.trim() && name.startsWith(o.name.trim()));
     let classification: Classification = found ? "EQUIVALENT" : cut ? "APPROXIMATE" : "UNSUPPORTED";
-    if (classification === "EQUIVALENT" && !reachable.get(instrument.id)) classification = probe(instrument.id, found!.id);
+    // Across formats a probe only confirms (V17).
+    if (classification === "EQUIVALENT" && !reachable.get(instrument.id) && probe(instrument.id, found!.id) !== "EQUIVALENT") classification = "UNKNOWN";
     report(`name of ${instrument.id}`, classification, cut?.id);
   }
 
+  const played = probedElements(a, b, probe);
   // Every other source element has no rule yet.
   const done = new Set(results.map((r) => r.element));
   for (const element of a.elements) {
@@ -268,10 +275,76 @@ function acrossFormats(a: Project, b: Project, probe: (element: string, candidat
       if (at >= 0) results.splice(at, 1);
       report(element.id, own === "EQUIVALENT" && !element.reachable ? probe(element.id) : own);
     } else if (!done.has(element.id)) {
-      report(element.id, "UNKNOWN");
+      const found = played.get(element.id);
+      // The version only says how the reader takes the other bytes; it is no element of the music.
+      report(element.id, found !== undefined || element.kind === "version" ? "EQUIVALENT" : "UNKNOWN", found || undefined);
     }
   }
-  return { results, added: [] };
+  // The probes play at the tempo of the first subtune. A source without tempo values starts every subtune alike, so
+  // another start tempo of a later subtune of the output is a difference.
+  const tempos = b.elements.filter((e) => e.kind === "tempo" && /subtune (tempo )?\d+$/.test(e.id));
+  const added = a.elements.some((e) => e.kind === "tempo") ? [] : tempos
+    .filter((e) => JSON.stringify(e.value) !== JSON.stringify(tempos[0]!.value))
+    .map((e): Difference => ({ element: e.id, classification: "added", reachable: true }));
+  return { results, added };
+}
+
+/**
+ * V17: the source elements that a probe confirmed, with their partners. An instrument is paired by its name and else by
+ * its position, a pattern with what the output plays at the same places of the order lists and else by its position. A
+ * probe that does not confirm the pair proves nothing about the pairing, so the element stays `UNKNOWN`. Tables and
+ * chords are confirmed when everything that refers to them is.
+ */
+function probedElements(a: Project, b: Project, probe: (element: string, candidateElement?: string) => Classification): Map<string, string> {
+  const confirmed = new Map<string, string>();
+  const ofKind = (project: Project, kind: Element["kind"]) => project.elements.filter((e) => e.kind === kind);
+  const names = new Map(b.neutral.instruments.map((i) => [i.id, i.name?.trim()]));
+
+  const places = new Map<string, Set<string>>();
+  for (const channel of a.neutral.channels) {
+    const other = b.neutral.channels.find((c) => c.subtune === channel.subtune && c.voice === channel.voice);
+    if (!other || other.order.length !== channel.order.length) continue;
+    for (const [i, { pattern }] of channel.order.entries()) {
+      if (!places.has(pattern)) places.set(pattern, new Set());
+      places.get(pattern)!.add(other.order[i]!.pattern);
+    }
+  }
+
+  const ask = (element: string, partners: string[]) => {
+    if (partners.length && partners.every((partner) => probe(element, partner) === "EQUIVALENT")) confirmed.set(element, partners.join(", "));
+  };
+  const instruments = ofKind(b, "instrument");
+  for (const [i, instrument] of ofKind(a, "instrument").entries()) {
+    const name = a.neutral.instruments.find((o) => o.id === instrument.id)?.name?.trim();
+    const named = name ? instruments.filter((o) => names.get(o.id) === name) : [];
+    const partner = named.find((o) => o === instruments[i]) ?? named[0] ?? instruments[i];
+    ask(instrument.id, partner ? [partner.id] : []);
+  }
+  const patterns = ofKind(b, "pattern");
+  for (const [i, pattern] of ofKind(a, "pattern").entries()) {
+    const partners = places.get(pattern.id);
+    ask(pattern.id, partners ? [...partners] : patterns[i] ? [patterns[i]!.id] : []);
+  }
+
+  const referrers = new Map<string, Element[]>();
+  for (const e of a.elements) {
+    for (const { to } of e.refs) {
+      if (to === e.id) continue;
+      if (!referrers.has(to)) referrers.set(to, []);
+      referrers.get(to)!.push(e);
+    }
+  }
+  const tables = a.elements.filter((e) => e.kind === "table" || e.kind === "chord");
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const table of tables) {
+      const users = referrers.get(table.id);
+      if (confirmed.has(table.id) || !users?.every((u) => confirmed.has(u.id))) continue;
+      confirmed.set(table.id, "");
+      changed = true;
+    }
+  }
+  return confirmed;
 }
 
 export type BinaryResult = {

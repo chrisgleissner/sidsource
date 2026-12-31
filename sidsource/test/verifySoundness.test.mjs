@@ -173,3 +173,44 @@ test("a subtune that only one side has, and startups that no alignment covers, a
   assert.deepEqual([late.verdict, late.guarantees.register.reason], ["INCONCLUSIVE", "no-adapter"]);
   assert.match(late.guarantees.register.message, /alignment of 498 calls/);
 });
+
+test("V24: another SID address fails every comparison of two C64 players, unless a file does not store it", async () => {
+  const two = (address) => {
+    const at = (register) => `$${(address + register).toString(16)}`;
+    return {
+      sidAddresses: [0xd400, address],
+      init: INIT.replace("  rts", `  lda #15\n  sta ${at(24)}\n  lda #$22\n  sta ${at(5)}\n  rts`),
+      play: note().replace("  inc $fb", `  lda #$20\n  sta ${at(1)}\n  lda #$21\n  sta ${at(4)}\n  inc $fb`),
+    };
+  };
+  const report = await verify(two(0xd420), two(0xd500), require("musical", "register", "audio"));
+  const { musical, register, audio } = report.guarantees;
+  assert.deepEqual([musical.status, register.status, audio.status, report.verdict], ["FAIL", "FAIL", "FAIL", "FAIL"]);
+  assert.equal(musical.message, "SID addresses differ");
+  assert.equal(audio.message, "SID addresses differ");
+
+  const x = run(two(0xd420).init, two(0xd420).play, two(0xd420), { maxCalls: 40 });
+  const y = run(two(0xd500).init, two(0xd500).play, two(0xd500), { maxCalls: 40 });
+  assert.equal(compareMusical([pair(x, y)]).status, "FAIL");
+  assert.equal(compareMusical([{ ...pair(x, y), sidAddressesAssumed: true }]).status, "PASS");
+});
+
+test("V24: another clock is a FAIL of audio, not an inconclusive one", async () => {
+  const report = await verify({}, { clock: "NTSC", cyclesPerCall: 17_095 }, require("audio"));
+  assert.deepEqual([report.guarantees.audio.status, report.verdict], ["FAIL", "FAIL"]);
+});
+
+test("V32: two engines timed by call whose songs end at different calls differ in length", () => {
+  const calls = (n) => [[], NOTE, ...Array(n - 1).fill([])];
+  const engine = (n, stopped) => script(calls(n), { timing: "call", environment: { emulator: {}, songStopped: stopped } });
+  for (const compare of [compareMusical, compareRegister]) {
+    const short = compare([pair(engine(21, false), engine(3, false))]);
+    assert.equal(short.status, "FAIL");
+    const found = short.firstDivergence.kind ? short.firstDivergence : short.firstDivergence.call;
+    assert.deepEqual([found.kind, found.call], ["length", 4]);
+    assert.equal(compare([pair(engine(21, false), engine(21, true))]).status, "FAIL");
+    assert.equal(compare([pair(engine(21, true), engine(21, true))]).status, "PASS");
+    // A run cut at the limit says nothing about the length of the song.
+    assert.equal(compare([pair(engine(21, false), engine(30, false))], { limitCalls: 10 }).status, "PASS");
+  }
+});

@@ -9,6 +9,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { elementNumber, INTRO_ROWS, PROBE_AD, PROBE_ROWS, PROBE_SR } from "./harness.js";
 import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
 
 const AUX_POINTER = 0x0ffb;
@@ -192,7 +193,8 @@ export function readSf2Project(bytes: Uint8Array): Project {
   const pointed = tables.map(() => new Set<number>());
   for (const [i, table] of tables.entries()) {
     for (const [n, instrument] of cells[instrumentTable]!.entries()) {
-      if (!instrumentUsed[n]) continue;
+      // Every track starts with instrument 0, so it is an element even when it is blank.
+      if (!instrumentUsed[n] && n !== 0) continue;
       for (const p of instrumentPointers) if (holds(i, instrument, p)) pointed[i]!.add(instrument[p.position]! & p.mask);
     }
     const jump = PROGRAMS[table.name]?.jump;
@@ -226,7 +228,8 @@ export function readSf2Project(bytes: Uint8Array): Project {
           if (program.jump !== undefined && row[0] === 0x7f) row[program.jump] = to(refs, i, cells[i]![r]![program.jump]!);
           rows.push(row);
         }
-        project.add(`${nameOf(i)} program ${first}`, "table", rows, { refs: refs.refs });
+        // A program at row 0 also runs without a pointer that names it.
+        project.add(`${nameOf(i)} program ${first}`, "table", rows, { refs: refs.refs, numbered: first === 0 });
       }
     } else if (i === init) {
       const tempo = byName("Tempo");
@@ -243,12 +246,15 @@ export function readSf2Project(bytes: Uint8Array): Project {
         const value: unknown[] = [...row];
         if (i === commandTable && isDriver11 && row[0] === 3 && byName("Arp") >= 0) value[2] = to(refs, byName("Arp"), row[2]!);
         // Instrument flags name HR rows in a way that the header blocks do not describe, so blank HR rows count too.
-        if ((i === commandTable && referenced.command.has(r)) || table.name === "HR" || !blankRow(row)) project.add(`${nameOf(i)} ${r}`, "table", value, { refs: refs.refs, root: table.name === "HR" && r === 0 });
+        // Only commands are named by references; the player selects the rows of the other tables by number.
+        if ((i === commandTable && referenced.command.has(r)) || table.name === "HR" || !blankRow(row)) {
+          project.add(`${nameOf(i)} ${r}`, "table", value, { refs: refs.refs, root: table.name === "HR" && r === 0, numbered: i !== commandTable });
+        }
       }
     }
   }
   for (const [n, row] of cells[instrumentTable]!.entries()) {
-    if (!instrumentUsed[n]) continue;
+    if (!instrumentUsed[n] && n !== 0) continue;
     const refs = refList();
     const value: unknown[] = [...row];
     for (const p of instrumentPointers) {
@@ -258,8 +264,8 @@ export function readSf2Project(bytes: Uint8Array): Project {
       value[p.position] = [row[p.position]! & ~p.mask & 0xff, to(refs, i, pointer)];
     }
     const name = names[n] ?? "";
-    project.add(`instrument ${n}`, "instrument", [...value, name], { refs: refs.refs, root: n === 0 });
-    instrumentNames.push({ id: `instrument ${n}`, name });
+    project.add(`instrument ${n}`, "instrument", [...value, name], { refs: refs.refs, root: n === 0, numbered: n === 0 });
+    if (instrumentUsed[n]) instrumentNames.push({ id: `instrument ${n}`, name });
   }
   for (const [table, layers] of tableText) {
     const own = table === tables[instrumentTable]!.id ? layers.slice(1) : layers;
@@ -325,5 +331,60 @@ export function readSf2Project(bytes: Uint8Array): Project {
   }
   project.add("driver", "driver", [driver!.name, ...driver!.version, rest.digest("hex")], { root: true });
 
-  return project.finish("sf2", { subtunes: songs, sids, instruments: instrumentNames, patterns, channels }, map);
+  // A probe copy (V15) writes into the first song. Events are one row each.
+  const probe = (id: string): Uint8Array | undefined => {
+    const [kind, number] = elementNumber(id);
+    let copy = Uint8Array.from(bytes);
+    const at = (address: number, values: readonly number[]): boolean => {
+      const from = offsetOf(address);
+      if (from < 0 || address + values.length > 0x10000) return false;
+      // A file may end before a sequence that it does not use.
+      if (from + values.length > copy.length) {
+        const grown = new Uint8Array(from + values.length);
+        grown.set(copy);
+        copy = grown;
+      }
+      copy.set(values, from);
+      return true;
+    };
+    const cell = (i: number, row: number, column: number, value: number) =>
+      at(tables[i]!.address + (tables[i]!.columnMajor ? column * tables[i]!.rows + row : row * tables[i]!.columns + column), [value]);
+    const spare = (taken: number, from: number, step: number) => (taken === from ? from + step : from);
+    const slots = cells[instrumentTable]!.length;
+    let sequence: number | undefined, instrument = spare(kind === "instrument" ? number : -1, slots - 1, -1), command: number | undefined;
+    if (kind === "pattern") sequence = number;
+    else if (kind === "instrument") instrument = number;
+    else {
+      // A canonical instrument of driver 11 with its own wave program.
+      const wave = byName("Wave"), pulse = byName("Pulse"), filter = byName("Filter");
+      if (!isDriver11 || wave < 0 || pulse < 0 || filter < 0) return undefined;
+      const programRow = (name: string) => (kind === `${name} program` ? number : 0);
+      const own = kind === "wave program" && number >= 250 ? 240 : 250;
+      for (const [r, row] of [[own, [0x41, 0]], [own + 1, [0x7f, own]]] as const) for (const [c, v] of row.entries()) if (!cell(wave, r, c, v)) return undefined;
+      if (kind === "command") command = number;
+      else if (!["wave program", "pulse program", "filter program"].includes(kind)) return undefined;
+      const fields = [PROBE_AD, PROBE_SR, 0x80 | (kind === "filter program" ? 0x40 : 0), programRow("filter"), programRow("pulse"), kind === "wave program" ? number : own];
+      for (const [c, v] of fields.entries()) if (!cell(instrumentTable, instrument, c, v)) return undefined;
+    }
+    const size = music!.sequenceSize;
+    const played = spare(sequence ?? -1, 0, 2), silent = spare(sequence ?? -1, 1, 2);
+    const events = PROBE_ROWS.flatMap((row, i) => [
+      ...(typeof row === "number" && command !== undefined ? [0xc0 | command] : []),
+      ...(typeof row === "number" ? [0xa0 | instrument] : []),
+      ...(i === 0 ? [0x80] : []),
+      row === undefined ? 0x7e : row === "off" ? 0 : row,
+    ]);
+    if (events.length >= size || !at(sequence0 + played * size, [...events, 0x7f])) return undefined;
+    if (!at(sequence0 + silent * size, [0x80, 0, 0x7f])) return undefined;
+    const intro = spare(sequence ?? -1, 2, 1);
+    const start = INTRO_ROWS.flatMap((row) => (row === undefined ? [0x7e] : [0xa0, 0x80, row as number]));
+    if (!at(sequence0 + intro * size, [...start, 0x7f])) return undefined;
+    const first = sequence === undefined ? [played] : [intro, sequence];
+    for (let track = 0; track < tracks; track++) {
+      if (!at(order1 + track * orderSize, [0xa0, ...(track === 0 ? first : [silent]), 0xff, 0])) return undefined;
+    }
+    return copy;
+  };
+
+  return project.finish("sf2", { subtunes: songs, sids, instruments: instrumentNames, patterns, channels }, map, probe);
 }

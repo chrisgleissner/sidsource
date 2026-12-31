@@ -3,7 +3,7 @@
 
 /** The register comparison (section 5) and the parts of a comparison that the musical one shares. */
 
-import { callEntry, callWrites, SID_REGISTERS } from "./execution.js";
+import { callEntry, callWrites, DEFAULT_LIMIT_CALLS, SID_REGISTERS } from "./execution.js";
 import { decideHorizon } from "./horizon.js";
 import type {
   CompareNativeOptions, Divergence, DivergenceKind, Execution, Horizon, InconclusiveReason, RegisterLevel, RegisterResult,
@@ -277,14 +277,42 @@ export function isSilent(pair: RunPair, horizon: Horizon): boolean {
   return quiet(pair.reference, horizon.calls) && quiet(pair.candidate, horizon.calls + pair.alignment);
 }
 
+/**
+ * Why two executions cannot be the same playback, whatever they write (V24). A SID is compared by its number, so another
+ * address is found only here.
+ */
+export function hardwareMismatch(pair: RunPair): string | undefined {
+  const { reference, candidate } = pair;
+  if (reference.clock !== candidate.clock || reference.cyclesPerCall !== candidate.cyclesPerCall) return "clock or cycles per call differ";
+  // An engine that is not a C64 names chips, not addresses.
+  if (callTimed(pair) || pair.sidAddressesAssumed) return undefined;
+  return reference.sidAddresses.some((address, i) => i < candidate.sidAddresses.length && candidate.sidAddresses[i] !== address)
+    ? "SID addresses differ" : undefined;
+}
+
+/**
+ * Two engines without a machine state have no recurrence. When the song of one side stopped, looped or ended at another
+ * call than the other, the sides differ in length (V32), which the shorter horizon alone would hide.
+ */
+export function lengthDifference(pair: RunPair, limit = DEFAULT_LIMIT_CALLS): Divergence | undefined {
+  const { reference, candidate, alignment } = pair;
+  if (reference.timing !== "call" || candidate.timing !== "call" || reference.failure || candidate.failure) return undefined;
+  const a = reference.calls, b = candidate.calls - alignment;
+  const stopped = (run: Execution) => run.environment.songStopped === true;
+  const shorter = Math.min(a, b);
+  if (shorter >= limit || (a === b && stopped(reference) === stopped(candidate))) return undefined;
+  return divergence(pair, shorter + 1, "length", { reference: undefined, candidate: undefined });
+}
+
 /** Verdict parts that hold for every comparison: subtunes that were not run, clock and environment (V04, V24, V40). */
-export type Gate = { pair?: RunPair; reason?: InconclusiveReason; message?: string; clockMismatch?: boolean };
+export type Gate = { pair?: RunPair; reason?: InconclusiveReason; message?: string; mismatch?: string };
 
 export function inspectPair(pair: SubtunePair): Gate {
   const { reference, candidate } = pair;
   if (!reference || !candidate) return { reason: pair.reason ?? "player-unavailable", message: `subtune ${pair.index} was not run` };
   const run = pair as RunPair;
-  if (reference.clock !== candidate.clock || reference.cyclesPerCall !== candidate.cyclesPerCall) return { pair: run, clockMismatch: true };
+  const mismatch = hardwareMismatch(run);
+  if (mismatch) return { pair: run, mismatch };
   const failure = reference.failure ?? candidate.failure;
   if (failure) return { pair: run, reason: failure.reason, message: failure.message };
   // The models of the SIDs that both sides have (V24); a SID that only one side has shows in the comparison itself.
@@ -304,7 +332,7 @@ export function compareRegister(pairs: readonly SubtunePair[], options: CompareN
     status: "INCONCLUSIVE", compared: 0, level: "none", limits: { cycles: CYCLE_TOLERANCE },
     removedRepeats: { reference: 0, candidate: 0 }, maxCycleDistance: 0, firstDivergence: {}, subtunes: [],
   };
-  let reason: InconclusiveReason | undefined, message: string | undefined, clockMismatch = false;
+  let reason: InconclusiveReason | undefined, message: string | undefined, mismatch: string | undefined;
   let cycleMeasured = true;
   for (const input of pairs) {
     const gate = inspectPair(input);
@@ -313,8 +341,8 @@ export function compareRegister(pairs: readonly SubtunePair[], options: CompareN
       result.subtunes.push(summary(input));
       continue;
     }
-    if (gate.clockMismatch) {
-      clockMismatch = true;
+    if (gate.mismatch) {
+      mismatch ??= gate.mismatch;
       const d = divergence(gate.pair, 0, "timing");
       for (const level of REGISTER_LEVELS) result.firstDivergence[level] ??= d;
       result.subtunes.push(summary(input));
@@ -327,8 +355,9 @@ export function compareRegister(pairs: readonly SubtunePair[], options: CompareN
       result.limits.cycles = toleranceCycles(gate.pair);
     }
     result.subtunes.push(summary(input, horizon, !gate.reason && isSilent(gate.pair, horizon)));
+    const length = lengthDifference(gate.pair, options.limitCalls);
     for (const level of REGISTER_LEVELS) {
-      const d = sub.divergences[level];
+      const d = sub.divergences[level] ?? length;
       if (d) result.firstDivergence[level] ??= d;
     }
     result.compared += sub.compared;
@@ -338,9 +367,9 @@ export function compareRegister(pairs: readonly SubtunePair[], options: CompareN
   }
   const level = REGISTER_LEVELS.find((l) => (l !== "cycle" || cycleMeasured) && !result.firstDivergence[l]);
   let status: Status;
-  if (clockMismatch) {
+  if (mismatch) {
     status = "FAIL";
-    message = "clock or cycles per call differ";
+    message = mismatch;
     reason = undefined;
   } else if (!level) {
     status = "FAIL";
