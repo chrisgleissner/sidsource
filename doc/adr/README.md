@@ -11,6 +11,19 @@ These records state what SIDSource is and which rules every change follows. A ch
 | [0005](0005-language-extensions.md) | The language is extended only as a last resort. | 2026-12-31 | Accepted |
 | [0006](0006-existing-scores.md) | Existing scores keep their output. | 2026-12-31 | Accepted |
 | [0007](0007-neutral-review.md) | A neutral reviewer checks fidelity and language changes. | 2026-12-31 | Accepted |
+| [0008](0008-language-versions.md) | Every score names its language version; a new version only adds. | 2026-12-31 | Proposed |
+| [0009](0009-strict-validation.md) | An invalid score is refused with its place; nothing is guessed. | 2026-12-31 | Proposed |
+| [0010](0010-no-register-lists.md) | The language describes music and has no list of register writes. | 2026-12-31 | Proposed |
+| [0011](0011-generated-player.md) | One generated player serves every output, with only the parts that a score uses. | 2026-12-31 | Proposed |
+| [0012](0012-deterministic-output.md) | The same input, options and tools give the same bytes. | 2026-12-31 | Proposed |
+| [0013](0013-local-operation.md) | SIDSource works offline, on Node.js alone. | 2026-12-31 | Proposed |
+| [0014](0014-independent-evidence.md) | A check passes only with positive, independent evidence. | 2026-12-31 | Proposed |
+| [0015](0015-format-registry.md) | Every format is one registry entry that declares what it can hold. | 2026-12-31 | Proposed |
+| [0016](0016-third-party-material.md) | Third-party music and players are not shipped without permission. | 2026-12-31 | Proposed |
+| [0017](0017-licence-of-the-output.md) | SIDSource is GPL; composers may release their songs under any terms. | 2026-12-31 | Proposed |
+| [0018](0018-command-line-contract.md) | Commands have stable exit codes and separate data from messages. | 2026-12-31 | Proposed |
+
+Records 0001 to 0007 set the direction. Records 0008 to 0018 write down decisions that the existing implementation already follows, with the gaps that are known.
 
 ## Check a change
 
@@ -23,6 +36,7 @@ Answer these questions in the pull request when a change touches the language, a
 5. Does the change add to the language? Which record accepts it? (0005)
 6. Do existing scores compile to the same bytes? (0006)
 7. Who reviewed it, and what did the reviewer measure? (0007)
+8. Does the change conflict with one of the other records? Name it. (0008 to 0018)
 
 The test `languageDecisions.test.mjs` answers a part of question 5: it fails when the schema has a field or a value that is neither in the list of SIDSource 1.8 nor assigned to an accepted record.
 
