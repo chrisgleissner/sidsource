@@ -38,10 +38,12 @@ test("a play-once raster player disables its VIC IRQ before returning to KERNAL"
   memory[0x0314] = compiled.irqAddress & 0xff;
   memory[0x0315] = compiled.irqAddress >> 8;
   memory[0xd01a] = 1;
+  memory[0xdc0d] = 1;
   for (let call = 0; call <= compiled.totalFrames; call += 1) cpu.call(compiled.playAddress);
   assert.deepEqual([...memory.slice(0x0314, 0x0316)], [0x31, 0xea], "finish_song restored the KERNAL vector");
   assert.equal(memory[0xd019] & 1, 1, "finish_song acknowledged the pending raster IRQ");
   assert.equal(memory[0xd01a] & 1, 0, "finish_song disabled the VIC raster IRQ");
+  assert.equal(memory[0xdc0d], 0x81, "finish_song re-enabled the KERNAL CIA1 Timer A IRQ");
 });
 
 const vice = process.env.SIDSOURCE_TEST_VICE;

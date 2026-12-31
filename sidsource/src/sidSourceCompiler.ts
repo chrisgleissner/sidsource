@@ -3956,18 +3956,20 @@ raster_kernal:
   jmp $EA31
 raster_clock: .res 1`);
   if (patched.includes("finish_song:\n")) {
-    const anchor = "  lda #$EA\n  sta $0315\n  ; Restore the 60 Hz KERNAL jiffy clock.";
+    const anchor = "  sta $DC05\nfinish_done:";
     if (!patched.includes(anchor)) throw new Error("SIDSOURCE player code changed: raster IRQ cleanup point was not found");
-    patched = patched.replace(anchor, `  lda #$EA
-  sta $0315
+    patched = patched.replace(anchor, `  sta $DC05
   lda raster_clock
-  bne raster_cleanup_done
+  bne finish_done
+  lda $D01A
+  and #$FE
+  sta $D01A
   lda #1
   sta $D019
-  lda #0
-  sta $D01A
-raster_cleanup_done:
-  ; Restore the 60 Hz KERNAL jiffy clock.`);
+  lda $DC0D
+  lda #$81
+  sta $DC0D
+finish_done:`);
   }
   return patched;
 }
