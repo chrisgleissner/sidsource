@@ -26,8 +26,14 @@ export const MAX_START_LEVEL = 200;
  */
 export const regateTurns = (cycles: number): number => Math.min(255, Math.max(0, Math.round((cycles - 100) / (1.1 * REGATE_LOOP_CYCLES))));
 
+/** Cycles of the waiting loops for a gap of `off` turns and a start level of `level` turns. */
+export const regateWaitCycles = (off: number, level: number): number => REGATE_LOOP_CYCLES * (off + level);
+
 /** Cycles of the command with operands and of its waiting loops. */
-export const regatexCycles = (off: number, level: number): number => 420 + REGATE_LOOP_CYCLES * (off + level);
+export const regatexCycles = (off: number, level: number): number => 420 + regateWaitCycles(off, level);
+
+/** Cycles of the gate routine of one voice in the writes of a `steady_writes` call, without its waits. */
+export const REGATEX_BURST_CYCLES = 200;
 
 /** Turns of the waiting loop between the slowest release and the gate of an attack that begins late. */
 export const LATE_TURNS = 4;

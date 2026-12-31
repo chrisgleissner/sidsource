@@ -3,6 +3,8 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidSource } from "../src/sidsource.js";
 import { compileSidSourceBytes } from "../src/sidSourceOps.js";
+import { compileSidSourceToPrg } from "../src/sidSourceCompiler.js";
+import { Cpu6502 } from "../src/sidSourceEmulator.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 
 const score = (step, callRate = 50) => parseSidSource(YAML.stringify({
@@ -46,4 +48,24 @@ test("short steps are charged to the player budget and omitted when unused", () 
   assert.ok(stepped.summary.worstCaseCyclesPerCall >= baseline.summary.worstCaseCyclesPerCall + 1970);
   assert.ok(stepped.bytes.length > baseline.bytes.length);
   assert.throws(() => compileSidSourceBytes(score({ cycles: 2500, reg: 5000 }, 400), { format: "prg" }), /use cpu: turbo/);
+});
+
+test("a second init of a play-once score still restores the screen at its end", () => {
+  const compiled = compileSidSourceToPrg(score({ cycles: 500, reg: 5000 }), { loop: false });
+  const memory = new Uint8Array(0x10000);
+  memory.set(compiled.prg.subarray(2), compiled.loadAddress);
+  memory[1] = 0x37;
+  memory[0xd011] = 0x1b;
+  // The emulated CIA never ends the wait for its timer: skip the branch back.
+  for (let i = compiled.loadAddress; i < compiled.endAddress; i++) {
+    if (memory[i] === 0xad && memory[i + 1] === 0x0e && memory[i + 2] === 0xdd && memory[i + 3] === 0x4a && memory[i + 4] === 0xb0) memory.fill(0xea, i + 4, i + 6);
+  }
+  const cpu = new Cpu6502(memory);
+  for (const inits of [1, 2]) {
+    memory[0xd011] = 0x1b;
+    for (let i = 0; i < inits; i++) cpu.call(compiled.initAddress);
+    assert.equal(memory[0xd011], 0x0b, "the screen is off while the song plays");
+    for (let i = 0; i <= compiled.totalFrames + 4; i++) cpu.call(compiled.playAddress);
+    assert.equal(memory[0xd011], 0x1b, `screen on again after ${inits} init call(s)`);
+  }
 });

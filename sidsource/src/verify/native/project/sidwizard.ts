@@ -8,7 +8,8 @@
  * reader takes the areas behind the sequences from the end of the file. This is not the SIDSource parser.
  */
 
-import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, refList, type Neutral, type Project } from "./model.js";
+import { elementNumber, INTRO_ROWS, PROBE_ROWS } from "./harness.js";
+import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, notesBeforeInstrument, refList, type Neutral, type Project } from "./model.js";
 
 const HEADER = 2, DATA = 66;
 
@@ -121,6 +122,7 @@ export function readSidWizardProject(bytes: Uint8Array): Project {
     end = from;
   }
 
+  const firstColumn = new Map<string, "note" | "instrument">();
   for (const [p, pattern] of packed.entries()) {
     const { data } = pattern;
     const refs = refList();
@@ -133,6 +135,9 @@ export function readSidWizardProject(bytes: Uint8Array): Project {
       const note = first & 0x7f;
       if (note >= 1 && note <= 0x5f) pitches.push(note - 1);
       const row: unknown[] = [note];
+      const instrument = first & 0x80 ? data[i]! & 0x7f : 0;
+      const holds = instrument >= 1 && instrument <= 0x3e ? "instrument" : note >= 1 && note <= 0x5f ? "note" : undefined;
+      if (holds && !firstColumn.has(`pattern ${p + 1}`)) firstColumn.set(`pattern ${p + 1}`, holds);
       if (first & 0x80) {
         const second = next();
         const value = second & 0x7f;
@@ -183,7 +188,46 @@ export function readSidWizardProject(bytes: Uint8Array): Project {
     return project.channel(subtune + 1, voice + 1, id, order, loop);
   });
 
+  // A note before the first instrument column plays from the pointer of instrument 0, which the player reads next to the
+  // data of instrument 1.
+  if (notesBeforeInstrument(neutralChannels.map((c) => c.order.map((e) => e.pattern)), firstColumn)) project.number("instrument 1");
+
+  // A probe copy (V15) has one subtune; the song's patterns, instruments, chords and tempos stay.
+  const patternsEnd = instruments[0]?.start ?? chordsAt;
+  const probe = (id: string): Uint8Array | undefined => {
+    const [kind, number] = elementNumber(id);
+    let pattern: number | undefined, instrument = 1, chordNumber = 0;
+    if (kind === "pattern") pattern = number;
+    else if (kind === "instrument") instrument = number;
+    else if (kind === "chord") chordNumber = number;
+    else return undefined;
+    // From $80 an order list value is not a pattern.
+    if (patternCount + 3 > 0x7f || instrument > instrumentCount) return undefined;
+    const block = (data: number[], count: number = PROBE_ROWS.length) => [...data, data.length + 1, count];
+    const played = block(PROBE_ROWS.flatMap((row) => {
+      if (row === undefined) return [0];
+      if (row === "off") return [0x7e];
+      // Note bytes count from 1; big effect $07 selects a chord.
+      return chordNumber ? [0x80 | (row + 1), 0x80 | instrument, 0x07, chordNumber] : [0x80 | (row + 1), instrument];
+    }));
+    // The silent voices loop one row, so that the state of the copy recurs soon.
+    const silent = block([0], 1);
+    const intro = block(INTRO_ROWS.flatMap((row) => (row === undefined ? [0] : [0x80 | ((row as number) + 1), 1])), INTRO_ROWS.length);
+    const head = Uint8Array.from(bytes.subarray(0, DATA));
+    head[HEADER + 12] = channels;
+    head[HEADER + 13] = patternCount + 3;
+    const first = pattern === undefined ? [patternCount + 1] : [patternCount + 3, pattern];
+    const order = Array.from({ length: channels }, (_, v) => {
+      const list = [...(v === 0 ? first : [patternCount + 2]), 0xff, 0];
+      return [...list, list.length];
+    });
+    return Uint8Array.from([
+      ...head, ...order.flat(), ...bytes.subarray(patternsAt, patternsEnd), ...played, ...silent, ...intro,
+      ...bytes.subarray(patternsEnd, temposAt), ...bytes.subarray(temposAt, temposAt + 2),
+    ]);
+  };
+
   return project.finish("sidwizard", {
     title, author, subtunes, sids, instruments: names, patterns: patternCount, channels: neutralChannels,
-  }, map);
+  }, map, probe);
 }
