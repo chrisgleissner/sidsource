@@ -21,15 +21,18 @@ const run = (...args) => {
   return result.stdout;
 };
 run("compile", score, "--format", "sid", "-o", "original.sid");
-for (const [pair, before, after] of [
+for (const [index, [pair, before, after]] of [
   ["quiet-note", "A3 - E4 G4", "A3 - E4 F4"],
   ["filter-small", "cutoff: 500", "cutoff: 506"],
   ["dense-percussion", "C4 - D4 D4", "C4 - - D4"],
   ["sample-decay", "ms: 115", "ms: 65"],
-]) {
+].entries()) {
+  // The page that a participant opens must not name the change.
+  const page = `listening-${"abcd"[index]}.html`;
   if (text.split(before).length !== 2) throw new Error(`expected one source edit for ${pair}`);
   const edited = `${pair}.yaml`;
   writeFileSync(resolve(output, edited), text.replace(before, after));
-  const report = run("replica", "--json", "original.sid", edited, "--seconds", "15", "--abx", `${pair}.html`);
+  const report = run("replica", "--json", "original.sid", edited, "--seconds", "15", "--abx", page);
   writeFileSync(resolve(output, `${pair}.json`), report);
+  console.log(`${page}: ${pair}`);
 }

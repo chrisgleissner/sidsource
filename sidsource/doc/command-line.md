@@ -5,6 +5,7 @@ sidsource validate <file> [--json] [--allow-dir <dir>]
 sidsource compile  <file> [-o <out>] [--format prg|sid] [--loop|--no-loop] [--song <n>] [--json] [--allow-dir <dir>]
 sidsource compile  <file> --target game --origin <addr> [options]            (see Using the player in a game)
 sidsource lint     <file> [--loop|--no-loop] [--strict] [--json] [--allow-dir <dir>]
+sidsource check    <file> [--max-bytes <n>] [--max-cycles <n>] [--origin <addr>] [--allow-dir <dir>] [--json]
 sidsource examples [<name>] [-o <dir>] [--force] [--json]
 sidsource verify   <reference.sid|score> <candidate.sid|score> [--song <n>] [--seconds <s>] [--level T0|T1|A0|A1] [--tolerance-cycles <n>]
 sidsource render   <file.sid|score> [-o <out.wav>] [--song <n>] [--seconds <s>] [--rate <hz>] [--engine residfp|sidlite]
@@ -28,6 +29,7 @@ sidsource lock     <score> [-o <out>]
 sidsource bundle   <score> -o <dir> [--force]
 sidsource analyze  <file.sid|score> [--song <n>] [--seconds <s>] [--songlengths <file>] [--json]
 sidsource compare  <a> <b> [--song <n>] [--seconds <s>] [--level T0|T1|A0|A1] [--no-ladder] [--json]
+sidsource replica  <original.sid> <score|replica.sid> [options] | --corpus <tunes.json>
 sidsource isolate  <file.sid> --voice <n> [--mute] [-o <out.wav>] [options]
 sidsource preserve <file.sid> [-o <dir>] [options] | --verify <dir>
 sidsource extract-instruments <file.sid|score> [-o <library.yaml>] [options]
@@ -45,7 +47,8 @@ sidsource --help | --version
 - `convert`, `formats`, `info`, `import` and `export` read and write other formats; `export` also writes the event list, and `render --stems` one WAV per voice. See [doc/interchange.md](interchange.md).
 - `format`, `diff`, `merge`, `transform` and `generate` are described in [doc/authoring.md](authoring.md); `complete` under [Composing and completing](#composing-and-completing) and `retarget` under [Retargeting](library.md#retargeting).
 - `lock` writes the SHA-256 of each library that a score imports into the score; `bundle` writes the score and its libraries into one directory that compiles offline. See [Asset libraries](../data/sound/sidsource.md#asset-libraries).
-- `analyze`, `compare`, `isolate` and `extract-instruments` are described in [doc/analysis.md](analysis.md), `preserve` in [doc/preservation.md](preservation.md).
+- `check` reports size and player cycles of a score or tracker file and fails at a limit; see [doc/tracker-diff-and-check.md](tracker-diff-and-check.md#sidsource-check).
+- `analyze`, `compare`, `replica`, `isolate` and `extract-instruments` are described in [doc/analysis.md](analysis.md), `preserve` in [doc/preservation.md](preservation.md).
 
 - `validate` parses the score. Exit 0 when valid; exit 3 and the path of the first error (`Invalid SIDSOURCE at $.voices[0].adsr: ...`) otherwise.
 - `compile` writes a PRG (default) or PSID. Without `-o` the file is named after the input, with `.prg` or `.sid`, in the current directory. A `-o` name ending in `.sid` selects PSID unless `--format` is given. `-o -` writes the bytes to standard output and the summary to standard error. `--json` prints the format, sizes, load, entry, init and play addresses, SID count, duration, frame counts and lint count. `--loop` (the default) and `--no-loop` select whether the song restarts at its end. The input file is never overwritten.
@@ -128,16 +131,16 @@ Behaviour:
 - `--solo` and `--mute` take voice ids, voice names or digi voice ids. A voice that echoes, follows or doubles another voice is heard only together with its source. Ring modulation, hard sync and a shared filter still depend on the voices that were silenced.
 - `--from-bar` cuts the score at the section that contains the bar. The local target then discards the audio up to the bar and starts exactly there. VICE and the Ultimate start at the first bar of that section. Voice state that earlier sections would have left behind is not reproduced.
 - `--loop-section` loops one section, named or given by its position in the timeline. If its last note is too short to be followed by its first note, a bar of rest separates the repeats, and the command says so.
-- `watch` watches the directories of the score, of the `file:` samples it reads and of the libraries it imports, so it follows editors that save by renaming a new file over the old one. It also follows the targets of symbolic links and directories that are removed and created again. It waits for 60 ms without changes (`--debounce`). A save that changes nothing does not restart the music. An invalid version is reported as `file:line:column` and the last valid version keeps playing.
+- `watch` watches the directories of the score, of the `file:` samples it reads and of the libraries it imports, so it follows editors that save by renaming a new file over the old one. It also follows the targets of symbolic links and directories that are removed and created again. It waits for 60 ms without changes (`--debounce`). A save that changes nothing does not restart the music. An invalid version is reported as `file:line:column` and the last valid version keeps playing; if no version was valid yet, nothing plays.
 
 ### Composing with `live`
 
 `sidsource live <score>` plays a score in a loop on this computer and replaces what plays on every save.
 
 - The new version takes over at the bar and beat that is playing, also after a change of the tempo. The sound does not stop, and a note that both versions hold sounds on. If the score became shorter than the position, it goes on where it repeats. Voice state that sections before the present one leave behind may be missing until the whole score is compiled, a moment after the change is heard.
-- An invalid version is reported as `file:line:column`, and the last valid version keeps playing. A mistake in a section that does not play yet may be reported a moment after the change is heard; then the last valid version returns.
-- On Linux the sound goes to `paplay` if it is installed. On macOS and Windows, which have no program that plays a stream, and with `--browser`, it goes to a page in the default browser. Browsers play no sound before a click, so click "Start the sound" once. `--no-open` only prints the address. `--player` and `SIDSOURCE_PLAYER` choose another program; only `paplay` reports how far it has played, so others may react later.
-- The server of the page listens on 127.0.0.1 only, serves the four files of the page and the sound, and refuses requests without the random token of its address, for another host name or from another origin.
+- An invalid version is reported as `file:line:column`, and the last valid version keeps playing; if no version was valid yet, nothing plays. A mistake in a section that does not play yet may be reported a moment after the change is heard; then the last valid version returns.
+- On Linux the sound goes to `paplay` if it is installed. On macOS and Windows, which have no program that plays a stream, and with `--browser` or `--port`, it goes to a page in the default browser. Browsers play no sound before a click, so click "Start the sound" once. `--no-open` only prints the address. `--player` and `SIDSOURCE_PLAYER` choose another program; only `paplay` reports how far it has played, so others may react later.
+- The page that was opened last has the sound; an earlier tab says so and stops. The server of the page listens on 127.0.0.1 only, serves the four files of the page and the sound, and refuses requests without the random token of its address, for another host name or from another origin.
 - Digi samples and the Ultimate Audio sampler are not heard, as with `play --target local`.
 - With `--json` each line is an event. `playing` has `bar`, `beat` and `latencyMs`, the estimated time from the moment the save was seen until its first sound leaves the output.
 

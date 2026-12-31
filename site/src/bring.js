@@ -8,6 +8,8 @@ const SHOWN = 5;
 const RECOVER_SECONDS = 10;
 const RECOVER_TIMEOUT = 30_000;
 const CLI = "try sidsource reconstruct --audible file.sid";
+/** The largest file that the converters of the command line take. */
+const MAX_BYTES = 16 * 1024 * 1024;
 
 export function createBring({ player, fail, download }) {
   const $ = (selector) => document.querySelector(selector);
@@ -131,7 +133,7 @@ export function createBring({ player, fail, download }) {
     worker.postMessage({ bytes, seconds: RECOVER_SECONDS });
   }
 
-  async function open(file, read) {
+  async function open(file, read, size = 0) {
     const turn = ++asked;
     playRequest++;
     stopRecovery();
@@ -147,10 +149,13 @@ export function createBring({ player, fail, download }) {
     if (!format && extension !== ".sid") {
       return say(`Choose a ${[OPEN.map((id) => LABELS[id].extension).join(", "), ".sid"].filter(Boolean).join(" or ")} file.`, true);
     }
+    const tooLarge = `${file} is larger than ${MAX_BYTES / 1024 / 1024} MiB, the most this page opens.`;
+    if (size > MAX_BYTES) return say(tooLarge, true);
     say(`Reading ${file}…`);
     try {
       const bytes = new Uint8Array(await read());
       if (turn !== asked) return;
+      if (bytes.length > MAX_BYTES) return say(tooLarge, true);
       name = file.slice(0, dot);
       if (!format) {
         const info = await compilerCall("header", { bytes });
@@ -164,15 +169,16 @@ export function createBring({ player, fail, download }) {
       showScore(built.source, built);
       listLosses(built.losses, "Changed or lost on the way in");
       say(`${file} is now a score.`);
-    } catch {
+    } catch (error) {
       if (turn !== asked) return;
       stopRecovery();
-      if (extension === ".sid") say(`Could not recover this SID file, so ${CLI} on the command line.`, true);
+      if (error.stopped) say(error.message, true);
+      else if (extension === ".sid") say(`Could not recover this SID file, so ${CLI} on the command line.`, true);
       else say(`SIDSource cannot read ${file} as a ${LABELS[format].name} file.`, true);
     }
   }
 
-  const openFile = (file) => file && open(file.name, () => file.arrayBuffer());
+  const openFile = (file) => file && open(file.name, () => file.arrayBuffer(), file.size);
   $("#song-file").addEventListener("change", (event) => {
     openFile(event.target.files[0]);
     event.target.value = "";
@@ -245,12 +251,17 @@ export function createBring({ player, fail, download }) {
     button.addEventListener("click", async () => {
       const format = button.dataset.export;
       const { name: label, extension } = LABELS[format];
+      // Another file may be opened while the export runs: it keeps the name and the text of the page.
+      const turn = asked;
+      const file = `${name}${extension}`;
       try {
         const written = await compilerCall("export", { source: editor.value, format });
-        download(`${name}${extension}`, written.bytes);
+        download(file, written.bytes);
+        if (turn !== asked) return;
         listLosses(written.losses, `Changed or lost in the ${extension} file`);
-        say(`Exported ${name}${extension}.`);
+        say(`Exported ${file}.`);
       } catch (error) {
+        if (turn !== asked) return;
         say(`This score does not fit a ${label} file: ${error.message.split("\n")[0]}.`.replace("..", "."), true);
       }
     });
@@ -258,8 +269,9 @@ export function createBring({ player, fail, download }) {
   $("#brought-yaml").addEventListener("click", () => download(`${name}.yaml`, editor.value));
   for (const button of document.querySelectorAll("#brought [data-build]")) {
     button.addEventListener("click", async () => {
+      const file = `${name}.${button.dataset.build}`;
       const built = await compile();
-      if (built) download(`${name}.${button.dataset.build}`, built[button.dataset.build]);
+      if (built) download(file, built[button.dataset.build]);
     });
   }
 

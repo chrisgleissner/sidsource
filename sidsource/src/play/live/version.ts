@@ -91,3 +91,6 @@ export class VersionLog {
     return this.call === call;
   }
 }
+
+/** The order in which versions are posted: a later request is newer, and a whole score is newer than its part. */
+export const rankOf = ({ id, stage }: { id: number; stage: "part" | "whole" }): number => id * 2 + (stage === "whole" ? 1 : 0);

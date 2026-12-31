@@ -395,6 +395,9 @@ const bundle: Command = (io, options) => bundleCommand(io, assetArgs(options, "b
 
 const COMMANDS: Record<string, Command> = { validate, compile, lint, examples, lock, bundle, ...RUN_COMMANDS, reconstruct: reconstructCommand, ...ANALYZE_COMMANDS };
 
+/** Every command that the command line accepts, without the old name "sid-info". */
+export const commandNames = (): string[] => [...Object.keys(COMMANDS), ...Object.keys(INTERCHANGE_COMMANDS), ...Object.keys(AUTHORING_COMMANDS), "retarget", "complete", "sid", "songlengths", "stil", "play", "watch", "live"];
+
 /** Reports a failure in the form the caller asked for and returns the exit code of its category. */
 function fail(io: CliIo, json: boolean, command: string, error: unknown): number {
   const report = classifyError(error);
@@ -443,7 +446,7 @@ export function runCli(args: string[], caller: CliIo): number | Promise<number> 
     if (first === "watch") return runWatchCli(rest, io);
     if (first === "live") return runLiveCli(rest, io);
     const command = name === "sidsource" ? undefined : COMMANDS[name];
-    if (!command) throw new UsageError(unknownCommandMessage(first, [...Object.keys(COMMANDS), ...Object.keys(INTERCHANGE_COMMANDS), ...Object.keys(AUTHORING_COMMANDS), "retarget", "complete", "sid", "songlengths", "stil", "play", "watch", "live"]));
+    if (!command) throw new UsageError(unknownCommandMessage(first, commandNames()));
     const options = parseArgs(rest, name);
     if (options.help) { io.out(HELP); return EXIT_OK; }
     if (options.version) { io.out(`${packageVersion()}\n`); return EXIT_OK; }

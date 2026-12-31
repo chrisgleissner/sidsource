@@ -51,3 +51,16 @@ test("a large pooled study at chance does not underflow to zero", () => {
   assert.ok(result.probabilityByGuessing > 0.5 && result.probabilityByGuessing < 0.51);
   assert.equal(guessingProbability(0, 3200), 1);
 });
+
+test("excerpts in which the two sounds are all but equal are not used", () => {
+  const rate = 100, seconds = 20;
+  const a = new Int16Array(rate * seconds), b = new Int16Array(rate * seconds);
+  // Differences of 1000 from 0 to 4 s, of 200 from 8 to 12 s and of 5 from 14 to 18 s.
+  b.fill(1000, 0, 4 * rate);
+  b.fill(200, 8 * rate, 12 * rate);
+  b.fill(5, 14 * rate, 18 * rate);
+  assert.deepEqual(abx.chooseExcerpts(a, b, rate, [14, 0, 8, 1]), [0, 8]);
+  // Without preferred times: the largest difference first, and no two that overlap by more than half.
+  assert.deepEqual(abx.chooseExcerpts(a, b, rate, []).slice(0, 2), [0, 2]);
+  assert.ok(!abx.chooseExcerpts(a, b, rate, []).includes(14));
+});

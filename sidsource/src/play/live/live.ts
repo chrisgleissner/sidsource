@@ -14,7 +14,7 @@ import type { ScoreSelection } from "../select.js";
 import type { WatchFinding } from "../watch.js";
 import type { LiveOutput } from "./output.js";
 import { SidPump, chipKey, loadEngine, registerChanges } from "./pump.js";
-import { VersionLog, callAt, positionAt, type MusicalPosition } from "./version.js";
+import { VersionLog, callAt, positionAt, rankOf, type MusicalPosition } from "./version.js";
 import type { FromWorker, ToWorker, VersionMessage, WorkerSetup } from "./worker.js";
 
 export type LiveEvent =
@@ -137,7 +137,7 @@ export async function playLive(options: LiveOptions): Promise<LiveSummary> {
     return true;
   };
 
-  const keep = () => post({ type: "keep", keys: [...new Set([current, valid].flatMap((v) => (v ? [v.message.key] : [])))] });
+  const keep = (newest: number) => post({ type: "keep", keys: [...new Set([current, valid].flatMap((v) => (v ? [v.message.key] : [])))], newest });
 
   const start = (message: VersionMessage) => {
     const log = new VersionLog(message.log.first, message.state);
@@ -152,7 +152,7 @@ export async function playLive(options: LiveOptions): Promise<LiveSummary> {
       return;
     }
     if (message.stage === "whole") valid = version;
-    keep();
+    keep(rankOf(message));
     if (first) {
       summary.versions++;
       const at = position() ?? { bar: 1, beat: 0 };
@@ -180,7 +180,10 @@ export async function playLive(options: LiveOptions): Promise<LiveSummary> {
   worker.on("message", (message: FromWorker) => {
     try {
       if (message.type === "files") files.follow(message.files);
-      else if (message.type === "log") {
+      else if (message.type === "gone") {
+        if (message.key === current?.message.key) throw new Error(`live lost the calls of version ${message.key}`);
+        return;
+      } else if (message.type === "log") {
         const version = [current, valid].find((v) => v?.message.key === message.key);
         if (version) {
           version.log.add(message.log);
@@ -205,15 +208,21 @@ export async function playLive(options: LiveOptions): Promise<LiveSummary> {
             return;
           }
           seen = undefined;
-          // The first part of this version may play already.
-          if (current?.message.id === message.id && valid) {
-            if (!take(valid, position())) take(valid, undefined);
+          // Only the first part of a version may play, of this one or of one before it, and it does not repeat. The
+          // last version that was compiled whole returns; without one there is nothing to go on with.
+          if (current?.message.stage === "part") {
+            if (!valid) {
+              current = undefined;
+              pump?.dispose();
+              pump = undefined;
+              chips = "";
+            } else if (!take(valid, position())) take(valid, undefined);
           }
           if (message.type === "missing") return options.onEvent({ type: "missing", file: options.file });
           const { id: _id, type: _type, ...rest } = message;
           summary.errors++;
           const place = message.line === undefined ? options.file : `${options.file}:${message.line}:${message.column}`;
-          show({ error: `${place}: ${message.message}` });
+          show({ error: `${place}: ${message.message}`, keptPlaying: current !== undefined });
           options.onEvent({ type: "error", file: options.file, ...rest, keptPlaying: current !== undefined });
         };
         failure = setTimeout(report, SETTLE_MS);
