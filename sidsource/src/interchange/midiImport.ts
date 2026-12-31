@@ -85,10 +85,9 @@ interface Part {
 function normaliseSignature(numerator: number, denominator: number): { text: string; sidsource: string; beats: number } {
   const text = `${numerator}/${denominator}`;
   const beats = numerator * 4 / denominator;
-  if (SUPPORTED.has(text)) return { text, sidsource: text, beats };
+  if (numerator >= 1 && numerator <= 32 && [2, 4, 8, 16].includes(denominator)) return { text, sidsource: text, beats };
   const equal = SIGNATURES_BY_BEATS[String(beats)];
   if (equal) return { text, sidsource: equal, beats };
-  if (numerator >= 1 && numerator <= 32 && [2, 4, 8, 16].includes(denominator)) return { text, sidsource: text, beats };
   throw new MidiImportError(`the time signature ${text} (${beats} quarter notes per bar) has no SIDSource equivalent; use 1 to 32 over 2, 4, 8 or 16`);
 }
 
