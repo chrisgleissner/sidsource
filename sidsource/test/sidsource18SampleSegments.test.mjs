@@ -101,7 +101,9 @@ for (const loop of [false, true]) {
       return compiled.sampleBytes;
     };
     const parsed = parseSidSource(YAML.stringify(project));
-    const { prg } = compileSidSourceToPrg(parsed);
+    // Without the unsplit sample, which is stored whether or not it is triggered and would hide what the parts store.
+    const { whole: _whole, ...defs } = project.samples.defs;
+    const { prg } = compileSidSourceToPrg(parseSidSource(YAML.stringify({ ...project, samples: { ...project.samples, defs, triggers: project.samples.triggers.slice(0, 1) } })));
     const data = (name) => parsed.samples.defs.get(name).data.subarray(0, -1);
     const stored = (part) => Buffer.from(prg).includes(Buffer.from(part));
     // In the unsplit sample only the last 32 values fade, so its first 50 are what the first part has to play.
@@ -114,3 +116,18 @@ for (const loop of [false, true]) {
     assert.equal(alone, values({}) + 51);
   });
 }
+
+test("the parts of a cut oscillator recording keep the zero level of the whole", () => {
+  // 25 ms of a 50 Hz sine are one and a quarter waves, so the mean of each part is far from that of the recording.
+  const source = { synth: { osc: "sine", freq: 50, ms: 100 } };
+  const cuts = [0, 1, 2, 3].map((i) => [`p${i}`, { ...source, start_ms: 25 * i, end_ms: 25 * (i + 1) }]);
+  const { samples } = parseSidSource(YAML.stringify({ sidsource: "1.8", title: "Offset parts", tempo: 120, voices: [], timeline: [{ bars: 4 }],
+    samples: { method: "oscillator", rate: RATE, defs: { whole: source, ...Object.fromEntries(cuts) }, triggers: [{ sample: "whole", bar: 1 }] } }));
+  const values = (data) => [...data.subarray(0, -1)];
+  const whole = values(samples.defs.get("whole").data);
+  // Only the last part ends where the recording does, and fades with it.
+  cuts.forEach(([name], i) => {
+    const part = samples.defs.get(name);
+    assert.deepEqual(values(i < 3 ? part.unfaded : part.data), whole.slice(100 * i, i < 3 ? 100 * (i + 1) : whole.length), name);
+  });
+});

@@ -578,14 +578,16 @@ export function renderOscillatorSample(raw: unknown, rate: number, period: numbe
     pcm = pcm.slice(start, end);
   }
   let gainDb = spec.gain_db === undefined ? undefined : Number(spec.gain_db);
+  let center: number | undefined;
   if (isCut(spec)) {
-    // The parts of one recording keep their loudness relative to each other.
+    // The parts of one recording keep its zero level and their loudness relative to each other.
     const mean = pcm.reduce((sum, x) => sum + x, 0) / pcm.length;
     const peak = pcm.reduce((max, x) => Math.max(max, Math.abs(x - mean)), 0);
+    center = mean;
     if (gainDb === undefined && peak) gainDb = -20 * Math.log10(peak);
     pcm = cutSample(pcm, played, spec);
   }
-  return encodeOscillatorSample(pcm, period, { loop: nibbles.loop, source: nibbles.stats.source, rate, ...(gainDb === undefined ? {} : { gainDb }) });
+  return encodeOscillatorSample(pcm, period, { loop: nibbles.loop, source: nibbles.stats.source, rate, ...(gainDb === undefined ? {} : { gainDb }), ...(center === undefined ? {} : { center }) });
 }
 
 export function sampleWav(sample: RenderedSample): Buffer {

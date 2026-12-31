@@ -6,7 +6,8 @@ import { spawnSync } from "node:child_process";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidSource } from "../src/sidsource.js";
-import { compileSidSourceToPrg, compileSidSourceToSid, isSidSourceIrqHandler } from "../src/sidSourceCompiler.js";
+import { compileSidSourceToPrg, isSidSourceIrqHandler } from "../src/sidSourceCompiler.js";
+import { compileSidSourceBytes } from "../src/sidSourceOps.js";
 import { Cpu6502 } from "../src/sidSourceEmulator.js";
 
 const score = (callRate, channels, stagger = false) => YAML.stringify({
@@ -111,6 +112,6 @@ test("the 400 Hz pulse sweep services every timer deadline for 60 seconds on sto
 
 test("a SID export refuses fast_irq, which only the PRG installer uses", () => {
   const doc = parseSidSource(score(400, [1], true));
-  assert.throws(() => compileSidSourceToSid(doc), /fast_irq.*export a PRG/);
+  assert.throws(() => compileSidSourceBytes(doc, { format: "sid" }), /fast_irq.*export a PRG/);
   assert.doesNotThrow(() => compileSidSourceToPrg(doc));
 });

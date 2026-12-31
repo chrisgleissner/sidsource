@@ -95,11 +95,11 @@ export const runCycles = (period: number): number => period - WRITES;
 export const oscillatorTop = (period: number): number => Math.min(255, Math.floor(0x7fff00 / (256 * runCycles(period))));
 export const oscillatorRest = (period: number): number => Math.round((oscillatorTop(period) + 1) / 2);
 
-/** Encodes PCM in -1..1 as sample values 1..top followed by the end mark 0. */
-export function encodeOscillatorSample(pcm: Float64Array, period: number, options: { gainDb?: number; loop: boolean; source: RenderedSample["stats"]["source"]; rate: number }): RenderedSample {
+/** Encodes PCM in -1..1 as sample values 1..top followed by the end mark 0. `center` is the level that becomes the rest level, by default the mean. */
+export function encodeOscillatorSample(pcm: Float64Array, period: number, options: { gainDb?: number; loop: boolean; source: RenderedSample["stats"]["source"]; rate: number; center?: number }): RenderedSample {
   const top = oscillatorTop(period);
   const rest = oscillatorRest(period);
-  const mean = pcm.reduce((sum, x) => sum + x, 0) / pcm.length;
+  const mean = options.center ?? pcm.reduce((sum, x) => sum + x, 0) / pcm.length;
   const peak = pcm.reduce((max, x) => Math.max(max, Math.abs(x - mean)), 0);
   const gain = options.gainDb === undefined ? (peak ? 1 / peak : 1) : 10 ** (options.gainDb / 20);
   let signal = 0, noise = 0, loudest = 0;
