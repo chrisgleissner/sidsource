@@ -28,7 +28,7 @@ Sound:
   default browser; click "Start the sound" once and keep the page open. It is served by this command on 127.0.0.1 only.
       --browser              Use the page also where paplay is installed.
       --no-open              Print the address of the page, but do not open it.
-      --port <n>             Port of the page (default: a free one).
+      --port <n>             Port of the page (default: a free one). Uses the page, as --browser does.
       --player <name|path>   Use this player instead (or SIDSOURCE_PLAYER): paplay, pw-play, aplay, ffplay, mpv or play.
                              Only paplay reports how far it has played; the others may react later.
       --model 6581|8580          Force the SID model.
@@ -93,7 +93,7 @@ export function runLiveCli(args: string[], io: CliIo): Promise<number> {
     const file = p.positional[0]!;
     const list = (flag: string) => (p.values.get(flag) ?? []).flatMap(splitList);
     const number = (flag: string) => (p.values.has(flag) ? parseInteger(flag, last(p, flag)!, 1) : undefined);
-    for (const [one, other] of [["--solo", "--mute"], ["--from-bar", "--loop-section"], ["--loop-section", "--no-loop"], ["--player", "--browser"]] as const) {
+    for (const [one, other] of [["--solo", "--mute"], ["--from-bar", "--loop-section"], ["--loop-section", "--no-loop"], ["--player", "--browser"], ["--player", "--port"]] as const) {
       const given = (flag: string) => p.values.has(flag) || p.flags.has(flag);
       if (given(one) && given(other)) throw new UsageError(`use ${one} or ${other}, not both`);
     }
@@ -113,8 +113,10 @@ export function runLiveCli(args: string[], io: CliIo): Promise<number> {
       if (!p.flags.has("--no-open")) openBrowser(output.url);
       return output;
     };
-    const wanted = last(p, "--player") ?? (p.flags.has("--browser") ? undefined : process.env.SIDSOURCE_PLAYER || process.env.SIDWAVE_PLAYER || undefined);
-    const own = wanted === undefined && !p.flags.has("--browser") && process.platform === "linux" && findOnPath("paplay") !== undefined;
+    // Only the page has a port, so --port asks for the page.
+    const browser = p.flags.has("--browser") || p.values.has("--port");
+    const wanted = last(p, "--player") ?? (browser ? undefined : process.env.SIDSOURCE_PLAYER || process.env.SIDWAVE_PLAYER || undefined);
+    const own = wanted === undefined && !browser && process.platform === "linux" && findOnPath("paplay") !== undefined;
     const program = (name: string): LiveOutput => {
       const output = openProgramOutput(findAudioPlayer(name, { cwd: io.cwd }), rate);
       say({ type: "listening", output: output.detail }, `playing ${file} through ${output.detail}. Save the score to hear a change; Ctrl-C stops.`);

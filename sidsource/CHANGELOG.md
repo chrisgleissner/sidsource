@@ -30,6 +30,13 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - Two Furnace modules of which one stops and that end at different calls fail with a `length` divergence.
 - `audio` is `FAIL`, not `INCONCLUSIVE`, when clock or call rate differ.
 - `project` runs the probes of V15 within one format: an element that the song never reaches can be `EQUIVALENT` when a copy that plays it sounds the same in both players.
+- `live` no longer stops advancing when the message that drops old versions reaches the compiling thread after it compiled the whole score.
+- `live` no longer keeps only the two sections of the quick compile when a broken save follows a good one at once. A score that is invalid from the start now plays nothing, and the report says so.
+- Under Bun, `live` and `watch` see a save that writes into a file after an earlier save replaced it by renaming.
+- `live --port` opens the page also where `paplay` is installed.
+- `replica --abx` leaves out excerpts in which the two sounds are all but equal, and excerpts that overlap by more than half. `scripts/prepare-abx.mjs` names the listening pages `listening-a.html` to `listening-d.html`, so that a name does not give the change away.
+- Web page: an export keeps the name of the file it came from when another file is opened meanwhile, the page does not open files above 16 MiB, and a compiler call is ended after 60 seconds.
+- Documentation: corrected statements about CI, the Furnace export, SID Factory II note agreement, the first npm release, per-note velocity and the number of bundled examples; the command line page lists `check` and `replica`.
 
 ## 0.18.1 - 2026-12-29
 

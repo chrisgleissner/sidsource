@@ -12,7 +12,7 @@ import { EXIT_FAILED, EXIT_OK, SidSourceOperationError, UsageError, envelope, ty
 import { modelOfScore } from "./analyze/music.js";
 import { sha256 } from "./analyze/common.js";
 import { createLibsidplayfpEngine } from "./engine/libsidplayfp.js";
-import { abxPage } from "./replica/abx.js";
+import { abxPage, chooseExcerpts } from "./replica/abx.js";
 import { HEARING_RATE } from "./replica/hearing.js";
 import { formatReplica, judgeReplica, type ReplicaInput, type ReplicaReport } from "./replica/replica.js";
 import { DEFAULT_HORIZON_SECONDS } from "./reconstruct/reconstruct.js";
@@ -47,9 +47,9 @@ export async function replicaCommand(io: CliIo, options: Options): Promise<numbe
     ...(options.analyze.registersOnly ? { registersOnly: true } : {}),
   });
   if (abx !== undefined) {
-    const moments = report.worst.length ? report.worst.slice(0, 4) : [0.1, 0.4, 0.7].map((share) => ({ start: share * seconds, end: share * seconds + 2 }));
+    const starts = chooseExcerpts(pcmA, pcmB, HEARING_RATE, report.worst.map((moment) => moment.start - 1));
     const cut = (pcm: Int16Array, at: number) => pcm.slice(Math.round(at * HEARING_RATE), Math.round((at + 4) * HEARING_RATE));
-    writeFileSync(resolve(io.cwd, abx), abxPage(moments.map(({ start }) => { const at = Math.max(0, Math.min(seconds - 4, start - 1)); return { label: `${at.toFixed(1)} s`, original: cut(pcmA, at), replica: cut(pcmB, at) }; }), HEARING_RATE));
+    writeFileSync(resolve(io.cwd, abx), abxPage(starts.map((at) => ({ label: `${at.toFixed(1)} s`, original: cut(pcmA, at), replica: cut(pcmB, at) })), HEARING_RATE));
   }
   const ok = report.verdict !== "audible";
   if (options.json) io.out(`${JSON.stringify(envelope("replica", ok, { result: { original: originalFile, score: scoreFile, report } }), null, 2)}\n`);

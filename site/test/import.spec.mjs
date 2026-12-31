@@ -97,3 +97,55 @@ test.describe("bring a song you know", () => {
     await expect(page.locator("#bring-status")).toHaveText(/^Choose a (\.\w+(, \.\w+)* or )?\.sid file\.$/);
   });
 });
+
+test.describe("the page stays with the file that was opened last", () => {
+  /** A compiler that answers each request only when the test says so. */
+  const HELD = `
+    const held = [];
+    self.onmessage = ({ data }) => {
+      if (data.op === "import") self.postMessage({ id: data.id, ok: true, result: { source: "sidsource: 1.8 # " + data.name, losses: [] } });
+      else held.push(data);
+      self.postMessage({ id: 0, seen: data.op });
+    };
+    new BroadcastChannel("release").onmessage = () => {
+      for (const { id } of held.splice(0)) self.postMessage({ id, ok: true, result: { bytes: new Uint8Array([1]), losses: [] } });
+    };`;
+  const stub = (page, body) => page.route("**/compiler.worker.js", (route) => route.fulfill({ contentType: "text/javascript", body }));
+  const file = (name) => ({ name, mimeType: "application/octet-stream", buffer: Buffer.from("x") });
+
+  test("an export that ends after another file was opened keeps the old name", async ({ page }) => {
+    test.skip(!OPEN.length, "the page offers no converter");
+    await stub(page, HELD);
+    await page.goto("./");
+    await page.locator("#song-file").setInputFiles(file("first.sng"));
+    await expect(page.locator("#bring-status")).toHaveText("first.sng is now a score.");
+    await page.locator('[data-export="goattracker"]').click();
+    await page.locator("#song-file").setInputFiles(file("second.sng"));
+    await expect(page.locator("#bring-status")).toHaveText("second.sng is now a score.");
+    const download = page.waitForEvent("download");
+    await page.evaluate(() => new BroadcastChannel("release").postMessage(1));
+    expect((await download).suggestedFilename()).toBe("first.sng");
+    await expect(page.locator("#bring-status")).toHaveText("second.sng is now a score.");
+  });
+
+  test("a compiler that does not answer is ended after a minute", async ({ page }) => {
+    await page.clock.install();
+    await stub(page, "self.onmessage = () => {};");
+    await page.goto("./");
+    await page.locator("#song-file").setInputFiles(file("stall.sid"));
+    await expect(page.locator("#bring-status")).toHaveText("Reading stall.sid…");
+    await page.clock.runFor(61_000);
+    await expect(page.locator("#bring-status")).toHaveText("The compiler did not finish within 60 seconds.");
+  });
+
+  test("a file above the size limit is not read", async ({ page }) => {
+    await page.goto("./");
+    await page.locator("#song-file").evaluate((input) => {
+      const files = new DataTransfer();
+      files.items.add(new File([new Uint8Array(16 * 1024 * 1024 + 1)], "huge.sid"));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change"));
+    });
+    await expect(page.locator("#bring-status")).toHaveText("huge.sid is larger than 16 MiB, the most this page opens.");
+  });
+});
