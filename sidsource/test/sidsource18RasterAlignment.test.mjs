@@ -82,3 +82,21 @@ test("PAL text screen keeps layered SID writes within 8 cycles for a full minute
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const waiting = (line, restart, adsr = [0, 5, 10, 2]) => parseSidSource(JSON.stringify({
+  sidsource: "1.8", title: "Waits in the writes", tempo: 125, player: { steady_writes: true, soft_start: false, raster_line: line },
+  instruments: { a: { waveform: "pulse", adsr, hard_restart: restart } },
+  voices: [1, 2, 3].map((id) => ({ id, instrument: "a", patterns: { p: { length: 1, groove: "C4 D4 E4 F4" } } })),
+  timeline: [{ bars: 1, layers: { v1: "p", v2: "p", v3: "p" } }],
+}));
+
+test("the waits of regate, start_level and late attacks count against the raster line", () => {
+  // Line 35 leaves (48 - 35) * 63 = 819 cycles, line 251 leaves 109 * 63 = 6867. A gap of 2500 cycles alone, and three
+  // start levels of 200 at 9 cycles a level (5400), are longer than 819.
+  for (const [restart, adsr] of [[{ frames: 0, regate: 2500 }], [{ frames: 2, start_level: 200 }, [8, 5, 10, 2]]]) {
+    assert.throws(() => compileSidSourceBytes(waiting(35, restart, adsr)), /fit before the next badline/);
+    assert.doesNotThrow(() => compileSidSourceBytes(waiting(251, restart, adsr)));
+  }
+  // Three gate switches without a gap still fit: the writes of one SID take 271 cycles.
+  assert.doesNotThrow(() => compileSidSourceBytes(waiting(35, { frames: 0, regate: true })));
+});

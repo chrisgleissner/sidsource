@@ -250,3 +250,9 @@ test("write_gap needs steady_writes and a time that a call can hold", () => {
   assert.throws(() => parseSidSource(score({ write_gap: 200 })), /write_gap: needs steady_writes/);
   for (const write_gap of [79, 601, 100.5, "wide"]) assert.throws(() => parseSidSource(score({ steady_writes: true, write_gap })), /write_gap/);
 });
+
+// soft_start is on by default.
+for (const [name, player, extra] of variants) test(`gate_first works with soft_start and ${name}`, async () => {
+  const first = await orders(bytesOf(score({ soft_start: true, gate_first: true, ...player }, extra)));
+  assert.ok(first.length > 8 && first.every((order) => order.every(Boolean)), JSON.stringify(first));
+});

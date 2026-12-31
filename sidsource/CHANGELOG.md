@@ -4,6 +4,17 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- `player.raster_line` counts the waits of `hard_restart.regate`, `start_level` and late attacks and releases, so a score whose SID writes would reach the visible screen is rejected.
+- Oscillator `segments` no longer fade to rest between two segments or at the loop of a chain.
+- A second `init` of a play-once score with `short_step` no longer leaves the screen blanked.
+- The warning for a player accepted by measurement reports the worst call, the late calls and the longest delay.
+- SID export refuses `player.fast_irq`, which had no effect in a SID file.
+- `player.gate_first: true` with `soft_start` (the default) no longer fails with an internal error.
+- `samples.method: oscillator` works at 2000 to 3500 Hz; these rates failed in the assembler.
+- A game build follows `player.steady_writes` and `player.gate_first`. It ignored them, and `steady_writes` with `regate` failed in the assembler.
+
 ### Added
 
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.

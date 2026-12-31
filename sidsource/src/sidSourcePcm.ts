@@ -65,6 +65,8 @@ export interface RenderedSample {
   of?: { name: string; skip: number };
   /** Stored segments played consecutively by the volume-fast NMI. */
   segments?: string[];
+  /** Oscillator one-shots: the values without the fade at the end, for a segment that another one follows. */
+  unfaded?: Uint8Array;
 }
 export const SAMPLE_SOURCE_KEYS = ["synth", "file", "file_rate", "b64", "base64", "hex", "levels", "kit", "loop", "dither", "gain_db", "trim", "slice", "start_ms", "end_ms", "reverse"] as const;
 

@@ -87,3 +87,30 @@ test("recovery pools exact repeated pieces when it saves more memory than the tr
     assert.ok(compileSidSourceToPrg(doc).sampleBytes < 1800);
   }
 });
+
+for (const loop of [false, true]) {
+  test(`oscillator segments of a ${loop ? "looping" : "one-shot"} chain fade out only where a sound ends`, () => {
+    // A square wave of 100 samples, cut into halves of 50. The cuts share the loudness of the recording.
+    const source = { synth: { osc: "square", freq: 500, ms: 25 } };
+    const chain = { segments: ["a", "b"], ...(loop ? { loop } : {}) };
+    const project = { sidsource: "1.8", title: "Seams", tempo: 120, voices: [], timeline: [{ bars: 4 }],
+      samples: { method: "oscillator", rate: RATE, defs: { whole: source, a: { ...source, start_ms: 0, end_ms: 12.5 }, b: { ...source, start_ms: 12.5, end_ms: 25 }, chain },
+        triggers: [{ sample: "chain", bar: 1, ...(loop ? { length_beats: 1 } : {}) }, { sample: "whole", bar: 2 }] } };
+    const values = (defs) => {
+      const compiled = compileSidSourceToPrg(parseSidSource(YAML.stringify({ ...project, samples: { ...project.samples, ...defs } })));
+      return compiled.sampleBytes;
+    };
+    const parsed = parseSidSource(YAML.stringify(project));
+    const { prg } = compileSidSourceToPrg(parsed);
+    const data = (name) => parsed.samples.defs.get(name).data.subarray(0, -1);
+    const stored = (part) => Buffer.from(prg).includes(Buffer.from(part));
+    // In the unsplit sample only the last 32 values fade, so its first 50 are what the first part has to play.
+    const seam = [...data("whole").subarray(0, 50)];
+    assert.ok(stored(seam), "the first part is stored without a fade");
+    assert.ok(!stored(data("a")), "and its faded values are not needed");
+    assert.equal(stored(data("b")), !loop, "the last part fades only when the chain ends there");
+    // Playing a part on its own needs both: the faded values, and those that go on into the next part.
+    const alone = values({ triggers: [...project.samples.triggers, { sample: "a", bar: 3 }] });
+    assert.equal(alone, values({}) + 51);
+  });
+}

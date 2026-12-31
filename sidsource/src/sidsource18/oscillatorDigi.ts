@@ -19,6 +19,31 @@ import type { RenderedSample } from "../sidSourcePcm.js";
 import { packedStep, packedTablesAsm, packSamples, PACKED_COMMON_EXTRA_CYCLES, PACKED_EXTRA_CYCLES } from "./packedSamples.js";
 import { delayedSampleTimer, sampleOffsetCycles, startsFromTable, startTable } from "./sampleStarts.js";
 
+/**
+ * A one-shot fades to the rest level at its end. A segment that another one follows, also around the loop of its chain,
+ * must not: it gets its values without the fade. A segment that also ends a sound keeps both, the other one as `name~`.
+ */
+export function joinSegments(defs: SidSourceSamples["defs"], played: ReadonlySet<string>): SidSourceSamples["defs"] {
+  const ends = new Set(played), continued = new Set<string>();
+  for (const { segments, loop } of defs.values()) {
+    segments?.forEach((name, i) => (i + 1 < segments.length || loop ? continued : ends).add(name));
+  }
+  const joined = new Map(defs), renamed = new Map<string, string>();
+  for (const name of continued) {
+    const { unfaded, ...sample } = defs.get(name)!;
+    if (!unfaded) continue;
+    const copy = ends.has(name) ? `${name}~` : name;
+    joined.set(copy, { ...sample, data: unfaded });
+    renamed.set(name, copy);
+  }
+  if (!renamed.size) return defs;
+  for (const [name, sample] of joined) {
+    const { segments, loop } = sample;
+    if (segments) joined.set(name, { ...sample, segments: segments.map((part, i) => i + 1 < segments.length || loop ? renamed.get(part) ?? part : part) });
+  }
+  return joined;
+}
+
 /** How the samples of a score reach the output. Absent for the 4-bit volume register method. */
 export interface OscillatorDigi {
   chip: number;
@@ -78,18 +103,20 @@ export function encodeOscillatorSample(pcm: Float64Array, period: number, option
   const peak = pcm.reduce((max, x) => Math.max(max, Math.abs(x - mean)), 0);
   const gain = options.gainDb === undefined ? (peak ? 1 / peak : 1) : 10 ** (options.gainDb / 20);
   let signal = 0, noise = 0, loudest = 0;
-  const data = new Uint8Array(pcm.length + 1);
+  const data = new Uint8Array(pcm.length + 1), unfaded = new Uint8Array(pcm.length + 1);
+  const encode = (value: number): number => Math.max(1, Math.min(top, Math.round(rest + value * (rest - 1))));
   pcm.forEach((x, i) => {
     // The last samples of a one-shot move to the rest level, so that it ends without a click.
     const fade = options.loop ? 1 : Math.min(1, (pcm.length - i) / Math.min(32, pcm.length));
-    const value = Math.max(-1, Math.min(1, (x - mean) * gain)) * fade;
-    const level = Math.max(1, Math.min(top, Math.round(rest + value * (rest - 1))));
+    const full = Math.max(-1, Math.min(1, (x - mean) * gain)), value = full * fade;
+    const level = encode(value);
     data[i] = level;
+    unfaded[i] = encode(full);
     signal += value * value;
     noise += (value - (level - rest) / (rest - 1)) ** 2;
     loudest = Math.max(loudest, Math.abs(value));
   });
-  return { data, sampleCount: pcm.length, loop: options.loop, stats: { source: options.source, rate: options.rate, duration: pcm.length / options.rate,
+  return { data, sampleCount: pcm.length, loop: options.loop, ...(options.loop ? {} : { unfaded }), stats: { source: options.source, rate: options.rate, duration: pcm.length / options.rate,
     bytes: data.length, peak: loudest, rms: Math.sqrt(signal / pcm.length), snrDb: signal && noise ? 10 * Math.log10(signal / noise) : null } };
 }
 
@@ -132,7 +159,8 @@ function nmiRoutine(o: OscillatorDigi, base: number): { bytes: number[]; labels:
   // An odd cycle of padding comes from saving A with an absolute address.
   const head = pad % 2 ? 3 : 2;
   const wait = Array<number>(Math.floor(pad / 2)).fill(0xea);
-  // The timer value that an NMI without delay reads. Its low bits are 15, so the EOR leaves the cycles of delay.
+  // The timer value that an NMI without delay reads. Its low bits are 15, so the EOR leaves the cycles of delay. A period
+  // of more than 270 cycles makes it longer than a byte; the low byte of the timer is enough for a delay of a few cycles.
   const onTime = o.period - READ_OFFSET - pad;
   const late = head + wait.length + 11, latch = late + 2 + SLIDE, fetch = latch + 10, store = fetch + 5;
   // Packed samples have their next value in the last byte of the routine, and work out the one behind it.
@@ -142,7 +170,7 @@ function nmiRoutine(o: OscillatorDigi, base: number): { bytes: number[]; labels:
   const packed = o.packed ? step(done) : undefined;
   const saved = ZERO_PAGE + restore + 1;
   const bytes = [
-    ...(pad % 2 ? [0x8d, saved, 0] : [0x85, saved]), ...wait, 0xad, 0x04, 0xdd, 0x49, onTime,
+    ...(pad % 2 ? [0x8d, saved, 0] : [0x85, saved]), ...wait, 0xad, 0x04, 0xdd, 0x49, onTime & 255,
     // A delay longer than the bytes behind the branch goes on without a correction.
     0xc9, SLIDE + 1, 0xb0, 4 + SLIDE, 0x85, ZERO_PAGE + late + 1,
     // Skips one cycle for each cycle of delay. That is mostly up to 8: a taken branch lets one more instruction run before an
