@@ -38,7 +38,9 @@ function problems(schema, { baseline, extensions, changes }) {
     else found.push(...recordProblems(change.record).map((why) => `schema change: ${why}`));
     last = change;
   }
-  if (schemaHashes(schema).schema !== last.schema) found.push("the schema changed without an entry in `changes`");
+  const now = schemaHashes(schema);
+  if (now.schema !== last.schema) found.push("the schema changed without an entry in `changes`");
+  else if (now.structure !== last.structure) found.push("the last entry in `changes` has a wrong structure hash");
   return found;
 }
 
@@ -89,7 +91,7 @@ test("the numbers of the records run from 0001 without a gap or a repeat", () =>
 });
 
 test("a wider range, an opened type and a changed text need an entry, and an entry for wording covers wording only", () => {
-  const entry = (changed, more) => ({ ...fields, changes: [{ ...schemaHashes(changed), ...more }] });
+  const entry = (changed, more) => ({ ...fields, changes: [...fields.changes, { ...schemaHashes(changed), ...more }] });
   for (const edit of [(s) => { s.properties.player.properties.init.maxItems = 64; }, (s) => { s.properties.player.additionalProperties = true; },
     (s) => { delete s.properties.global_table.required; }, (s) => { s.properties.player.description = "Other."; }]) {
     const changed = structuredClone(schema);
@@ -98,6 +100,8 @@ test("a wider range, an opened type and a changed text need an entry, and an ent
     const wording = changed.properties.player.description === "Other.";
     assert.equal(problems(changed, entry(changed, { wording: "text" })).length, wording ? 0 : 1);
     assert.equal(problems(changed, entry(changed, { record: "0001" })).length, 1);
+    // A change entered as wording with the structure hash from before.
+    if (!wording) assert.deepEqual(problems(changed, entry(changed, { wording: "text", structure: schemaHashes(schema).structure })), ["the last entry in `changes` has a wrong structure hash"]);
   }
 });
 
