@@ -17,7 +17,7 @@
 import { SidSourceValidationError, type SidSourceSamples } from "../sidsource.js";
 import type { RenderedSample } from "../sidSourcePcm.js";
 import { packedStep, packedTablesAsm, packSamples, PACKED_COMMON_EXTRA_CYCLES, PACKED_EXTRA_CYCLES } from "./packedSamples.js";
-import { startsFromTable, startTable } from "./sampleStarts.js";
+import { delayedSampleTimer, sampleOffsetCycles, startsFromTable, startTable } from "./sampleStarts.js";
 
 /** How the samples of a score reach the output. Absent for the 4-bit volume register method. */
 export interface OscillatorDigi {
@@ -98,6 +98,16 @@ export function validateOscillatorRate(o: OscillatorDigi, clock: number, rate: n
   if (clock / rate < least - 4) {
     throw new SidSourceValidationError("$.samples.rate", `the oscillator method needs at least ${least} cycles per sample; the highest rate is ${Math.floor(clock / least)} Hz`);
   }
+}
+
+/** Extra work at a segmented sample's boundary, including the end-vector change. */
+const SEGMENT_DELAY = 31;
+export function oscillatorSegmentCycles(samples: SidSourceSamples, o: OscillatorDigi, ticks: number): number {
+  let shortest = Infinity;
+  for (const { segments } of samples.defs.values()) {
+    for (const name of segments ?? []) shortest = Math.min(shortest, samples.defs.get(name)!.sampleCount);
+  }
+  return Math.ceil(ticks / shortest) * (SEGMENT_DELAY + (o.packed ? PACKED_LOOP_DELAY : 0));
 }
 
 export function oscillatorCyclesPerCall(o: OscillatorDigi, fps: number, clock: number): number {
@@ -206,7 +216,7 @@ function holdBackNotes(code: string, slot: number, shared: boolean): string {
 }
 
 /** Adds the NMI and the start and stop commands to the player. */
-export function addOscillatorDigi(code: string, samples: SidSourceSamples, sids: Array<{ address: number }>, o: OscillatorDigi): string {
+export function addOscillatorDigi(code: string, samples: SidSourceSamples, sids: Array<{ address: number }>, o: OscillatorDigi, clock: number): string {
   const base = sids[o.chip]!.address + o.channel * 7;
   const at = (reg: number) => "$" + (base + reg).toString(16).toUpperCase();
   const nmi = nmiRoutine(o, base), steps = o.packed ? packSamples(samples.defs, oscillatorTop(o.period)) : undefined;
@@ -230,14 +240,54 @@ export function addOscillatorDigi(code: string, samples: SidSourceSamples, sids:
   sta osc_next
 `;
   const tabled = startsFromTable(samples);
-  const starts = tabled ? "" : samples.commands.map(({ name }, i) => {
+  const starts = tabled ? "" : samples.commands.map(({ name, offset }, i) => {
     if (name === undefined) return `
 digi_start${i}:
   jsr digi_halt
   jmp v_read
 `;
     const index = names.indexOf(name);
-    const loop = samples.defs.get(name)!.loop;
+    const { loop, segments } = samples.defs.get(name)!;
+    const delay = offset && latch + sampleOffsetCycles(offset, clock);
+    const start = delay ? delayedSampleTimer(`  lda #${delay & 255}
+  sta $DD04
+  lda #${delay >> 8}
+  sta $DD05`, `  lda #${latch & 255}
+  sta $DD04
+  lda #${latch >> 8}
+  sta $DD05`) : "  jmp digi_enable";
+    if (segments) {
+      const tag = (part: number) => `osc_part${i}_${part}`;
+      const cursor = (part: number) => {
+        const index = names.indexOf(segments[part]!);
+        const next = part + 1 < segments.length ? tag(part + 1) : loop ? tag(0) : "osc_end";
+        return `  lda #<digi_data${index}
+  sta osc_fetch+1
+  lda #>digi_data${index}
+  sta osc_fetch+2
+  lda #<${next}
+  sta osc_finish+1
+  lda #>${next}
+  sta osc_finish+2
+${steps ? firstStep(steps.samples[index]!.first) : ""}`;
+      };
+      const refills = segments.map((name, part) => {
+        if (!part && !loop) return "";
+        const run = runCycles(o.period);
+        const first = steps?.samples[names.indexOf(name)]!.first ?? samples.defs.get(name)!.data[0]!;
+        const scaled = Math.min(255, Math.round(first * run / (run - SEGMENT_DELAY - (steps ? PACKED_LOOP_DELAY : 0))));
+        return `
+${tag(part)}:
+${cursor(part)}  lda #${scaled}
+  jmp osc_store`;
+      }).join("");
+      return `
+digi_start${i}:
+  jsr osc_free
+${o.shared ? "  jsr osc_take\n" : ""}${cursor(0)}${start}
+${refills}
+`;
+    }
     return `
 digi_start${i}:
   jsr osc_free
@@ -249,7 +299,7 @@ ${o.shared ? "  jsr osc_take\n" : ""}  lda #<digi_data${index}
   sta osc_finish+1
   lda #>${loop ? `osc_loop${i}` : "osc_end"}
   sta osc_finish+2
-${steps ? firstStep(steps.samples[index]!.first) : ""}  jmp digi_enable
+${steps ? firstStep(steps.samples[index]!.first) : ""}${start}
 ${loop ? `osc_loop${i}:
   lda #<(digi_data${index}${steps ? "" : "+1"})
   sta osc_fetch+1

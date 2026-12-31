@@ -12,7 +12,7 @@
 
 import { SidSourceValidationError, type SidSourceSamples } from "../sidsource.js";
 import { ownMachine, ZERO_PAGE } from "./oscillatorDigi.js";
-import { startsFromTable, startTable } from "./sampleStarts.js";
+import { delayedSampleTimer, sampleOffsetCycles, startsFromTable, startTable } from "./sampleStarts.js";
 
 /**
  * Highest and lowest rate. At the highest one an NMI still ends before the next one when the video chip takes 40 cycles
@@ -26,16 +26,21 @@ const LOW_CYCLES = 48;
 const PAGE_CYCLES = 4;
 /** Cycles that the end of a looping sample adds. */
 const LOOP_CYCLES = 40;
+/** Writes the next cursor and end vector from inside the NMI. */
+const SEGMENT_CYCLES = 42;
 /** Cycles of a command that starts a sample, with the NMI held back for most of them. */
 const START_CYCLES = 90;
 
 export const fastVolumePeakCycles = (samples: SidSourceSamples): number =>
-  HIGH_CYCLES + PAGE_CYCLES + ([...samples.defs.values()].some(({ loop }) => loop) ? LOOP_CYCLES : 0);
+  HIGH_CYCLES + PAGE_CYCLES + Math.max(0, ...[...samples.defs.values()].map(({ loop, segments }) => segments ? SEGMENT_CYCLES + 40 : loop ? LOOP_CYCLES : 0));
 
 export function fastVolumeCyclesPerCall(samples: SidSourceSamples, fps: number, clock: number): number {
   const ticks = Math.ceil(samples.rate / fps) + 1;
   const loops = [...samples.defs.values()].filter(({ loop }) => loop).map(({ sampleCount }) => Math.ceil(ticks / sampleCount));
-  return Math.ceil(ticks / 2) * (HIGH_CYCLES + LOW_CYCLES) + Math.ceil(ticks / 512) * PAGE_CYCLES + Math.max(0, ...loops) * LOOP_CYCLES + START_CYCLES
+  const minimumSegment = [...samples.defs.values()].flatMap(({ segments }) => segments?.map((name) => samples.defs.get(name)!.sampleCount) ?? [])
+    .reduce((min, count) => Math.min(min, count), Infinity);
+  const transitions = Math.ceil(ticks / minimumSegment) * SEGMENT_CYCLES;
+  return transitions + Math.ceil(ticks / 2) * (HIGH_CYCLES + LOW_CYCLES) + Math.ceil(ticks / 512) * PAGE_CYCLES + Math.max(0, ...loops) * LOOP_CYCLES + START_CYCLES + (samples.commands.some(({ offset }) => offset) ? 70 : 0)
     + Math.ceil(clock / fps / 1e6);
 }
 
@@ -83,21 +88,60 @@ function nmiRoutine(volume: number): { size: number; asm: string; labels: Record
 }
 
 /** Adds the NMI and the start and stop commands to a player whose volume writes already go through `digi_volume`. */
-export function addFastVolumeDigi(code: string, samples: SidSourceSamples, sids: Array<{ address: number }>, latches: number[], volumeInit: string): string {
+export function addFastVolumeDigi(code: string, samples: SidSourceSamples, sids: Array<{ address: number }>, latches: number[], volumeInit: string, clocks: number[]): string {
   const chip = samples.commands[0]!.chip;
   const volume = sids[chip]!.address + 24;
   const store = "$" + volume.toString(16).toUpperCase();
   const nmi = nmiRoutine(volume), mask = fastVolumeMask(samples);
   const names = [...samples.defs.keys()];
   const tabled = startsFromTable(samples);
-  const starts = tabled ? "" : samples.commands.map(({ name }, i) => {
+  const starts = tabled ? "" : samples.commands.map(({ name, offset }, i) => {
     if (name === undefined) return `
 digi_start${i}:
   jsr digi_halt
   jmp v_read
 `;
     const index = names.indexOf(name);
-    const { loop } = samples.defs.get(name)!;
+    const { loop, segments } = samples.defs.get(name)!;
+    const delay = offset && latches.map((latch, clock) => latch + sampleOffsetCycles(offset, clocks[clock]!));
+    const start = delay ? `  lda #1
+  sta digi_active+${chip}
+  ldy digi_clock
+${delayedSampleTimer(`  lda fast_delay_lo${i},y
+  sta $DD04
+  lda fast_delay_hi${i},y
+  sta $DD05`, `  lda digi_latch_lo,y
+  sta $DD04
+  lda digi_latch_hi,y
+  sta $DD05`)}
+fast_delay_lo${i}: .byte ${delay.map((n) => n & 255).join(",")}
+fast_delay_hi${i}: .byte ${delay.map((n) => n >> 8).join(",")}
+` : "  jmp digi_enable";
+    if (segments) {
+      const tag = (part: number) => `fast_part${i}_${part}`;
+      const cursor = (part: number) => {
+        const data = `digi_data${names.indexOf(segments[part]!)}`;
+        const next = part + 1 < segments.length ? tag(part + 1) : loop ? tag(0) : "fast_end";
+        return `  lda #<${data}
+  sta fast_fetch+1
+  lda #>${data}
+  sta fast_fetch+2
+  lda #<${next}
+  sta fast_finish+1
+  lda #>${next}
+  sta fast_finish+2`;
+      };
+      const refills = segments.map((_, part) => part || loop ? `${tag(part)}:
+${cursor(part)}
+  jmp fast_again` : "").join("\n");
+      return `
+digi_start${i}:
+  jsr fast_hold
+${cursor(0)}
+${start}
+${refills}
+`;
+    }
     return `
 digi_start${i}:
   jsr fast_hold
@@ -109,7 +153,7 @@ digi_start${i}:
   sta fast_finish+1
   lda #>${loop ? `fast_loop${i}` : "fast_end"}
   sta fast_finish+2
-  jmp digi_enable
+${start}
 ${loop ? `fast_loop${i}:
   lda #<digi_data${index}
   sta fast_fetch+1

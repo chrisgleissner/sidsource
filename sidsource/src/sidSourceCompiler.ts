@@ -3,6 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // SIDSource to PRG Compiler
 
+import { sampleOffsetCycles } from "./sidsource18/sampleStarts.js";
 import { finishSteps } from "./cooperative.js";
 import { assemblePlayer } from "./sidsource18/longBranches.js";
 import { globalTablesOf, packGlobalTable, type ChipGlobalTable, PACKED_GLOBAL_TABLE_CYCLES, PACKED_LOAD, packedListBytes, type PackedGlobalTable } from "./sidsource18/packedGlobalTable.js";
@@ -1924,14 +1925,14 @@ function arrangeSamples(doc: ParsedSidSource, timing: Arrangement, voices: Arran
 
   const commands: SidSourceSamples["commands"] = [];
   const commandIds = new Map<string, number>();
-  const emit = (chip: number, frame: number, pitch: number, name?: string, stopChips?: number[]) => {
-    const key = JSON.stringify([chip, pitch, name, stopChips]);
+  const emit = (chip: number, frame: number, pitch: number, name?: string, stopChips?: number[], offset?: SidSourceSamples["commands"][number]["offset"]) => {
+    const key = JSON.stringify([chip, pitch, name, stopChips, offset]);
     let index = commandIds.get(key);
     if (index === undefined) {
       index = commands.length;
       if (index >= 256) throw new SidSourceValidationError("$.samples", "at most 256 distinct start and stop commands fit");
       commandIds.set(key, index);
-      commands.push({ chip, at: [], pitch, name, stopChips });
+      commands.push({ chip, at: [], pitch, name, stopChips, ...(offset ? { offset } : {}) });
     }
     commands[index]!.at.push(frame);
     voices[chip * 3]!.events.push({ frame, order: ORDER.sample, bytes: [OP.SAMPLE, index] });
@@ -1946,13 +1947,20 @@ function arrangeSamples(doc: ParsedSidSource, timing: Arrangement, voices: Arran
     }
   };
   for (const trigger of triggers) {
-    const { frame, chip, pitch, name, path, periods } = trigger;
+    const { frame, chip, pitch, name, path, periods, offset } = trigger;
     if (frame >= totalFrames) throw new SidSourceValidationError(path, "sample trigger lies outside the song");
     if (periods.some((period) => period > 65536 || period < 1)) {
       throw new SidSourceValidationError(path, "pitch and rate exceed the CIA2 timer latch range");
     }
+    const delay = offset ? Math.max(...Object.values(CLOCK_HZ).map((clock) => sampleOffsetCycles(offset, clock) / clock)) : 0;
+    if (offset && (doc.callSpacing || delay * fps >= 1 || Object.values(CLOCK_HZ).some((hz, i) => sampleOffsetCycles(offset, hz) + periods[i]! > 65536))) {
+      throw new SidSourceValidationError(path, "sample offset must fit inside a regular player call and the CIA timer range");
+    }
     advance(frame);
     for (const current of active.values()) {
+      if (current.trigger.chip === chip && (offset || current.trigger.offset)) {
+        throw new SidSourceValidationError(path, "offset sample triggers cannot overlap samples on the same SID");
+      }
       const previous = current.trigger;
       if (previous.chip === chip && previous.frame === frame) {
         throw new SidSourceValidationError(path, `this SID already has sample ${previous.name} on this frame`);
@@ -1966,8 +1974,8 @@ function arrangeSamples(doc: ParsedSidSource, timing: Arrangement, voices: Arran
     // A one-shot owns the timer until the NMI following its last sample. Check both machine clocks.
     const clocks = Object.values(CLOCK_HZ);
     const duration = Math.max(...clocks.map((hz, i) => (defs.get(name)!.sampleCount + 1) * periods[i]! / hz));
-    active.set(chip, { trigger, end: loopEnd ?? frame + fps * duration, loopEnd });
-    emit(chip, frame, pitch, name);
+    active.set(chip, { trigger, end: loopEnd ?? frame + fps * (delay + duration), loopEnd });
+    emit(chip, frame, pitch, name, undefined, offset);
   }
   const wrapping = [...active].filter(([, sample]) => sample.end >= totalFrames).map(([chip]) => chip);
   advance(totalFrames);
@@ -5123,7 +5131,7 @@ c_ret:
       if (arr.softVolume) playerCode = measureTurboStartup(playerCode);
     }
     if (arr.tuning) playerCode = addTunedLookup(playerCode, arr.tuning, arr.finePitches, arr.pitchClasses);
-    if (arr.samples) playerCode = addDigiPlayer(playerCode, arr.samples, arr.chips, [CLOCK_HZ.PAL, CLOCK_HZ.NTSC]);
+    if (arr.samples) playerCode = addDigiPlayer(playerCode, arr.samples, arr.chips, [CLOCK_HZ.PAL, CLOCK_HZ.NTSC], CLOCK_HZ[arr.system]);
   }
   if (shortSteps.length) {
     // A text badline can stall the two instructions around the CIA deadline. Use the border-only display while playing.
