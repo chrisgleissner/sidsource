@@ -274,7 +274,7 @@ shifts it.
 
 | Effect | Fields | Behaviour |
 | --- | --- | --- |
-| `vibrato` | `depth` 0.03..6 semitones or `depth_reg` 1..4095 register units; `rate` 0.2..12 Hz (required); `delay` 0..255 frames; `fade` 1..255 frames | Triangle pitch modulation of ±`depth` around the note, starting `delay` frames after the attack. `fade` raises the depth linearly from 0 over that many frames after the delay. `depth_reg` swings by ± that many frequency register units and cannot be combined with `depth` or `fade`. A legato note continues the running vibrato. |
+| `vibrato` | `depth` 0.03..6 semitones or `depth_reg` 1..4095 register units; `rate` 0.2..12 Hz (required); `delay` 0..255 frames; `fade` 1..255 frames | Triangle pitch modulation of ±`depth` around the note, starting `delay` frames after the attack, upwards first. `fade` raises the depth linearly from 0 over that many frames after the delay. `depth_reg` swings by ± that many frequency register units and cannot be combined with `depth` or `fade`. A legato note continues the running vibrato. |
 | `pwm_sweep` | `depth` 0 < x ≤ 2047 (a fraction ≤ 1 is scaled by 4095), `speed` 0 < x ≤ 25 cycles per second | Moves the pulse width between `pulse_width - depth` and `pulse_width + depth`, restarting at each note. Pulse waveform only; a pulse table takes priority. |
 | `slide` | `depth` -24..24 semitones (not 0) and `speed` 1..255 frames; or `{ add, wrap }` | Each note starts `depth` semitones below its pitch (above when negative) and reaches it after `speed` frames. The start note must itself be playable (C0..A#7 on PAL, C0..B7 on NTSC). `{ add: -32768..32767 (not 0), wrap }` adds `add` to the frequency register every frame for the rest of the note; the result clamps to 0..65535, or wraps with `wrap: true`. |
 | `filter_mod` | `sweep: "+500 over 8 beats"` (units `steps`, `beats`, `bars`, `frames`; a step is one entry), or `{ sweep: -2047..2047, beats: 8 }` | Routes the voice through the filter while the pattern plays. At each pass the cutoff offset ramps from 0 to `sweep` over the time given, then holds; the offset ends with the section. |
@@ -333,7 +333,8 @@ be combined with samples, effects, steady writes, mirrored voices or a game imag
 ### Hard restart
 
 Before each new attack the player clears the gate and loads the restart ADSR for `frames` frames, so that the
-envelope starts from zero.
+envelope starts from zero. [When things happen](#when-things-happen) says what tables, vibrato, slides and the filter do
+in these frames.
 
 | Field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
@@ -445,7 +446,8 @@ voices: [{id: 1, instrument: pulse, patterns: {p: {length: 1, groove: "C4 E4 G4 
 timeline: [{bars: 1, layers: {v1: p}}]
 ```
 
-Both tables restart at each attack and advance once per player call. A table is a list of steps, or a mapping with
+Both tables restart at each attack and advance once per player call; what they do after a release is under
+[When things happen](#when-things-happen). A table is a list of steps, or a mapping with
 `steps` (1..255), its own zero-based `loop`, `reset` and, for pulse tables, `wrap`. Without a loop the last value
 holds. `reset: false` keeps the table running across attacks. An `add` is a change per frame.
 
@@ -547,6 +549,85 @@ Errors: `set is allowed on a tie ("~") or a legato note; a new note takes these 
 The drums (`kick`, `snare`, `hat`, `open_hat`, `crash`, `tom`, `clap`) end with sustain 0 and use absolute pitches,
 so transposition does not move them. The cutoffs of `filter_bass` and `pad_slow` are given in Hz and follow the SID
 `model`.
+
+## When things happen
+
+The player works in calls. This section says in which call each change reaches the SID. Call 0 is the first call of an
+entry, and one frame is one call, as with the default `speed: 1`. At a higher speed a length of `n` frames lasts
+`n × speed` calls, and what moves per frame moves in equal parts in each call; the first call stays the same.
+
+```yaml
+sidsource: 1.8
+title: One note after the other
+tempo: { frames: [8], row: 0.25 }           # each entry lasts 8 calls
+instruments:
+  lead:
+    waveform: pulse
+    adsr: [0, 6, 10, 2]                     # hard restart: 2 frames, the default
+    pulsetable: [{ set: 512 }, { add: 16, frames: 3 }]
+    filtertable: [{ cutoff: 400 }, { add: 8, frames: 200 }]
+voices: [{ id: 1, instrument: lead, patterns: { p: { length: 0.25, groove: "C3 E3 - -" } } }]
+tracks: { v1: { play: p } }
+```
+
+| Call of the C3 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 0 of the E3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Gate | on | on | on | on | on | on | off | off | on |
+| Pulse width | 512 | 528 | 544 | 560 | 560 | 560 | 560 | 560 | 512 |
+| Cutoff | 400 | 408 | 416 | 424 | 432 | 440 | 448 | 456 | 400 |
+
+**Start of a note.** An attack needs one call. Call 0 opens the gate and writes the envelope, the pitch and the first step
+of the wavetable, the pulse table and the filter table. A step of `n` frames holds for `n` calls, and the next step
+follows without a gap. An `add` step adds in its first call already. A legato note changes only the pitch, in call 0; its
+tables, vibrato and `pwm_sweep` go on.
+
+**Movement of the pitch.**
+
+| Movement | Call 0 | Afterwards |
+| --- | --- | --- |
+| `vibrato` | the note | The pitch leaves the note in call `delay` + 1, upwards first. It comes back after half a cycle, swings below the note and starts again. |
+| `slide: { add }` | the note | Adds in every call from call 1. |
+| `slide: { depth, speed }` | the start note | Reaches the note in call `speed`. |
+| `portamento`, `glide`, `slide_from` | the pitch it comes from | Reaches the note in the call that the number of frames names. |
+| `portamento: { add }` | the pitch it comes from | Moves from call 1 and stops on the note. |
+| `bend` | the note | Reaches `to` in call `frames`. |
+
+**Changes with `set`** take effect in call 0 of their entry. A `slide` moves from call 1 and a `vibrato` from call
+`delay` + 1 of that entry. A table starts with the named step in call 0. `slide: false` leaves the pitch where it is.
+
+**Release.** A rest closes the gate in call 0. `gate_off: n` closes it `n` calls before the note ends. The
+wavetable takes the step that is due in that call and holds it; the pulse table stops and leaves the width of the call
+before. Vibrato, slides, `pwm_sweep` and the filter go on.
+
+**Hard restart.** It takes the last `frames` calls before an attack, from the note or the rest that is there. Its first
+call closes the gate and writes the restart ADSR; the attack writes the ADSR of the instrument. The waveform stays, unless
+`test` or `wave` changes it. The wavetable and the pulse table stop as at a release; vibrato, slides, `pwm_sweep` and the
+filter go on. With
+`frames: 0` it is a release in the last call before the attack. The first note of a voice has no hard restart, because nothing sounds before it, and neither has a legato note or
+a tie.
+
+**Filter.** The filter belongs to the SID and not to a note. The filter table that started last drives it, and goes on
+through the hard restarts of every voice, after the release of its note, through rests and at the loop of the song, until
+something else takes over:
+
+- A note with a filter table starts on any voice of the SID.
+- The note that drives the filter is released while an older note with a filter table is still held. The older table takes
+  the filter back; it has moved on in the meantime.
+- That note is released, and the SID has a `filter_env` or a `filter_mod`, which goes on.
+- Its own voice starts a note without a filter table, which ends the table.
+
+With `filter.owner` the table stops at the release and at the hard restart, and the filter holds its last value
+([Filter](#filter)).
+
+**Tempo.** A row starts in the call that the tempo gives, so a new tempo moves the starts of the notes, their releases and
+the hard restarts before them. Everything inside a note counts frames: a new tempo does not change the speed of tables,
+vibrato and slides.
+
+**Order within a call.** First the entries that begin in this call take effect, a release or a restart before a new note.
+Then the tables take their step and the pitch is calculated. The SID gets voice 1, 2 and 3 in this order, and last the
+filter with the volume. Each voice writes frequency, pulse width, attack/decay, sustain/release and control. `soft_start`,
+`steady_writes`, `write_order`, `gate_first` and `gate_last` change the order of the writes
+([Player options](#player-options)).
 
 ## Form
 
@@ -694,7 +775,8 @@ Each SID has one filter that all its channels share. These fields drive it:
 
 The cutoff written is `clamp(table value + filter_mod offset + section offset, 0, 2047)`.
 
-**Ownership.** Without an owner, the filter table of the most recent note wins; several voices with filter tables
+**Ownership.** Without an owner, the filter table that started last drives the filter
+([When things happen](#when-things-happen)); several voices with filter tables
 sounding together give `FILTER-SHARED`. `sids[].filter: { owner: v1, route: [1, 3] }` gives one voice of that SID the
 filter: only its tables run (`FILTER-IGNORED` reports the others), `route` lists the channels routed through the filter
 (default: the owner's), and the routing is written once. While the owner is silent the filter holds its last value.

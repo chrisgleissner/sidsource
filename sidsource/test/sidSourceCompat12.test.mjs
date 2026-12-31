@@ -11,6 +11,8 @@ import { compileSidSourceToPrg } from "../src/sidSourceCompiler.js";
 // looping. Release 0.13.0 changed the headers of these files to sidsource: 1.7 and nothing else, and the bytes did not
 // change. The files under fixtures/sidsource-1.2 are frozen copies of
 // data/sound/examples at that release, so the pin survives a rewrite of the live examples.
+// stereo_echo, ultisid_orchestra and wall_of_sid have the bytes of the first release after 0.18.1: their filter tables run
+// on a SID without filter.owner, and the player no longer switches such a filter off at a release or hard restart.
 const EXPECTED = {
   "acid_line.yaml": ["2414600aecb44fd93ae4fda044f097a2d926f40be3a6f6df33cf94db6bcd2819", "2414600aecb44fd93ae4fda044f097a2d926f40be3a6f6df33cf94db6bcd2819"],
   "ambient_filter.yaml": ["0bc79375688350badc79ee4edf4833ccbfff3b913bd9ecde15caa1245b025ce4", "609bac2cddd44065dacdd502cb7d2149ac000849fa6293dea86c0b7a2f991b4f"],
@@ -21,10 +23,10 @@ const EXPECTED = {
   "drum_and_bass.yaml": ["c3dba7058ba3d04b79a4dcb7a464e7719a9604257859bec30a82548a5b976cc0", "c3dba7058ba3d04b79a4dcb7a464e7719a9604257859bec30a82548a5b976cc0"],
   "funk_bass.yaml": ["a2db313eb381adfe34d3ac4e76c735bd50d091f64a490ee7b9557d2aa4654107", "a2db313eb381adfe34d3ac4e76c735bd50d091f64a490ee7b9557d2aa4654107"],
   "metal_sync.yaml": ["b78a0cdbb4b222c087a9609d5b01abeb5cf10de28cb9f9355791fd2d25ca4d83", "b78a0cdbb4b222c087a9609d5b01abeb5cf10de28cb9f9355791fd2d25ca4d83"],
-  "stereo_echo.yaml": ["8d11bc8a32aec609c7f44576462b9ffc47ab4aa7c46cf3fb729f3329b7d5775f", "8d11bc8a32aec609c7f44576462b9ffc47ab4aa7c46cf3fb729f3329b7d5775f"],
+  "stereo_echo.yaml": ["8a1346bfa83690a6ad5f654e0a480a96eefa58b1d1af1d3114517463e06d55c7", "8a1346bfa83690a6ad5f654e0a480a96eefa58b1d1af1d3114517463e06d55c7"],
   "title_fanfare.yaml": ["d09817664c79bee541399040c302748ae84f534a289ac8ccef7e8aba899c1b78", "d09817664c79bee541399040c302748ae84f534a289ac8ccef7e8aba899c1b78"],
-  "ultisid_orchestra.yaml": ["fdc655a4d81690d38971549727441438fe0313ff14f0709f23bcda18b1aa2b33", "fdc655a4d81690d38971549727441438fe0313ff14f0709f23bcda18b1aa2b33"],
-  "wall_of_sid.yaml": ["b97b262d8911638f125fd83e4f42986ed0a58bb5a6c182d688cd057ba1ac1eb7", "b97b262d8911638f125fd83e4f42986ed0a58bb5a6c182d688cd057ba1ac1eb7"],
+  "ultisid_orchestra.yaml": ["8e9637e8023a0803e01073f803f901c152da956dc71818d368e359071d7bf389", "8e9637e8023a0803e01073f803f901c152da956dc71818d368e359071d7bf389"],
+  "wall_of_sid.yaml": ["c3ee5e9d4cd9e32d321cfeca61aaaef6ea93b63aa70bd1e619fabfe42d599f0b", "c3ee5e9d4cd9e32d321cfeca61aaaef6ea93b63aa70bd1e619fabfe42d599f0b"],
 };
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "sidsource-1.2");
@@ -35,7 +37,7 @@ test("the frozen example copies are exactly the pinned files", () => {
 });
 
 for (const [file, [once, looped]] of Object.entries(EXPECTED)) {
-  test(`example ${file} keeps its 1.3.2 PRG bytes with and without looping`, () => {
+  test(`example ${file} keeps its pinned PRG bytes with and without looping`, () => {
     const doc = parseSidSource(fs.readFileSync(path.join(dir, file), "utf8"));
     assert.equal(sha(compileSidSourceToPrg(doc, { loop: false }).prg), once);
     assert.equal(sha(compileSidSourceToPrg(doc, { loop: true }).prg), looped);

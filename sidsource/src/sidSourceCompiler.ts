@@ -3529,6 +3529,7 @@ function multiplexSids(
     ...(hasMod ? ["g_mofflo", "g_moffmd", "g_moffhi", "g_mstlo", "g_mstmd", "g_msthi", "g_mcntlo", "g_mcnthi"] : []),
     ...(hasFilterTable ? ["g_ftactive"] : []),
     ...(owners && hasFilterTable ? ["g_fthold"] : []),
+    ...(hasFilterTable && filterRelease({ filter: chips[0]!.filter, chips }).release === "ft_release" ? ["g_ftalone"] : []),
     ...(offsets ? ["g_so0", "g_so1", "g_so2", "g_sres"] : []),
   ];
   const constants = ["fenv_init", "fenv_init+1", "fenv_init+2", "res_route", "fmode",
@@ -3921,7 +3922,7 @@ ft_off_done:
 ${ramp}`;
   const next = /ft_globals:\n[\s\S]*?ft_next_voice:\n  dex\n  bpl ft_voice\n  rts\n/;
   if (!next.test(code)) throw new Error("SIDSOURCE player code changed: the filter owner patch point was not found");
-  return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  beq ft_stop\n  lda vbit,x\n  ora g_ftactive", "  beq ft_stop\n  lda #1\n  sta g_fthold\n  lda vbit,x\n  ora g_ftactive")
+  return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  lda i_ftlen,y\n  beq ft_stop\n", "  lda i_ftlen,y\n  beq ft_stop\n  lda #1\n  sta g_fthold\n")
     .replace("globals:\n  lda g_ftactive\n  beq gl_regular", "globals:\n  lda g_fthold\n  beq gl_regular");
 }
 
@@ -4494,11 +4495,43 @@ export function restartWaveName(bits: number): string {
   return WAVE_PARTS.filter(([, bit]) => bits & bit).map(([name]) => name).join("+");
 }
 
-function customRestartCode(wave: boolean, pulse: boolean, filter: boolean, silent: boolean, given: boolean): string {
+/**
+ * What a release and a hard restart do to the filter table of their voice. The filter belongs to the SID, so it goes on
+ * through a restart, and after a release unless a sounding voice or a filter_env takes it over. With `filter.owner` the
+ * filter holds its value while the owner is silent, so that table stops in both cases.
+ */
+interface FilterRelease { release: "ft_stop" | "ft_release"; restart?: "ft_stop" | "ft_restart"; code: string }
+
+function filterRelease(arr: Pick<Arrangement, "filter" | "chips">): FilterRelease {
+  const chips = arr.chips ?? [];
+  const owned = chips.some((chip) => chip.owner !== undefined);
+  if (owned && !chips.some((chip) => chip.owner === undefined && (chip.playsFilterTable ?? chip.hasFilterTable))) return { release: "ft_stop", restart: "ft_stop", code: "" };
+  const owner = owned ? "  ldy chip_index\n  lda chip_owner,y\n  cmp #$FF\n  bne ft_stop\n" : "";
+  const envelope = [arr.filter, ...chips.map(({ filter }) => filter)].some(({ used }) => used) ? "  lda fmode\n  bne ft_stop\n" : "";
+  return {
+    release: "ft_release", ...(owned ? { restart: "ft_restart" as const } : {}),
+    code: `${owned ? `ft_restart:\n${owner}  rts\n` : ""}
+; Back to filter_env, or to a sounding voice whose table started before. Without them the table goes on until the next one starts.
+ft_release:
+${owner}${envelope}  lda vbit,x
+  eor #$FF
+  and g_ftactive
+  bne ft_stop
+  lda g_ftactive
+  sta g_ftalone
+  rts
+`,
+  };
+}
+
+/** The start of a filter table ends the table of a released voice. */
+const FILTER_ALONE = "  lda g_ftalone\n  beq ft_join\n  lda #0\n  sta g_ftalone\n  sta g_ftactive\nft_join:\n";
+
+function customRestartCode(wave: boolean, pulse: boolean, filter: string | undefined, silent: boolean, given: boolean): string {
   return `
 c_restart:
 ${pulse ? "  jsr pt_stop" : ""}
-${filter ? "  jsr ft_stop" : ""}
+${filter ? `  jsr ${filter}` : ""}
 ${wave ? "  lda #0\n  sta v_wtleft,x" : ""}
   jsr fetch
   sta v_ad,x
@@ -4941,6 +4974,8 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const hasWavetable = insts.some((i) => i.wavetable?.length);
   const hasPulseTable = insts.some((i) => i.pulsetable?.steps?.length);
   const hasFilterTable = insts.some((i) => i.filtertable?.steps?.length);
+  const filterEnd = hasFilterTable ? filterRelease(arr) : undefined;
+  const filterAlone = filterEnd?.release === "ft_release";
   const channels = arr.voices.length;
   const hasFade = insts.some((i) => i.vibFade);
   const use16 = playerFeatureUse(insts, arr.voices, Boolean(hasWavetable));
@@ -4961,7 +4996,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX || bytes[0] === OP.RELATE));
   const hasNotex = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.NOTEX));
   const stateBytes = channels * (voiceVars.length + pulseVars.length + filterVars.length) + GLOBAL_VARS.length + Number(hasFilterTable)
-    + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
+    + Number(filterAlone) + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
   const clockIndex = arr.system === "NTSC" ? 1 : 0;
   // The PRG's CIA timer reproduces the song's video frame rate on whichever clock the machine has.
   const ciaLatch = (clock: number) => Math.round(clock / (arr.fps * tickShare(arr.callSpacing))) - 1;
@@ -5043,9 +5078,10 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   }
   if (hasFilterTable) {
     addNoteHook("ft_start");
-    addReleaseHook("ft_stop");
+    playerCode = playerCode.replace("c_gateoff:\n", `c_gateoff:\n  jsr ${filterEnd!.release}\n`);
+    if (filterEnd!.restart) playerCode = playerCode.replace("c_hr:\n", `c_hr:\n  jsr ${filterEnd!.restart}\n`);
     playerCode = playerCode.replace("globals:\n", "globals:\n  lda g_ftactive\n  beq gl_regular\n  jmp ft_globals\ngl_regular:\n");
-    playerCode += FILTER_TABLE_CODE + registerTableCode("ft", "cut", 0, 2047, filterCadence);
+    playerCode += filterEnd!.code + (filterAlone ? FILTER_TABLE_CODE.replace("  lda vbit,x\n  ora g_ftactive\n", `${FILTER_ALONE}  lda vbit,x\n  ora g_ftactive\n`) : FILTER_TABLE_CODE) + registerTableCode("ft", "cut", 0, 2047, filterCadence);
   }
   if (pulseContinue) {
     const setsWidth = "  lda i_pwlo,y\n  sta v_pwlo,x\n  lda i_pwhi,y\n  sta v_pwhi,x\n";
@@ -5123,7 +5159,7 @@ vr_wt_integer:
   if (hasRestart) {
     const restarts = arr.voices.flatMap(({ events }) => events.filter(({ bytes }) => bytes[0] === OP.RESTART).map(({ bytes }) => bytes[3]! as number));
     const givenWave = restarts.some((bits) => bits & RESTART_WAVE);
-    playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), Boolean(hasFilterTable),
+    playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), filterEnd?.restart,
       restarts.some((bits) => !(bits & RESTART_WAVE) && bits & RESTART_SILENT), givenWave);
     if (hasWavetable) {
       // A gate-off keeps the TEST bit of the row that is due; the control register can still hold the bit of the row before.
@@ -5702,6 +5738,7 @@ pt_alternate:
     for (const name of filterVars) R.push(`v_${name}: .res ${channels}`);
     R.push("g_ftactive: .res 1");
     if (arr.chips?.some((chip) => chip.owner !== undefined)) R.push("g_fthold: .res 1");
+    if (filterAlone) R.push("g_ftalone: .res 1");
   }
   if (arr.chips?.some((chip) => chip.hasOffset)) for (const name of ["g_so0", "g_so1", "g_so2", "g_sres"]) R.push(`${name}: .res 1`);
   if (arr.startSteps) R.push("st_i: .res 1");

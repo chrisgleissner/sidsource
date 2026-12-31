@@ -112,12 +112,12 @@
   "psid": "add6beee468afec6cecf6968fcee260374431c48e32c5c99797744d735019429"
  },
  "data/sound/examples/ultisid_orchestra.yaml": {
-  "prg": "6f44dce89e07cc59409c2288d95dee509a75b75605c4044dfaa0387990114a99",
-  "psid": "97c0ab5d3cb423d67775cb30c7ddccbbde1ea4ca474267305bab5304393b7e23"
+  "prg": "0844022399bde7e739b378280ef1c038d4cf8f6043ea6a95535f6f40da3991ee",
+  "psid": "d795fa1ce83b8c02c802dbbea686730dd3d0d287fa6e32981f7adbc5b56c2ff1"
  },
  "data/sound/examples/wall_of_sid.yaml": {
-  "prg": "8842429486d23246e7c4c2dd5a8706c01a6a773e45951d24a889b94c43addcd6",
-  "psid": "9068d98e03fa18d9b6b4aa613d75f337ad2672a760064faf7ecc7f8164574e8a"
+  "prg": "34ac2bc876a54366177e55a4468cecabf5ab238d0770ee1999e49ad83a7465cb",
+  "psid": "0e55ef238c23ebdaf8fc56344df59c883e79ad0056e39728bf7b9628dcd8ac40"
  },
  "examples/game/raster_bars.yaml": {
   "prg": "6ed26970feda37789e60074f276edd8be789c17d04f0c8b6469ca714d1f19620",
