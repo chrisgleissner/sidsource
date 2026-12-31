@@ -324,8 +324,13 @@ importers.set("goattracker", (bytes, a) => {
 for (const kind of ["sid", "prg"] as const) {
   importers.set(kind, (bytes, a) => {
     const attempt = decodePacked(bytes, kind);
-    if (!attempt.ok) throw new UsageError(`cannot decode this .${kind} (${attempt.reason}). import reads a tune packed by GoatTracker 2 only${kind === "sid" ? "; \"sidsource convert\" recovers other tunes by tracing them" : ""}`);
+    if (!attempt.ok) throw new UsageError(`cannot decode this .${kind} (${attempt.reason}). import reads a tune packed by GoatTracker 2 or SID Factory II only${kind === "sid" ? "; \"sidsource convert\" recovers other tunes by tracing them" : ""}`);
     const { settings, notes } = attempt.song;
+    if (attempt.format.target === "sf2") {
+      const result = importers.get("sf2")!(Buffer.from(attempt.song.bytes), a) as ReturnType<typeof importSf2>;
+      result.report.warnings.push(...notes.map((note) => note.message));
+      return result;
+    }
     const header = kind === "sid" ? parseSidFile(bytes) : undefined;
     const song = numberFlag(a, "--song") ?? header?.startSong;
     const mode = (a.flags.get("--mode") as string | undefined) ?? (settings.clock === "NTSC" ? "NTSC" : "PAL");

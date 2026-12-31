@@ -5,11 +5,12 @@
 
 import { parseSidFile } from "../../sidFile.js";
 import { GOATTRACKER_PACKED } from "./goattracker.js";
+import { SID_FACTORY_PACKED } from "./sidFactory.js";
 import { PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedSong } from "./types.js";
 
 export { PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedNote, type PackedSong } from "./types.js";
 
-const PACKED_FORMATS: readonly PackedFormat<never>[] = [GOATTRACKER_PACKED as unknown as PackedFormat<never>];
+const PACKED_FORMATS: readonly PackedFormat<never>[] = [GOATTRACKER_PACKED, SID_FACTORY_PACKED] as unknown as PackedFormat<never>[];
 
 /** The C64 image of a .sid or .prg file; undefined when the bytes are neither. */
 export function packedImage(bytes: Uint8Array, kind: "sid" | "prg"): PackedImage | undefined {
@@ -40,7 +41,7 @@ export function recognisePacked(image: PackedImage): Recognised | undefined {
   return undefined;
 }
 
-export type PackedAttempt = { ok: true; format: PackedFormat<never>; song: PackedSong } | { ok: false; recognised: boolean; reason: string };
+export type PackedAttempt = { ok: true; format: PackedFormat<never>; song: PackedSong } | { ok: false; recognised: false; reason: string } | { ok: false; recognised: true; player: string; reason: string };
 
 /** Decodes a .sid or .prg, or says why it cannot. */
 export function decodePacked(bytes: Uint8Array, kind: "sid" | "prg", options: DecodeOptions = {}): PackedAttempt {
@@ -50,6 +51,6 @@ export function decodePacked(bytes: Uint8Array, kind: "sid" | "prg", options: De
   if (!found) return { ok: false, recognised: false, reason: "no packed tune of a supported editor was found" };
   try { return { ok: true, format: found.format, song: found.decode(options) }; } catch (error) {
     if (!(error instanceof PackedError)) throw error;
-    return { ok: false, recognised: true, reason: error.message };
+    return { ok: false, recognised: true, player: found.format.name, reason: error.message };
   }
 }

@@ -6,7 +6,8 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Added
 
-- `convert`, `import` and `info` decode a `.sid` or `.prg` that GoatTracker 2.65 to 2.77 packed back into its song, with all subtunes, and check the result against the data of the image. `convert --method auto|decode|trace` chooses; the JSON report has `method`. Other tunes are traced as before.
+- `convert`, `import` and `info` decode a `.sid` or `.prg` that SID Factory II packed (drivers 11 to 16, the listed builds), and accept it only when packing that song again gives the file byte for byte. The output of both decoders is read by the importer of the editor, so every target format, `.sng` and `.sf2` included, is written from SIDSource text.
+- `convert`, `import` and `info` decode a `.sid` or `.prg` that GoatTracker 2.65 to 2.77 packed back into its song, and check the result against the data of the image. `convert --method auto|decode|trace` chooses; the JSON report has `method`. Other tunes are traced as before.
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
 
 ## 0.18.1 - 2026-12-29
