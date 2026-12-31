@@ -19,6 +19,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Added
 
+- The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
 
 ## 0.18.1 - 2026-12-29
