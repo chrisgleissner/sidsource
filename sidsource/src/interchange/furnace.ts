@@ -167,7 +167,7 @@ function parseFurnaceUnchecked(input: Uint8Array, subtune: number): FurSong {
   }
   if (id === "INFO") {
     if (version >= 240) throw new FurnaceError("an INFO header in a version 240 or later file");
-    info.u8(); const speed1 = info.u8(), speed2 = info.u8(); info.u8();
+    const timeBase = info.u8() + 1; const speed1 = info.u8(), speed2 = info.u8(); info.u8();
     song.tickRate = info.f32();
     song.patternLength = info.u16(); song.ordersLength = info.u16(); info.u8(); info.u8();
     const insCount = info.u16(), waveCount = info.u16(), sampleCount = info.u16(), patCount = info.u32();
@@ -203,11 +203,12 @@ function parseFurnaceUnchecked(input: Uint8Array, subtune: number): FurSong {
     const speedLength = info.u8();
     if (speedLength < 1 || speedLength > 16) throw new FurnaceError(`invalid speed pattern length ${speedLength}`);
     const speeds = Array.from(data.subarray(info.pos, info.pos + 16)); info.skip(16);
-    song.speeds = speeds.slice(0, speedLength).map((s) => s || 1);
-    if (version < 139) song.speeds = [speed1, speed2].filter((s) => s > 0);
+    song.speeds = speeds.slice(0, speedLength).map((s) => (s || 1) * timeBase);
+    if (version < 139) song.speeds = [speed1, speed2].filter((s) => s > 0).map((s) => s * timeBase);
     if (subtune > 1) {
       const sub = subsongBlock(additional[subtune - 2]!, "SONG");
-      sub.skip(4);
+      const subTimeBase = sub.u8() + 1;
+      sub.skip(3);
       song.tickRate = sub.f32();
       song.patternLength = sub.u16(); song.ordersLength = sub.u16();
       sub.skip(6);
@@ -218,7 +219,7 @@ function parseFurnaceUnchecked(input: Uint8Array, subtune: number): FurSong {
       for (let i = 0; i < 2 * song.channels; i++) sub.str();
       const length = sub.u8();
       if (length < 1 || length > 16) throw new FurnaceError(`invalid speed pattern length ${length}`);
-      song.speeds = Array.from({ length }, () => sub.u8() || 1);
+      song.speeds = Array.from({ length }, () => (sub.u8() || 1) * subTimeBase);
     }
   } else if (id === "INF2") {
     if (version < 240) throw new FurnaceError("an INF2 header in a version before 240");

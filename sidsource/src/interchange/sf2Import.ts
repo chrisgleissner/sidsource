@@ -258,8 +258,10 @@ function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOpti
   const songNumber = options.song ?? 1;
   if (!Number.isInteger(songNumber) || songNumber < 1) throw new RangeError("song must be a positive integer");
   if (songNumber > songs) throw new RangeError(fileSongs > 1 ? `song ${songNumber} cannot be selected: the file has ${fileSongs} songs and only the one that was current when it was saved can be imported (as song 1)` : `song ${songNumber} does not exist; the file has ${songs}`);
-  const warnings: string[] = [], losses: string[] = [];
-  if (fileSongs > 1) losses.push(`The file holds ${fileSongs} songs; only the one that was current when it was saved is imported. The other ${fileSongs - 1} are not imported (select each in SID Factory II and save, then import).`);
+  const warnings: string[] = [], losses: Array<string | TypedLoss> = [];
+  if (fileSongs > 1) losses.push(loss(LossCode.SONGS_DROPPED, "lost",
+    `The file holds ${fileSongs} songs; only the one that was current when it was saved is imported. The other ${fileSongs - 1} are not imported (select each in SID Factory II and save, then import).`,
+    { count: fileSongs - 1 }));
   const commands = new Map<string, number>();
   const count = (name: string): void => { commands.set(name, (commands.get(name) ?? 0) + 1); };
 

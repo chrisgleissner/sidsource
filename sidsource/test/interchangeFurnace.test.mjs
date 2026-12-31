@@ -51,6 +51,14 @@ test("Furnace conversion selects the timing and patterns of the requested subson
     assert.deepEqual(second.metrics.subtunes, { source: 2, output: 1, sourceCount: 2 });
     assert.deepEqual(second.losses.filter((loss) => loss.code === "songs.dropped").map((loss) => [loss.severity, loss.count]), [["lost", 1]]);
     assert.equal(parseFurnace(bytes, 2).tickRate, 50);
+    if (make === fur228) {
+      const oldTimeBase = Buffer.from(bytes);
+      oldTimeBase[oldTimeBase.indexOf(Buffer.from("SONG")) + 8] = 1;
+      oldTimeBase[40] = 1; // INFO time base of the first subsong
+      assert.equal(importFurnace(oldTimeBase).report.ticksPerRow, 12);
+      const timed = importFurnace(oldTimeBase, { song: 2 });
+      assert.equal(timed.report.ticksPerRow, 8);
+    }
     await assert.rejects(convert(bytes, { from: "furnace", to: "sidsource", song: 3 }), /outside 1 to 2/);
   }
 });

@@ -9,6 +9,7 @@ import { parseSidSource } from "../src/sidsource.js";
 import { compileSidSourceToPrg } from "../src/sidSourceCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
 import { Sf2Error, packSequence, parseSf2, readOrderList, readSequence } from "../src/interchange/sf2.js";
+import { convert } from "../src/interchange/convert.js";
 import { importSf2, sf2Vibrato } from "../src/interchange/sf2Import.js";
 import { bestFrameGrid } from "../src/interchange/trackerScore.js";
 // A namespace import, so that this file still loads (and its assertions run) against sources without sf2FrequencyTable.
@@ -333,9 +334,12 @@ test("export writes the wavetable of an instrument as wave table rows and a test
   assert.deepEqual(yaml.parse(back.yaml).instruments.i00.wavetable, yaml.parse(importSf2(exportSf2(parseSidSource(back.yaml), { driver: smallSf2() }).bytes).yaml).instruments.i00.wavetable);
 });
 
-test("a file with several songs says that only one is imported", () => {
-  const result = importSf2(smallSf2({ songs: 3 }));
-  assert.ok(result.report.losses.some((l) => /holds 3 songs/.test(l)), JSON.stringify(result.report.losses));
+test("a file with several songs reports the number lost when imported", async () => {
+  const bytes = smallSf2({ songs: 3 });
+  const conversion = await convert(bytes, { from: "sf2", to: "sidsource" });
+  assert.deepEqual(conversion.losses.filter((loss) => loss.code === "songs.dropped").map((loss) => loss.count), [2]);
+  const result = importSf2(bytes);
+  assert.ok(result.report.losses.some((l) => /holds 3 songs/.test(l.message ?? l)), JSON.stringify(result.report.losses));
   assert.throws(() => importSf2(smallSf2({ songs: 3 }), { song: 2 }), /has 3 songs and only the one/);
   assert.ok(!importSf2(smallSf2({ songs: 1 })).report.losses.some((l) => /songs/.test(l)));
 });
