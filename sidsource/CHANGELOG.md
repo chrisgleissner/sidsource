@@ -4,9 +4,14 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
+- Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
+
 ### Fixed
 
-- A score for several SIDs with `player.steady_writes` and more than 255 different pulse steps plays its own steps. When the pages of the pulse tables were not 2, 4, 8 or 16, a voice could play the steps of another voice's table.
+- A score for several SIDs with `player.steady_writes` and more than 255 different pulse steps plays its own steps. When the pages of the pulse tables were not 2, 4, 8 or 16, a voice could play the steps of another voice's table. Such scores compile to other bytes than before, also those with 2, 4, 8 or 16 pages, which played correctly.
 - `player.raster_line` runs the assembled player in the bundled emulator and rejects a score when the last SID write of a call comes after the border. It was accepted before with `regate` gaps that add up under a descending `write_order`, with waits, page crossings or the last call of a song that plays once. The error names the field that costs the time.
 - A score with `tracks` follows `player.raster_line`, `write_gap`, `write_order`, `gate_last` and `fast_irq`. It ignored them.
 - The parts of a cut oscillator recording (`start_ms`, `end_ms`, `slice`) keep the zero level of the whole recording, so `segments` join without a step.
@@ -17,14 +22,6 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `player.gate_first: true` with `soft_start` (the default) no longer fails with an internal error.
 - `samples.method: oscillator` works at 2000 to 3500 Hz; these rates failed in the assembler.
 - A game build follows `player.steady_writes` and `player.gate_first`. It ignored them, and `steady_writes` with `regate` failed in the assembler.
-
-### Added
-
-- The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
-- Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
-
-### Fixed
-
 - `convert --verify-native`: `project` no longer passes when an element that a player selects by number (such as GoatTracker instrument 1 or 63, or instrument 0 of CheeseCutter and SID Factory II) moved or changed.
 - A GoatTracker subtune with an empty voice at the end of a file is no longer left out of `musical`, `register` and `audio`.
 - Different SID addresses fail `musical`, `register` and `audio`, unless a file does not store them; the report then lists them in `assumptions`.
