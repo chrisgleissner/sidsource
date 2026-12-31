@@ -209,29 +209,24 @@ async function decodedResult(song: PackedSong, request: Request, done: Done): Pr
   const { options, source, target, notice } = request;
   const format = getFormat("goattracker");
   const { settings } = song;
-  const clamped = target.id === "goattracker" ? undefined : speedNote(settings);
+  const clamped = speedNote(settings);
   const toLoss = (stage: "read") => ({ severity, code, message }: PackedNote): Loss => ({ stage, code, severity, count: 1, message });
   // "read": what the file holds; the settings that the output cannot store are the same stage, so the text output shows them.
   const notes: Loss[] = [...song.notes, ...(clamped ? [clamped] : []), ...settingNotes(settings, { id: target.id, kind: target.caps.kind })].map(toLoss("read"));
   const mode = options.mode ?? (settings.clock === "NTSC" ? "NTSC" : "PAL");
   if (options.seconds !== undefined && !["audio", "trace"].includes(target.caps.kind) && target.id !== "basic") notice("--seconds has no effect on a decoded tune: the whole song is converted");
+  // The decoded .sng is only read: every output, another .sng included, is written from the score it imports as.
   const inner: Request = {
-    ...request, bytes: song.bytes, source: format, options: { ...options, mode },
-    // A score holds one song: the start song of the file. The editor's own format holds them all.
+    ...request, bytes: song.bytes, source: format, options: { ...options, mode }, textOnly: true,
+    // A score holds one song: the start song of the file.
     songNumber: request.songNumber,
     readSettings: { speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, packed: settings },
   };
-  if (target.id !== "goattracker" && inner.songNumber === undefined) {
+  if (inner.songNumber === undefined) {
     const start = packedStartSong(request.bytes, source);
     if (start > 1) inner.songNumber = start;
   }
-  let result: ConvertResult;
-  if (target.id === "goattracker" && options.song === undefined && options.voices === undefined && options.title === undefined) {
-    const stage = options.keepScore || options.verify ? await scoreStage(inner) : undefined;
-    result = await finish(inner, done, { stage, output: song.bytes, losses: [], chain: ["write:goattracker"], writeReport: undefined, writeMs: 0 });
-  } else {
-    result = await convertSource(inner, done);
-  }
+  const result = await convertSource(inner, done);
   notice(`decoded the ${song.player} song data; the tune was not traced`);
   const losses = groupLosses([...notes, ...result.losses]);
   const chain = [`read:${source.id}`, "unpack:goattracker", ...result.chain.filter((step) => !step.startsWith("read:"))];
@@ -248,7 +243,7 @@ async function convertSource(request: Request, done: Done): Promise<ConvertResul
   // A tracker format that works on the tracker project keeps what a score cannot hold. A pair of different formats takes
   // this path once it is listed here: the project of the source is then translated into the terms of the target.
   let scoreFallbackSubtunes = 0;
-  if ((source.id === target.id || TRANSLATED_PAIRS.has(`${source.id}>${target.id}`)) && source.readProject && target.writeProject) {
+  if (!request.textOnly && (source.id === target.id || TRANSLATED_PAIRS.has(`${source.id}>${target.id}`)) && source.readProject && target.writeProject) {
     const start = now();
     const project = source.readProject(bytes);
     if (project) {
@@ -294,6 +289,8 @@ async function convertSource(request: Request, done: Done): Promise<ConvertResul
 
 interface Request {
   bytes: Uint8Array; options: ConvertOptions; source: FormatDefinition; target: FormatDefinition; songNumber: number | undefined; notice: (message: string) => void;
+  /** Write from the score only, never from a tracker project of the input. */
+  textOnly?: boolean;
   /** Player settings of a decoded song, which its file does not hold. */
   readSettings?: { speed: number; hardRestartAdsr: number; packed: PackedSettings };
 }

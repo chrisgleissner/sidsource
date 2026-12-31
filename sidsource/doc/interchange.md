@@ -232,12 +232,12 @@ The 14 example songs of GoatTracker 2.77 (all `GTS5`) import without error (not 
 
 ## Packed tunes (`.sid` and `.prg`)
 
-A tune that GoatTracker 2 packed (`gt2reloc` or the packer of the editor) is decoded into its song instead of being traced. `convert`, `import` and `info` use this.
+A tune that GoatTracker 2 packed (`gt2reloc` or the packer of the editor) is decoded into its song instead of being traced. `convert`, `import` and `info` use this. The decoded song is only read: every output is written from the SIDSource score that the GoatTracker importer makes of it, which holds one song (`--song`, default the start song of the file). The byte comparison below proves the decoding, not the score or the output.
 
 ```
-sidsource convert tune.sid tune.sng                   # all songs of the tune
+sidsource convert tune.sid tune.sng                   # the start song, through the score
 sidsource convert tune.prg tune.sng                   # a relocated PRG
-sidsource convert tune.sid tune.mid                   # the start song, through the GoatTracker importer
+sidsource convert tune.sid tune.mid                   # the same, to MIDI
 sidsource convert tune.sid tune.sng --method decode   # fail instead of tracing
 sidsource convert tune.sid tune.sng --method trace    # trace also a tune that could be decoded
 sidsource info tune.sid                               # player, build options, whether it decodes
