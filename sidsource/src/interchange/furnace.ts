@@ -117,14 +117,14 @@ function readInstrument(r: Reader, index: number, blockEnd: number): FurInstrume
 }
 
 /** Parses a Furnace module (zlib-compressed or not). Only the C64 chip is accepted. */
-export function parseFurnace(input: Uint8Array): FurSong {
-  try { return parseFurnaceUnchecked(input); } catch (error) {
+export function parseFurnace(input: Uint8Array, subtune = 1): FurSong {
+  try { return parseFurnaceUnchecked(input, subtune); } catch (error) {
     if (error instanceof RangeError) throw new FurnaceError(`malformed module (${error.message})`);
     throw error;
   }
 }
 
-function parseFurnaceUnchecked(input: Uint8Array): FurSong {
+function parseFurnaceUnchecked(input: Uint8Array, subtune: number): FurSong {
   if (input.length > MAX_FUR_BYTES) throw new FurnaceError(`the file has ${input.length} bytes; the limit is ${MAX_FUR_BYTES}`);
   let data = Buffer.from(input.buffer, input.byteOffset, input.length);
   if (data.length >= 2 && data.toString("latin1", 0, 16) !== FUR_MAGIC) data = inflateBounded(data);
@@ -150,6 +150,21 @@ function parseFurnaceUnchecked(input: Uint8Array): FurSong {
     for (let o = 0; o < ordLen; o++) song.orders.push(new Array<number>(channels).fill(0));
     for (let c = 0; c < channels; c++) for (let o = 0; o < ordLen; o++) song.orders[o]![c] = rd.u8(); // channels outer, as Furnace reads and writes it
   };
+  function checkSubtune(): void {
+    if (!Number.isInteger(subtune) || subtune < 1 || subtune > song.subsongs) {
+      throw new FurnaceError(`song ${subtune} is outside 1 to ${song.subsongs}`);
+    }
+  }
+  function subsongBlock(pointer: number, tag: "SONG" | "SNG2"): Reader {
+    if (pointer + 8 > data.length || data.toString("latin1", pointer, pointer + 4) !== tag) {
+      throw new FurnaceError(`invalid ${tag} subsong pointer`);
+    }
+    const end = pointer + 8 + data.readUInt32LE(pointer + 4);
+    if (end > data.length) throw new FurnaceError(`the ${tag} subsong extends past the end of the file`);
+    const reader = new Reader(data, end);
+    reader.pos = pointer + 8;
+    return reader;
+  }
   if (id === "INFO") {
     if (version >= 240) throw new FurnaceError("an INFO header in a version 240 or later file");
     info.u8(); const speed1 = info.u8(), speed2 = info.u8(); info.u8();
@@ -177,7 +192,8 @@ function parseFurnaceUnchecked(input: Uint8Array): FurSong {
     info.str(); info.str(); // first subsong name, comment
     song.subsongs = 1 + info.u8();
     info.skip(3);
-    info.skip(4 * (song.subsongs - 1));
+    const additional = Array.from({ length: song.subsongs - 1 }, () => info.u32());
+    checkSubtune();
     for (let i = 0; i < 6; i++) info.str();
     info.skip(12 * song.chips.length);
     const connections = info.u32();
@@ -189,6 +205,21 @@ function parseFurnaceUnchecked(input: Uint8Array): FurSong {
     const speeds = Array.from(data.subarray(info.pos, info.pos + 16)); info.skip(16);
     song.speeds = speeds.slice(0, speedLength).map((s) => s || 1);
     if (version < 139) song.speeds = [speed1, speed2].filter((s) => s > 0);
+    if (subtune > 1) {
+      const sub = subsongBlock(additional[subtune - 2]!, "SONG");
+      sub.skip(4);
+      song.tickRate = sub.f32();
+      song.patternLength = sub.u16(); song.ordersLength = sub.u16();
+      sub.skip(6);
+      sub.str(); sub.str();
+      song.orders = [];
+      readOrders(sub, song.ordersLength, song.channels);
+      sub.skip(3 * song.channels);
+      for (let i = 0; i < 2 * song.channels; i++) sub.str();
+      const length = sub.u8();
+      if (length < 1 || length > 16) throw new FurnaceError(`invalid speed pattern length ${length}`);
+      song.speeds = Array.from({ length }, () => sub.u8() || 1);
+    }
   } else if (id === "INF2") {
     if (version < 240) throw new FurnaceError("an INF2 header in a version before 240");
     song.name = info.str(); song.author = info.str();
@@ -218,11 +249,8 @@ function parseFurnaceUnchecked(input: Uint8Array): FurSong {
       else if (e.type === 7) pattern.push(...e.pointers);
       else if (e.type === 1) {
         song.subsongs = e.pointers.length;
-        const p = e.pointers[0];
-        if (p === undefined) continue;
-        if (p + 8 > data.length) throw new FurnaceError("a subsong pointer is outside the file");
-        const s = new Reader(data, Math.min(data.length, p + 8 + data.readUInt32LE(p + 4)));
-        s.pos = p + 8;
+        checkSubtune();
+        const s = subsongBlock(e.pointers[subtune - 1]!, "SNG2");
         song.tickRate = s.f32(); s.u8(); s.u8();
         song.patternLength = s.u16(); song.ordersLength = s.u16(); s.u8(); s.u8(); s.u16(); s.u16();
         const n = s.u8();
@@ -255,7 +283,7 @@ function parseFurnaceUnchecked(input: Uint8Array): FurSong {
     const channel = version >= 240 ? rd.u16() : rd.u8();
     const index = rd.u16();
     if (version >= 51) rd.str();
-    if (subsong !== 0) continue;
+    if (subsong !== subtune - 1) continue;
     const rows = new Map<number, FurNote>();
     let row = 0;
     while (rd.pos < rd.end && row < song.patternLength) {

@@ -181,7 +181,10 @@ export const GOATTRACKER: FormatDefinition = {
   detection: "the magic GTS!, GTS2, GTS3, GTS4 or GTS5",
   caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", loop: false, metadata: true },
   lossSummary: "three channels, or six on two SIDs for GoatTracker Stereo and GTUltra when more than three voices are written; export writes wave, pulse and filter tables, vibrato and hard restart, with row lengths that keep the beat; levels, volume, portamento and the static filter are not written; the speed multiplier and hard-restart ADSR are player settings outside the file; import maps commands it knows and reports the rest",
-  read: (bytes, ctx) => fromImport(rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }), ...(ctx.drumHits === false ? { drumHits: false } : {}) }))),
+  read: (bytes, ctx) => {
+    const result = rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }), ...(ctx.drumHits === false ? { drumHits: false } : {}) }));
+    return { ...fromImport(result), subtuneCount: result.report.songs };
+  },
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportGoatTracker(doc, plan.exportOptions));
     const out = fromExport(result, { report: { ticksPerRow: result.ticksPerRow, rowSeconds: result.rowSeconds, tempo: result.tempo, multiplier: result.multiplier, hardRestartAdsr: result.hardRestartAdsr, rows: result.rows, patterns: result.patterns, instruments: result.instruments, voices: result.voices, maxTimingErrorCalls: result.maxTimingErrorCalls } });
@@ -205,12 +208,15 @@ function furnaceMagic(bytes: Uint8Array): number {
 }
 
 export const FURNACE: FormatDefinition = {
-  id: "furnace", name: "Furnace module", extensions: [".fur"], aliases: ["fur"],
+  songs: true, id: "furnace", name: "Furnace module", extensions: [".fur"], aliases: ["fur"],
   magic: furnaceMagic,
   detection: "the header -Furnace module- (also inside a zlib stream)",
   caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "partial", drumHits: false, loop: false, metadata: true },
   lossSummary: "C64 (SID) chip only, three channels; export has no filter, PWM, vibrato or slides; import drops effect commands and macros it cannot map",
-  read: (bytes, ctx) => fromImport(rangeToUsage(() => importFurnace(bytes, importOptions(ctx)))),
+  read: (bytes, ctx) => {
+    const result = rangeToUsage(() => importFurnace(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }) }));
+    return { ...fromImport(result), subtuneCount: result.report.subsongs };
+  },
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportFurnace(doc, plan.exportOptions));
     const out = fromExport(result, { report: { ticksPerRow: result.ticksPerRow, rowSeconds: result.ticksPerRow / sidSourceFrameRate(doc.song.mode), rows: result.rows, voices: result.voices } });

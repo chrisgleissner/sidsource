@@ -196,13 +196,15 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const output = typeof written.bytes === "string" ? new Uint8Array(Buffer.from(written.bytes, "utf8")) : written.bytes;
 
   const all: Loss[] = [...read.losses, ...plan.losses, ...written.losses];
-  if (scoreFallbackSubtunes > 1 && !all.some((loss) => loss.code === LossCode.SONGS_DROPPED)) {
-    const count = scoreFallbackSubtunes - 1;
+  const projectSubtunes = Math.max(scoreFallbackSubtunes, read.subtuneCount ?? 0);
+  const sourceSubtunes = source.id === "sidsource" && target.caps.kind === "tracker" ? doc.songs?.length ?? 1 : projectSubtunes;
+  if (sourceSubtunes > 1 && !all.some((loss) => loss.code === LossCode.SONGS_DROPPED)) {
+    const count = sourceSubtunes - 1;
     all.push({ stage: "write", code: LossCode.SONGS_DROPPED, severity: "lost", count,
       message: `Conversion through the score keeps subtune ${songNumber ?? 1} and drops ${count} other subtune${count === 1 ? "" : "s"}.` });
   }
   const chain = [`read:${source.id}`, "normalise", `plan:${target.id}`, `write:${target.id}`];
-  return finish(request, done, { stage, output, losses: all, chain, writeReport: written.report, writeMs });
+  return finish(request, done, { stage, output, losses: all, chain, writeReport: written.report, writeMs, projectSubtunes });
 }
 
 interface Request { bytes: Uint8Array; options: ConvertOptions; source: FormatDefinition; target: FormatDefinition; songNumber: number | undefined; notice: (message: string) => void }

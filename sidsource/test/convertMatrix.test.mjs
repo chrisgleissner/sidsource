@@ -173,6 +173,10 @@ test("--verify with --song 2 traces the selected song on both sides", async () =
   const bytes = Buffer.from(TWO_SONGS);
   // Song 1 plays a sawtooth bass only, song 2 a pulse lead only: tracing song 1 for song 2 finds no pulse call at all.
   const second = await convert(bytes, { from: "sidsource", to: "sidsource", song: 2, verify: true, timbre: true });
+  const notesOnly = await convert(bytes, { from: "sidsource", to: "sidsource", song: 2, verify: true });
+  assert.equal(notesOnly.metrics.noteF1, 1);
+  const tracker = await convert(bytes, { from: "sidsource", to: "goattracker", song: 2 });
+  assert.deepEqual(tracker.losses.filter((loss) => loss.code === "songs.dropped").map((loss) => [loss.severity, loss.count]), [["lost", 1]]);
   const timbre = second.metrics.timbre;
   assert.equal(timbre.available, true);
   assert.ok(timbre.pulse.compared > 20, `pulse calls compared: ${timbre.pulse.compared}`);

@@ -67,7 +67,7 @@ Losses (always listed in the command's `losses`): ADSR, waveform, pulse width an
 
 `sidsource import tune.mid -o tune.yaml [--grid 0.25] [--voices 3] [--sids 1-10] [--no-drums] [--no-bend]`
 
-The result is a SIDSource 1.7 score for one SID (at most 3 voices), validated by compiling it. The report lists everything below that happened to this file.
+The result defaults to a SIDSource 1.7 score for one SID (at most 3 voices), validated by compiling it. Meters that require 1.8 select that version. The report lists everything below that happened to this file.
 
 * **Tracks to voices.** A part is the notes of one channel in one track. The percussion channel (10) is a drum part. Parts are ranked by importance, `notes x (1 + pitch range in octaves)`, the highest first. One drum voice is allocated first (it is always the last voice, or the last two), then melodic parts by rank until `--voices` voices exist (default 3 per SID; `--sids n` gives 3 n voices, filled three at a time on SIDs at $D400, $D420, ...). Remaining parts are listed in `droppedParts` with the reason.
 * **Monophony.** A SID voice plays one note at a time. When notes of a part overlap, the highest note wins, except in a part whose median pitch is below C3 (MIDI 48): that part is a bass and the lowest note wins. A held note stays unless a winning note starts; an equal pitch retriggers. `droppedPolyphony` and `truncated` count the effects.
@@ -77,7 +77,7 @@ The result is a SIDSource 1.7 score for one SID (at most 3 voices), validated by
 * **Quantisation.** Onsets and note ends are rounded to the grid (`--grid`, in quarter notes, default 0.25 = a sixteenth in 4/4; it must divide every bar). `quantisation` reports the largest and mean onset error in ticks and the largest in milliseconds, the number of notes that moved, and the largest note-end error. Note lengths are whole cells, so staccato and legato articulation is not preserved; gaps up to the next onset are rests.
 * **Velocity.** Velocity maps to the SIDSource `level` of a note (`round(15 x velocity/127)`, 1 to 15). The most common level of a voice is the voice level; a note carries its own level only when it differs. A level scales the sustain of an instrument, so it has no effect on instruments with sustain 0.
 * **Tempo map.** The tempo at the start of each bar is the tempo of that bar. A tempo change inside a bar takes effect at the next bar line (`tempoChanges.movedToBarLine`). Tempos are clamped to 30-220 BPM (`clamped`). Sections break at every change of tempo or metre and after 4 bars.
-* **Time signatures.** 2/4, 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8 map to the same SIDSource metre. A signature with another number of beats per bar maps to the SIDSource metre with the same bar length when there is one (for example 6/4 to 12/8); otherwise the import fails. A signature that is not on a bar line starts at the next bar line.
+* **Time signatures.** 2/4, 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8 map to the same SIDSource metre. A signature with another number of beats per bar maps to the SIDSource metre with the same bar length when there is one (for example 6/4 to 12/8); otherwise SIDSource 1.8 retains numerators from 1 to 32 over 2, 4, 8 or 16. Other signatures are rejected. A signature that is not on a bar line starts at the next bar line.
 * **Pitch bend.** With the bend range of RPN 0 (default 2 semitones), a bend at the start of a note shifts its written pitch to the nearest semitone. A bend inside a note that ends at least one semitone away from the start becomes a SIDSource `bend` (`to` in semitones, `frames` from the last bend event). Bend that returns to its start pitch (vibrato) and other bends are not imported (`bendsLost`).
 * **Not imported:** controllers other than the bend range, aftertouch, SysEx, text other than track names, the note release velocity, drum velocity, polyphony, more than three voices, SMPTE time division. File size (8 MiB), tracks (256), events (2,000,000), ticks (2^31), bars (2048) and grid cells (400,000) are bounded, and the parser reports malformed files as errors.
 
@@ -236,16 +236,16 @@ The 14 example songs of GoatTracker 2.77 (all `GTS5`) import without error (not 
 
 Input bounds: 16 MiB file, 32 MiB after decompression (`zlib` with `maxOutputLength`; a compression bomb is an error), 256 instruments, 65,536 patterns, 256 rows by 256 order positions, at most 100,000 rows.
 
-Verification status: the reader and writer are tested against modules built byte by byte from the specification in `test/helpers/furFixtures.mjs` (versions 228 and 240, compressed and uncompressed) and by writing and reading back. No Furnace program or command-line converter is installed on this machine, so no module written by SIDSource has been loaded by Furnace itself. The order table is channels-outer (all positions of channel 1, then channel 2, as `fur.cpp` reads and `song.cpp` writes it), and a pattern row's effect bytes follow one combined effect mask in bit order; both were checked by a review against the Furnace source. The macro header length of 8 rests on the specification text alone. Treat the export as untested against Furnace until a module has been opened in it.
+Tests use hand-built Furnace modules for the 228 and 240 layouts, including compressed input. The native test loads an exported module with pinned Furnace, checks its notes and compares two renders byte for byte.
 
 ### Import
 
-`sidsource import tune.fur -o tune.yaml`
+`sidsource import tune.fur -o tune.yaml [--song n]`
 
 | Furnace | SIDSource |
 | --- | --- |
 | Song name, author | Title, author. |
-| Channels 1 to 3 | Voices 1 to 3 (first subsong only; the count is reported). |
+| Channels 1 to 3 | Voices 1 to 3 of the selected subsong. The first subsong is the default. |
 | Orders, patterns | One grid cell per row. Jumps and other flow effects are not followed. |
 | Speed (ticks per row) and tick rate | The mean of the speed pattern gives the row length in seconds; 4 rows per beat (2, 8 or 1 when the tempo would leave 30 to 220 BPM). |
 | Note, note off, release | Note (MIDI = note - 48, so 108 is C-4), tie, rest. |
@@ -253,7 +253,7 @@ Verification status: the reader and writer are tested against modules built byte
 | C64 instrument | ADSR, waveform bits, pulse width (duty), arpeggio and waveform macros as a wavetable (the macro speed as frames per step, the loop), duty macro as a pulse table; cutoff, resonance, filter mode and their macros (8, 6 and 5, absolute or relative) as a filter table. |
 | Effect `04xy` | Vibrato on the note: depth `y`/16 semitone, rate `x` · ticks per second / 64 Hz; `x` = 0 is no vibrato. |
 
-Lost (in `losses`): all other effect commands (counted), subsongs after the first, ring modulation and sync flags, a filter without a cutoff of the instrument (a pattern effect sets it), the filter switch macro (7), other macros, panning, wavetables, samples, the patchbay, and instruments that are not C64 instruments (a plain pulse instrument is used). Macro steps count Furnace ticks and SIDSource steps count player calls. When the rates differ, each step is rounded so that the program keeps its total length.
+Lost (in `losses`): all other effect commands (counted), unselected subsongs, ring modulation and sync flags, a filter without a cutoff of the instrument (a pattern effect sets it), the filter switch macro (7), other macros, panning, wavetables, samples, the patchbay, and instruments that are not C64 instruments (a plain pulse instrument is used). Macro steps count Furnace ticks and SIDSource steps count player calls. When the rates differ, each step is rounded so that the program keeps its total length.
 
 ### Export
 

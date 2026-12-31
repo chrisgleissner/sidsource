@@ -10,6 +10,8 @@ import { buildGridScore, type GridBar, type GridCell, type GridVoice } from "./g
 import type { NoteChange } from "./program/model.js";
 
 export interface FurnaceImportOptions {
+  /** A 1-based subsong number. Defaults to the first. */
+  song?: number;
   title?: string; mode?: "PAL" | "NTSC"; validate?: boolean; maxRows?: number;
 }
 export interface FurnaceImportReport {
@@ -17,6 +19,7 @@ export interface FurnaceImportReport {
   version: number;
   chip: string;
   subsongs: number;
+  song?: number;
   rows: number;
   rowsPerBeat: number;
   bars: number;
@@ -147,7 +150,7 @@ function convertInstrument(ins: FurInstrument | undefined, callsPerTick: number)
 /** Imports a Furnace module (C64 chip only) as SIDSource text. See doc/interchange.md. */
 export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions = {}): FurnaceImportResult {
   let song: FurSong;
-  try { song = parseFurnace(bytes); } catch (error) {
+  try { song = parseFurnace(bytes, options.song); } catch (error) {
     if (error instanceof RangeError) throw new FurnaceError(`malformed module (${error.message})`);
     throw error;
   }
@@ -157,7 +160,10 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   const warnings: string[] = [];
   const total = song.ordersLength * song.patternLength;
   if (total > maxRows) throw new FurnaceError(`the song has ${total} rows per channel; the limit is ${maxRows}`);
-  if (song.subsongs > 1) losses.push(`The module has ${song.subsongs} subsongs; only the first is imported.`);
+  if (song.subsongs > 1) {
+    const dropped = song.subsongs - 1;
+    losses.push(`${dropped} Furnace subsong${dropped === 1 ? " is" : "s are"} dropped. Only subsong ${options.song ?? 1} is imported.`);
+  }
   let effects = 0;
   const maxMidi = maxSidSourceMidi(mode);
   // A module at the frame rate (50 or 60 Hz, written with or without its fraction) has one player call per tick.
@@ -282,7 +288,7 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   return {
     yaml,
     report: {
-      format: "furnace", version: song.version, chip: song.chips[0] === 0x47 ? "C64 (6581)" : "C64 (8580)", subsongs: song.subsongs, rows: noteRows, rowsPerBeat, bars: barCount,
+      format: "furnace", version: song.version, chip: song.chips[0] === 0x47 ? "C64 (6581)" : "C64 (8580)", subsongs: song.subsongs, ...(song.subsongs > 1 ? { song: options.song ?? 1 } : {}), rows: noteRows, rowsPerBeat, bars: barCount,
       tickRate: song.tickRate, ticksPerRow: avgSpeed, voices: reports, instruments: instReports, effects, losses: [...new Set(losses)], warnings,
     },
   };

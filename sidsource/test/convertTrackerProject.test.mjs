@@ -168,6 +168,14 @@ test("--song, --title and --voices change the conversion; an older version is re
   assert.equal(verified.metrics.available, true);
 });
 
+test("conversion through a score reports every dropped source subtune", async () => {
+  for (const [song, to] of [[undefined, "sidsource"], [2, "midi"]]) {
+    const result = await convert(RICH(), { from: "goattracker", to, song, verify: true });
+    assert.deepEqual(result.losses.filter((loss) => loss.code === "songs.dropped").map((loss) => [loss.severity, loss.count]), [["lost", 1]]);
+    assert.deepEqual(result.metrics.subtunes, { source: song ?? 1, output: 1, sourceCount: 2 });
+  }
+});
+
 const classes = (output) => output.classifications.filter((c) => c.classification !== "EXACT").map((c) => [c.element, c.classification]);
 
 test("two tables of one kind are placed one after the other, with their references moved", () => {

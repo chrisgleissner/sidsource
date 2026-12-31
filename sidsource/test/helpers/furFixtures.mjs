@@ -24,41 +24,69 @@ export function patBlock(channel, index, withNotes, version = 228) {
 }
 
 /** Version 228 module: INFO header, one 16-row pattern per channel (only channel 0 has notes). */
-export function fur228({ chip = 0x47, speeds = [6], tick = 60, custom } = {}) {
+export function fur228({ chip = 0x47, speeds = [6], tick = 60, custom, second = false } = {}) {
   const info = [];
-  info.push(0, speeds[0], speeds[0], 1, ...f32(tick), ...le16(16), ...le16(custom?.ordersLen ?? 1), 4, 16, ...le16(1), ...le16(0), ...le16(0), ...le32(custom ? custom.patterns.length : 3));
+  info.push(0, speeds[0], speeds[0], 1, ...f32(tick), ...le16(16), ...le16(custom?.ordersLen ?? 1), 4, 16, ...le16(1), ...le16(0), ...le16(0), ...le32((custom ? custom.patterns.length : 3) + Number(second)));
   info.push(chip, ...new Array(31).fill(0), ...new Array(32 + 32 + 128).fill(0));
   info.push(...str("Hand"), ...str("Tester"), ...f32(440), ...new Array(20).fill(0));
   const ptrAt = info.length;
-  info.push(...new Array(4 * (1 + (custom ? custom.patterns.length : 3))).fill(0)); // 1 instrument + patterns
+  info.push(...new Array(4 * (1 + ((custom ? custom.patterns.length : 3) + Number(second)))).fill(0)); // 1 instrument + patterns
   info.push(...(custom?.orderBytes ?? [0, 0, 0])); // orders, channels outer
   info.push(1, 1, 1, 0, 0, 0, 0, 0, 0);
   info.push(...str(""), ...str(""), ...str(""), ...str(""), ...str(""), ...str(""), ...str(""), ...f32(1), ...new Array(28).fill(0));
-  info.push(...le16(1), ...le16(1), ...str(""), ...str(""), 0, 0, 0, 0);
+  info.push(...le16(1), ...le16(1), ...str(""), ...str(""), Number(second), 0, 0, 0);
+  const secondPtr = info.length;
+  if (second) info.push(...le32(0));
   for (let i = 0; i < 6; i++) info.push(...str(""));
   info.push(...f32(1), ...f32(0), ...f32(0), ...le32(0), 1, ...new Array(8).fill(0));
-  info.push(speeds.length, ...speeds, ...new Array(16 - speeds.length).fill(0), 0, ...le32(0), ...le32(0), ...le32(0));
+  info.push(speeds.length, ...speeds, ...new Array(16 - speeds.length).fill(0), 0);
+  const directoryAt = info.length;
+  info.push(...new Array(12).fill(0));
   const head = [...Buffer.from("-Furnace module-", "latin1"), ...le16(228), 0, 0, ...le32(32), ...new Array(8).fill(0)];
   const parts = [insBlock(), ...(custom ? custom.patterns.map((p) => block("PATN", [0, p.channel, ...le16(p.index), ...str(""), ...p.rows])) : [patBlock(0, 0, true), patBlock(1, 0, false), patBlock(2, 0, false)])];
   let at = 32 + 8 + info.length;
   parts.forEach((p, i) => { info.splice(ptrAt + 4 * i, 4, ...le32(at)); at += p.length; });
-  return Buffer.from([...head, ...block("INFO", info), ...parts.flat()]);
+  const alternate = second ? extraSong(228) : [];
+  if (second) {
+    const next = altPattern(228);
+    info.splice(ptrAt + 4 * parts.length, 4, ...le32(at + alternate.length));
+    info.splice(secondPtr, 4, ...le32(at));
+    parts.push(alternate, next);
+  }
+  const dir = block("ADIR", le32(0));
+  const firstDirectory = 32 + 8 + info.length + parts.reduce((size, part) => size + part.length, 0);
+  for (let i = 0; i < 3; i++) info.splice(directoryAt + 4 * i, 4, ...le32(firstDirectory + dir.length * i));
+  return Buffer.from([...head, ...block("INFO", info), ...parts.flat(), ...dir, ...dir, ...dir]);
 }
 
 /** Version 240 module: INF2 header with a SNG2 subsong element. */
-export function fur240({ chip = 0x47 } = {}) {
+export function fur240({ chip = 0x47, second = false } = {}) {
   const sng = [...f32(60), 1, 1, ...le16(16), ...le16(1), 4, 16, ...le16(1), ...le16(1), 1, ...le16(6), ...new Array(15 * 2).fill(0), ...str(""), ...str(""), 0, 0, 0];
   const parts = [insBlock(240), patBlock(0, 0, true, 240), patBlock(1, 0, false, 240), patBlock(2, 0, false, 240)];
   const sngBlock = block("SNG2", sng);
   const inf = [...str("Hand2"), ...str("Tester"), ...str(""), ...str(""), ...str(""), ...str(""), ...str(""), ...str(""), ...f32(440), 1, ...f32(1), ...le16(3), ...le16(1), ...le16(chip), ...le16(3), ...f32(1), ...f32(0), ...f32(0), ...le32(0), 1];
-  const elementsLen = 1 + 4 + 4 + 1 + 4 + 4 + 1 + 4 + 12 + 1;
+  const elementsLen = 1 + 4 + 4 + 1 + 4 + 4 + 1 + 4 + 12 + 1 + (second ? 8 : 0);
   const base = 32 + 8 + inf.length + elementsLen;
   let at = base;
   const sngAt = at; at += sngBlock.length;
   const insAt = at; at += parts[0].length;
   const patAt = [];
   for (const p of parts.slice(1)) { patAt.push(at); at += p.length; }
-  inf.push(1, ...le32(1), ...le32(sngAt), 4, ...le32(1), ...le32(insAt), 7, ...le32(3), ...patAt.flatMap(le32), 0);
+  const extra = second ? extraSong(240) : [];
+  const sngPointers = second ? [sngAt, at] : [sngAt];
+  if (second) patAt.push(at + extra.length);
+  inf.push(1, ...le32(sngPointers.length), ...sngPointers.flatMap(le32), 4, ...le32(1), ...le32(insAt), 7, ...le32(patAt.length), ...patAt.flatMap(le32), 0);
   const head = [...Buffer.from("-Furnace module-", "latin1"), ...le16(240), 0, 0, ...le32(32), ...new Array(8).fill(0)];
-  return Buffer.from([...head, ...block("INF2", inf), ...sngBlock, ...parts.flat()]);
+  return Buffer.from([...head, ...block("INF2", inf), ...sngBlock, ...parts.flat(), ...extra, ...(second ? altPattern(240) : [])]);
+}
+
+const altPattern = (version) => block("PATN", [1, ...(version >= 240 ? le16(0) : [0]), ...le16(7), 0, 0x03, 110, 0, 0xff]);
+function extraSong(version) {
+  const tempo = [...f32(50), ...(version >= 240 ? [1, 0] : []), ...le16(8), ...le16(1), 4, 8, ...le16(1), ...le16(1)];
+  const name = [...str("Alternate"), ...str("")];
+  const orders = [7, 0, 0];
+  const channels = [1, 1, 1, ...new Array(12).fill(0)];
+  return version < 240
+    ? block("SONG", [0, 4, 4, 1, ...tempo, ...name, ...orders, ...channels, 1, 4, ...new Array(15).fill(0)])
+    : block("SNG2", [...tempo, 1, ...le16(4), ...new Array(30).fill(0), ...name, ...orders, ...channels]);
 }

@@ -31,7 +31,7 @@ export const CHEESECUTTER: FormatDefinition = {
       if (error instanceof RangeError) throw new InterchangeUsageError(error.message);
       throw error;
     }
-    return { yaml: result.yaml, report: result.report, losses: [...lossesFromText("read", result.report.losses), ...warningLosses("read", result.report.warnings)] };
+    return { yaml: result.yaml, report: result.report, subtuneCount: result.report.songs, losses: [...lossesFromText("read", result.report.losses), ...warningLosses("read", result.report.warnings)] };
   },
   write: ({ doc, plan, driver }) => {
     if (!driver) throw new InterchangeUsageError("writing CheeseCutter needs a driver: pass --driver <file> (a .ct file or the CheeseCutter player binary; SIDSource does not ship the player)");

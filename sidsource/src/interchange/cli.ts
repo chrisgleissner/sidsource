@@ -345,7 +345,8 @@ importers.set("jch", (bytes, a) => {
 importers.set("furnace", (bytes, a) => {
   const mode = a.flags.get("--mode") as string | undefined;
   if (mode !== undefined && mode !== "PAL" && mode !== "NTSC") throw new UsageError("--mode must be PAL or NTSC");
-  return importFurnace(bytes, { ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}), ...(mode ? { mode } : {}), validate: !a.flags.has("--no-validate") });
+  const song = numberFlag(a, "--song");
+  return importFurnace(bytes, { ...(song === undefined ? {} : { song }), ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}), ...(mode ? { mode } : {}), validate: !a.flags.has("--no-validate") });
 });
 
 importers.set("cheesecutter", (bytes, a) => {

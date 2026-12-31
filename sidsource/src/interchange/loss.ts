@@ -218,6 +218,7 @@ const RULES: Array<[RegExp, string, LossSeverity]> = [
   [/funk tempo|per-channel tempo|speed pattern/i, "tempo.simplified", "approx"],
   [/constant tempo and metre/i, "tempo.constant", "info"],
   [/time signature without/i, "meter.approximated", "approx"],
+  [/^\d+ Furnace subsongs? (?:is|are) dropped/i, "songs.dropped", "lost"],
   [/subsongs; only the first/i, "song.unselected", "lost"],
   [/channels have .* rows|padded with rests/i, "rows.padded", "info"],
   [/loops back to a position/i, "loop.restart", "approx"],
