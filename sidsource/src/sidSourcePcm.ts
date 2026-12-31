@@ -48,7 +48,7 @@ export interface SampleSource {
   reverse?: boolean;
 }
 export interface SampleStats {
-  source: "synth" | "file" | "b64" | "hex" | "kit" | "levels";
+  source: "synth" | "file" | "b64" | "hex" | "kit" | "levels" | "segments";
   rate: number;
   duration: number;
   bytes: number;
@@ -63,6 +63,8 @@ export interface RenderedSample {
   loop: boolean;
   /** The sample is the rest of another one from this number of samples on, and shares its memory. */
   of?: { name: string; skip: number };
+  /** Stored segments played consecutively by the volume-fast NMI. */
+  segments?: string[];
 }
 export const SAMPLE_SOURCE_KEYS = ["synth", "file", "file_rate", "b64", "base64", "hex", "levels", "kit", "loop", "dither", "gain_db", "trim", "slice", "start_ms", "end_ms", "reverse"] as const;
 
