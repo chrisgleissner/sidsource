@@ -8,7 +8,7 @@ import { basename, dirname, extname, resolve } from "node:path";
 import { UsageError, envelope, withFile, type CliIo } from "../cliCore.js";
 import { parseSidSource } from "../sidsource.js";
 import { confinedReadOptions } from "../sidSourceOps.js";
-import { InterchangeUsageError } from "./errors.js";
+import { InterchangeUsageError, InterchangeInputError } from "./errors.js";
 import { exportEvents } from "./events.js";
 import { exportGoatTracker } from "./goattrackerExport.js";
 import { exportMidi } from "./midiExport.js";
@@ -20,6 +20,7 @@ import { exportFurnace } from "./furnaceExport.js";
 import { importFurnace } from "./furnaceImport.js";
 import { importGoatTracker } from "./goattrackerImport.js";
 import { decodePacked, packedImage, recognisePacked } from "./packed/index.js";
+import { scoreSpeed, settingNotes, speedNote, tunedScore } from "./packed/settings.js";
 import { parseSidFile } from "../sidFile.js";
 import { importMod } from "./modImport.js";
 import { looksLikeMod } from "./mod.js";
@@ -332,12 +333,14 @@ for (const kind of ["sid", "prg"] as const) {
     if (mode !== "PAL" && mode !== "NTSC") throw new UsageError("--mode must be PAL or NTSC");
     try {
       const result = importGoatTracker(attempt.song.bytes, {
-        speed: Math.min(4, Math.max(1, settings.speed)), hardRestartAdsr: settings.hardRestartAdsr, mode, validate: !a.flags.has("--no-validate"),
+        speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, mode, validate: !a.flags.has("--no-validate"),
         ...(song === undefined ? {} : { song }), ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}),
       });
-      result.report.warnings.push(...notes.map((note) => note.message));
-      return result;
+      const clamped = speedNote(settings);
+      result.report.warnings.push(...[...(clamped ? [clamped] : []), ...notes, ...settingNotes(settings, { id: "sidsource", kind: "score" })].map((note) => note.message));
+      return { ...result, yaml: tunedScore(result.yaml, settings, mode) };
     } catch (error) {
+      if (kind === "sid" && error instanceof InterchangeInputError) throw new InterchangeInputError(`the song was decoded, but it cannot become a score (${error.message}); "sidsource convert" traces it instead`);
       if (error instanceof RangeError) throw new UsageError(error.message);
       throw error;
     }
