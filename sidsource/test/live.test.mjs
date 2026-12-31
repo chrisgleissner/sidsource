@@ -219,6 +219,54 @@ test("a save is heard quickly at the same bar and beat, and the sound never stop
   assert.equal(summary.versions, 4);
 });
 
+test("a change to an imported instrument library is watched and a broken library keeps the valid tune playing", async () => {
+  const box = sandbox("sidsource-live-library-test-");
+  const library = box.write("kit.yaml", [
+    "sidsource: 1.8", "library: { name: test-kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: test, source: original, created: 2026-12-31 } }",
+    "instruments:", "  tone: { waveform: pulse, pulse_width: 0.35, adsr: [0, 5, 10, 2] }", "",
+  ].join("\n"));
+  const file = box.write("song.yaml", [
+    "sidsource: 1.8", "title: Imported instrument live test", "tempo: 120", "imports: [{ as: kit, from: ./kit.yaml }]",
+    "voices:", "  - id: 1", "    instrument: kit.tone", "    patterns: { A: { groove: 'C4 E4 G4 E4', length: 1 } }",
+    "sections:", "  a: { bars: 4, layers: { v1: A } }", "  b: { bars: 4, layers: { v1: A } }",
+    "  c: { bars: 4, layers: { v1: A } }", "timeline: [a, b, c]", "",
+  ].join("\n"));
+  const events = eventQueue();
+  const stop = new AbortController();
+  const output = clockOutput();
+  const done = playLive({ file, cwd: box.dir, output, signal: stop.signal, onEvent: (event) => events.push(event) });
+  done.catch(() => {});
+  const next = (type) => events.next((event) => event.type === type, `a ${type} event`);
+  try {
+    await next("playing");
+    await next("checked");
+    await sleep(300);
+    const before = output.written;
+    fs.writeFileSync(library, [
+      "sidsource: 1.8", "library: { name: test-kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: test, source: original, created: 2026-12-31 } }",
+      "instruments:", "  tone: { waveform: saw, pulse_width: 0.35, adsr: [0, 5, 10, 2] }", "",
+    ].join("\n"));
+    const changed = await next("playing");
+    assert.ok(changed.latencyMs < LATENCY_BOUND_MS, `${changed.latencyMs} ms`);
+    await next("checked");
+    await sleep(300);
+    assert.ok(output.written > before + RATE / 10);
+    assert.ok(loud(output.parts.slice(-8)), "the imported instrument continues to produce sound");
+
+    fs.writeFileSync(library, "sidsource: [\n");
+    const error = await next("error");
+    assert.equal(error.keptPlaying, true);
+    assert.match(error.message, /kit\.yaml|YAML|parse/i);
+    const held = output.written;
+    await sleep(300);
+    assert.ok(output.written > held + RATE / 10, "the last valid version keeps playing");
+  } finally {
+    stop.abort();
+    await within(done.catch(() => {}), "the end of live");
+    box.done();
+  }
+});
+
 test("an invalid save is reported with its place and the last version plays on", async () => {
   await living(scoreOf(120), {}, async ({ output, next, save }) => {
     await next("playing");
