@@ -9,7 +9,7 @@
  */
 
 import { elementNumber, INTRO_ROWS, PROBE_ROWS } from "./harness.js";
-import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, refList, type Neutral, type Project } from "./model.js";
+import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, notesBeforeInstrument, refList, type Neutral, type Project } from "./model.js";
 
 const HEADER = 2, DATA = 66;
 
@@ -82,9 +82,7 @@ export function readSidWizardProject(bytes: Uint8Array): Project {
     const refs = refList();
     const value: unknown[] = [...data];
     value[8] = chord(refs, data[8]!);
-    // A note before the first instrument column plays from the pointer of instrument 0, which the player reads next to
-    // the data of instrument 1.
-    project.add(`instrument ${i + 1}`, "instrument", [...value, name], { refs: refs.refs, raw: hex(nameBytes), root: i === 0, numbered: i === 0 });
+    project.add(`instrument ${i + 1}`, "instrument", [...value, name], { refs: refs.refs, raw: hex(nameBytes) });
     names.push({ id: `instrument ${i + 1}`, name });
   }
 
@@ -124,6 +122,7 @@ export function readSidWizardProject(bytes: Uint8Array): Project {
     end = from;
   }
 
+  const firstColumn = new Map<string, "note" | "instrument">();
   for (const [p, pattern] of packed.entries()) {
     const { data } = pattern;
     const refs = refList();
@@ -136,6 +135,9 @@ export function readSidWizardProject(bytes: Uint8Array): Project {
       const note = first & 0x7f;
       if (note >= 1 && note <= 0x5f) pitches.push(note - 1);
       const row: unknown[] = [note];
+      const instrument = first & 0x80 ? data[i]! & 0x7f : 0;
+      const holds = instrument >= 1 && instrument <= 0x3e ? "instrument" : note >= 1 && note <= 0x5f ? "note" : undefined;
+      if (holds && !firstColumn.has(`pattern ${p + 1}`)) firstColumn.set(`pattern ${p + 1}`, holds);
       if (first & 0x80) {
         const second = next();
         const value = second & 0x7f;
@@ -186,6 +188,10 @@ export function readSidWizardProject(bytes: Uint8Array): Project {
     return project.channel(subtune + 1, voice + 1, id, order, loop);
   });
 
+  // A note before the first instrument column plays from the pointer of instrument 0, which the player reads next to the
+  // data of instrument 1.
+  if (notesBeforeInstrument(neutralChannels.map((c) => c.order.map((e) => e.pattern)), firstColumn)) project.number("instrument 1");
+
   // A probe copy (V15) has one subtune; the song's patterns, instruments, chords and tempos stay.
   const patternsEnd = instruments[0]?.start ?? chordsAt;
   const probe = (id: string): Uint8Array | undefined => {
@@ -195,7 +201,8 @@ export function readSidWizardProject(bytes: Uint8Array): Project {
     else if (kind === "instrument") instrument = number;
     else if (kind === "chord") chordNumber = number;
     else return undefined;
-    if (patternCount + 3 > 255 || instrument > instrumentCount) return undefined;
+    // From $80 an order list value is not a pattern.
+    if (patternCount + 3 > 0x7f || instrument > instrumentCount) return undefined;
     const block = (data: number[], count: number = PROBE_ROWS.length) => [...data, data.length + 1, count];
     const played = block(PROBE_ROWS.flatMap((row) => {
       if (row === undefined) return [0];

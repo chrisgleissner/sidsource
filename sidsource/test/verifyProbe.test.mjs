@@ -66,3 +66,45 @@ for (const [format, ids] of [["goattracker", ["instrument 1", "instrument 2"]], 
     assert.equal(compareMusical([{ index: 1, alignment: 0, reference: one, candidate: two }]).status, "FAIL");
   });
 }
+
+/** Instruments that release in their wave table, so that the players differ in nothing but what a case changes. */
+const release = (name, ad, wave, late) => neutral({ name, ad, sr: 0xfc, wave: [{ w: wave | 1, s: 0 }, { delay: 10 }, { w: wave & 0xfe, s: 0 },
+  ...(late ? [...Array(20).fill({ delay: 15 }), { w: late, s: 0 }] : [])] });
+const one = release("one", 0x09, 0x21), two = release("two", 0x5a, 0x11);
+const tail = (late) => release("tail", 0x18, 0x21, late);
+const music = (o) => song({ copyright: "", instruments: [one, two], ...o });
+const patterns = () => [rows(16, { 0: row(48, 0), 8: row(55, 1) }), rows(16, { 0: row(50, 0) })];
+const unused = (late) => music({ instruments: [one, two, tail(late)], patterns: patterns(), voices: [[{ p: 0 }, { p: 1 }]] });
+const context = (second) => music({ patterns: [rows(8, { 0: row(48, 1) }), rows(8, { 0: row(55, second) })], voices: [[{ p: 0 }, { p: 1 }]] });
+const held = (late) => music({ instruments: [one, tail(late)], patterns: [rows(32, { 0: row(48, 1) }), rows(32, { 0: row(50, 0) })],
+  voices: [[{ p: 0 }, { p: 2 }, { p: 2 }, { p: 1 }]] });
+
+for (const [name, source, output] of [
+  ["an unused instrument that differs after 300 calls", unused(0x81), unused(0x11)],
+  ["a note without instrument that now names another one", context(undefined), context(0)],
+  ["a played instrument that differs in a note held over three patterns", held(0x81), held(0x11)],
+]) {
+  test(`V17: GoatTracker to SID-Wizard does not pass project for ${name}`, async () => {
+    const report = await verifyConversion(
+      { bytes: Buffer.from(FORMATS.goattracker.encode(source)), format: "goattracker", name: "a.sng" },
+      { bytes: Buffer.from(FORMATS.sidwizard.encode(output)), format: "sidwizard", name: "b.swm" },
+      { env: toolEnv(), require: [{ guarantee: "project" }] });
+    assert.notEqual(report.guarantees.project.status, "PASS");
+    assert.equal(report.guarantees.project.elements.UNSUPPORTED, undefined);
+  });
+}
+
+for (const [count, status] of [[205, "PASS"], [208, "INCONCLUSIVE"]]) {
+  test(`GoatTracker: renumbered unused instruments in a song of ${count} patterns are ${status}`, { skip: noGt }, async () => {
+    const make = (swap) => {
+      const s = BASE();
+      s.instruments.push(instrument("x", { ad: 0x33 }), instrument("y", { ad: 0x55 }));
+      while (s.patterns.length < count) s.patterns.push(pattern([[0, C4 + (s.patterns.length % 12), 1]]));
+      s.subtunes[0][0] = s.patterns.map((_, i) => i);
+      if (swap) [s.instruments[2], s.instruments[3]] = [s.instruments[3], s.instruments[2]];
+      return { bytes: Buffer.from(sng(s)), format: "goattracker", name: "a.sng" };
+    };
+    const report = await verifyConversion(make(false), make(true), { env: toolEnv(), require: [{ guarantee: "project" }] });
+    assert.equal(report.guarantees.project.status, status, JSON.stringify(report.guarantees.project.differences));
+  });
+}

@@ -10,7 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { elementNumber, INTRO_ROWS, PROBE_AD, PROBE_ROWS, PROBE_SR } from "./harness.js";
-import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
+import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, notesBeforeInstrument, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
 
 const AUX_POINTER = 0x0ffb;
 
@@ -189,12 +189,22 @@ export function readSf2Project(bytes: Uint8Array): Project {
   const names = tableText.get(tables[instrumentTable]!.id)?.[0] ?? [];
   const instrumentUsed = cells[instrumentTable]!.map((row, n) => referenced.instrument.has(n) || !blankRow(row) || !!names[n]);
 
+  // Every track starts with instrument 0.
+  const firstColumn = new Map<string, "note" | "instrument">();
+  for (const [n, { data }] of sequences.entries()) {
+    const found = data.find((v) => (v >= 0xa0 && v < 0xc0) || (v >= 1 && v <= 0x6f));
+    if (found !== undefined) firstColumn.set(`${n}`, found >= 0xa0 ? "instrument" : "note");
+  }
+  const starts = notesBeforeInstrument(lists.map((list) => {
+    const end = list.findIndex((v) => v >= 0xfe);
+    return [...list.subarray(0, end < 0 ? list.length : end)].filter((v) => v < 0x80).map((v) => `${v}`);
+  }), firstColumn);
+
   // Rows that something points at, so that other blank rows are free space.
   const pointed = tables.map(() => new Set<number>());
   for (const [i, table] of tables.entries()) {
     for (const [n, instrument] of cells[instrumentTable]!.entries()) {
-      // Every track starts with instrument 0, so it is an element even when it is blank.
-      if (!instrumentUsed[n] && n !== 0) continue;
+      if (!instrumentUsed[n] && !(n === 0 && starts)) continue;
       for (const p of instrumentPointers) if (holds(i, instrument, p)) pointed[i]!.add(instrument[p.position]! & p.mask);
     }
     const jump = PROGRAMS[table.name]?.jump;
@@ -228,8 +238,8 @@ export function readSf2Project(bytes: Uint8Array): Project {
           if (program.jump !== undefined && row[0] === 0x7f) row[program.jump] = to(refs, i, cells[i]![r]![program.jump]!);
           rows.push(row);
         }
-        // A program at row 0 also runs without a pointer that names it.
-        project.add(`${nameOf(i)} program ${first}`, "table", rows, { refs: refs.refs, numbered: first === 0 });
+        // A program at row 0 also runs without a pointer that names it; the wave program only for the start instrument.
+        project.add(`${nameOf(i)} program ${first}`, "table", rows, { refs: refs.refs, numbered: first === 0 && (table.name !== "Wave" || starts) });
       }
     } else if (i === init) {
       const tempo = byName("Tempo");
@@ -254,7 +264,7 @@ export function readSf2Project(bytes: Uint8Array): Project {
     }
   }
   for (const [n, row] of cells[instrumentTable]!.entries()) {
-    if (!instrumentUsed[n] && n !== 0) continue;
+    if (!instrumentUsed[n] && !(n === 0 && starts)) continue;
     const refs = refList();
     const value: unknown[] = [...row];
     for (const p of instrumentPointers) {
@@ -264,7 +274,7 @@ export function readSf2Project(bytes: Uint8Array): Project {
       value[p.position] = [row[p.position]! & ~p.mask & 0xff, to(refs, i, pointer)];
     }
     const name = names[n] ?? "";
-    project.add(`instrument ${n}`, "instrument", [...value, name], { refs: refs.refs, root: n === 0, numbered: n === 0 });
+    project.add(`instrument ${n}`, "instrument", [...value, name], { refs: refs.refs, root: n === 0 && starts, numbered: n === 0 && starts });
     if (instrumentUsed[n]) instrumentNames.push({ id: `instrument ${n}`, name });
   }
   for (const [table, layers] of tableText) {

@@ -204,12 +204,14 @@ test("V32: two engines timed by call whose songs end at different calls differ i
   const calls = (n) => [[], NOTE, ...Array(n - 1).fill([])];
   const engine = (n, stopped) => script(calls(n), { timing: "call", environment: { emulator: {}, songStopped: stopped } });
   for (const compare of [compareMusical, compareRegister]) {
-    const short = compare([pair(engine(21, false), engine(3, false))]);
+    const short = compare([pair(engine(21, true), engine(3, true))]);
     assert.equal(short.status, "FAIL");
     const found = short.firstDivergence.kind ? short.firstDivergence : short.firstDivergence.call;
     assert.deepEqual([found.kind, found.call], ["length", 4]);
     assert.equal(compare([pair(engine(21, false), engine(21, true))]).status, "FAIL");
     assert.equal(compare([pair(engine(21, true), engine(21, true))]).status, "PASS");
+    // A loop that is written twice gives more calls of the same music.
+    assert.notEqual(compare([pair(engine(21, false), engine(41, false))]).status, "FAIL");
     // A run cut at the limit says nothing about the length of the song.
     assert.equal(compare([pair(engine(21, false), engine(30, false))], { limitCalls: 10 }).status, "PASS");
   }

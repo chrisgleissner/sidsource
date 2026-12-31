@@ -5,7 +5,8 @@
 
 import { callEntry, callWrites, SID_REGISTERS } from "./execution.js";
 import { decideHorizon } from "./horizon.js";
-import { divergence, inspectPair, isSilent, leadInGate, lengthDifference, setsGate, sidCount, summary, type RunPair } from "./compareRegister.js";
+import { lengthDifference } from "./pairDifference.js";
+import { divergence, inspectPair, isSilent, leadInGate, setsGate, sidCount, summary, type RunPair } from "./compareRegister.js";
 import type {
   Divergence, Execution, Horizon, InconclusiveReason, MusicalOptions, MusicalResult, RestartWindow, SubtunePair,
 } from "./types.js";

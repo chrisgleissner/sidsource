@@ -7,7 +7,7 @@
  */
 
 import { elementNumber, INTRO_ROWS, PROBE_AD, PROBE_ROWS, PROBE_SR } from "./harness.js";
-import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
+import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, notesBeforeInstrument, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
 
 const TABLES = ["wave table", "pulse table", "filter table", "speed table"] as const;
 const REPEAT = 0xd0, TRANSDOWN = 0xe0, TRANSUP = 0xf0, FIRSTNOTE = 0x60, LASTNOTE = 0xbc;
@@ -111,9 +111,9 @@ export function readGoatTrackerProject(bytes: Uint8Array): Project {
   const neutralInstruments: Neutral["instruments"] = [];
   for (const [i, instrument] of instruments.entries()) {
     const { fields, name, wave } = instrument;
-    // Every channel starts with instrument 1, and the envelope of instrument 63 sets the start tempo (`initsong`).
-    const numbered = i === 0 || i === 62;
-    if (old && !numbered && fields.every((v) => v === 0) && wave!.length === 0 && name.every((v) => v === 0)) {
+    // An envelope of instrument 63 other than 0 sets the start tempo (`initsong`).
+    const numbered = i === 62 && fields[0] !== 0;
+    if (old && fields.every((v) => v === 0) && wave!.length === 0 && name.every((v) => v === 0)) {
       continue;
     }
     const refs = refList();
@@ -122,11 +122,15 @@ export function readGoatTrackerProject(bytes: Uint8Array): Project {
       : [fields[0], fields[1], pointer(refs, 0, fields[2]!), pointer(refs, 1, fields[3]!), pointer(refs, 2, fields[4]!),
         ...(second ? [fields[5], fields[6]] : [pointer(refs, 3, fields[5]!), fields[6]]), fields[7], fields[8]];
     project.add(`instrument ${i + 1}`, "instrument", [...value, text(name)], { refs: refs.refs, raw: hex(name), root: numbered, numbered });
-    if (!old || fields.some((v) => v !== 0) || wave!.length || name.some((v) => v !== 0)) neutralInstruments.push({ id: `instrument ${i + 1}`, name: text(name) });
+    neutralInstruments.push({ id: `instrument ${i + 1}`, name: text(name) });
   }
 
   const patternsAt = map.pos;
   const patternCount = map.u8();
+  const firstColumn = new Map<string, "note" | "instrument">();
+  const column = (pattern: string, instrument: number, note: boolean): void => {
+    if (!firstColumn.has(pattern) && (instrument || note)) firstColumn.set(pattern, instrument ? "instrument" : "note");
+  };
   for (let p = 0; p < patternCount; p++) {
     const length = map.u8();
     const width = old ? 3 : 4;
@@ -149,11 +153,13 @@ export function readGoatTrackerProject(bytes: Uint8Array): Project {
       if (old) {
         const instrument = data[at + 1]! >> 3;
         if (note < 0x5e) pitches.push(note);
+        column(`pattern ${p}`, instrument, note < 0x5e);
         rows.push([note, instrument && project.has(`instrument ${instrument}`) ? refs.ref(`instrument ${instrument}`) : instrument, data[at + 1]! & 7, data[at + 2]!]);
         continue;
       }
       const instrument = data[at + 1]!, cmd = data[at + 2]!;
       if (note >= FIRSTNOTE && note <= LASTNOTE) pitches.push(note - FIRSTNOTE);
+      column(`pattern ${p}`, instrument, note >= FIRSTNOTE && note <= LASTNOTE);
       rows.push([note, instrument && project.has(`instrument ${instrument}`) ? refs.ref(`instrument ${instrument}`) : instrument, cmd, parameter(refs, cmd, data[at + 3]!)]);
     }
     if (old && size % width) rows.push([...data.subarray(count * width)]);
@@ -207,9 +213,13 @@ export function readGoatTrackerProject(bytes: Uint8Array): Project {
     return project.channel(subtune + 1, voice + 1, id, order, loop);
   });
 
+  // Every channel starts with instrument 1.
+  if (notesBeforeInstrument(neutralChannels.map((c) => c.order.map((e) => e.pattern)), firstColumn)) project.number("instrument 1");
+
   // A probe copy (V15) holds one subtune, the song's instruments, tables and patterns, and the patterns that play it.
   const probe = (id: string): Uint8Array | undefined => {
-    if (!current) return undefined;
+    // The copy adds three patterns, and from $D0 an order list value is a command.
+    if (!current || patternCount + 3 > REPEAT) return undefined;
     const [kind, number] = elementNumber(id);
     const count = instruments.length;
     const extra: number[] = [];

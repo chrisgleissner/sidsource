@@ -166,6 +166,14 @@ export class ProjectBuilder {
     if (options.pitches) this.pitches.set(id, options.pitches);
   }
 
+  /** The player also selects this element by its number (V16), so playback reaches it. */
+  number(id: string): void {
+    const element = this.elements.get(id);
+    if (!element) return;
+    element.numbered = true;
+    this.roots.push(id);
+  }
+
   has(id: string): boolean {
     return this.elements.has(id);
   }
@@ -186,6 +194,14 @@ export class ProjectBuilder {
     }
     return { format, elements: [...this.elements.values()], neutral, unexplained: map.unexplained(), padding: map.padding(), ...(probe ? { probe } : {}) };
   }
+}
+
+/**
+ * Whether some voice can play a note before its first instrument column, so that the player takes the instrument that it
+ * starts with. `first` names what a pattern holds first: a note without an instrument, or an instrument.
+ */
+export function notesBeforeInstrument(orders: readonly (readonly string[])[], first: ReadonlyMap<string, "note" | "instrument">): boolean {
+  return orders.some((order) => order.map((p) => first.get(p)).find((kind) => kind !== undefined) === "note");
 }
 
 /** Collects the references of one value: `ref()` returns the placeholder. */

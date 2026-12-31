@@ -3,8 +3,9 @@
 
 /** The register comparison (section 5) and the parts of a comparison that the musical one shares. */
 
-import { callEntry, callWrites, DEFAULT_LIMIT_CALLS, SID_REGISTERS } from "./execution.js";
+import { callEntry, callWrites, SID_REGISTERS } from "./execution.js";
 import { decideHorizon } from "./horizon.js";
+import { hardwareMismatch, lengthDifference } from "./pairDifference.js";
 import type {
   CompareNativeOptions, Divergence, DivergenceKind, Execution, Horizon, InconclusiveReason, RegisterLevel, RegisterResult,
   Status, SubtunePair, SubtuneSummary,
@@ -275,33 +276,6 @@ export function isSilent(pair: RunPair, horizon: Horizon): boolean {
     return true;
   };
   return quiet(pair.reference, horizon.calls) && quiet(pair.candidate, horizon.calls + pair.alignment);
-}
-
-/**
- * Why two executions cannot be the same playback, whatever they write (V24). A SID is compared by its number, so another
- * address is found only here.
- */
-export function hardwareMismatch(pair: RunPair): string | undefined {
-  const { reference, candidate } = pair;
-  if (reference.clock !== candidate.clock || reference.cyclesPerCall !== candidate.cyclesPerCall) return "clock or cycles per call differ";
-  // An engine that is not a C64 names chips, not addresses.
-  if (callTimed(pair) || pair.sidAddressesAssumed) return undefined;
-  return reference.sidAddresses.some((address, i) => i < candidate.sidAddresses.length && candidate.sidAddresses[i] !== address)
-    ? "SID addresses differ" : undefined;
-}
-
-/**
- * Two engines without a machine state have no recurrence. When the song of one side stopped, looped or ended at another
- * call than the other, the sides differ in length (V32), which the shorter horizon alone would hide.
- */
-export function lengthDifference(pair: RunPair, limit = DEFAULT_LIMIT_CALLS): Divergence | undefined {
-  const { reference, candidate, alignment } = pair;
-  if (reference.timing !== "call" || candidate.timing !== "call" || reference.failure || candidate.failure) return undefined;
-  const a = reference.calls, b = candidate.calls - alignment;
-  const stopped = (run: Execution) => run.environment.songStopped === true;
-  const shorter = Math.min(a, b);
-  if (shorter >= limit || (a === b && stopped(reference) === stopped(candidate))) return undefined;
-  return divergence(pair, shorter + 1, "length", { reference: undefined, candidate: undefined });
 }
 
 /** Verdict parts that hold for every comparison: subtunes that were not run, clock and environment (V04, V24, V40). */

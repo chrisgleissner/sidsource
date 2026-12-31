@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { deflateSync, inflateSync } from "node:zlib";
 import { elementNumber, INTRO_ROWS, PROBE_AD, PROBE_ROWS, PROBE_SR } from "./harness.js";
-import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
+import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, notesBeforeInstrument, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
 
 const HEADER = 0x10000, TITLE = HEADER + 261, NAMES = TITLE + 160, ORDERS = NAMES + 2048, END = ORDERS + 32 * 3 * 1024;
 const POINTERS = 0xfa0;
@@ -127,9 +127,18 @@ export function readCheeseCutterProject(bytes: Uint8Array): Project {
     }
   }
   const instrumentUsed = instruments.map((i, n) => used.instrument.has(n) || i.fields.some((v) => v !== 0) || i.name.some((v) => v !== 0 && v !== 0x20));
+  // Every voice starts with instrument 0 (`shinst` of player_v4.acme).
+  const firstColumn = new Map<string, "note" | "instrument">();
+  for (const [n, sequence] of sequences.entries()) {
+    for (let row = 0; row < sequence.count; row++) {
+      const [instrument, , note] = sequence.rows.subarray(4 * row, 4 * row + 3);
+      const holds = instrument! >= 0xc0 && instrument! < 0xf0 ? "instrument" : note! % 0x60 >= 3 ? "note" : undefined;
+      if (holds && !firstColumn.has(`${n}`)) firstColumn.set(`${n}`, holds);
+    }
+  }
+  const starts = notesBeforeInstrument(orders.map(({ entries }) => entries.map(([, n]) => `${n}`)), firstColumn);
   for (const [n, { fields }] of instruments.entries()) {
-    // Every voice starts with instrument 0 (`shinst` of player_v4.acme), so it is an element even when it is blank.
-    if (!instrumentUsed[n] && n !== 0) continue;
+    if (!instrumentUsed[n] && !(n === 0 && starts)) continue;
     used.filter.add(fields[4]!);
     used.pulse.add(fields[5]!);
     used.wave.add(fields[7]!);
@@ -162,7 +171,7 @@ export function readCheeseCutterProject(bytes: Uint8Array): Project {
     const refs = refList();
     const rows = [];
     for (let r = first; r <= last; r++) rows.push([wave[r], wave[r] === 0x7f ? to(refs, "wave", wave[256 + r]!) : wave[256 + r]]);
-    project.add(`wave program ${first}`, "table", rows, { refs: refs.refs, numbered: first === 0 });
+    project.add(`wave program ${first}`, "table", rows, { refs: refs.refs, numbered: first === 0 && starts });
   }
   for (const [name, sweep, list] of [["pulse", pulse, pulseList], ["filter", filter, filterList]] as const) {
     for (const [first, last] of list) {
@@ -191,14 +200,14 @@ export function readCheeseCutterProject(bytes: Uint8Array): Project {
 
   const names: Neutral["instruments"] = [];
   for (const [n, { fields, name }] of instruments.entries()) {
-    if (!instrumentUsed[n] && n !== 0) continue;
+    if (!instrumentUsed[n] && !(n === 0 && starts)) continue;
     const refs = refList();
     const value: unknown[] = [...fields];
     if (fields[4]! < 0x40) value[4] = to(refs, "filter", fields[4]!);
     if (fields[5]! < 0x40) value[5] = to(refs, "pulse", fields[5]!);
     value[7] = to(refs, "wave", fields[7]!);
     const label = text(name).replace(/ +$/, "");
-    project.add(`instrument ${n}`, "instrument", [...value, label], { refs: refs.refs, raw: hex(name), root: n === 0, numbered: n === 0 });
+    project.add(`instrument ${n}`, "instrument", [...value, label], { refs: refs.refs, raw: hex(name), root: n === 0 && starts, numbered: n === 0 && starts });
     if (instrumentUsed[n]) names.push({ id: `instrument ${n}`, name: label });
   }
 

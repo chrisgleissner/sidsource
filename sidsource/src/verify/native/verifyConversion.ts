@@ -21,7 +21,8 @@ import type { FurnaceProject, FurnaceSubtune } from "./adapters/furnace.js";
 import { sha256 } from "./adapters/pinnedTool.js";
 import { AUDIO_SAMPLE_RATE, AudioFailure, renderExecution, renderSeconds } from "./audio.js";
 import { compareMusical } from "./compareMusical.js";
-import { compareRegister, hardwareMismatch, REGISTER_LEVELS, type RunPair } from "./compareRegister.js";
+import { compareRegister, REGISTER_LEVELS, type RunPair } from "./compareRegister.js";
+import { hardwareMismatch } from "./pairDifference.js";
 import { captureExecution, CLOCK_HZ, DEFAULT_LIMIT_CALLS, FRAME_CYCLES, MAX_ALIGNMENT } from "./execution.js";
 import { findAdapter, NATIVE_ADAPTERS, type RegisteredAdapter } from "./adapters/registry.js";
 import { compareBinary, compareProject, PROJECT_READERS, type Probe, type ProjectResult } from "./project/compare.js";
@@ -122,10 +123,11 @@ async function probedProject(source: VerifyFile, output: VerifyFile, options: Ve
   const requests: Parameters<Probe>[0][] = [];
   const key = (r: Parameters<Probe>[0]) => `${r.element}\n${r.candidateElement ?? ""}`;
   const project = projectCheck(source, output, (request) => (requests.push(request), "unavailable"));
-  // A probe can only confirm, so it cannot change a FAIL that other elements caused.
-  if (!requests.length || project.status === "FAIL") return project;
+  // A probe can only confirm, so it cannot change a FAIL that other elements caused. Across formats a probe would not
+  // play the element in the context of the song, so none runs (V17).
+  if (!requests.length || project.status === "FAIL" || source.format !== output.format) return project;
   const answers = new Map<string, ProbeAnswer>();
-  for (const request of requests.slice(0, MAX_PROBES)) {
+  for (const request of [...new Map(requests.map((r) => [key(r), r])).values()].slice(0, MAX_PROBES)) {
     await yieldToEvents();
     options.signal?.throwIfAborted();
     if (Date.now() >= deadline) break;
