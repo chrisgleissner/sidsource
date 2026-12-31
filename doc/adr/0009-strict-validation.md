@@ -21,11 +21,11 @@ A misspelled field that is ignored changes the music without a message. The comp
 - A new field has to be added to the parser, the schema and the specification together.
 - A score with a field of a newer version fails in an older release instead of playing differently.
 
-**Not met yet:** some GTUltra imports write a vibrato rate above the allowed range, and some reconstructions stop with an internal error because of an invalid table.
+**Not met yet:** the schema and the parser accept scores that the compiler refuses, for example a table with a pitch above the playable range; the message then names the first note and not the table. Some GTUltra imports write a vibrato rate above the allowed range, and some reconstructions stop with an internal error because of an invalid table.
 
 ## How it is checked
 
-`sidSourceVersion.test.mjs` compares the fields of the schema and the parser. The examples of the specification are checked against both.
+`sidSourceVersion.test.mjs` compares the fields of the schema and the parser at the top level, in a voice and in an instrument. Player options, tables, steps and groove entries are not compared yet. The examples of the specification are checked against both.
 
 ## Links
 

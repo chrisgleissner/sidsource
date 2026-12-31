@@ -22,7 +22,7 @@ The work needs real tunes, trackers and their players. Most of them belong to ot
 - Tests with original players are skipped, with a message, when the tools are missing. One CI job runs them.
 - Results from private tunes cannot be repeated from the repository alone. The method is documented instead.
 
-**Not met yet:** some older documents name analysed tunes.
+**Not met yet:** some documents, help texts, tests and files in `data/reconstruct` name analysed tunes.
 
 ## How it is checked
 

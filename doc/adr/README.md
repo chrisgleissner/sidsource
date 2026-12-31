@@ -20,7 +20,7 @@ The topics go from the core of the product to the work on the project. Start wit
 | No. | Decision | Date | Status |
 | --- | --- | --- | --- |
 | [0005](0005-language-extensions.md) | The language is extended only as a last resort. | 2026-12-31 | Accepted |
-| [0006](0006-no-register-lists.md) | The language describes music and has no list of register writes. | 2026-12-31 | Proposed |
+| [0006](0006-no-register-lists.md) | A song is written as music, not as a list of register writes. | 2026-12-31 | Proposed |
 | [0007](0007-existing-scores.md) | Existing scores keep their output. | 2026-12-31 | Accepted |
 | [0008](0008-language-versions.md) | Every score names its language version; a new version only adds. | 2026-12-31 | Proposed |
 | [0009](0009-strict-validation.md) | An invalid score is refused with its place; nothing is guessed. | 2026-12-31 | Proposed |

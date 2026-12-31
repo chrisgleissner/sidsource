@@ -30,7 +30,9 @@ Widening an existing field is preferred to adding a new one.
 
 ## How it is checked
 
-`sidsource/test/repo/languageDecisions.test.mjs` compares the schema with [language-fields.json](language-fields.json). A new field or value fails the test until it is assigned to an accepted record that links to a complete spec.
+`sidsource/test/repo/languageDecisions.test.mjs` compares the schema with [language-fields.json](language-fields.json). The file also holds a hash of the whole schema. Every change of the schema fails the test until the file names the accepted record behind it; the record has to link to a complete spec. A change of descriptions only is entered as wording.
+
+The test cannot see a parser that accepts more than the schema, a changed sentence in the specification, or a player that plays the same text differently. The review checks these.
 
 ## Links
 

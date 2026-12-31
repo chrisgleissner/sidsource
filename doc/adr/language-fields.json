@@ -1,6 +1,8 @@
 {
   "baseline": {
     "language": "1.8",
+    "schema": "9f17305f117403fce78477701fa6a72529c7a413c1199a089dd9825469d78efa",
+    "structure": "4535360ea8f534532e5b6facffab9e1c0b3541aa831b7e3e1f70f07cc57392f1",
     "fields": [
       "$defs.bend.frames",
       "$defs.bend.to",
@@ -722,5 +724,6 @@
       "voices.waveform=triangle"
     ]
   },
-  "extensions": {}
+  "extensions": {},
+  "changes": []
 }

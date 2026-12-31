@@ -5,3 +5,16 @@
 @doc/adr/0003-fidelity.md
 @doc/adr/0004-readable-text.md
 @doc/adr/0005-language-extensions.md
+@doc/adr/0006-no-register-lists.md
+@doc/adr/0007-existing-scores.md
+@doc/adr/0008-language-versions.md
+@doc/adr/0009-strict-validation.md
+@doc/adr/0010-generated-player.md
+@doc/adr/0011-format-registry.md
+@doc/adr/0012-independent-evidence.md
+@doc/adr/0013-deterministic-output.md
+@doc/adr/0014-local-operation.md
+@doc/adr/0015-command-line-contract.md
+@doc/adr/0016-neutral-review.md
+@doc/adr/0017-third-party-material.md
+@doc/adr/0018-licence-of-the-output.md

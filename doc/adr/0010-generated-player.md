@@ -15,7 +15,7 @@ Memory and time of the C64 are limited. A player with every feature costs each s
 - The compiler generates the 6502 player together with the song data. The output runs without other files.
 - PRG, SID and game builds use the same player code generator.
 - A feature adds player code only when a score uses it. A score that does not use it keeps its bytes.
-- The compiler checks that every call fits into its time. A score that does not fit is refused, unless it asks for a faster CPU with `cpu: turbo`.
+- The compiler checks the time of the calls. A score whose calls do not fit on average is refused, unless it asks for a faster CPU with `cpu: turbo`. When only single calls are too long, the compiler accepts the score with a warning that these calls start late.
 
 ## Consequences
 
@@ -24,7 +24,7 @@ Memory and time of the C64 are limited. A player with every feature costs each s
 
 ## How it is checked
 
-Tests compile scores with and without an unused feature and compare the bytes, for example `sidsource14Effects.test.mjs` and `sidsource15Start.test.mjs`.
+`sidSourceExampleHashes.test.mjs` compares the compiled examples with stored hashes, so a new feature that changes scores without it is noticed. Single features have their own tests, for example `sidsource14Effects.test.mjs`.
 
 ## Links
 

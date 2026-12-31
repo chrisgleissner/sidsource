@@ -12,7 +12,7 @@ An importer and an exporter that share a mistake agree with each other. A compar
 
 ## Decision
 
-- A conversion is checked by running both files in the original players of their formats. The checking code does not use SIDSource's importers or exporters.
+- A conversion is checked by running both files in the original players of their formats. The code of these checks (`musical`, `register`, `audio`) does not use SIDSource's importers or exporters. Only `binary` uses them, because it converts the output back and compares it with the source file.
 - `PASS` means that the comparison ran, covered the stated length and found no difference. `FAIL` has a counterexample. Everything else is `INCONCLUSIVE` with a reason.
 - One guarantee is never derived from another. An estimate of what a listener hears is never called identical or lossless.
 - Limits are part of the result.

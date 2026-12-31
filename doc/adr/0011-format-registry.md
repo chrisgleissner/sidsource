@@ -21,7 +21,7 @@ SIDSource reads and writes many formats. Special cases for single formats in the
 - A new format appears in `convert`, `info` and `formats` through its entry.
 - The other commands should accept the same formats.
 
-**Not met yet:** several commands, such as `validate`, `render` and `analyze`, do not accept tracker files and give no clear message. `export` still has code for single formats, and `convert` has a special case for MIDI and MusicXML.
+**Not met yet:** several commands, such as `validate`, `render` and `analyze`, do not accept tracker files and give no clear message. `export` still has code for single formats, and `convert` has special cases for MIDI, MusicXML, SID, SIDSource and WAV and a list of tracker pairs that bypass the text.
 
 ## How it is checked
 

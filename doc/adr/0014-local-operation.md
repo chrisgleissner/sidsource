@@ -12,7 +12,8 @@ A score that loads parts from the network can change its meaning or stop compili
 
 ## Decision
 
-- Compiling, converting and playing need only Node.js and the npm dependencies. There is no native add-on.
+- Compiling, converting, rendering to a file and `live`, which plays in the browser, need only Node.js and the npm dependencies. There is no native add-on.
+- `play` and `watch` hand the sound to an audio program of the system.
 - A score imports libraries from local files, never from a URL. An import can state a version range and a SHA-256.
 - The network is used only to reach an Ultimate device that the user names. The live player listens only on the local machine.
 - Other programs, such as an emulator or a tracker's own player, are optional and add checks or outputs.
@@ -24,7 +25,7 @@ A score that loads parts from the network can change its meaning or stop compili
 
 ## How it is checked
 
-`imports.test.mjs` checks that the entry points of the command line and the operations behind them use no network module. The code that reaches an Ultimate device and the live player are separate files. `sidsource14Libs.test.mjs` compiles a bundle offline.
+`imports.test.mjs` checks that the entry points of the command line and the operations behind them use no network module. Other modules are not covered by this test. `sidsource14Libs.test.mjs` compiles a bundle offline.
 
 ## Links
 
