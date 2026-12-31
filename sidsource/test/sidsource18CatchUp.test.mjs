@@ -44,3 +44,15 @@ for (const start of [false, true]) test(`a song ${start ? "with start-up writes 
   const late = times.at(-1) - times[0] - (times.length - 1) * (60 / 180 / 4);
   assert.ok(Math.abs(late) < 0.004, `${(late * 1000).toFixed(1)} ms late after ${times.length} notes`);
 });
+
+test("the warning of a player that catches up reports its late calls", () => {
+  const { summary } = compileSidSourceBytes(parseSidSource(score(200.5, false).replace("cpu: turbo\n", "")), { format: "sid", loop: true });
+  const warning = summary.warnings.find((text) => text.includes("was measured"));
+  // PAL: 985248 / 200.5 = 4914 cycles between two calls.
+  const [, worst] = warning.match(/measured at (\d+) cycles in its worst call, longer than the 4914 cycles between two calls/);
+  const [, late, calls, delay] = warning.match(/(\d+) of (\d+) measured calls start late, by up to (\d+) cycles/);
+  assert.ok(Number(worst) > 4914 && Number(late) > 0 && Number(late) < Number(calls), warning);
+  // At least the call behind the worst one starts late by what that one takes too long.
+  assert.ok(Number(delay) >= Number(worst) - 4914, warning);
+  assert.doesNotMatch(warning, /and fits/);
+});

@@ -4,6 +4,19 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- `player.raster_line` runs the assembled player in the bundled emulator and rejects a score when the last SID write of a call comes after the border. It was accepted before with `regate` gaps that add up under a descending `write_order`, with waits, page crossings or the last call of a song that plays once. The error names the field that costs the time.
+- A score with `tracks` follows `player.raster_line`, `write_gap`, `write_order`, `gate_last` and `fast_irq`. It ignored them.
+- The parts of a cut oscillator recording (`start_ms`, `end_ms`, `slice`) keep the zero level of the whole recording, so `segments` join without a step.
+- Oscillator `segments` no longer fade to rest between two segments or at the loop of a chain.
+- A second `init` of a play-once score with `short_step` no longer leaves the screen blanked.
+- The warning for a player accepted by measurement reports the worst call, the late calls and the longest delay.
+- SID export refuses `player.fast_irq`, which had no effect in a SID file.
+- `player.gate_first: true` with `soft_start` (the default) no longer fails with an internal error.
+- `samples.method: oscillator` works at 2000 to 3500 Hz; these rates failed in the assembler.
+- A game build follows `player.steady_writes` and `player.gate_first`. It ignored them, and `steady_writes` with `regate` failed in the assembler.
+
 ### Added
 
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
