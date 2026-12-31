@@ -1,6 +1,8 @@
-# 0006. Existing scores keep their output
+# 0007. Existing scores keep their output
 
 Date: 2026-12-31
+
+Topic: Language
 
 Status: Accepted
 

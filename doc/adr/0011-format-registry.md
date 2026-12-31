@@ -1,6 +1,8 @@
-# 0015. Every format is one entry in a registry
+# 0011. Every format is one entry in a registry
 
 Date: 2026-12-31
+
+Topic: Conversion
 
 Status: Proposed
 

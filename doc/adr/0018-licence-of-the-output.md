@@ -1,6 +1,8 @@
-# 0017. Composers own what they compile
+# 0018. Composers own what they compile
 
 Date: 2026-12-31
+
+Topic: Project
 
 Status: Proposed
 
@@ -25,4 +27,4 @@ The licence of a dependency or of copied code is checked in the review and liste
 
 ## Links
 
-[Licensing notes](../../sidsource/doc/licensing.md), [ADR-0016](0016-third-party-material.md)
+[Licensing notes](../../sidsource/doc/licensing.md), [ADR-0017](0017-third-party-material.md)

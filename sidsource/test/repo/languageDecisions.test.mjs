@@ -48,16 +48,24 @@ test("a record that is not about an extension does not cover a field", () => {
   assert.ok(found.some((line) => line.includes("links to no spec")), found.join("\n"));
 });
 
-test("the overview lists every record with its status", () => {
+test("the overview lists every record with its status, under its topic", () => {
   const overview = text("README.md");
   for (const name of records) {
     const row = overview.split("\n").find((line) => line.includes(`(${name})`));
     assert.ok(row, `${name} is missing in the overview`);
     assert.ok(row.includes(`| ${status(name).split(/[,.]/)[0]} |`), `${name}: the status in the overview differs`);
+    const heading = overview.slice(0, overview.indexOf(row)).match(/^### .+$/gm)?.at(-1);
+    const topic = /^Topic: (.+)$/m.exec(text(name))?.[1];
+    assert.equal(heading, `### ${topic}`, `${name}: the topic in the overview differs`);
   }
 });
 
 test("every record has the sections of a record, and the spec template those of an extension", () => {
   for (const name of records) for (const heading of RECORD) assert.ok(headings(name).includes(heading), `${name} has no section "${heading}"`);
   for (const heading of EXTENSION) assert.ok(headings("../specs/_TEMPLATE.md").includes(heading), heading);
+});
+
+test("the numbers of the records run from 0001 without a gap or a repeat", () => {
+  assert.deepEqual(records.map((name) => name.slice(0, 4)), records.map((_, index) => String(index + 1).padStart(4, "0")));
+  for (const name of records) assert.ok(text(name).startsWith(`# ${name.slice(0, 4)}. `), `${name}: the title has another number`);
 });

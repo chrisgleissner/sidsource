@@ -2,6 +2,8 @@
 
 Date: 2026-12-31
 
+Topic: Product
+
 Status: Accepted
 
 ## Context

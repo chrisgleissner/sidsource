@@ -1,6 +1,8 @@
-# 0012. The same input gives the same output
+# 0013. The same input gives the same output
 
 Date: 2026-12-31
+
+Topic: Tools
 
 Status: Proposed
 

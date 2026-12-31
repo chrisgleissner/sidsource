@@ -2,6 +2,8 @@
 
 Date: 2026-12-31
 
+Topic: Language
+
 Status: Proposed
 
 ## Context
@@ -26,4 +28,4 @@ A score may be compiled years after it was written, with a newer release. Withou
 
 ## Links
 
-[Versions and compatibility](../../sidsource/data/sound/sidsource.md#versions-and-compatibility), [releases](../development.md#releases), [ADR-0006](0006-existing-scores.md)
+[Versions and compatibility](../../sidsource/data/sound/sidsource.md#versions-and-compatibility), [releases](../development.md#releases), [ADR-0007](0007-existing-scores.md)

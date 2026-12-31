@@ -1,6 +1,8 @@
-# 0018. Commands can be used in scripts
+# 0015. Commands can be used in scripts
 
 Date: 2026-12-31
+
+Topic: Tools
 
 Status: Proposed
 

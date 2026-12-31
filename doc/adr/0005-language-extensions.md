@@ -2,6 +2,8 @@
 
 Date: 2026-12-31
 
+Topic: Language
+
 Status: Accepted
 
 ## Context
@@ -17,7 +19,7 @@ A field or a value is added only when the current language cannot match existing
 - has a proven benefit, measured with a prototype;
 - is general and does not belong to one tracker ([0001](0001-common-language.md));
 - is as clear as the rest of the language: a musical word instead of raw numbers, with a unit and a range that the validator checks;
-- keeps the output of existing scores ([0006](0006-existing-scores.md)).
+- keeps the output of existing scores ([0007](0007-existing-scores.md)).
 
 Widening an existing field is preferred to adding a new one.
 
@@ -32,4 +34,4 @@ Widening an existing field is preferred to adding a new one.
 
 ## Links
 
-[Spec template](../specs/_TEMPLATE.md), [language-fields.json](language-fields.json), [design rationale](../../sidsource/doc/design/language-rationale.md), [ADR-0006](0006-existing-scores.md)
+[Spec template](../specs/_TEMPLATE.md), [language-fields.json](language-fields.json), [design rationale](../../sidsource/doc/design/language-rationale.md), [ADR-0007](0007-existing-scores.md)

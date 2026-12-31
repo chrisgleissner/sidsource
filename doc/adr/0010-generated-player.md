@@ -1,6 +1,8 @@
-# 0011. The compiler generates one player with only the parts a score uses
+# 0010. The compiler generates one player with only the parts a score uses
 
 Date: 2026-12-31
+
+Topic: Player
 
 Status: Proposed
 
@@ -26,4 +28,4 @@ Tests compile scores with and without an unused feature and compare the bytes, f
 
 ## Links
 
-[CPU budget](../../sidsource/data/sound/sidsource.md#cpu-budget), [game builds](../../sidsource/doc/game.md), [ADR-0006](0006-existing-scores.md)
+[CPU budget](../../sidsource/data/sound/sidsource.md#cpu-budget), [game builds](../../sidsource/doc/game.md), [ADR-0007](0007-existing-scores.md)

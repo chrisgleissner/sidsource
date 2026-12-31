@@ -1,6 +1,8 @@
-# 0016. No third-party music or player is shipped without permission
+# 0017. No third-party music or player is shipped without permission
 
 Date: 2026-12-31
+
+Topic: Project
 
 Status: Proposed
 

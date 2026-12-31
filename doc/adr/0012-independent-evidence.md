@@ -1,6 +1,8 @@
-# 0014. A check passes only with independent evidence
+# 0012. A check passes only with independent evidence
 
 Date: 2026-12-31
+
+Topic: Conversion
 
 Status: Proposed
 
@@ -26,4 +28,4 @@ The tests of the verifier change converted files on purpose and expect a failure
 
 ## Links
 
-[Conversion guarantees](../../sidsource/doc/conversion-guarantees.md) V01 to V08 and V51 to V53, [ADR-0003](0003-fidelity.md), [ADR-0007](0007-neutral-review.md)
+[Conversion guarantees](../../sidsource/doc/conversion-guarantees.md) V01 to V08 and V51 to V53, [ADR-0003](0003-fidelity.md), [ADR-0016](0016-neutral-review.md)

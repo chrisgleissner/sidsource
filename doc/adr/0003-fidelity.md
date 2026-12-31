@@ -2,6 +2,8 @@
 
 Date: 2026-12-31
 
+Topic: Product
+
 Status: Accepted
 
 ## Context
@@ -30,4 +32,4 @@ Real songs of each supported tracker are measured, including songs that the auth
 
 ## Links
 
-[Conversion guarantees](../../sidsource/doc/conversion-guarantees.md), [ADR-0004](0004-readable-text.md), [ADR-0007](0007-neutral-review.md)
+[Conversion guarantees](../../sidsource/doc/conversion-guarantees.md), [ADR-0004](0004-readable-text.md), [ADR-0016](0016-neutral-review.md)

@@ -1,6 +1,8 @@
-# 0013. SIDSource works offline and without other programs
+# 0014. SIDSource works offline and without other programs
 
 Date: 2026-12-31
+
+Topic: Tools
 
 Status: Proposed
 
@@ -26,4 +28,4 @@ A score that loads parts from the network can change its meaning or stop compili
 
 ## Links
 
-[Asset libraries](../../sidsource/data/sound/sidsource.md#asset-libraries), [live design](../../sidsource/doc/design/live.md), [ADR-0014](0014-independent-evidence.md)
+[Asset libraries](../../sidsource/data/sound/sidsource.md#asset-libraries), [live design](../../sidsource/doc/design/live.md), [ADR-0012](0012-independent-evidence.md)

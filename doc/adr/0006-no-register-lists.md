@@ -1,6 +1,8 @@
-# 0010. The language has no list of register writes
+# 0006. The language has no list of register writes
 
 Date: 2026-12-31
+
+Topic: Language
 
 Status: Proposed
 
