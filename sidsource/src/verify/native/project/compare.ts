@@ -150,6 +150,7 @@ function sameFormat(a: Project, b: Project, probe: (element: string, candidateEl
 
   // Playback reaches both projects from the elements with a fixed place; references pair the rest.
   for (const e of a.elements) {
+    if (e.numbered) pair(e.id, e.id);
     if (e.reachable && !e.refs.length && targets.has(e.id) && (e.kind === "text" || e.kind === "setting" || e.kind === "version" || e.kind === "subtunes" || e.kind === "sids" || e.kind === "tempo" || e.kind === "driver")) pair(e.id, e.id);
     if (e.kind === "orderlist" || (e.kind === "tempo" && e.refs.length)) pair(e.id, e.id);
   }
@@ -158,18 +159,19 @@ function sameFormat(a: Project, b: Project, probe: (element: string, candidateEl
   const sourceSignature = signatures(a), targetSignature = signatures(b);
   const free = new Map<string, Element[]>();
   for (const e of b.elements) {
+    if (e.numbered) continue;
     const key = targetSignature(e);
     if (!free.has(key)) free.set(key, []);
     free.get(key)!.push(e);
   }
   const passes: ((e: Element) => string | undefined)[] = [
-    (e) => { const t = targets.get(e.id); return t && !owners.has(t.id) && targetSignature(t) === sourceSignature(e) ? t.id : undefined; },
+    (e) => { const t = targets.get(e.id); return t && !t.numbered && !owners.has(t.id) && targetSignature(t) === sourceSignature(e) ? t.id : undefined; },
     (e) => free.get(sourceSignature(e))?.find((t) => !owners.has(t.id))?.id,
-    (e) => (targets.has(e.id) && !owners.has(e.id) ? e.id : undefined),
+    (e) => (targets.has(e.id) && !targets.get(e.id)!.numbered && !owners.has(e.id) ? e.id : undefined),
   ];
   for (const pass of passes) {
     for (const e of a.elements) {
-      if (partners.has(e.id)) continue;
+      if (partners.has(e.id) || e.numbered) continue;
       const found = pass(e);
       if (found === undefined) continue;
       pair(e.id, found);
@@ -182,7 +184,8 @@ function sameFormat(a: Project, b: Project, probe: (element: string, candidateEl
     const first = found[0];
     if (first === undefined) return { element: e.id, classification: "UNSUPPORTED" };
     const result = (classification: Classification): ElementResult => ({ element: e.id, classification, candidate: found.join(", ") });
-    if (found.some((id) => valueKey(targets.get(id)!) !== valueKey(e))) {
+    // The player selects it by number, so another number is another meaning.
+    if ((e.numbered && (found.length > 1 || first !== e.id)) || found.some((id) => valueKey(targets.get(id)!) !== valueKey(e))) {
       return result(e.kind === "version" ? "UNKNOWN" : "APPROXIMATE");
     }
     // A shared element that became copies, or two elements that became one.
@@ -192,7 +195,8 @@ function sameFormat(a: Project, b: Project, probe: (element: string, candidateEl
     if (same) return result("EXACT");
     return result(e.reachable ? "EQUIVALENT" : probe(e.id, first));
   });
-  const added = b.elements.filter((e) => !owners.has(e.id)).map((e): Difference => ({ element: e.id, classification: "added", reachable: e.reachable }));
+  const added = b.elements.filter((e) => !owners.has(e.id) || (e.numbered && !owners.get(e.id)!.has(e.id)))
+    .map((e): Difference => ({ element: e.id, classification: "added", reachable: e.reachable }));
   return { results, added };
 }
 

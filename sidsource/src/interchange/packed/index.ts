@@ -3,12 +3,12 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // Registry of the packed tunes that can be decoded into their editor's song. `convert`, `import` and `info` use it.
 
-import { parseSidFile } from "../../sidFile.js";
+import { parseSidFile, songSpeed } from "../../sidFile.js";
 import { GOATTRACKER_PACKED } from "./goattracker.js";
 import { SIDWIZARD_PACKED } from "./sidwizard.js";
-import { PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedSong } from "./types.js";
+import { cpuBudget, PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedSong } from "./types.js";
 
-export { PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedNote, type PackedSong } from "./types.js";
+export { PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedNote, type PackedSettings, type PackedSong } from "./types.js";
 
 const PACKED_FORMATS: readonly PackedFormat<never>[] = [GOATTRACKER_PACKED, SIDWIZARD_PACKED] as unknown as PackedFormat<never>[];
 
@@ -22,6 +22,7 @@ export function packedImage(bytes: Uint8Array, kind: "sid" | "prg"): PackedImage
       init: file.initAddress || file.loadAddress, play: file.playAddress, songs: file.songs, startSong: file.startSong, speed: file.speed,
       name: file.name, author: file.author, released: file.released, clock: file.clock, model: file.sidModels[0],
       textBytes: [bytes.slice(0x16, 0x36), bytes.slice(0x36, 0x56), bytes.slice(0x56, 0x76)],
+      cia: Array.from({ length: Math.min(256, file.songs) }, (_, song) => songSpeed(file, song + 1) === "CIA"),
     },
   };
 }
@@ -32,10 +33,10 @@ export interface Recognised {
 }
 
 /** The format whose player the image holds. */
-export function recognisePacked(image: PackedImage): Recognised | undefined {
+export function recognisePacked(image: PackedImage, budget = cpuBudget()): Recognised | undefined {
   for (const format of PACKED_FORMATS) {
-    const match = format.recognise(image);
-    if (match !== undefined) return { format, decode: (options = {}) => format.decode(image, match, options) };
+    const match = format.recognise(image, budget);
+    if (match !== undefined) return { format, decode: (options = {}) => format.decode(image, match, options, budget) };
   }
   return undefined;
 }
@@ -46,10 +47,13 @@ export type PackedAttempt = { ok: true; format: PackedFormat<never>; song: Packe
 export function decodePacked(bytes: Uint8Array, kind: "sid" | "prg", options: DecodeOptions = {}): PackedAttempt {
   const image = packedImage(bytes, kind);
   if (!image) return { ok: false, recognised: false, reason: "the file is too short" };
-  const found = recognisePacked(image);
-  if (!found) return { ok: false, recognised: false, reason: "no packed tune of a supported editor was found" };
-  try { return { ok: true, format: found.format, song: found.decode(options) }; } catch (error) {
+  let found: Recognised | undefined;
+  try {
+    found = recognisePacked(image);
+    if (!found) return { ok: false, recognised: false, reason: "no packed tune of a supported editor was found" };
+    return { ok: true, format: found.format, song: found.decode(options) };
+  } catch (error) {
     if (!(error instanceof PackedError)) throw error;
-    return { ok: false, recognised: true, reason: error.message };
+    return { ok: false, recognised: found !== undefined, reason: error.message };
   }
 }

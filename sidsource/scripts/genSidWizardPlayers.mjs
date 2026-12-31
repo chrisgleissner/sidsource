@@ -25,7 +25,11 @@ const PINS = {
   "1.9": "9761d35f1a09291150353b126e4248ae3de723bc974e91ce283965c994cf1f95",
 };
 /** Bytes of a player that differ in releases without published source, found by comparing tunes: offset and value. */
-const RELEASE_PATCHES = [];
+// The version digit of the player's text is one of them.
+const RELEASE_PATCHES = [
+  ...[[0, 2621, 10], [1, 2444, 10], [3, 2739, 10], [5, 2192, 7]].map(([type, at, value]) => ({ from: "1.8", version: "1.9", sids: 1, type, bytes: [[31, 0x39], [at, value]] })),
+  { from: "1.6", version: "1.5", sids: 1, type: 0, bytes: [[28, 0x35], [762, 45]] },
+];
 
 
 /** 64tass before 1.55 accepted unquoted encoding names; releases up to 1.8 use them. */

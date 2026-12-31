@@ -105,6 +105,7 @@ The public API is not final. Names may change before 1.0.
 - [Conversion](doc/interchange.md): MIDI, MusicXML and tracker formats.
 - [Analysis](doc/analysis.md) and [preservation bundles](doc/preservation.md).
 - [HVSC tools](doc/hvsc.md): SID headers, song lengths and STIL.
+- [Players in HVSC](doc/hvsc-players.md): which editors made the songs, in percent.
 - [Ultimate Audio sampler](doc/ultimate-sampler.md) and [performance](doc/performance.md).
 
 ## Limits

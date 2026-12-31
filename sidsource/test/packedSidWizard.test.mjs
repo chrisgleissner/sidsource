@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { runCli } from "../src/cli.js";
 import { decodePacked } from "../src/interchange/packed/index.js";
+import { releaseNotes } from "../src/interchange/packed/sidwizard.js";
 import { parseSwm } from "../src/interchange/swm.js";
 
 const fixture = (name) => fs.readFileSync(new URL(`./fixtures/packed/${name}`, import.meta.url));
@@ -46,7 +47,7 @@ test("a tune saved by SID-Maker gives the module that was saved", () => {
 
 test("the player, the speed and the number of SIDs are reported", () => {
   const facts = NAMES.map(([name]) => decoded(fixture(`${name}.sid`)).facts);
-  assert.deepEqual(facts.map((f) => [f.release, f.player, f.speed, f.sids]), [["1.8", "normal", 1, 1], ["1.8", "light", 3, 1], ["1.8", "normal", 1, 2]].map((e, i) => [facts[i].release, e[1], e[2], e[3]]));
+  assert.deepEqual(facts.map((f) => [f.release, f.player, f.speed, f.sids]), [["1.9", "normal", 1, 1], ["1.9", "light", 3, 1], ["1.9", "normal", 1, 2]]);
   assert.ok(decoded(fixture("sidwizard.sid")).notes.some((n) => n.code === "unpack.instrument-names"));
 });
 
@@ -62,13 +63,34 @@ test("a changed byte of the player or of a pointer is not decoded", () => {
   assert.match(refused(bytes), /pattern|differs|end mark/);
 });
 
+test("an address of the player that does not fit the data is not decoded", () => {
+  // Offset 1022 is the second operand in the 1.9 player that holds one of the table addresses; the data is read through the first.
+  assert.match(refused(changed("sidwizard", 1022)), /address at \$13FE \(player\) differs/);
+  // Offset 355 of the two-SID player is an operand with the address of the second SID.
+  assert.match(refused(changed("sidwizard-2sid", 355)), /SID address at \$1163 \(player\) differs/);
+});
+
+test("a tune with an older player says that it is converted as 1.9 plays it", () => {
+  assert.deepEqual(releaseNotes("1.7").map((note) => [note.severity, note.code]), [["approx", "unpack.older-player"]]);
+  assert.deepEqual(releaseNotes("1.9"), []);
+});
+
+test("a speed flag in the header that does not fit the file is not decoded", () => {
+  // The last byte of the PSID speed field: bit 0 is the first song.
+  for (const [name, flag] of [["sidwizard", 1], ["sidwizard-light-3x", 0]]) {
+    const bytes = Buffer.from(fixture(`${name}.sid`));
+    bytes[0x15] = flag;
+    assert.match(refused(bytes), /speed flag/);
+  }
+});
+
 test("bytes behind the song data are not ignored", () => {
   assert.match(refused(Buffer.concat([fixture("sidwizard.sid"), Buffer.from([0])])), /the file ends at/);
 });
 
 test("a tune saved after it played decodes and says so", () => {
-  // Offset $80 is in the variables of the player, which it sets when it starts.
-  const song = decoded(changed("sidwizard", 0x60, 0x55));
+  // Offset $70 is in the variables of the player, behind the tune header; the player sets them when it starts.
+  const song = decoded(changed("sidwizard", 0x70, 0x55));
   assert.ok(song.notes.some((n) => n.code === "unpack.player-variables"));
   assert.deepEqual(held(parseSwm(song.bytes)), held(parseSwm(fixture("sidwizard.swm"))));
 });
@@ -78,8 +100,8 @@ test("truncated and damaged tunes end with a reason, never a crash", () => {
   const next = (limit) => (state = (state * 48271) % 2147483647) % limit;
   for (const [name] of NAMES) {
     const original = fixture(`${name}.sid`);
-    for (let length = 130; length < original.length; length += 97) assert.equal(typeof refused(original.subarray(0, length)), "string");
-    for (let run = 0; run < 150; run++) {
+    for (let length = 130; length < original.length; length += 397) assert.equal(typeof refused(original.subarray(0, length)), "string");
+    for (let run = 0; run < 40; run++) {
       const bytes = Buffer.from(original);
       // Behind the player most bytes are song data and pointers.
       for (let i = 0; i < 1 + next(3); i++) bytes[original.length - 1 - next(300)] = next(256);

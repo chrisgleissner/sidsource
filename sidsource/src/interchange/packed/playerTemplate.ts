@@ -196,8 +196,11 @@ export interface PlayerMatch {
   end: number;
   /** Build options, parameters and label addresses. */
   symbols: ReadonlyMap<string, number>;
-  /** Bytes of the channel variables that differ from the source (a ripped image keeps the state of a played tune). */
-  dirtyVariables: number;
+  /**
+   * Channel variables and self-modified operands that differ from the source, with the source's value: a ripped image
+   * keeps the state of a played tune. Whether that changes what is played is for the caller to check.
+   */
+  dirtyVariables: ReadonlyArray<{ address: number; value: number }>;
 }
 
 class Matcher {
@@ -206,7 +209,7 @@ class Matcher {
   private readonly defined = new Set<string>();
   private readonly pending: Array<{ expr: Expr; value: number; low: boolean }> = [];
   private readonly trail: Array<() => void> = [];
-  private dirty = 0;
+  private readonly dirty: Array<{ address: number; value: number }> = [];
   private variables = false;
   private author = false;
   steps = 0;
@@ -362,7 +365,7 @@ class Matcher {
         const mark = this.trail.length;
         const freq = this.values.get("mt_freqtbllo");
         if ((freq === undefined ? this.unify({ op: "sym", name: "mt_freqtbllo" }, pc) : freq === pc) && this.settle()
-          && this.accept({ start: this.start, end: pc, symbols: new Map(this.values), dirtyVariables: this.dirty })) return true;
+          && this.accept({ start: this.start, end: pc, symbols: new Map(this.values), dirtyVariables: [...this.dirty] })) return true;
         this.undo(mark);
         return false;
       }
@@ -372,11 +375,12 @@ class Matcher {
         const name = this.unknown(node.condition);
         if (name === undefined) return false;
         for (const candidate of BOOLEAN_DOMAINS[name] ?? DEFAULT_DOMAIN) {
-          const mark = this.trail.length, { dirty, variables, author } = this;
+          const mark = this.trail.length, dirty = this.dirty.length, { variables, author } = this;
           this.bind(name, candidate);
           if (this.run(index, pc)) return true;
           this.undo(mark);
-          Object.assign(this, { dirty, variables, author });
+          this.dirty.length = dirty;
+          Object.assign(this, { variables, author });
           if (this.steps > STEP_LIMIT) return false;
         }
         return false;
@@ -398,7 +402,7 @@ class Matcher {
         for (const [i, expr] of node.values.entries()) {
           const byte = memory[pc + i]!;
           if (this.author) continue; // the packer writes the author's name here
-          if (this.variables) { if (expr.op === "num" && expr.value !== byte) this.dirty++; continue; }
+          if (this.variables) { if (expr.op === "num" && expr.value !== byte) this.dirty.push({ address: pc + i, value: expr.value }); continue; }
           if (!this.unify(expr, byte, true)) return false;
         }
         pc += node.values.length;
@@ -408,7 +412,7 @@ class Matcher {
         const encoding = pc < this.end ? opcodes(node.mnemonic, node.operand).get(memory[pc]!) : undefined;
         if (!encoding || pc + encoding.size > this.end) return false;
         if (node.modified && node.expr?.op === "num") {
-          if (memory[pc + 1] !== node.expr.value) this.dirty++;
+          if (memory[pc + 1] !== node.expr.value) this.dirty.push({ address: pc + 1, value: node.expr.value });
         } else if (node.expr) {
           const value = encoding.relative ? (pc + 2 + ((memory[pc + 1]! << 24) >> 24)) & 0xffff : encoding.size === 2 ? memory[pc + 1]! : memory[pc + 1]! | (memory[pc + 2]! << 8);
           if (!this.unify(node.expr, value)) return false;

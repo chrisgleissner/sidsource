@@ -24,6 +24,7 @@ function memoryOf(image: PackedImage): { memory: Uint8Array; end: number } {
 
 /** The player starts the file, or follows the code that sets the timer of a multispeed tune; both fit in one page. */
 function recognise(image: PackedImage): SwPlayerMatch | undefined {
+  // Bounded work without a budget: nothing is emulated, and at most one page boundary is compared with each known player.
   const { memory, end } = memoryOf(image);
   for (let start = (image.load + 0xff) & 0xff00; start < Math.min(end, image.load + 0x100); start += 0x100) {
     const match = matchSidWizardPlayer(memory, start, end);
@@ -110,6 +111,16 @@ function rebuildDifference(memory: Uint8Array, end: number, start: number, playe
   return undefined;
 }
 
+/** The register values of the player's note table, and the note that its first one is (C-0 is 0). */
+function pitchesOf(memory: Uint8Array, start: number, player: SwPlayer): { first: number; values: number[] } {
+  const values = Array.from({ length: 95 }, (_, i) => memory[start + player.freqLow + i]! | (memory[start + player.freqHigh + i]! << 8));
+  // 278 is C-0 of a PAL machine at A-4 = 440 Hz.
+  return { first: Math.max(0, Math.round(12 * Math.log2(values[0]! / 278))), values };
+}
+
+/** The module is read as SID-Wizard 1.8 and 1.9 play it, which older players do not in every detail. */
+export const releaseNotes = (release: string): PackedNote[] => (Number(release) >= 1.8 ? [] : [{ severity: "approx", code: "unpack.older-player", message: `The tune has the player of SID-Wizard ${release}; it is converted as SID-Wizard 1.9 plays its data, which can differ in what is heard.` }]);
+
 function decode(image: PackedImage, match: SwPlayerMatch, options: DecodeOptions): PackedSong {
   const { player, start, played } = match;
   const { memory, end } = memoryOf(image);
@@ -122,8 +133,10 @@ function decode(image: PackedImage, match: SwPlayerMatch, options: DecodeOptions
   const difference = rebuildDifference(memory, end, start, player, module, header);
   if (difference) throw new PackedError(`the song data does not build the file again: ${difference}`);
 
+  const release = player.version;
   const notes: PackedNote[] = [{ severity: "info", code: "unpack.instrument-names", message: "A tune holds no instrument names; the instruments are unnamed." }];
-  if (played) notes.push({ severity: "info", code: "unpack.player-variables", message: "Player variables differ from a freshly saved tune, as in a file saved after it played; the player sets them when it starts." });
+  if (played) notes.push({ severity: "approx", code: "unpack.player-variables", message: "Player variables differ from a freshly saved tune, as in a file saved after it played; that the player sets all of them when it starts is not checked." });
+  notes.push(...releaseNotes(release));
 
   const tuningHash = fingerprint([...memory.subarray(start + player.freqHigh, start + player.freqHigh + 95), ...memory.subarray(start + player.freqLow, start + player.freqLow + 95)]);
   const tuning = sidWizardPlayers().tunings[tuningHash];
@@ -137,16 +150,23 @@ function decode(image: PackedImage, match: SwPlayerMatch, options: DecodeOptions
     notes.push({ severity: "approx", code: "unpack.entry", message: `The song is decoded, but ${reason}; how the file plays it is not checked.` });
   }
 
+  // SID-Maker's multispeed files set the CIA timer and the header's speed bit; single-speed files have neither.
+  if (image.sid && image.sid.cia[image.sid.startSong - 1] !== Boolean(timer)) {
+    const reason = `the speed flag of the header ${timer ? "is not set for a tune with a timer" : "asks for the CIA timer, which the file does not set"}`;
+    if (!options.unverifiedEntry) throw new PackedError(reason);
+    notes.push({ severity: "approx", code: "unpack.timing", message: `The song is decoded, but ${reason}; how fast the file plays is not checked.` });
+  }
+
   const subtunes = module.subtuneTempos.length;
-  const release = player.version;
+  const pitches = pitchesOf(memory, start, player);
   return {
     bytes,
     player: `SID-Wizard ${release} ${PLAYER_NAMES[player.name]} player`,
     notes,
     settings: {
-      speed: header.speed, hardRestartAdsr: 0,
-      ...(tuning === "ntsc" ? { clock: "NTSC" } : image.sid ? { clock: image.sid.clock } : {}),
-      ...(tuning === "verdi" ? { tuningHz: 432 } : {}),
+      speed: header.speed, hardRestartAdsr: 0x0f00, pitches, alternative: false, buffered: false,
+      ...(tuning === "ntsc" ? { clock: "NTSC" } : image.sid && image.sid.clock !== "unknown" ? { clock: image.sid.clock } : {}),
+      ...(tuning === "verdi" ? { tuningHz: 432 } : {}), ...(tuning === "just" ? { customTuning: true } : {}),
       ...(image.sid ? { model: image.sid.model } : {}),
     },
     facts: {

@@ -65,6 +65,8 @@ export interface RenderedSample {
   of?: { name: string; skip: number };
   /** Stored segments played consecutively by the volume-fast NMI. */
   segments?: string[];
+  /** Oscillator one-shots: the values without the fade at the end, for a segment that another one follows. */
+  unfaded?: Uint8Array;
 }
 export const SAMPLE_SOURCE_KEYS = ["synth", "file", "file_rate", "b64", "base64", "hex", "levels", "kit", "loop", "dither", "gain_db", "trim", "slice", "start_ms", "end_ms", "reverse"] as const;
 
@@ -576,14 +578,16 @@ export function renderOscillatorSample(raw: unknown, rate: number, period: numbe
     pcm = pcm.slice(start, end);
   }
   let gainDb = spec.gain_db === undefined ? undefined : Number(spec.gain_db);
+  let center: number | undefined;
   if (isCut(spec)) {
-    // The parts of one recording keep their loudness relative to each other.
+    // The parts of one recording keep its zero level and their loudness relative to each other.
     const mean = pcm.reduce((sum, x) => sum + x, 0) / pcm.length;
     const peak = pcm.reduce((max, x) => Math.max(max, Math.abs(x - mean)), 0);
+    center = mean;
     if (gainDb === undefined && peak) gainDb = -20 * Math.log10(peak);
     pcm = cutSample(pcm, played, spec);
   }
-  return encodeOscillatorSample(pcm, period, { loop: nibbles.loop, source: nibbles.stats.source, rate, ...(gainDb === undefined ? {} : { gainDb }) });
+  return encodeOscillatorSample(pcm, period, { loop: nibbles.loop, source: nibbles.stats.source, rate, ...(gainDb === undefined ? {} : { gainDb }), ...(center === undefined ? {} : { center }) });
 }
 
 export function sampleWav(sample: RenderedSample): Buffer {

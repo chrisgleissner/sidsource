@@ -19,9 +19,9 @@ export type GtContainer = {
   /** Channels that the song plays on. */
   channels: number;
   /**
-   * One entry for each subtune that the editor stores: whether its first three voices all have a pattern list that is
-   * not empty. `savesong` stores the songs up to the last such one, and the relocator exports only such songs
-   * (`greloc.c`), so empty ones behind it are not subtunes. A file has at least one.
+   * One entry for each subtune up to the last one with a pattern list that is not empty: whether its first three voices
+   * all have one. The relocator exports only such songs (`greloc.c`), so the adapter reports the others as not run
+   * (V40). `savesong` never stores a song without any pattern list at the end; a file has at least one.
    */
   subtunes: readonly boolean[];
   /** Instrument 1 first. */
@@ -62,7 +62,8 @@ export function readGoatTracker(bytes: Uint8Array): GtContainer {
     skip(length + 1);
   }
   const complete = Array.from({ length: songs }, (_, s) => filled.slice(s * channels, s * channels + 3).every(Boolean));
-  const subtunes = complete.slice(0, Math.max(1, complete.lastIndexOf(true) + 1));
+  const used = filled.reduce((n, list, i) => (list ? Math.floor(i / channels) + 1 : n), 1);
+  const subtunes = complete.slice(0, used);
 
   const instruments: GtInstrument[] = [];
   if (magic === "GTS!") {
