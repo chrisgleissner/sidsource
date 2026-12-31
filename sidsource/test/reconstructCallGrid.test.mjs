@@ -286,7 +286,7 @@ timeline: [{ section: A, bars: 1, layers: { v1: p } }]
 `), { format: "sid", loop: true }).bytes;
 }
 
-test("player calls that lie closer together than the usual pause are separated, and joined again above 480 per second", { timeout: 120_000 }, async () => {
+test("player calls that lie closer together than the usual pause are separated, and joined again above 800 per second", { timeout: 120_000 }, async () => {
   // 820 calls per second: the writes of each take 454 cycles, which leaves a pause of about 750 cycles. Every call repeats the
   // volume and moves the pitch.
   const records = [];

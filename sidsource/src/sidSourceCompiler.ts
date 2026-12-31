@@ -71,7 +71,7 @@ export const SIDSOURCE_BASIC_END = 0xa000;
 /**
  * Fixed addresses and the IRQ handler shape of a standalone SIDSource player, for hosts that need to recognise
  * a running player in C64 memory. The play vector at {@link SIDSOURCE_PLAY_ADDRESS} is `JMP play`; the handler
- * installed at $0314 is `JSR play` followed by `JMP $EA31`.
+ * installed at $0314 is normally `JSR play` followed by `JMP $EA31`. `fast_irq` returns through $EA81.
  */
 export const SIDSOURCE_PLAYER = {
   loadAddress: SIDSOURCE_LOAD_ADDRESS,
@@ -85,6 +85,8 @@ export const SIDSOURCE_PLAYER = {
     length: 6,
     /** KERNAL IRQ handler the player jumps to after the play call. */
     kernalIrq: 0xea31,
+    /** KERNAL register-restore entry selected by fast_irq. */
+    fastKernalIrq: 0xea81,
     /** Opcode byte of `JSR` at offset 0 and of `JMP` at offsets 3 (handler) and 0 (play vector). */
     jsrOpcode: 0x20,
     jmpOpcode: 0x4c,
@@ -98,7 +100,7 @@ export const SIDSOURCE_PLAYER = {
  * IRQ stub and `playVector` (the bytes at the play address) is a `JMP` to the same routine the stub calls.
  */
 export function isSidSourceIrqHandler(handler: ArrayLike<number>, playVector: ArrayLike<number>): boolean {
-  return handler[0] === 0x20 && handler[3] === 0x4c && handler[4] === 0x31 && handler[5] === 0xea
+  return handler[0] === 0x20 && handler[3] === 0x4c && (handler[4] === 0x31 || handler[4] === 0x81) && handler[5] === 0xea
     && playVector[0] === 0x4c && playVector[1] === handler[1] && playVector[2] === handler[2];
 }
 
@@ -137,6 +139,8 @@ export interface CompileResult {
   bytesBelowD000: number;
   requiresTurbo: boolean;
   irqAddress: number;
+  /** Player body after the timer catch-up dispatch. Useful for cycle traces. */
+  playTickAddress: number;
   digiNmiAddress?: number;
   digiChainAddress?: number;
   /** A document with several songs: the facts of each song, in the order of the document. */
@@ -731,8 +735,16 @@ function checkCycleBudget(doc: ParsedSidSource, prepared: PreparedPlayer, planne
       const queued = measurePlayerCycles(doc, prepared, limit, digiCycles, { average: period * (1 - VIDEO_SHARE) - MEASURED_MARGIN_CYCLES, latest: Math.max(period, LATEST_CALL_CYCLES) });
       if (queued !== undefined) return queued;
     }
+    let detail = "";
+    if (doc.version === "1.8" && !arrangement.songs) {
+      const costs: VoiceCycleCost[] = [];
+      estimatePlayerCycles(arrangement, prepared.loop, costs);
+      costs.sort((a, b) => b.cycles - a.cycles || a.slot - b.slot);
+      if (costs.length) detail = `; largest voice estimates: ${costs.slice(0, 6).map(({ slot, cycles, tables }) =>
+        `SID ${Math.floor(slot / 3) + 1} voice ${slot % 3 + 1} (${cycles} cycles${tables.length ? `, ${tables.join(", ")}` : ""})`).join("; ")}`;
+    }
     throw new SidSourceValidationError("$.cpu",
-      `the player needs up to ${tightest.cycles} cycles per call at speed ${tightest.speed}${digiCycles ? ` including ${digiCycles} for the CIA2 digi NMI` : ""} (${availableCycles} available at 1 MHz ${arrangement.system}); use cpu: turbo for a CPU speed of at least ${Math.ceil(required)} MHz`);
+      `the player needs up to ${tightest.cycles} cycles per call at speed ${tightest.speed}${digiCycles ? ` including ${digiCycles} for the CIA2 digi NMI` : ""} (${availableCycles} available at 1 MHz ${arrangement.system}); use cpu: turbo for a CPU speed of at least ${Math.ceil(required)} MHz${detail}`);
   }
   return undefined;
 }
@@ -851,6 +863,7 @@ function compilePlayer(doc: ParsedSidSource, options: SidSourceCompileOptions,
     bytesBelowD000: SIDSOURCE_MEMORY_END - (endAddress + 3),
     requiresTurbo: measuredCycles === undefined && requiresTurbo(arrangement.system),
     irqAddress: assembled.symbols.get("irq")!,
+    playTickAddress: assembled.symbols.get("play")!,
     digiNmiAddress: assembled.symbols.get("digi_nmi"),
     digiChainAddress: assembled.symbols.get("digi_chain"),
     ...(arrangement.sampler ? { sampler: samplerSummary(arrangement, assembled.symbols) } : {}),
@@ -1068,6 +1081,9 @@ function checkGameLayout(layout: SidSourceGameLayout): void {
  * no KERNAL use. Returns the bytes and the facts the caller needs to measure and document them.
  */
 export function compileSidSourceGameImage(doc: ParsedSidSource, layout: SidSourceGameLayout, options: { loop?: boolean } = {}): SidSourceGameImage {
+  if (doc.player?.fastIrq) {
+    throw new SidSourceValidationError("$.player.fast_irq", "in a game the host controls the music interrupt");
+  }
   if (doc.player?.rasterLine !== undefined) {
     throw new SidSourceValidationError("$.player.raster_line", "in a game the host controls the player call");
   }
@@ -1481,6 +1497,7 @@ export interface Instrument {
   wavetable?: Array<Record<string, any>>;
   waveloop?: number;
   pulsetable?: SidSourceRegisterTable;
+  pulseAlternate?: number;
   filtertable?: SidSourceRegisterTable;
   releaseStart?: "late" | "at_once";
   attackAtOnce?: true;
@@ -1575,6 +1592,7 @@ export interface Arrangement {
   idleSilent?: boolean;
   /** `player.steady_writes`: all registers of a call are written at the start of the next one. */
   steadyWrites?: boolean;
+  fastIrq?: boolean;
   rasterLine?: number;
   /** `player.gate_first`: the control register of a voice is written before its envelope. */
   gateFirst?: boolean | "release";
@@ -1852,6 +1870,7 @@ function arrangeAll(doc: ParsedSidSource, endTail: number, onPart?: (part: Arran
     ...(doc.player?.idleWrites === "control" ? { idleControl: true } : {}),
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
     ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
+    ...(doc.player?.fastIrq ? { fastIrq: true } : {}),
     ...(doc.player?.rasterLine === undefined ? {} : { rasterLine: doc.player.rasterLine }),
     ...(doc.player?.gateFirst ? { gateFirst: doc.player.gateFirst } : {}),
     ...(doc.player?.gateLast ? { gateLast: true } : {}),
@@ -2773,13 +2792,13 @@ function buildInstrument(voice: SidSourceVoice, fx: Record<string, any>, arp: nu
   speed = 1, midi = 60, model?: ParsedSidSource["sids"][number]["model"], noteCents = 0): Instrument {
   const adsr = voice.adsr ?? [2, 2, 10, 3];
   const wave = waveformToCtrl(voice.waveform ?? "pulse");
-  const baseWidth = voice.pulse_width ?? 0x800;
+  const baseWidth = fx.pulseAlternate?.[1] ?? voice.pulse_width ?? 0x800;
   const pw = fx.pulsetable && baseWidth > 0 && baseWidth < 1
     ? Math.min(4094, Math.max(1, Math.round(baseWidth * 4095))) : baseWidth;
   let pwStep = 0;
   let pwMin = pw;
   let pwMax = pw;
-  if (!fx.pulsetable && fx.pwm_sweep && wave === 0x40) {
+  if (!fx.pulsetable && !fx.pulseAlternate && fx.pwm_sweep && wave === 0x40) {
     const rawDepth = Number(fx.pwm_sweep.depth);
     const depth = rawDepth <= 1 ? rawDepth * 4095 : rawDepth;
     pwMin = Math.max(16, Math.round(pw - depth));
@@ -2812,6 +2831,7 @@ function buildInstrument(voice: SidSourceVoice, fx: Record<string, any>, arp: nu
     wavetable: Array.isArray(waves.steps) ? waves.steps.map((s: any) => ({ ...s })) : undefined,
     waveloop: waves.loop,
     pulsetable: scaleRegisterTable(fx.pulsetable, factor),
+    ...(fx.pulseAlternate ? { pulseAlternate: fx.pulseAlternate[0] ^ fx.pulseAlternate[1] } : {}),
     filtertable: scaleRegisterTable(fx.filtertable, factor, model),
     ...(fx.source_note ? { sourceNote: String(fx.source_note) } : {}),
     ...(fx.hard_restart?.attack_start ? { attackAtOnce: true as const } : {}),
@@ -3191,8 +3211,11 @@ export function compressVoiceTokens(tokens: number[][], voice: number, setLoopOf
 /** Per-voice cycles per call, measured on the bundled emulator (see the cost table of the specification). */
 const PLAYER16_CYCLES = { regVibrato: 150, slideAdd: 120, hold: 40, ctrlOverride: 75 } as const;
 
-function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
+interface VoiceCycleCost { slot: number; cycles: number; tables: string[] }
+
+function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycleCost[]): number {
   const stored = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
+  const pulseAlternate = arr.instruments.some((inst) => inst.pulseAlternate);
   const attackAtOnce = arr.instruments.some((inst) => inst.attackAtOnce);
   const hasWave = arr.instruments.some((inst) => !!inst.wavetable?.length);
   const hasPulse = arr.instruments.some((inst) => !!inst.pulsetable);
@@ -3208,7 +3231,11 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   let bursts = new Map<number, number>();
   let voicePeaks = 0;
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
-  const add = (frame: number, cycles: number) => bursts.set(frame, (bursts.get(frame) ?? 0) + cycles);
+  let voiceBursts: Map<number, number> | undefined;
+  const add = (frame: number, cycles: number) => {
+    bursts.set(frame, (bursts.get(frame) ?? 0) + cycles);
+    voiceBursts?.set(frame, (voiceBursts.get(frame) ?? 0) + cycles);
+  };
   // global_table: the step load and the four writes of gt_tick, at most 170 cycles (a loop back adds the reload).
   let regular = (arr.steadyWrites ? steadyWritesCycles(arr.chips?.length ?? 1, arr.writeGap) : 0) + (arr.globalTables ?? []).reduce((sum, { table }) => sum + 200 + (arr.samples && table.registers.includes(0x18) ? 60 : 0) + (table.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0), 0) + (arr.globalTables && arr.chips!.length > 1 ? 240 * arr.chips!.length : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
   for (const chip of arr.chips ?? [{ filter: arr.filter, hasFilterTable: hasFilter }]) {
@@ -3228,6 +3255,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     // tracks: the voices loop on their own periods, so their bursts can meet on any call. Each voice
     // contributes its own worst burst instead of the bursts of one shared timeline.
     if (arr.perVoiceLoops) { voicePeaks += peak(); bursts = new Map(); }
+    const priorRegular = regular;
+    voiceBursts = costs ? new Map() : undefined;
     const loopTotal = arr.perVoiceLoops ? own!.total : arr.totalFrames;
     const used = [...new Set(notes.flatMap((note) => note.sets ? noteInstruments(note) : [note.inst]).map((inst) => arr.instruments[inst]!))];
     if (attackAtOnce) regular += 32;
@@ -3253,6 +3282,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     // three channels, even when their streams contain only waits.
     regular += arr.chips ? 220 : 280; // wait dispatch, register output and inactive effects
     if (hasWave) regular += used.some((inst) => inst.wavetable?.length) ? 100 : 20;
+    if (pulseAlternate) regular += 39;
     if (hasPulse) regular += used.some((inst) => inst.pulsetable) ? 145 : 25;
     if (hasFilter) regular += used.some((inst) => inst.filtertable) ? 190 : 25;
     for (const [has, name] of [[hasWave, "wavetable"], [hasPulse, "pulsetable"], [hasFilter, "filtertable"]] as const) {
@@ -3322,6 +3352,12 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
       } else {
         add(frame, 85); // SETSR or SETVOL
       }
+    }
+    if (costs && voiceBursts) {
+      let voicePeak = 0;
+      for (const cycles of voiceBursts.values()) voicePeak = Math.max(voicePeak, cycles);
+      const tables = (["wavetable", "pulsetable", "filtertable"] as const).filter((name) => used.some((inst) => inst[name]));
+      costs.push({ slot, cycles: regular - priorRegular + voicePeak, tables });
     }
   }
   const steady = regular + voicePeaks + peak();
@@ -4651,6 +4687,10 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const L: string[] = [];
   const compact = arr.compactColumns ? playerInstruments(arr.instruments) : undefined;
   const insts = compact?.stored ?? arr.instruments;
+  const pulseAlternate = insts.some((inst) => inst.pulseAlternate);
+  if (pulseAlternate && arr.steadyWrites) {
+    throw new SidSourceValidationError("$.instruments", "alternating pulse widths need direct register writes");
+  }
   const attackAtOnce = insts.some((inst) => inst.attackAtOnce);
   if (attackAtOnce && (arr.steadyWrites || arr.samples || arr.sampler || arr.mirrors || arr.turbo || arr.callSpacing || arr.effects)) {
     throw new SidSourceValidationError("$.instruments", "hard_restart.attack_start needs direct stock-clock playback without samples, effects or mirrored voices");
@@ -5007,6 +5047,24 @@ c_ret:
     if (arr.tuning) playerCode = addTunedLookup(playerCode, arr.tuning, arr.finePitches, arr.pitchClasses);
     if (arr.samples) playerCode = addDigiPlayer(playerCode, arr.samples, arr.chips, [CLOCK_HZ.PAL, CLOCK_HZ.NTSC], CLOCK_HZ[arr.system]);
   }
+  if (pulseAlternate) {
+    playerCode = playerCode.replace("vr_write:\n", "vr_write:\n  jsr pt_alternate\n") + `
+pt_alternate:
+  ldy v_inst,x
+  lda i_pt_alt_lo,y
+  eor v_pwlo,x
+  sta v_pwlo,x
+  lda i_pt_alt_hi,y
+  eor v_pwhi,x
+  sta v_pwhi,x
+  rts
+`;
+  }
+  if (arr.fastIrq && !game) {
+    // The timer is acknowledged by play_due. KERNAL's IRQ prologue has already saved A, X and Y.
+    playerCode = playerCode.replace("irq:\n  jsr play\n  jmp $EA31", "irq:\n  jsr play\n  jmp $EA81")
+      .replace("  sta $0315\n  cli", "  sta $0315\n  lda #$11\n  sta $DC0E\n  lda $DC0D\n  cli");
+  }
   if (arr.rasterLine !== undefined) {
     const lines = (48 - arr.rasterLine + 312) % 312;
     // Include the KERNAL IRQ entry, ACK and player prologue before the first SID store.
@@ -5166,6 +5224,10 @@ c_ret:
     recordLabels.push(name);
     pushByteRows(T, `x${name}`, records.map((v) => `$${hex2(v)}`));
   };
+  if (pulseAlternate) {
+    col("i_pt_alt_lo", insts.map((inst) => (inst.pulseAlternate ?? 0) & 255));
+    col("i_pt_alt_hi", insts.map((inst) => (inst.pulseAlternate ?? 0) >> 8));
+  }
   if (attackAtOnce) col("i_attack_start", insts.map((inst) => Number(inst.attackAtOnce === true)));
   col("i_ad", insts.map((i) => i.ad));
   col("i_sr", insts.map((i) => i.sr));
