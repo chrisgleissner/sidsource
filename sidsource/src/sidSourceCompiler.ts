@@ -3924,7 +3924,7 @@ function stockPlayerBudget(system: SystemMode, speed: number): number {
 
 /** PAL standalone playback. Keep the CIA fallback when the PRG is started on NTSC. */
 function addRasterInstall(code: string, line: number): string {
-  return code.replace("det_pal:\n  lda cia_lo,x", `det_pal:
+  let patched = code.replace("det_pal:\n  lda cia_lo,x", `det_pal:
   stx raster_clock
   lda cia_lo,x`).replace("  lda #>irq\n  sta $0315\n  cli", `  lda #>irq
   sta $0315
@@ -3955,6 +3955,23 @@ raster_play:
 raster_kernal:
   jmp $EA31
 raster_clock: .res 1`);
+  if (patched.includes("finish_song:\n")) {
+    const anchor = "  sta $DC05\nfinish_done:";
+    if (!patched.includes(anchor)) throw new Error("SIDSOURCE player code changed: raster IRQ cleanup point was not found");
+    patched = patched.replace(anchor, `  sta $DC05
+  lda raster_clock
+  bne finish_done
+  lda $D01A
+  and #$FE
+  sta $D01A
+  lda #1
+  sta $D019
+  lda $DC0D
+  lda #$81
+  sta $DC0D
+finish_done:`);
+  }
+  return patched;
 }
 
 function addTurboInit(code: string, speed: number, turboOnly: number, measured = false): string {

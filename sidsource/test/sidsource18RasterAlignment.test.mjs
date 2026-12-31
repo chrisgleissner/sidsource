@@ -6,6 +6,8 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidSource } from "../src/sidsource.js";
 import { compileSidSourceBytes } from "../src/sidSourceOps.js";
+import { compileSidSourceToPrg } from "../src/sidSourceCompiler.js";
+import { Cpu6502 } from "../src/sidSourceEmulator.js";
 
 const score = (line, options = {}) => parseSidSource(JSON.stringify({
   sidsource: "1.8", title: "Layered noise", tempo: 125,
@@ -24,6 +26,24 @@ test("raster alignment requires steady writes, a safe PAL line, and a standalone
   assert.throws(() => compileSidSourceBytes(score(35, { write_gap: 600 })), /fit before the next badline/);
   assert.throws(() => compileSidSourceBytes(score(260), { format: "sid" }), /PRG installer/);
   assert.ok(compileSidSourceBytes(score(260), { format: "prg" }).bytes.length > 1000);
+});
+
+test("a play-once raster player disables its VIC IRQ before returning to KERNAL", () => {
+  const compiled = compileSidSourceToPrg(score(260), { loop: false });
+  const memory = new Uint8Array(0x10000);
+  memory.set(compiled.prg.subarray(2), compiled.loadAddress);
+  memory[1] = 0x37;
+  const cpu = new Cpu6502(memory);
+  cpu.call(compiled.initAddress);
+  memory[0x0314] = compiled.irqAddress & 0xff;
+  memory[0x0315] = compiled.irqAddress >> 8;
+  memory[0xd01a] = 1;
+  memory[0xdc0d] = 1;
+  for (let call = 0; call <= compiled.totalFrames; call += 1) cpu.call(compiled.playAddress);
+  assert.deepEqual([...memory.slice(0x0314, 0x0316)], [0x31, 0xea], "finish_song restored the KERNAL vector");
+  assert.equal(memory[0xd019] & 1, 1, "finish_song acknowledged the pending raster IRQ");
+  assert.equal(memory[0xd01a] & 1, 0, "finish_song disabled the VIC raster IRQ");
+  assert.equal(memory[0xdc0d], 0x81, "finish_song re-enabled the KERNAL CIA1 Timer A IRQ");
 });
 
 const vice = process.env.SIDSOURCE_TEST_VICE;
