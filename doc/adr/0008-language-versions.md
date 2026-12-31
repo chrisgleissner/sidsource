@@ -4,7 +4,7 @@ Date: 2026-12-31
 
 Topic: Language
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

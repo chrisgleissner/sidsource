@@ -22,7 +22,7 @@ SIDSource is an interchange format between trackers and a language to compose in
 ## Consequences
 
 - An importer translates the behaviour of its tracker into the meaning of the specification. An exporter translates that meaning into the behaviour of its tracker. The differences between players belong in this code, not in the text.
-- SIDSource's own player is the reference for what a text means.
+- When the specification and SIDSource's own player disagree, the specification decides and the player is corrected. Where the specification is silent, it is completed first.
 - A structure that all trackers know, such as patterns, order lists and tables, may stay as it is in the song. A code or a rule that only one tracker knows may not.
 
 ## How it is checked

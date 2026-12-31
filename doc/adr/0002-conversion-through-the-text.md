@@ -14,7 +14,6 @@ A direct converter between two trackers can give good results while the text los
 
 - A conversion reads the source into SIDSource text and writes the target from that text alone.
 - No converter carries information past the text. This includes a conversion back to the same format.
-- A shortcut in the code is allowed only when a test proves that it gives the same bytes as the way through the text.
 - A figure that was measured on another path is not published as the quality of SIDSource.
 
 ## Consequences
