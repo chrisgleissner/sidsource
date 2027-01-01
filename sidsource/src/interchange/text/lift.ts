@@ -601,6 +601,18 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: ChipFilter, channel: 
     if (note !== pitch) l.lost(place, "note outside the range");
     return note;
   };
+  /** The highest note from now on until the next attack: the tables have to hold it. */
+  const highest = (now: number, from: number): number => {
+    let high = now, id = s.instrument;
+    for (let k = from + 1; k < flat.length; k++) {
+      const { r, n } = flat[k]!;
+      id = r.instrument ?? id;
+      if (r.note.kind !== "on") continue;
+      if (r.note.restart && l.instrument(id)?.restart?.gateOff) break;
+      high = Math.max(high, Math.min(TOP, Math.max(0, r.note.pitch + played[n]!.transpose)));
+    }
+    return high;
+  };
   const nextAttack = (from: number): number => { let calls = 0; for (let k = from; k < flat.length; k++) { const { r, n, k: q } = flat[k]!; if (r.note.kind === "on" && r.note.restart) return calls; calls += played[n]!.calls[q]!; } return calls; };
 
   played.forEach((play, n) => {
@@ -648,7 +660,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: ChipFilter, channel: 
           default: l.lost(place, `${c!.kind} command on a note`);
         }
         const lead = previousLead(l, flat, index, i!);
-        const name = l.sound(s.instrument, over, row, sounds(), lead, s.control);
+        const name = l.sound(s.instrument, over, row, highest(sounds(), index), lead, s.control);
         s.control = l.lastControl(i!, over, over.control ?? l.firstControl(i!, s.control));
         s.attack = play.start + at;
         s.settle = l.settles(i!, over);
@@ -682,7 +694,10 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: ChipFilter, channel: 
         let next: VoiceState["effect"] = passive(c) ? s.effect : undefined;
         if (c?.kind === "slide") { const add = slideOf(c); next = { kind: "slide", value: add || false }; }
         else if (c?.kind === "vibrato") next = { kind: "vibrato", value: c.shape ? l.vibrato(c.shape, 0, sounds(), row, place) ?? false : false };
-        else if (c?.kind === "portamento") next = { kind: "glide", value: c.rate === "immediate" ? 0 : c.rate };
+        else if (c?.kind === "portamento") {
+          next = { kind: "glide", value: c.rate === "immediate" ? 0 : c.rate };
+          if (s.slid && r.note.kind !== "on") l.lost(place, "glide or legato note after a slide");
+        }
         if (!same(next, s.effect)) {
           if (s.effect?.kind === "slide" && next?.kind !== "slide") set.slide = false;
           if (next?.kind === "slide") set.slide = next.value === false ? false : { add: next.value as number, wrap: true };
@@ -707,7 +722,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: ChipFilter, channel: 
             if (String(x.wave).startsWith("noise+")) { x.wave = "noise" as never; l.lost(place, "noise with a second waveform"); } Object.assign(set, { wave: x.wave, test: !!x.test, ring: !!x.ring, sync: !!x.sync }); break; }
           case "table":
             if (c.table !== "wave" && c.table !== "pulse" && c.table !== "filter") { l.lost(place, `${c.table} table command`); break; }
-            set[`${c.table}table` as "wavetable"] = { use: l.rowTable(c.table, waveAt(c), s.control, sounds(), row, row - (i?.gateLead ?? 0), place)!, step: 0 };
+            set[`${c.table}table` as "wavetable"] = { use: l.rowTable(c.table, waveAt(c), s.control, highest(sounds(), index), row, row - (i?.gateLead ?? 0), place)!, step: 0 };
             if (c.table !== "filter") s.settle[c.table] = Infinity;
             break;
           case "filter": case "volume": Object.assign(set, chipChange(l, c, place, chip, channel, play.start + at)); if (chip.shared && c.kind === "filter") s.filters = true; break;

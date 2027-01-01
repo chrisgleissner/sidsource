@@ -69,7 +69,19 @@ describe("lift: notes and wave tables", () => {
     assert.deepEqual(song.column("freq", 6, 10).sort(), [4455, 4455, 8910, 8910]);
     assert.equal(song.column("control", 4, 20).every((c) => c === 0x40), true);
   });
-  it("names a note out of the range and a second waveform beside noise", () => {
+  it("keeps a wavetable pitch within the range for every note that follows without an attack", () => {
+    // E-7 (88) takes an octave up to E-8, which the pitch table of the player does not hold.
+    const song = played({ rows: [[on(48, 1), glide(88, { kind: "portamento", rate: "immediate", lasts: "row" }), held()]], tables: { wave: [wave(0x41, { rel: 12 }), { kind: "jump", jump: 0 }] } });
+    assert.deepEqual(codes(song.losses), ["wavetable pitch above the highest note"]);
+  });
+  it("carries the transposition of the end into the loop", () => {
+    // The second entry transposes by 5 and the order list starts again without a transposition.
+    const song = project({ rows: [[on(48, 1)]] });
+    song.subtunes[0].channels[0].order = [{ pattern: 0, repeat: 1 }, { pattern: 0, repeat: 1, transpose: 5 }];
+    const calls = registers(writeText(lift(song, NO_RESTS)).text).map((r) => Buffer.from(r, "hex")), start = calls.findIndex((r) => r[4] & 1);
+    assert.deepEqual([1, 7, 13, 19].map((n) => calls[start + n].readUInt16LE(0)), [4455, 5947, 5947, 5947]);
+  });
+  it("names a second waveform beside noise", () => {
     const song = played({ rows: [[on(48, 1), held({ kind: "waveform", value: 0x85 & 0xf1 | 0x10 }), held()]] });
     assert.deepEqual(codes(song.losses), ["noise with a second waveform"]);
   });

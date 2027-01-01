@@ -19,13 +19,19 @@ export function playRows(subtune: Subtune, patterns: ReadonlyMap<number, Pattern
   const voices = subtune.channels.slice(0, count).map((channel) => {
     const plays: PlayedPattern[] = [], first: number[] = [];
     let transpose = 0;
-    channel.order.forEach((entry, k) => {
-      first[k] = plays.length;
+    const play = (from: number): void => channel.order.slice(from).forEach((entry, k) => {
+      first[from + k] = plays.length;
       transpose = entry.transpose ?? transpose;
       const rows = patterns.get(entry.pattern)?.rows ?? [];
       if (rows.length) for (let n = 0; n < entry.repeat; n++) plays.push({ pattern: entry.pattern, transpose, rows, calls: new Array(rows.length), start: 0 });
     });
-    const loop = channel.loop && channel.loop.subtune === undefined ? first[channel.loop.entry] ?? 0 : undefined;
+    play(0);
+    let loop = channel.loop && channel.loop.subtune === undefined ? first[channel.loop.entry] ?? 0 : undefined;
+    // The transposition of the end goes on into the loop until an entry sets one: a round of its own when it differs.
+    if (loop !== undefined && channel.order[channel.loop!.entry]?.transpose === undefined && plays[loop] && plays[loop]!.transpose !== transpose) {
+      play(channel.loop!.entry);
+      loop = first[channel.loop!.entry]!;
+    }
     return { plays, loop, at: 0, row: 0, pass: 0, next: 0, tempo: subtune.tempo.cycle[0]! };
   });
   // The pair of row lengths that alternate; a negative tempo says which of them is next.
