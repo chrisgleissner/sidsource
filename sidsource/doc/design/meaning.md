@@ -4,7 +4,7 @@ For developers of importers and exporters. The meaning of a score is defined by
 [When things happen](../../data/sound/sidsource.md#when-things-happen) in the language specification. This page compares it
 with the players of GoatTracker 2, SID-Wizard 1.9, SID Factory II (driver 11) and CheeseCutter 2 (player 4). An importer
 translates from a column of its tracker into the first column, and an exporter translates back. The text never says which
-tracker a song came from.
+tracker a song came from. What the language cannot say yet is in [language gaps](language-gaps.md).
 
 ## Table
 

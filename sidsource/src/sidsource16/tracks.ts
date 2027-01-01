@@ -160,8 +160,12 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
       }),
     };
   });
+  // The player's table of each voice's detune, by slot. Copies of voices, which add to it, are refused above.
+  const tuning = voices.map(() => 0);
+  for (const voice of doc.voices) tuning[doc.voiceSlots.get(voice.id)!] = voice.detune ?? 0;
   const result: Arrangement = {
     ...longest.part,
+    ...(tuning.some(Boolean) ? { tuning } : {}),
     voices,
     clock: { ...longest.clock, loopFrame: 0 },
     findings: context.findings,

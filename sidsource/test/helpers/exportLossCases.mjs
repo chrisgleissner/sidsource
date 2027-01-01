@@ -216,7 +216,7 @@ export const CASES = [
 
   // SIDs
   c("sid volume", "root.sids sid.volume", undefined, sids({ volume: 7 }), /volume/i),
-  c("sid model", "sid.model", [sids({ model: "6581" }), ft([{ cutoff: "1000hz", type: "lowpass" }])], (d) => { d.sids[0].model = "8580"; }, /model|8580/i),
+  c("sid model", "sid.model", [sids({ model: "6581" }), ft([{ cutoff: "1000hz", type: "lowpass" }])], (d) => { d.sids = [{ ...d.sids[0], model: "8580" }]; }, /model|8580/i),
   c("sid pan", "sid.pan", sids({}), sids({ pan: "Left 3" }), /pan/i),
   c("sid address", "sid.address sid.id", [sids({}, { id: 2, address: "$D420" }), second, (d) => { d.voices.push({ id: 4, instrument: "b", patterns: { z: { length: 1, groove: ["C3"] } } }); d.timeline.forEach((s) => { s.layers.v4 = "z"; }); }], (d) => { d.sids[1].address = "$D500"; }, /address/i),
   c("sid filter", "sid.filter sidFilter.filter_env filterEnv.cutoff_base filterEnv.voices", undefined, sids({ filter: { cutoff_base: 600, voices: [1] } }), /filter/i),
@@ -237,9 +237,6 @@ export const CASES = [
 for (const item of CASES) if (["title", "title outside Latin-1", "title longer than a format holds", "waveform", "adsr", "pulse_width"].includes(item.name)) item.inBase = true;
 // Fields that only the header of a file holds, so the played registers stay the same.
 for (const item of CASES) if (/longer than|^sid (model|pan|address|filter route)$/.test(item.name)) item.headerOnly = true;
-
-// Known defect, not a silent loss: the BASIC export traces the player without a CIA timer and fails on a short step.
-for (const item of CASES) if (item.name === "short_step") item.fails = ["basic"];
 
 /** Schema fields that no case writes, with the reason. `def.*` excepts every field of a definition. */
 export const EXCEPTIONS = {

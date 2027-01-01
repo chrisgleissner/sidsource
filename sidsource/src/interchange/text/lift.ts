@@ -137,9 +137,11 @@ class Lift {
           if ("rel" in entry.pitch) {
             let by = entry.pitch.rel;
             // A table can lift a note above the highest pitch; the player's pitch table ends there.
-            while (high + by > TOP) by -= 12;
-            if (by !== entry.pitch.rel) this.lost(place, "wavetable pitch above the highest note");
-            pitch = note !== undefined && note + by === TOP ? { reg: this.pitch(TOP) } : { note: `${by < 0 ? "-" : "+"}${Math.abs(by)}` };
+            const own = note !== undefined && high + by > TOP && note + by <= TOP;
+            while (!own && high + by > TOP) by -= 12;
+            if (own || by !== entry.pitch.rel) this.lost(place, "wavetable pitch above the highest note");
+            // A note that goes on to a higher one names the register, which the higher one does not move out of the range.
+            pitch = own ? { reg: this.pitch(note + by) } : note !== undefined && note + by === TOP ? { reg: this.pitch(TOP) } : { note: `${by < 0 ? "-" : "+"}${Math.abs(by)}` };
             if (note !== undefined) sounds = note + by;
           } else {
             const note = sounds = "abs" in entry.pitch ? entry.pitch.abs : 0;

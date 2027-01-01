@@ -313,6 +313,8 @@ export function registerVibrato(depth: number, rate: number, callsPerSecond: num
 export interface PlayerFeatureUse {
   regVibrato: boolean;
   slideAdd: boolean;
+  /** A legato glide behind a free slide, which can be longer than the compiler counted. */
+  slideFold: boolean;
   hold: boolean;
   /** Wavetable steps with `add`. */
   pitchAdd: boolean;
@@ -323,7 +325,7 @@ export interface PlayerFeatureUse {
   ctrlOverride: boolean;
 }
 
-export function playerFeatureUse(instruments: Instrument[], streams: ReadonlyArray<{ events: ReadonlyArray<{ bytes: readonly number[] }> }>, hasWavetable: boolean): PlayerFeatureUse {
+export function playerFeatureUse(instruments: Instrument[], streams: ReadonlyArray<{ events: ReadonlyArray<{ bytes: readonly number[]; foldsSlide?: boolean }> }>, hasWavetable: boolean): PlayerFeatureUse {
   let setMask = 0;
   let setFilterMask = 0;
   for (const { events } of streams) {
@@ -336,6 +338,7 @@ export function playerFeatureUse(instruments: Instrument[], streams: ReadonlyArr
   return {
     regVibrato: instruments.some((inst) => inst.vibRegQuarter),
     slideAdd: instruments.some((inst) => inst.slideAdd !== undefined),
+    slideFold: streams.some(({ events }) => events.some((event) => event.foldsSlide)),
     pitchAdd: instruments.some((inst) => inst.wavetable?.some((step) => step.add)),
     hold: instruments.some((inst) => inst.wavetable?.some((step) => step.note === "hold" || step.add)),
     setMask, setFilterMask,
@@ -348,6 +351,7 @@ export function playerFeatureVariables(use: PlayerFeatureUse): string[] {
   return [
     ...(use.regVibrato ? ["vro0", "vro1", "vro2", "vrdir", "vrcnt"] : []),
     ...(use.slideAdd ? ["fso0", "fso1", "fso2"] : []),
+    ...(use.slideFold ? ["fslong"] : []),
     ...(use.hold ? ["lflo", "lfhi"] : []),
     ...(use.ctrlOverride ? ["cand", "cor"] : []),
   ];
@@ -383,6 +387,7 @@ const OVERRIDE_START = "  lda #$FF\n  sta v_cand,x\n  lda #0\n  sta v_cor,x\n";
 /** Note start: clears the register-unit vibrato, the free slide and the control override of the voice. */
 function noteStartCode(use: PlayerFeatureUse): string {
   return "\nn16_start:\n" + (use.regVibrato ? "  jsr rv_start\n" : "") + (use.slideAdd ? SLIDE_START : "") +
+    (use.slideFold ? "  sta v_fslong,x\n" : "") +
     (use.ctrlOverride ? OVERRIDE_START : "") + "  rts\n";
 }
 
@@ -724,6 +729,10 @@ export function addPlayerFeatureCode(code: string, use: PlayerFeatureUse, has: {
   if (use.ctrlOverride) {
     code = patch(code, "  lda wt_ctrl,y\n  pha\n", "  lda wt_ctrl,y\n  and v_cand,x\n  ora v_cor,x\n  pha\n");
     code = patch(code, "  lda wt_frames,y\n  sta v_wtleft,x\nva_return:\n", "  lda wt_frames,y\n  sta v_wtleft,x\n  jsr ov_step\nva_return:\n") + OVERRIDE_STEP;
+  }
+  if (use.slideFold) {
+    // A glide with a fixed step whose count ends before its offset goes on for another call.
+    code = patch(code, "  sta v_soffhi,x\n  bcs va_vib\n", "  sta v_soffhi,x\n  bcc va_sl_end\n  lda v_scnt,x\n  bne va_vib\n  lda v_fslong,x\n  beq va_vib\n  lda v_soffmd,x\n  ora v_soffhi,x\n  beq va_vib\n  inc v_scnt,x\n  jmp va_vib\nva_sl_end:\n");
   }
   if (use.setMask) code += setCode(use, has);
   return code;

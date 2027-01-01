@@ -17,12 +17,25 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `sidsource info` names the player of a SID file when SIDSource recognises it, or with `--sidid`.
 - The package root exports `loadScore`, which gives the SIDSource text of any readable file.
 
+### Changed
+
+- The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
+
 ### Fixed
 
 - A tie at the loop target holds the last note of the round until the next note attacks. Its gate closed at the end of the round, and the voice was silent up to that note.
 - A legato note after a tie at the loop target no longer closes the gate of the voice. The voice was silent from there on.
 - A filter table that has named channels in `route` goes on with the next notes of its voice also after a step or a `set` with `route: []`, as the specification says. It ended there, and its cutoff and mode were lost.
 - A `legato` note follows `gate_off` of the instrument that it goes on with. Without an instrument of its own it took that of the voice, and the gate stayed open until the following rest.
+- A score with a `short_step` instrument can be traced: `convert --to basic`, `compare`, `complete`, `live` and the metrics of `convert` ended with `did not return`. The BASIC program holds the ordinary values of the notes, and the loss names `short_step`.
+- The `detune` of a voice takes effect in a score with `tracks`. It was ignored, except as the start pitch of a glide. Such scores compile to other bytes than before; no shipped example uses both.
+- `live --rate 8000`, and other low rates, no longer ends with `Invalid typed array length: 65536`.
+- A glide or `portamento` of a legato note ends on the pitch of its note after a `slide: { add }`. It kept the distance of the slide. The glide starts where the voice sounds; `slide_from` and `bend` start at the pitch that they name, where they started the distance above it. A `portamento: { add }` that needs more than 255 calls from where the voice sounds is an error. The player of a score in which a voice has a slide and a legato glide compiles to other bytes. Such a glide takes about 1,100 cycles more in its call for each voice, so a score with many of them in one call, for example on three SIDs at 1 MHz, can now be refused as too slow.
+- A note sounds with its own instrument when two instruments differ only in `hard_restart` and a note on one of them glides, is slurred over a wavetable with `cents`, or has vibrato. The player stored both and gave every later instrument the number of another one. Such scores compile to other bytes than before; the shipped examples do not change.
+- Export writes the SID model and `mode` of a score to SID Factory II, CheeseCutter and Furnace files (Furnace import reads both back), names the model as an approximate loss only where a file cannot hold it, because every note stays and only the sound can differ, names a model that it adds as `info`, and names NTSC as lost for SWM.
+- Every PAL export to Furnace changes: the module now names the PAL clock. Without the setting Furnace played it at the NTSC clock, with other frequency register values.
+- Furnace import reads the clock of format 240 and later modules, and reports an `approx` loss for a module without one, which is read as PAL.
+- SF2 import joins equal pulse and filter table steps and writes no table that changes nothing (an empty pulse program was written as about 80 `add: 0` steps).
 - A filter table goes on through hard restarts, releases and rests until something else takes the filter over: another note with a filter table, an older note that is still held, a `filter_env`, or a note without a filter table on the same voice. The player switched the filter off for all voices of the SID when the voice with the table restarted or rested, so a held note on another voice was unfiltered for the two frames of each restart, and so was the release of the filtered note. This changes scores with a `filtertable` on a SID without `filter.owner`, among the shipped examples `wall_of_sid` and `ultisid_orchestra`; only cutoff, resonance, routing and filter mode change. Scores without a filter table and without a `set` of filter fields, and scores in which every voice with one is the `filter.owner` of its SID, compile to the same bytes.
 - A filter table that names channels in `route` goes on when its voice starts a note without a filter table. It ended there, and the other routed voices lost the filter. A table without `route` ends as before.
 - A filter table that `set` starts on a voice whose own filter table runs drives the filter. It stayed unheard while another voice had started a table in the meantime.
@@ -61,18 +74,12 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - CheeseCutter import: the note "gate on" no longer cuts a sounding note; envelope, waveform and volume commands on rows without a new note are imported; the chip model is written to the score.
 - SID Factory II import: a pulse program at row 0 of the pulse table is imported; the chip model, clock, song name and "no pulse reset" flag are read; the low-pass plus band-pass filter type is kept.
 - These four imports now report what they cannot write, instead of leaving it out without a notice.
-
-### Changed
-
-- The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
-
-### Fixed
-
 - SWM export reports the losses of the event export (sound effects, samples).
 - Furnace export: the instrument now loads its pulse width.
 - MIDI, MusicXML, event list and BASIC conversions report the subtunes they drop.
 - Exports report what they leave out of a score with a specific code and count, and no longer report losses for features that the score does not use.
 - A song end, a loop point, levels, accents and chip volume changes that a target does not store are now `lost` instead of `approx`, so `convert --strict` refuses such a conversion.
+- `play` and `watch` name a file that they cannot use before they look for an audio program.
 
 ## 0.18.1 - 2026-12-29
 

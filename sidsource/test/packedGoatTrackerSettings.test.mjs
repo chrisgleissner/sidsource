@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import test from "#test/runner";
 import { parse } from "yaml";
 import { runCli } from "../src/cli.js";
 import { decodePacked } from "../src/interchange/packed/index.js";

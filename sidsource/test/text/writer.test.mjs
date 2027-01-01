@@ -26,6 +26,8 @@ test("a grid of one or two frames a row is written with a beat tempo and compile
     // The first note lasts `calls` rows of `frames` frames.
     const changes = registers(text, { extra: 0 }).map((r) => r.slice(0, 4)).findIndex((f, _, all) => f !== all[0]);
     assert.equal(changes, frames.length === 1 ? frames[0] * calls : 9, text);
+    // Writing the text again keeps the rows.
+    assert.equal(writeText(textToMeaning(text)).text, text);
   }
 });
 
