@@ -2,7 +2,7 @@
 
 Date: 2027-01-01
 
-Status: Proposed
+Status: Accepted
 
 Decision record: [ADR-0024](../adr/0024-filter-tables-that-go-on.md). The rules are in [spec 0003](0003-sidsource-1.9.md#the-filter).
 

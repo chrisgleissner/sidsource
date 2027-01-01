@@ -5,15 +5,15 @@ State: 2027-01-01, SIDSource 1.8. For everybody who decides about the language o
 ## Summary
 
 - **The list of all known gaps, with songs and decisions, is in [spec 0003](../../../doc/specs/0003-sidsource-1.9.md#songs).** It separates gaps of the language from forms that exist already and from limits of the player. This page holds the measurements behind the first extensions.
-- **Nothing is accepted yet.** All extensions are designed as version 1.9, which only adds. Only `tables_end` and `row_pause` for the pitch and for pulse tables have a prototype.
+- **The extensions are accepted as version 1.9**, which only adds. None of them is built. Only `tables_end` and `row_pause` for the pitch and for pulse tables have a prototype.
 - **In the model `tables_end` and the pause of the pitch raise the number of songs that can reach 99.5 %** by sound and registers from 6 to 117 of 288. With the pauses of pulse tables it is 335 of 336, an upper limit.
 - **In SIDSource's own player** 0 of 68 converted songs reached 99.5 % in the first measurement. After corrections of the player and the importer it is 40 of 105, and only with `tables_end`.
 - **The sample has 336 songs.** 48 of them were missing in the first count. Numbers "of 288" were not counted again. The limit of 99.5 % stays.
 - No part of this page is in the language. The schema, the parser and the player are unchanged.
 
-## When an extension is accepted
+## When the code of an extension is merged
 
-Only the maintainer accepts a record. Before that, all points of [ADR-0022](../../../doc/adr/0022-reasons-for-an-extension.md) have to be met, and in particular:
+Only the maintainer accepts a record. The records of 1.9 were accepted on 2027-01-01. Before the code of a part is merged, all points of [ADR-0022](../../../doc/adr/0022-reasons-for-an-extension.md) have to be met, and in particular:
 
 1. The product does what the spec says in each row of its table "Meaning", and each scenario has a test.
 2. The songs are measured in SIDSource's own player with and without the extension, and the result is published as it is. A gain in the model alone is not enough.

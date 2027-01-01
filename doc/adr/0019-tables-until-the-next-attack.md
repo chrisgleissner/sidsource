@@ -4,7 +4,7 @@ Date: 2027-01-01
 
 Topic: Language
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -25,7 +25,7 @@ SIDSource stops the wavetable and the pulse table when the gate closes. In four 
 - An exporter to a tracker whose tables stop in the restart reports the difference.
 - SID-Wizard and SID Factory II stop the pulse table in the restart only. `pulsetable: hard_restart` says this, and no tie is needed.
 
-**Not met yet:** the field exists only in a prototype, without `hard_restart` and the mapping. In a first measurement none of 68 converted songs reached 99.5 % with it, because of other differences. After corrections of the player and the importer 40 of 105 songs do.
+**Open before the code is merged:** the field exists only in a prototype, without `hard_restart` and the mapping. In a first measurement none of 68 converted songs reached 99.5 % with it, because of other differences. After corrections of the player and the importer 40 of 105 songs do.
 
 ## How it is checked
 

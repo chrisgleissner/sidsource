@@ -2,7 +2,7 @@
 
 Date: 2027-01-01
 
-Status: Proposed
+Status: Accepted
 
 Decision record: [ADR-0019](../adr/0019-tables-until-the-next-attack.md)
 

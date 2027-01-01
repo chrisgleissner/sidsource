@@ -4,7 +4,7 @@ Date: 2027-01-01
 
 Topic: Language
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -24,7 +24,7 @@ In GoatTracker a pulse table stands still in one call of each row, and once wher
 - As a side effect `pause` saves 4.7 % of the lines in the median of the 37 songs whose two texts sound the same.
 - `pulsetable: continue` also says what two songs need that give no text today, because each place of a continued sweep takes an instrument.
 
-**Not met yet:** the prototype has the pause in the table instead of the instrument, and it has no `pulsetable: continue`.
+**Open before the code is merged:** the prototype has the pause in the table instead of the instrument, and it has no `pulsetable: continue`.
 
 ## How it is checked
 

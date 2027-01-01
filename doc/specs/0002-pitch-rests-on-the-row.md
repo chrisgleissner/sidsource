@@ -2,7 +2,7 @@
 
 Date: 2027-01-01
 
-Status: Proposed
+Status: Accepted
 
 Decision record: [ADR-0020](../adr/0020-pitch-rests-on-the-row.md)
 

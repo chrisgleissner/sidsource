@@ -4,7 +4,7 @@ Date: 2027-01-01
 
 Topic: Language
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -27,7 +27,9 @@ The gaps of SIDSource 1.8 were found one by one in several reports. Extensions t
 - A change of the filter still has to stand in the voice whose filter table runs.
 - The version after 1.9 cannot be written as the number 1.10, because YAML reads it as 1.1.
 
-**Not met yet:** nothing of the version is built. The rules exist as an executable reference, and only parts 0001, 0002 and 0011 have a prototype.
+The maintainer accepted the version before a compiler for it existed. The proven benefit that [ADR-0022](0022-reasons-for-an-extension.md) asks for is therefore still to be shown, part by part, in SIDSource's own player. The code of a part is merged only with that measurement. A part without a benefit goes back to the maintainer.
+
+**Open before the code is merged:** nothing of the version is built. The rules exist as an executable reference, and only parts 0001, 0002 and 0011 have a prototype.
 
 ## How it is checked
 

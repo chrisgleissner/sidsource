@@ -2,7 +2,7 @@
 
 Date: 2027-01-01
 
-Status: Proposed
+Status: Accepted
 
 Decision record: [ADR-0026](../adr/0026-changes-on-every-entry.md). The rules are in [spec 0003](0003-sidsource-1.9.md#set-on-new-notes-and-rests-late-on-rests).
 

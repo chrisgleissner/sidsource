@@ -2,7 +2,7 @@
 
 Date: 2027-01-01
 
-Status: Proposed
+Status: Accepted
 
 Decision record: [ADR-0023](../adr/0023-sidsource-1.9.md)
 
@@ -17,7 +17,7 @@ Summary:
 - **Looked at and left out**, each with its evidence: an envelope in a wavetable step ([0005](0005-envelope-in-a-wavetable.md)), key tracking ([0008](0008-key-tracking.md)), a growing vibrato ([0007](0007-exact-vibrato-and-late-slides.md)), a second form for a filter change and `late` on ties ([0006](0006-changes-on-every-entry.md)), a tempo of a pattern ([0009](0009-tempo-of-a-pattern.md)). 1.8 can say each of them, within the limits that these specs name.
 - **Later:** FM voices ([0010](0010-fm-voices.md)), the version after 1.9.
 - **Changes that would break a score** are not in 1.9. They are [a list](#breaking-changes-for-a-later-major-version) for a later major version.
-- Nothing is accepted or built, except prototypes of 0001, 0002 and 0011.
+- The maintainer accepted all parts on 2027-01-01. Nothing is built, except prototypes of 0001, 0002 and 0011.
 
 The rules were written as a program, the reference. [How the reference was checked](#how-the-reference-was-checked) says what was measured with it and what was not.
 
@@ -402,11 +402,11 @@ Each part adds its bytes only to a score that uses it. "Measured" is a prototype
 | vibrato (`period`, `rise`) | 60 | 30 for each voice |
 | copyright, fractions | 0 | 0 |
 
-Before a part is accepted, its bytes and cycles are measured against the same score without it. One score cannot show every peak, so there are four, each with three SIDs: nine attacks in one call; nine held notes whose pitch and pulse table move; three filter tables whose `delay` ends in one call; nine rests with `set`. A part passes when the score with the part stays inside the time of a call at the highest speed at which the score without it does. A 1.8 score with nine attacks has a peak of 14,135 cycles, and a call has 19,656 cycles at speed 1 and 4,914 at speed 4, so the first score is measured at speed 1. The speeds of the others, and all cycles of the combinations, are not measured.
+Before the code of a part is merged, its bytes and cycles are measured against the same score without it. One score cannot show every peak, so there are four, each with three SIDs: nine attacks in one call; nine held notes whose pitch and pulse table move; three filter tables whose `delay` ends in one call; nine rests with `set`. A part passes when the score with the part stays inside the time of a call at the highest speed at which the score without it does. A 1.8 score with nine attacks has a peak of 14,135 cycles, and a call has 19,656 cycles at speed 1 and 4,914 at speed 4, so the first score is measured at speed 1. The speeds of the others, and all cycles of the combinations, are not measured.
 
 ## Decision
 
-One version with all parts, each with its own record, so that each can be accepted or refused.
+One version with all parts, each with its own record.
 
 - **Each part in a version of its own:** every client would follow several versions, and the parts would be designed without each other.
 - **Version 2.0 with the breaking changes:** see [above](#breaking-changes-for-a-later-major-version). No song gains by it.

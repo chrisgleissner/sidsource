@@ -4,7 +4,7 @@ Date: 2027-01-01
 
 Topic: Language
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -24,7 +24,7 @@ The filter belongs to the SID, and trackers let a new filter table start from wh
 - The sound of a note with `continue` depends on what was played before it, also at a loop.
 - The cutoff can be continued without naming it, so a converted text needs no variants of an instrument.
 
-**Not met yet:** there is no prototype, so the gain in the product is not measured.
+**Open before the code is merged:** there is no prototype, so the gain in the product is not measured.
 
 ## How it is checked
 

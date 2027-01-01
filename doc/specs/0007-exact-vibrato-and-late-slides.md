@@ -2,7 +2,7 @@
 
 Date: 2027-01-01
 
-Status: Proposed
+Status: Accepted
 
 Decision record: [ADR-0027](../adr/0027-exact-vibrato.md). The rules are in [spec 0003](0003-sidsource-1.9.md#vibrato).
 

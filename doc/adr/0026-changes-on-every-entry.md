@@ -4,7 +4,7 @@ Date: 2027-01-01
 
 Topic: Language
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -21,7 +21,7 @@ The filter and the volume belong to the SID, and trackers change them in any row
 - An importer does not have to split notes for a filter command.
 - In the 9 songs the filter command moves to another voice, and a held note there gets a tie.
 
-**Not met yet:** there is no prototype, so the gain in the product is not measured.
+**Open before the code is merged:** there is no prototype, so the gain in the product is not measured.
 
 ## How it is checked
 

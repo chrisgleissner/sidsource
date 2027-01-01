@@ -4,7 +4,7 @@ Date: 2027-01-01
 
 Topic: Language
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -22,7 +22,7 @@ Trackers count the calls of a vibrato. SIDSource names cycles a second and round
 - The start and the period of the vibrato in the players of four trackers can be written exactly in register units.
 - Two ways to name the speed exist, one musical and one exact.
 
-**Not met yet:** there is no prototype, so the gain in the product is not measured.
+**Open before the code is merged:** there is no prototype, so the gain in the product is not measured.
 
 ## How it is checked
 

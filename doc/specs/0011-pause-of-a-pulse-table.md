@@ -2,7 +2,7 @@
 
 Date: 2027-01-01
 
-Status: Proposed
+Status: Accepted
 
 Decision record: [ADR-0029](../adr/0029-pause-of-a-pulse-table.md). The rules are in [spec 0003](0003-sidsource-1.9.md#pulse-tables).
 
