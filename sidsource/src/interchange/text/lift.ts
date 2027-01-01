@@ -114,7 +114,7 @@ class Lift {
   // ---------------------------------------------------------------- tables
 
   /** The wave table from a position on. `control` is the control byte that sounds when it starts, `high` the highest note that plays it. */
-  private waveSteps(from: number, control: number, high: number, place: string, open = true, note?: number, waited = 0): Steps<WaveStep> & { /** The pitch of the last step, which that step does not name. */ ending?: string } {
+  private waveSteps(from: number, control: number, high: number, place: string, open = true, note?: number, waited = 0): Steps<WaveStep> & { /** The pitch of the last step, which that step does not name. */ ending?: string; /** The calls of the last step when it holds: it sets its pitch in each of them. */ tail?: number } {
     let sounds = note;
     const shapeOf = (c: number): Record<string, unknown> => controlStep(open ? c : c & 0xfe);
     const steps: WaveStep[] = [], seen = new Map<string, number>();
@@ -165,16 +165,17 @@ class Lift {
       if (loop !== undefined && loop >= k) loop--;
     }
     // A loop over one unchanging step is a held step.
-    let ending: string | undefined;
+    let ending: string | undefined, tail: number | undefined;
     if (loop !== undefined && loop === steps.length - 1 && steps[loop]!.add === undefined) loop = undefined;
     if (loop === undefined && last(steps)?.add !== undefined) { const { add: _add, ...shape } = last(steps)!; steps.push({ ...shape, note: "hold", frames: 1 }); }
     const held = last(steps);
     if (loop === undefined && held) {
+      tail = held.frames;
       held.frames = 1;
       // The last step holds: without a pitch of its own, slides and vibrato act on it.
       if (held.note === "+0" || (held.note === "hold" && steps.slice(0, -1).every((s) => s.note === "hold" || s.note === "+0"))) { ending = String(held.note); delete held.note; }
     }
-    return { ...(ending === undefined ? {} : { ending }), steps, ...(loop === undefined ? {} : { loop }) };
+    return { ...(ending === undefined ? {} : { ending }), ...(tail === undefined || tail === 1 ? {} : { tail }), steps, ...(loop === undefined ? {} : { loop }) };
   }
 
   /** The entries of a pulse table from a position on; the first one can have some calls left. */
@@ -585,6 +586,7 @@ class Lift {
       if (woven) { move!.done = true; for (const step of woven.steps) delete step.kept; return this.named("wavetable", woven, "row"); }
       for (const step of t.steps) delete step.kept;
       delete t.ending;
+      delete t.tail;
       return this.named("wavetable", t.steps.length ? t : { steps: [{ ...controlStep(control), note: "hold", frames: 1 }] }, "row");
     }
     if (position === null) return this.named("pulsetable", { steps: [{ value: 0, add: true, frames: 1 }] }, "row");
@@ -748,7 +750,8 @@ class Lift {
   private woven(wave: ReturnType<Lift["waveSteps"]>, fx: Movement, from: Phase, row: number, skip = 0): Steps<WaveStep> | undefined {
     let left = fx.kind === "glide" ? fx.moves : 0;
     const rests = this.rules.rests.pitch !== "none", p: Phase = { ...from }, calls: WaveStep[] = [], seen = new Map<string, number>();
-    const source = wave.steps.map((x, k) => (wave.ending && k === wave.steps.length - 1 ? { ...x, note: wave.ending } : x) as WaveStep);
+    // The step that holds has all its calls again: a call that sets a pitch moves nothing.
+    const source = wave.steps.map((x, k) => (k < wave.steps.length - 1 ? x : { ...x, ...(wave.ending ? { note: wave.ending } : {}), frames: wave.tail ?? x.frames }) as WaveStep);
     let at = 0, frame = 0, ended = false, begin: number | undefined;
     for (let call = 1; ; call++) {
       const key = `${at}:${frame}:${ended}:${p.time}:${p.delay}:${left}:${fx.kind === "glide" && call <= skip + row ? call : 0}:${rests ? call % row : 0}`, { note, add, reg, frames, ...shape } = source[at]!;
