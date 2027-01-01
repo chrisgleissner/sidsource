@@ -23,7 +23,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
-- Export writes the SID model and `mode` of a score to SID Factory II, CheeseCutter and Furnace files (Furnace import reads both back), names the model as lost only where a file cannot hold it, names a model that it adds as `info`, and names NTSC as lost for SWM.
+- Export writes the SID model and `mode` of a score to SID Factory II, CheeseCutter and Furnace files (Furnace import reads both back), names the model as an approximate loss only where a file cannot hold it, because every note stays and only the sound can differ, names a model that it adds as `info`, and names NTSC as lost for SWM.
 - Every PAL export to Furnace changes: the module now names the PAL clock. Without the setting Furnace played it at the NTSC clock, with other frequency register values.
 - Furnace import reads the clock of format 240 and later modules, and reports an `approx` loss for a module without one, which is read as PAL.
 - SF2 import joins equal pulse and filter table steps and writes no table that changes nothing (an empty pulse program was written as about 80 `add: 0` steps).

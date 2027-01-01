@@ -593,7 +593,7 @@ Slides and vibratos are checked by the importers of the same formats. The vibrat
 | Furnace | Chip id of the one chip; the 6581 when the score names no model. | Chip setting `clockSel` |
 | GoatTracker (`GTS5`), SWM | Not stored | Not stored |
 
-A model that the file cannot hold (two different models in a format with one) is a loss. A model that the export writes although the score names none is reported as `info` (`sid-model.added`). GTUltra stores both in its own settings block, which the GoatTracker export does not write.
+A model that the file cannot hold (also two different models in a format with one) is an `approx` loss: every note is in the file, and only the sound can differ. So `--strict` accepts it. A model that the export writes although the score names none is reported as `info` (`sid-model.added`). GTUltra stores both in its own settings block, which the GoatTracker export does not write.
 
 ## Two SIDs in tracker files
 
