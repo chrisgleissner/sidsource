@@ -299,6 +299,11 @@ describe("lift: filter", () => {
     assert.deepEqual(song.column("cutoff", 7, 11), [32, 32, 32, 32]);
     assert.deepEqual(song.column("resonance", 7, 9), [8, 8]);
   });
+  it("starts no table when a later voice stops the filter in the same call", () => {
+    const song = played({ rows: [[on(48, 1), held(), held()], [on(60, 2, { kind: "filter", resonance: 0, route: 0 }), held(), held()]], instruments: [filtered, instrument(2)], tables: table });
+    assert.deepEqual(song.column("route", 1, 8), [0, 0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(song.column("resonance", 1, 8), [0, 0, 0, 0, 0, 0, 0]);
+  });
   it("leaves out a cutoff that the first entry of a table writes over in the same call", () => {
     const fixed = { filter: [{ kind: "filter", set: 800 }, { kind: "filter", add: 16, calls: 20 }, { kind: "end" }, ...table.filter] }, own = instrument(1, { tables: { wave: { table: 0, position: 0 }, filter: { table: 2, position: 3 } } });
     const song = played({ rows: [[on(48, 1), held({ kind: "filter", cutoff: 64 }), held()], [on(60, 2), held({ kind: "table", table: "filter", ref: { table: 2, position: 0 } }), held()]], instruments: [own, instrument(2)], tables: fixed });

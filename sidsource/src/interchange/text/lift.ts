@@ -36,7 +36,7 @@ type RegisterStep = { value: number; add: boolean; frames: number; resonance?: n
 type Movement = { kind: "hold"; /** A vibrato command without a shape: the counter of the vibrato goes on. */ counts?: boolean } | { kind: "slide"; add: number } | { kind: "glide"; add: number; moves: number } | { kind: "vibrato"; add: number; calls: number; /** It waits for the delay of the instrument. */ own?: boolean };
 /** Where the vibrato of the player stands: its counter, whose lowest bit is the direction, and the calls that it still waits. */
 interface Phase { time: number; delay: number }
-const MOVE_STEPS = 12;
+const MOVE_STEPS = 48;
 const WOVEN_STEPS = 64;
 const WRAP_STEPS = 160;
 const MAX_RETURNS = 24;
@@ -1020,13 +1020,15 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
       // The table of a note that starts in the same call on a later voice begins with the cutoff of the command.
       if (c.cutoff !== undefined && next?.note && next === events[k + 1]) { next.cutoff = c.cutoff / 2; return; }
       // A table that starts in the same call writes over the change when its first step sets the same.
-      if (next) { const first = l.filterSteps(next.start!, place)?.steps[0]; if (first && (c.cutoff === undefined ? first.route !== undefined : !first.add)) return; }
+      // The command that stops the filter also stops a table that a voice before it has started in the same call.
+      const stops = c.cutoff === undefined && !c.route && !c.resonance;
+      if (next && !(stops && next === events[k - 1])) { const first = l.filterSteps(next.start!, place)?.steps[0]; if (first && (c.cutoff === undefined ? first.route !== undefined : !first.add)) return; }
       if (c.cutoff !== undefined) {
         const on = driver ? l.filterOn(state, c.cutoff / 2, place) : undefined;
         if (on) change(voice, e.time + 1, whole(on)); else if (driver || state.cutoff !== c.cutoff / 2) change(voice, e.time + 1, { cutoff: c.cutoff / 2, ...(driver ? {} : { route: state.route }) }); }
       else if (c.route || c.resonance) change(voice, e.time + 1, { ...(driver ? {} : { cutoff: state.cutoff }), resonance: c.resonance!, route: routed(c.route as number) });
       // A table that has named a route outlasts its note, and one that only names none would not.
-      else if (driver) change(voice, e.time + 1, state.moves ? whole(l.filterHold({ ...state, resonance: 0, route: [] })) : { resonance: 0, route: [] });
+      else if (driver) change(voice, e.time + 1, state.moves || next ? whole(l.filterHold({ ...state, resonance: 0, route: [] })) : { resonance: 0, route: [] });
       return;
     }
     if (e.start === null) { if (driver) change(driver, e.time + 1, whole(l.filterHold(state))); return; }
