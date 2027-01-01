@@ -1011,6 +1011,8 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
     }
     if (e.command) {
       const c = e.command, voice = driver || carrier(e.voice, e.time), next = events[k + 1]?.time === e.time || events[k - 1]?.time === e.time ? [events[k - 1], events[k + 1]].find((x) => x && x.time === e.time && typeof x.start === "number") : undefined;
+      // The table of a note that starts in the same call on a later voice begins with the cutoff of the command.
+      if (c.cutoff !== undefined && next?.note && next === events[k + 1]) return;
       // A table that starts in the same call writes over the change when its first step sets the same.
       if (next) { const first = l.filterSteps(next.start!, place)?.steps[0]; if (first && (c.cutoff === undefined ? first.route !== undefined : !first.add)) return; }
       if (c.cutoff !== undefined) {

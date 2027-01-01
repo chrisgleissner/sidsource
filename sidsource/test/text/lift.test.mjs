@@ -254,6 +254,19 @@ describe("lift: filter", () => {
     assert.deepEqual([18, 19, 24, 30, 42, 47].map((n) => song.calls[n].route), [0, 1, 1, 1, 1, 1]);
     assert.deepEqual([19, 24, 30, 47].map((n) => song.calls[n].cutoff), [400, 400, 400, 400]);
   });
+  it("lets the table of a note go on from the cutoff that another voice sets in the same call", () => {
+    const first = [table.filter[0], { kind: "filter", set: 800 }, { kind: "filter", add: -32, calls: 120 }, { kind: "end" }], two = { filter: [...first, { kind: "filter", mode: 0x20, resonance: 8, route: 2, calls: 1 }, { kind: "filter", add: 0, calls: 1 }, { kind: "end" }] };
+    const other = instrument(2, { tables: { wave: { table: 0, position: 0 }, filter: { table: 2, position: 4 } } });
+    const song = played({ rows: [[on(48, 1), held({ kind: "filter", cutoff: 64 }), held()], [held(), on(60, 2), held()]], instruments: [filtered, other], tables: two });
+    // The table of voice 2 sets no cutoff: from call 7 on it keeps the 32 of the command. (Its note says them one call early.)
+    assert.deepEqual(song.column("cutoff", 7, 11), [32, 32, 32, 32]);
+    assert.deepEqual(song.column("resonance", 7, 9), [8, 8]);
+  });
+  it("starts a filter table that begins at the first entry from a command", () => {
+    const song = played({ rows: [[on(48, 1), held({ kind: "table", table: "filter", ref: { table: 2, position: 0 } }), held()]], instruments: [instrument(1)], tables: table });
+    assert.deepEqual(song.column("cutoff", 7, 11), [400, 408, 416, 424]);
+    assert.deepEqual(song.column("route", 7, 9), [1, 1]);
+  });
   it("starts again at the other end also after a command has set the cutoff of a sweep", () => {
     const down = { filter: [table.filter[0], { kind: "filter", set: 800 }, { kind: "filter", add: -32, calls: 120 }, { kind: "end" }] };
     const song = played({ rows: [[on(48, 1), held({ kind: "filter", cutoff: 64 }), held(), held()]], instruments: [filtered], tables: down });
