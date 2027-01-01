@@ -149,7 +149,8 @@ class Lift {
         }
       } else if (entry.kind === "command") {
         const c = entry.command, shape = c.kind === "waveform" ? shapeOf(control = c.value) : { ...shapeOf(control), kept: true };
-        if (c.kind === "slide" && c.rate && (c.rate.unit === "register" || sounds !== undefined)) push({ ...shape, add: (c.direction === "up" ? 1 : -1) * this.unitsOf(c.rate, Math.min(93, sounds ?? 0)), frames: 1 });
+        // A slide without a speed moves nothing, and no movement of the row acts in its call either.
+        if (c.kind === "slide" && (!c.rate || c.rate.unit === "register" || sounds !== undefined)) push({ ...shape, add: c.rate ? (c.direction === "up" ? 1 : -1) * this.unitsOf(c.rate, Math.min(93, sounds ?? 0)) : 0, frames: 1 });
         else { if (c.kind !== "waveform") this.lost(place, `${c.kind} command in a wavetable`); push({ ...shape, note: "hold", frames: 1 }); }
       }
       at = this.follow("wave", at + 1);
@@ -739,16 +740,6 @@ class Lift {
     if (!woven) return undefined;
     for (const step of woven.steps) delete step.kept;
     return this.named("wavetable", woven, fx.kind === "hold" ? "hold" : fx.kind === "vibrato" ? "vibrato" : `${fx.kind}_${fx.add < 0 ? "down" : "up"}`);
-  }
-
-  /** The calls behind `skip` in which commands of a running wave table take the place of the command of the row. */
-  commandCalls(table: RunningTable, skip: number, high: number, place: string, note: number): number {
-    const { steps, loop } = this.waveSteps(table.from, table.control, high, place, table.open, note, table.waited);
-    let at = 0, left = skip, calls = 0;
-    const next = (): void => { if (++at === steps.length && loop !== undefined) at = loop; };
-    for (; at < steps.length && left >= steps[at]!.frames; next()) left -= steps[at]!.frames;
-    for (; at < steps.length && steps[at]!.add !== undefined && calls < 8; next()) { calls += steps[at]!.frames - left; left = 0; }
-    return calls;
   }
 
   /** A wave table, or what is left of it after `skip` calls, with a movement in the calls in which the table leaves the pitch alone. */
@@ -1346,9 +1337,6 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
               const use = l.underTable(s.table!, glides ?? fx, phase, calls, now - s.attack - 1, glides ? target! + trans : s.last ?? sounds(), highest(glides ? target! + trans : sounds(), index), place, { control: c?.kind === "waveform" ? c.value : s.control, closed: s.closed, given: c?.kind === "waveform" });
               if (!use) return false;
               set.wavetable = { use, step: 0 };
-              // A portamento at once waits for the first call in which the table has no command of its own.
-              const waits = glides?.kind === "glide" && !glides.add ? l.commandCalls(s.table!, now - s.attack - 1, highest(target! + trans, index), place, target! + trans) : 0;
-              if (waits < calls) start = now + waits;
               if (s.native) { set.vibrato = false; s.native = false; }
               s.tabled = true;
               s.held = false;
