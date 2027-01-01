@@ -97,8 +97,8 @@ describe("lift: notes and wave tables", () => {
     assert.deepEqual([5, 6, 11, 12, 19].map((n) => song.calls[n].control), [0x41, 0x14, 0x14, 0x21, 0x21]);
   });
   it("does not lower the notes of an instrument for one note whose table goes above the highest pitch", () => {
-    // 30 semitones up: from C-4 to F#6 (pitch 78), from C#7 (pitch 85) to above the table.
-    const song = played({ rows: [[on(48, 1), on(85, 1), held()]], tables: { wave: [wave(0x41, { rel: 30 }), wave(0x41), { kind: "end" }] } });
+    // 30 semitones up in the first step: from C-4 to F#6 (pitch 78). The note goes on to C#7, from where it would be too high.
+    const song = played({ rows: [[on(48, 1), glide(85, { kind: "portamento", rate: "immediate", lasts: "row" }), on(85, 1), held()]], tables: { wave: [wave(0x41, { rel: 30 }), wave(0x41), { kind: "end" }] } });
     // 440 Hz x 2^((78 - 57) / 12) = 1479.98 Hz; x 2^24 / 985248 is 25201.
     assert.equal(Math.abs(song.calls[1].freq - 25201) <= 8, true, `${song.calls[1].freq}`);
   });
