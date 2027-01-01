@@ -34,6 +34,8 @@ export interface FurNote { note?: number; ins?: number; vol?: number; effects: n
 export interface FurSong {
   version: number;
   chips: number[];
+  /** The machine clock that the chip settings name; absent when they name neither PAL nor NTSC. */
+  clock?: "PAL" | "NTSC";
   name: string; author: string;
   tickRate: number;
   speeds: number[];
@@ -150,6 +152,13 @@ function parseFurnaceUnchecked(input: Uint8Array, subtune: number): FurSong {
     for (let o = 0; o < ordLen; o++) song.orders.push(new Array<number>(channels).fill(0));
     for (let c = 0; c < channels; c++) for (let o = 0; o < ordLen; o++) song.orders[o]![c] = rd.u8(); // channels outer, as Furnace reads and writes it
   };
+  /** `clockSel` of a chip's settings: lines of `key=value`; 0 is the NTSC C64 and 1 the PAL C64. */
+  function chipClock(at: number): "PAL" | "NTSC" | undefined {
+    if (at + 8 > data.length || data.toString("latin1", at, at + 4) !== "FLAG") throw new FurnaceError("invalid chip settings pointer");
+    const text = data.toString("utf8", at + 8, Math.min(data.length, at + 8 + data.readUInt32LE(at + 4))).replace(/\0.*$/s, "");
+    const clock = /^clockSel=(\d+)$/m.exec(text)?.[1];
+    return clock === "0" ? "NTSC" : clock === "1" ? "PAL" : undefined;
+  }
   function checkSubtune(): void {
     if (!Number.isInteger(subtune) || subtune < 1 || subtune > song.subsongs) {
       throw new FurnaceError(`song ${subtune} is outside 1 to ${song.subsongs}`);
@@ -173,7 +182,9 @@ function parseFurnaceUnchecked(input: Uint8Array, subtune: number): FurSong {
     const insCount = info.u16(), waveCount = info.u16(), sampleCount = info.u16(), patCount = info.u32();
     const chipIds = Array.from(data.subarray(info.pos, info.pos + 32)); info.skip(32);
     for (const c of chipIds) { if (c === 0) break; song.chips.push(c); }
-    info.skip(32 + 32 + 128);
+    info.skip(32 + 32);
+    const flags = info.u32(); info.skip(124); // one pointer to a FLAG block per chip
+    if (version >= 119 && flags) song.clock = chipClock(flags);
     song.name = info.str(); song.author = info.str(); info.f32();
     info.skip(20);
     if (insCount > 256 || waveCount > 256 || sampleCount > 256 || patCount > 65536) throw new FurnaceError("the module declares too many instruments, wavetables, samples or patterns");
@@ -248,6 +259,7 @@ function parseFurnaceUnchecked(input: Uint8Array, subtune: number): FurSong {
     for (const e of elements) {
       if (e.type === 4) insPointers.push(...e.pointers);
       else if (e.type === 7) pattern.push(...e.pointers);
+      else if (e.type === 2) { if (e.pointers[0]) song.clock = chipClock(e.pointers[0]); }
       else if (e.type === 1) {
         song.subsongs = e.pointers.length;
         checkSubtune();
@@ -341,7 +353,7 @@ export interface FurWriteInstrument {
 /** One cell to write: `fx` is the first effect (command and value), `more` the effects of further columns (8 effects at most). */
 export interface FurWriteRow { note: number; ins: number; vol: number; fx?: [number, number]; more?: Array<[number, number]> }
 export interface FurWriteSong {
-  name: string; author: string; chip: number; tickRate: number; speed: number; patternLength: number;
+  name: string; author: string; chip: number; clock?: "PAL" | "NTSC"; tickRate: number; speed: number; patternLength: number;
   /** orders[position][channel] */
   orders: number[][];
   /** patterns[channel][index] = rows (note, instrument, volume), -1 for empty. */
@@ -436,7 +448,9 @@ export function writeFurnace(song: FurWriteSong, compress = false): Buffer {
   const patternCount = song.patterns.reduce((n, p) => n + p.length, 0);
   info.u16(song.instruments.length); info.u16(0); info.u16(0); info.u32(patternCount);
   const chips = Buffer.alloc(32); chips[0] = song.chip;
-  info.push(chips); info.zeros(32 + 32 + 128);
+  info.push(chips); info.zeros(32 + 32);
+  const flagsAt = info.size;
+  info.zeros(128);
   info.str(song.name); info.str(song.author); info.f32(440);
   info.zeros(20);
   const pointerAt = info.size;
@@ -466,6 +480,10 @@ export function writeFurnace(song: FurWriteSong, compress = false): Buffer {
   let at = headerSize + infoBlockSize;
   // Furnace refuses a module of version 156 or later without the three asset directories; each one here is empty.
   for (let i = 0; i < 3; i++) { const b = block("ADIR", Buffer.alloc(4)); infoBody.writeUInt32LE(at, directoryAt + 4 * i); at += b.length; blocks.push(b); }
+  if (song.clock) {
+    const b = block("FLAG", Buffer.from(`clockSel=${song.clock === "PAL" ? 1 : 0}\n\0`, "latin1"));
+    infoBody.writeUInt32LE(at, flagsAt); at += b.length; blocks.push(b);
+  }
   for (const ins of song.instruments) { const b = block("INS2", instrumentBlock(ins)); pointers.push(at); at += b.length; blocks.push(b); }
   for (const [channel, list] of song.patterns.entries()) {
     for (const [index, rows] of list.entries()) { const b = block("PATN", patternBlock(channel, index, rows)); pointers.push(at); at += b.length; blocks.push(b); }

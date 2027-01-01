@@ -111,11 +111,11 @@ const RULES: Rule[] = [
       return fields.length ? { what: `The ${fields.join(" and the ")}`, count: fields.length } : undefined;
     },
   },
-  scoreRule("The NTSC mode", (doc) => doc.song.mode === "NTSC", ["events", "basic", "sidwizard", "cheesecutter", "sf2", "furnace"]),
+  scoreRule("The NTSC mode", (doc) => doc.song.mode === "NTSC", ["events", "basic", "cheesecutter", "sf2", "furnace"]),
   scoreRule("The pan of a SID", (doc) => doc.sids.some((sid) => (sid as { pan?: unknown }).pan !== undefined)),
   scoreRule("The address of a further SID", (doc) => doc.sids.slice(1).some((sid) => sid.address !== 0xd420)),
   scoreRule("The filter routing of a SID (sids filter route)", (doc) => doc.sids.some((sid) => (sid.filter as { route?: unknown } | undefined)?.route !== undefined), ["events", "midi", "musicxml", "sidwizard"], LossCode.FILTER_DROPPED),
-  scoreRule("The SID model", (doc) => doc.sids.some((sid) => sid.model !== undefined)),
+  scoreRule("The SID model", (doc) => doc.sids.some((sid) => sid.model !== undefined), ["cheesecutter", "sf2", "furnace"]),
   scoreRule("The Ultimate Audio sampler (sampler)", (doc) => doc.sampler !== undefined, [], LossCode.SAMPLES_DIGI),
 
   instrumentRule("release_start", (i) => i.release_start !== undefined),
@@ -183,6 +183,20 @@ function settingLosses(instruments: Context["instruments"], target: ExportTarget
   if (!found.size) return [];
   // A MIDI or MusicXML instrument is a General MIDI program, an approximation of the instrument by design.
   return [loss(LossCode.INSTRUMENT_SIMPLIFIED, NOTE_ONLY.includes(target) ? "approx" : "lost", `The instrument settings ${[...found].sort().join(", ")} are not stored in ${NAMES[target]}.`, { count: where.size, where: list([...where]) })];
+}
+
+/**
+ * The loss for SIDs whose model the file does not hold: a target with a model field has one for all SIDs, or one for each
+ * of the SIDs it plays. `written` is the model that the file stores for the SID at an index of the score's `sids`.
+ */
+export function sidModelLosses(doc: ParsedSidSource, target: ExportTarget, written: (sid: number) => "6581" | "8580" | undefined): TypedLoss[] {
+  const other = doc.sids.flatMap((sid, i) => (sid.model !== undefined && sid.model !== written(i) ? [`${sid.id} (${sid.model})`] : []));
+  return other.length ? [loss(LossCode.PLAYER_DROPPED, "lost", `The SID model of ${other.length} SID(s): not stored in ${NAMES[target]}, which holds a different model.`, { count: other.length, where: list(other) })] : [];
+}
+
+/** The note about a model that the file stores although the score names none: on import it is the score's own. */
+export function sidModelAdded(target: ExportTarget, model: "6581" | "8580"): TypedLoss {
+  return loss(LossCode.SID_MODEL_ADDED, "info", `The score names no SID model; ${NAMES[target]} stores one, and the ${model} is written.`);
 }
 
 /** Fields of `set` that a target writes; an exporter that writes some of them reports the others itself. */

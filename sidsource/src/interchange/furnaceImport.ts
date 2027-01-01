@@ -4,8 +4,9 @@
 // Furnace import (C64 SID subset): .fur modules become a SIDSource score plus a report.
 
 import { midiToNoteName } from "../sidsource.js";
+import { LossCode, loss, type TypedLoss } from "./loss.js";
 import { maxSidSourceMidi, sidSourceFrameRate } from "../sidSourceCompiler.js";
-import { FurnaceError, parseFurnace, type FurEffect, type FurInstrument, type FurSong } from "./furnace.js";
+import { CHIP_C64_8580, FurnaceError, parseFurnace, type FurEffect, type FurInstrument, type FurSong } from "./furnace.js";
 import { buildGridScore, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
 import type { NoteChange } from "./program/model.js";
 
@@ -28,7 +29,7 @@ export interface FurnaceImportReport {
   voices: Array<{ id: number; notes: number; octaveShifted: number }>;
   instruments: Array<{ number: number; name: string; sidsource: string; notes: number; lost: string[] }>;
   effects: number;
-  losses: string[];
+  losses: Array<string | TypedLoss>;
   warnings: string[];
 }
 export interface FurnaceImportResult { yaml: string; report: FurnaceImportReport }
@@ -154,9 +155,12 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
     if (error instanceof RangeError) throw new FurnaceError(`malformed module (${error.message})`);
     throw error;
   }
-  const mode = options.mode ?? "PAL";
+  const mode = options.mode ?? song.clock ?? "PAL";
   const maxRows = options.maxRows ?? 100_000;
-  const losses: string[] = [];
+  const losses: Array<string | TypedLoss> = [];
+  if (song.clock === undefined && options.mode === undefined) {
+    losses.push(loss(LossCode.TIMING_APPROXIMATED, "approx", "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."));
+  }
   const warnings: string[] = [];
   const total = song.ordersLength * song.patternLength;
   if (total > maxRows) throw new FurnaceError(`the song has ${total} rows per channel; the limit is ${maxRows}`);
@@ -283,6 +287,7 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   const yaml = buildGridScore({
     title: options.title ?? (song.name || "Imported Furnace module"), ...(song.author ? { author: song.author } : {}), mode, grid: 1 / rowsPerBeat, bars, voices, instruments: defs,
     header: [`Imported from a Furnace module (format version ${song.version}, C64 chip) by SIDSource.`, `One grid cell is one pattern row (${rowsPerBeat} rows per beat); see the import report.`],
+    extra: { sids: [{ id: "sid1", address: "$D400", model: song.chips[0] === CHIP_C64_8580 ? "8580" : "6581" }] },
     validate: options.validate !== false,
   });
   return {

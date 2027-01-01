@@ -407,13 +407,6 @@
    },
    {
     "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a Furnace module."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "approx",
     "count": 5,
@@ -692,13 +685,6 @@
     "severity": "lost",
     "count": 2,
     "message": "The legato of 2 note(s): not stored in a SID Factory II song."
-   },
-   {
-    "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a SID Factory II song."
    },
    {
     "stage": "write",
