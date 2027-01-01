@@ -202,9 +202,13 @@ export function setLosses(fields: ReadonlyArray<keyof SidSourceSetFields>, targe
 export const trackerLosses = (losses: readonly string[]): string[] =>
   losses.filter((l) => !/^(Filter settings, cutoff sweeps|Pulse width modulation is described|Pitches are the written notes)/.test(l));
 
-/** True when the score writes a level or a volume: in the song, a voice's sections, the global table or an instrument. */
+/**
+ * True when the score writes a level or a volume: in the song, a voice's sections, the global table or an instrument. The
+ * strength of accents (`accent`) counts only with an accented note, because without one it changes nothing.
+ */
 export function writesLevels(doc: ParsedSidSource): boolean {
-  return /"(volume|volume_fast|vol|level|levels|accented|accent)":/.test(JSON.stringify([doc.timeline, doc.voices, doc.sids.filter((sid) => sid.volume !== 15), doc.globalTable, doc.song.global_fx, doc.accent === undefined ? null : { accent: doc.accent }]));
+  const written = JSON.stringify([doc.timeline, doc.voices, doc.sids.filter((sid) => sid.volume !== 15), doc.globalTable, doc.song.global_fx]);
+  return /"(volume|volume_fast|vol|level|levels)":/.test(written) || (doc.accent !== 0 && written.includes('"accented":true'));
 }
 
 /**
