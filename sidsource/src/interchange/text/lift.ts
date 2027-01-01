@@ -1660,7 +1660,7 @@ export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: n
     ...(p.texts.copyright.text.trim() ? { copyright: p.texts.copyright.text.trim() } : {}),
     ...tuned(pitches), mode: p.clock ?? "PAL", speed, tempo: { frames: grid.map((x) => Math.max(1, Math.round(x))), row: 0.25 },
     sids: [{ id: "sid1", address: 0xd400, volume: 15 }] as Meaning["sids"],
-    player: { softStart: false, idleWrites: true, steadyWrites: true, gateLast: true, ...(rules.releaseFirst ? { gateFirst: "release" as const } : {}) } as NonNullable<Meaning["player"]>,
+    player: { softStart: false, idleWrites: true, steadyWrites: true, gateLast: true, ...(rules.releaseFirst ? { gateFirst: "release" as const } : {}), ...(rules.voiceGap ? { writeGap: rules.voiceGap } : {}) } as NonNullable<Meaning["player"]>,
     globalFx: {}, instruments: l.sounds, tables: l.tables, voices: parts, songs: [{}], losses: l.losses,
   };
 }

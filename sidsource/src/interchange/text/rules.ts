@@ -23,6 +23,12 @@ export interface TimingRules {
   widthByte: boolean;
   /** The player closes the gate before it writes the envelope of the restart. */
   releaseFirst?: boolean;
+  /**
+   * Cycles from the writes of one voice to those of the next (`player.write_gap`), for a player that calculates and writes one
+   * voice after the other. An attack that the envelope counter misses begins 32768 cycles later, in the next call, and the
+   * level that it reaches there depends on the time of the gate within the call.
+   */
+  voiceGap?: number;
   /** The envelope of a hard restart, for a player that has one for the whole song. */
   restart: Adsr;
 }
@@ -34,14 +40,19 @@ export const GOATTRACKER_RULES: TimingRules = {
   rests: { pulse: "fetch", pitch: "first" },
   clock: 985000,
   widthByte: true,
+  // The player works for about 250 cycles before the first voice and for 230 on each. SIDSource writes the first voice at once.
+  // This distance puts the second and the third voice nearest to their places, which are about 480 and 700.
+  voiceGap: 300,
   restart: [0, 15, 0, 0],
 };
 
 /** The same for a tune that was packed with other options. */
 export function packedRules(settings: PackedSettings): TimingRules {
-  const adsr = settings.hardRestartAdsr;
+  const adsr = settings.hardRestartAdsr, { voiceGap, ...rules } = GOATTRACKER_RULES;
   return {
-    ...GOATTRACKER_RULES,
+    ...rules,
+    // A player that copies all registers at the start of a call writes the voices one right after the other.
+    ...(settings.copied ? {} : { voiceGap }),
     rests: { pulse: settings.pulseOptimization ? "fetch" : "none", pitch: settings.realtimeOptimization ? "first" : "none" },
     // Editors and packer options that keep all widths apart leave the one-byte form out, also for multiples of 16.
     widthByte: settings.simplePulse !== false,
