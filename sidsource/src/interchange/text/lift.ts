@@ -36,7 +36,7 @@ type Movement = { kind: "hold" } | { kind: "slide"; add: number } | { kind: "gli
 interface Phase { time: number; delay: number }
 const MOVE_STEPS = 12;
 const WOVEN_STEPS = 32;
-const WRAP_STEPS = 96;
+const WRAP_STEPS = 160;
 /** The movement of one call. */
 function stepOf(fx: Movement, p: Phase): number {
   if (fx.kind === "hold") return 0;
@@ -339,7 +339,7 @@ class Lift {
     };
     for (const event of events) {
       for (; time < event.time; time++) call();
-      out.push({ ...state, route: [...state.route], moves: at !== null });
+      out.push({ ...state, route: [...state.route], moves: at !== null, ...(at === null ? {} : { at, left }) });
       if (event.start !== undefined) { at = event.start === null ? null : this.follow("filter", event.start); left = 0; continue; }
       const c = event.command!;
       if (c.cutoff !== undefined) state.cutoff = c.cutoff / 2;
@@ -349,9 +349,19 @@ class Lift {
   }
 
   /** The steps of a filter table. With `before` the table begins with one call of what the filter did until then. */
-  filterSteps(from: number | null, place: string, state?: FilterState, before = false): Steps<RegisterStep> | undefined {
-    const steps: RegisterStep[] = [], seen = new Map<number, number>();
-    let at = this.follow("filter", from), loop: number | undefined;
+  filterSteps(from: number | null, place: string, state?: FilterState, before = false, running?: RegisterStep): Steps<RegisterStep> | undefined {
+    const raw = this.rawFilterSteps(from, place, running);
+    if (!raw.steps.length) return undefined;
+    let { steps, loop } = this.wrapCutoff(raw.steps, raw.loop, place, state?.cutoff, state?.drifts);
+    if (loop !== undefined && steps.slice(loop).every((s) => s.add && !s.value)) loop = undefined;
+    if (before && state) { steps = [stateStep(state), ...steps]; if (loop !== undefined) loop++; }
+    return { steps, ...(loop === undefined ? {} : { loop }) };
+  }
+
+  /** The entries of a filter table as steps, behind what is left of the sweep that runs. */
+  private rawFilterSteps(from: number | null, place: string, running?: RegisterStep): Steps<RegisterStep> {
+    const steps: RegisterStep[] = running ? [running] : [], seen = new Map<number, number>();
+    let at = running ? this.follow("filter", from! + 1) : this.follow("filter", from), loop: number | undefined;
     while (at !== null && steps.length < 250) {
       if (seen.has(at)) { loop = seen.get(at); break; }
       seen.set(at, steps.length);
@@ -366,13 +376,38 @@ class Lift {
       else steps.push({ value: (e.add ?? 0) / 2, add: true, frames: e.calls });
       at = this.follow("filter", at + 1);
     }
-    if (!steps.length) return undefined;
-    const wrapped = this.wrapCutoff(steps, loop, place, state?.cutoff);
-    steps.splice(0, steps.length, ...wrapped.steps);
-    loop = wrapped.loop;
-    if (loop !== undefined && steps.slice(loop).every((s) => s.add && !s.value)) loop = undefined;
-    if (before && state) { steps.unshift(stateStep(state)); if (loop !== undefined) loop++; }
     return { steps, ...(loop === undefined ? {} : { loop }) };
+  }
+
+  /** Does the cutoff of a table leave the range in later rounds of its loop, within some calls? */
+  driftsOut(from: number, state: FilterState, calls: number, place: string): boolean {
+    const { steps, loop } = this.rawFilterSteps(from, place);
+    if (loop === undefined || loop === steps.length - 1) return false;
+    let value = state.cutoff;
+    for (let k = 0, n = 0, round = 0; n < calls; k++) {
+      if (k === steps.length) { k = loop; round++; }
+      const step = steps[k]!, next = step.add ? value + step.value * Math.min(step.frames, calls - n) : step.value;
+      if (next < 0 || next > 2047) return round > 0;
+      value = next;
+      n += step.frames;
+    }
+    return false;
+  }
+
+  /** What is left of a running table after a command has set the cutoff, when a sweep of it passes the end of the range. */
+  filterOn(state: FilterState, cutoff: number, place: string): string | undefined {
+    if (state.at === undefined) return undefined;
+    const entry = this.entries.filter[state.at] as FilterEntry, sweep = state.left ? { value: (entry.add ?? 0) / 2, add: true, frames: state.left } : undefined;
+    const wraps = (from: number): boolean => {
+      const raw = this.rawFilterSteps(state.at!, place, sweep);
+      return this.wrapCutoff(raw.steps, raw.loop, place, from).steps.length !== raw.steps.length;
+    };
+    if (!wraps(cutoff) && !wraps(state.cutoff)) return undefined;
+    const steps = this.filterSteps(state.at, place, { ...state, cutoff }, false, sweep)!, first = steps.steps[0]!;
+    // The table begins with the cutoff of the command and its own first move.
+    const head = { ...stateStep({ ...state, cutoff: first.add ? (cutoff + first.value + 2048) % 2048 : first.value }), ...(first.route === undefined ? {} : { resonance: first.resonance, type: first.type, route: first.route }) };
+    const more = first.add && first.frames > 1;
+    return this.named("filtertable", { steps: [head, ...(more ? [{ ...first, frames: first.frames - 1 }] : []), ...steps.steps.slice(1)], ...(steps.loop === undefined ? {} : { loop: steps.loop + (more ? 1 : 0) }) }, "row");
   }
 
   /** A filter table that starts on a held note, and one that holds what the filter does. */
@@ -385,7 +420,7 @@ class Lift {
    * The cutoff of the tracker starts again at the other end of its range, where that of SIDSource stops. The call that
    * passes the end sets the value.
    */
-  private wrapCutoff(steps: RegisterStep[], loop: number | undefined, place: string, from?: number): Steps<RegisterStep> {
+  private wrapCutoff(steps: RegisterStep[], loop: number | undefined, place: string, from?: number, drifts = false): Steps<RegisterStep> {
     // A sweep that goes on for ever comes back to its first cutoff after this number of calls.
     const endless = loop !== undefined && loop === steps.length - 1 ? steps[loop] : undefined;
     if (endless?.add && endless.value && from !== undefined) steps = [...steps.slice(0, -1), { ...endless, frames: 4096 / gcd(Math.abs(endless.value) * 2, 4096) }];
@@ -410,10 +445,10 @@ class Lift {
     const sets = loop !== undefined && steps.slice(loop).some((s) => !s.add);
     const cycles = !sets && drift % 2048 ? 2048 / gcd(Math.abs(drift) % 2048, 2048) : 1;
     // A loop that ends at another cutoff than it began comes back to the first one after some rounds.
-    if (out.length > steps.length && loop !== undefined && cycles > 1 && Number.isInteger(cycles) && cycles <= 256) {
-      const unrolled = this.wrapCutoff([...steps, ...Array.from({ length: cycles - 1 }, () => steps.slice(loop)).flat()].map((x) => ({ ...x })), undefined, place, from);
-      // The first round begins where the loop does.
-      return unrolled.steps.length > WRAP_STEPS ? { steps, loop } : { steps: unrolled.steps, loop: begins[loop]! };
+    if ((drifts || out.length > steps.length) && loop !== undefined && cycles > 1 && Number.isInteger(cycles) && cycles <= 256) {
+      const rounds = [...steps, ...Array.from({ length: cycles - 1 }, () => steps.slice(loop)).flat()], unrolled = this.wrapCutoff(rounds.map((x) => ({ ...x })), undefined, place, from);
+      // The first round begins where the loop does. Without a longer table the rounds were too many.
+      return unrolled.steps.length > WRAP_STEPS || unrolled.steps.length === rounds.length ? { steps, loop } : { steps: unrolled.steps, loop: begins[loop]! };
     }
     if (out.length > WRAP_STEPS) { this.lost(place, "filter sweep that runs through the end of its range"); return { steps, ...(loop === undefined ? {} : { loop }) }; }
     return { steps: out, ...(loop === undefined ? {} : { loop: begins[loop]! }) };
@@ -826,7 +861,7 @@ const runs = (c: Command | undefined): boolean => c?.kind === "slide" || c?.kind
 /** A command that leaves the running slide or vibrato alone. */
 const passive = (c: Command | undefined): boolean => c !== undefined && !runs(c) && !(c.kind === "raw" && c.code === 0);
 
-interface FilterState { cutoff: number; resonance: number; type: number; route: number[]; /** A table runs. */ moves: boolean }
+interface FilterState { cutoff: number; resonance: number; type: number; route: number[]; /** A table runs. */ moves: boolean; /** Its next entry, or the one that runs and the calls that it still lasts. */ at?: number; left?: number; /** The loop of the table that starts here drifts out of the range while it runs. */ drifts?: true }
 interface FilterEvent { time: number; voice: number; /** The start of a table, or null for its end. */ start?: number | null; /** A note starts it, in this row of a pattern. */ note?: string; row?: string; command?: Extract<Command, { kind: "filter" }> }
 /** What the filter does when a note starts a table, and the table when another voice asks for it; `later`: it starts on a held note. */
 type FilterStart = { state: FilterState; from?: number } | "later";
@@ -870,7 +905,13 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
   // Of the starts in one call only the last one acts.
   events = events.filter((e, k) => e.start === undefined || !events.slice(k + 1, k + 6).some((x) => x.time === e.time && x.start !== undefined));
   const plan: FilterPlan = { notes: new Map(), changes: new Map(), voices: new Set() }, states = l.filterAt(events), before = new Map<string, Set<string>>();
-  const kindOf = (e: FilterEvent): string => `${e.note}:${e.start}`, text = (s: FilterState): string => stable({ ...s, moves: false });
+  const kindOf = (e: FilterEvent): string => `${e.note}:${e.start}`, plain = ({ at: _at, left: _left, ...s }: FilterState): FilterState => ({ ...s, moves: false }), text = (s: FilterState): string => stable(plain(s));
+  events.forEach((e, k) => {
+    if (typeof e.start === "number") {
+      const until = events.slice(k + 1).find((x) => x.start !== undefined || (x.command && x.command.cutoff === undefined && !x.command.route && !x.command.resonance))?.time ?? plays.reduce((n, list) => { const p = last(list); return p ? Math.max(n, p.calls.reduce((a, b) => a + b, p.start)) : n; }, 0);
+      if (l.driftsOut(e.start, states[k]!, until - e.time, `voice ${e.voice}`)) states[k]!.drifts = true;
+    }
+  });
   // The states before each kind of start, and the rows of the patterns in which each of them comes.
   const rowStates = new Map<string, Set<string>>(), stateRows = new Map<string, Set<string>>();
   const note = (map: Map<string, Set<string>>, key: string, value: string): unknown => map.set(key, (map.get(key) ?? new Set()).add(value));
@@ -894,7 +935,9 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
       const c = e.command, voice = driver || carrier(e.voice, e.time), next = events[k + 1]?.time === e.time || events[k - 1]?.time === e.time ? [events[k - 1], events[k + 1]].find((x) => x && x.time === e.time && x.start) : undefined;
       // A table that starts in the same call writes over the change when its first step sets the same.
       if (next) { const first = l.filterSteps(next.start!, place)?.steps[0]; if (first && (c.cutoff === undefined ? first.route !== undefined : !first.add)) return; }
-      if (c.cutoff !== undefined) { if (driver || state.cutoff !== c.cutoff / 2) change(voice, e.time + 1, { cutoff: c.cutoff / 2, ...(driver ? {} : { route: state.route }) }); }
+      if (c.cutoff !== undefined) {
+        const on = driver ? l.filterOn(state, c.cutoff / 2, place) : undefined;
+        if (on) change(voice, e.time + 1, whole(on)); else if (driver || state.cutoff !== c.cutoff / 2) change(voice, e.time + 1, { cutoff: c.cutoff / 2, ...(driver ? {} : { route: state.route }) }); }
       else if (c.route || c.resonance) change(voice, e.time + 1, { ...(driver ? {} : { cutoff: state.cutoff }), resonance: c.resonance!, route: routed(c.route as number) });
       // A table that has named a route outlasts its note, and one that only names none would not.
       else if (driver) change(voice, e.time + 1, state.moves ? whole(l.filterHold({ ...state, resonance: 0, route: [] })) : { resonance: 0, route: [] });
@@ -906,7 +949,7 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
     const whole_ = steps.steps[0]!.route !== undefined && !steps.steps[0]!.add, idle = !active.has(e.voice);
     if (e.note) {
       const key = `${e.voice}:${e.time}`;
-      if (known(e, state) || (idle ? !whole_ : driver !== e.voice)) plan.notes.set(key, { state });
+      if (known(e, state) || (idle ? !whole_ : driver !== e.voice)) plan.notes.set(key, { state: plain(state) });
       else { plan.notes.set(key, "later"); change(e.voice, e.time + 1, whole(l.filterTable(e.start!, place, state))); }
       plan.voices.add(e.voice); active.add(e.voice); driver = e.voice;
       return;
@@ -914,7 +957,7 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
     const voice = driver || carrier(e.voice, e.time);
     // A note that starts in the same call takes the table with it.
     const note = driver ? 0 : first.indexOf(e.time) + 1;
-    if (note) { plan.notes.set(`${note}:${e.time}`, { state, from: e.start! }); plan.voices.add(note); active.add(note); driver = note; }
+    if (note) { plan.notes.set(`${note}:${e.time}`, { state: plain(state), from: e.start! }); plan.voices.add(note); active.add(note); driver = note; }
     else if (driver || whole_) change(voice, e.time + 1, whole(l.filterTable(e.start!, place, state)));
     else change(voice, e.time, whole(l.named("filtertable", l.filterSteps(e.start!, place, state, true) as never, "row")));
   });

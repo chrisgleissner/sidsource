@@ -192,6 +192,20 @@ describe("lift: filter", () => {
     const song = played({ rows: [[on(48, 1), held({ kind: "filter", resonance: 0, route: 0 }), held()]], instruments: [filtered], tables: fixed });
     assert.deepEqual([song.column("cutoff", 5, 9), song.column("route", 5, 9), song.column("resonance", 5, 9)], [[400, 400, 400, 400], [1, 1, 0, 0], [15, 15, 0, 0]]);
   });
+  it("lets a loop drift out of the range after some rounds and come back at the other end", () => {
+    // Up 64 x 4, down 32 x 4 from 1400: 128 more in each round of 8 calls. The peak passes 2047 in the fifth round.
+    const drift = { filter: [table.filter[0], { kind: "filter", set: 2800 }, { kind: "filter", add: 128, calls: 4 }, { kind: "filter", add: -64, calls: 4 }, { kind: "jump", jump: 2 }] };
+    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 29 }, () => held())]], instruments: [filtered], tables: drift });
+    const expected = [1400];
+    for (let n = 0; n < 170; n++) expected.push((expected[n] + (n % 8 < 4 ? 64 : -32) + 2048) % 2048);
+    assert.deepEqual(song.column("cutoff", 1, 172), expected);
+  });
+  it("starts again at the other end also after a command has set the cutoff of a sweep", () => {
+    const down = { filter: [table.filter[0], { kind: "filter", set: 800 }, { kind: "filter", add: -32, calls: 120 }, { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), held({ kind: "filter", cutoff: 64 }), held(), held()]], instruments: [filtered], tables: down });
+    // 400 down by 16 to 336 in call 5 and 320 in call 6. The command of that call is heard in call 7: 32 - 16, and then past 0.
+    assert.deepEqual(song.column("cutoff", 5, 11), [336, 320, 16, 0, 2032, 2016]);
+  });
   it("gives an instrument a variant for what the filter did before, when that comes in many rows", () => {
     // Voice 1 starts its filter after three other ones, each of them five times or more. The cutoff of the note before stays for the first call.
     const fixed = [800, 400, 600, 1000].flatMap((set, n) => [{ kind: "filter", mode: 0x10, resonance: 15 - n, route: 1, calls: 1 }, { kind: "filter", set }, { kind: "end" }]);
