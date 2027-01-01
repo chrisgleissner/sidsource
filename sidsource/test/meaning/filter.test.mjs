@@ -120,6 +120,17 @@ test("a table without route ends with the next note also when another table of t
   assert.deepEqual([r.route, r.mode], [[...times(8, 1), ...times(8, 0), ...times(8, 1)], [...times(8, 1), ...times(8, 0), ...times(8, 1)]]);
 });
 
+test("a set without a type on a note without a filter table does not route the voice, and does not outlast the note", () => {
+  for (const song of [undefined, "timeline: [{ section: s, bars: 1, layers: { v1: p } }]"]) {
+    const r = play(score({ instruments: { a: PLAIN }, voices: ['"C3", { note: "~", set: { resonance: 3 } }, "-", "-"'], song }), 24);
+    assert.deepEqual([r.route, r.mode, r.resonance.slice(8)], [times(24, 0), times(24, 0), times(16, 3)]);
+  }
+  // The held table of voice 1 gets the filter back with the next note of voice 2: 400 + 24 x 8 = 592.
+  const r = play(score({ instruments: { a: ROUTED, dry: PLAIN }, voices: ['"C3", "~", "~", "~"', '"C3@dry", "~", { note: "~", set: { resonance: 3 } }, "E3@dry"'] }), 32);
+  assert.deepEqual(r.cutoff.slice(24), ramp(8, 592, 8));
+  assert.deepEqual(r.resonance, [...times(16, 9), ...times(8, 3), ...times(8, 9)]);
+});
+
 test("a route from set makes the table go on as well", () => {
   const r = play(score({ instruments: { a: SWEEP, dry: PLAIN }, voices: ['"C3", { note: "~", set: { route: [1, 3] } }, "E3@dry", "~"'] }), 32);
   assert.deepEqual([r.cutoff, r.route], [ramp(32, 400, 8), [...times(8, 1), ...times(24, 5)]]);

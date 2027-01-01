@@ -158,12 +158,12 @@ function scheduleTableChanges(notes: ArrangedNote[], arr: Arrangement, changes: 
     pulse = pt && addTableChanges(pt.steps, pt.loop, first.start,
       keepPulse ? notes[i]?.start ?? arr.totalFrames : gate, report, (step) => !step.add,
       keepPulse && same ? pulse : undefined);
-    // A filter table that names `route` also goes on through the notes of its voice without a filter table.
+    // A filter table that names channels in `route` also goes on through the notes of its voice without a filter table.
     const table = ft ?? lasting;
     filter = table && addTableChanges(table.steps, table.loop, first.start, stops ? gate : notes[i]?.start ?? arr.totalFrames, report,
       (step) => !step.add || step.resonance !== undefined || step.type !== undefined,
       !ft || (keepFilter && same) ? filter : undefined);
-    lasting = !stops && table?.steps.some((step) => step.route) ? table : undefined;
+    lasting = !stops && table?.steps.some((step) => step.route?.length) ? table : undefined;
     lastInst = first.inst;
   }
 }

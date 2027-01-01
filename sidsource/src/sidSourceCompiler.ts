@@ -4529,12 +4529,12 @@ ${owner}${envelope}  lda vbit,x
 }
 
 const routeNames = new WeakMap<object, boolean>();
-/** Whether a filter table or a `set` of the score names `route`. */
+/** Whether a filter table or a `set` of the score names channels in `route`. */
 function namesRoute(doc: ParsedSidSource): boolean {
   const known = routeNames.get(doc.voices);
   if (known !== undefined) return known;
   const has = (value: unknown): boolean => typeof value === "object" && value !== null && !ArrayBuffer.isView(value)
-    && (Array.isArray(value) ? value.some(has) : Object.entries(value).some(([key, item]) => (key === "route" && Array.isArray(item)) || has(item)));
+    && (Array.isArray(value) ? value.some(has) : Object.entries(value).some(([key, item]) => (key === "route" && Array.isArray(item) && item.length > 0) || has(item)));
   const result = has(doc.instruments) || has(doc.tables?.filtertable) || has(doc.voices);
   routeNames.set(doc.voices, result);
   return result;

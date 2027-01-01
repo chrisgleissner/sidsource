@@ -195,7 +195,7 @@ export const LASTING_FILTER_VARIABLES = ["ftlen", "ftlp", "ftst", "ftpg"] as con
 export const LASTING_FILTER_CYCLES = 75;
 
 /**
- * A filter table that has named `route` belongs to these channels and not to its note: it goes on when its voice starts a
+ * A filter table that has named channels in `route` belongs to these channels and not to its note: it goes on when its voice starts a
  * note without a filter table. `ft_take` therefore copies what the player needs of the instrument, because the voice
  * plays another one then. With `mixed` some SIDs have a `filter.owner`, whose table ends as before.
  */
@@ -207,6 +207,7 @@ ${mixed ? "  ldy chip_index\n  lda chip_owner,y\n  cmp #$FF\n  bne ft_stop\n" : 
   and g_ftactive
   beq ft_dry_done
   lda v_ftroute,x
+  beq ft_stop
   bmi ft_stop
   ; The voice sounds again, so its table can take the filter back from a newer one.
   lda #0

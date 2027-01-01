@@ -617,8 +617,8 @@ something else takes over:
 - The voice that drives the filter is released while the older filter table of another voice still runs. That table takes
   the filter back; it has moved on in the meantime. The table of a released voice does not count.
 - That voice is released, and the SID has a `filter_env` or a `filter_mod`, which goes on.
-- Its own voice starts a note without a filter table. This ends the table, unless a step or a `set` has named `route`
-  since the table started: such a table belongs to these channels and not to its note, and goes on.
+- Its own voice starts a note without a filter table. This ends the table, unless a step or a `set` has named channels in
+  `route` since the table started: such a table belongs to these channels and not to its note, and goes on.
 
 When a note ends a table, an older table or `filter_env` takes the filter as at a release. Without them the filter is off:
 no voice is routed and no mode is on.
@@ -626,7 +626,8 @@ no voice is routed and no mode is on.
 Without `route`, every voice whose filter table runs is filtered, also when the table of another voice drives the filter.
 
 A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` changes these values of the table that runs on its voice,
-and the table goes on from them. Without such a table it counts as the start of one that holds these values.
+and the table goes on from them. Without such a table it counts as the start of one that holds these values. Without
+a `type` there and without a `filter_env` no mode is on, and the voice is then not routed unless `route` names it.
 
 With `filter.owner` the table stops at the release and at the hard restart, and the filter holds its last value
 ([Filter](#filter)).

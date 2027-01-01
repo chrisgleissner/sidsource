@@ -85,7 +85,7 @@ export interface SetContext {
   wave(name: string): number;
   /** The cutoff (0-2047), the $D418 type bits and the resonance that the 1.x filter of the voice's SID writes. */
   filter: { cutoff: number; type: number; resonance: number };
-  /** Something in the score names `route`, so a filter table can still run while its voice plays a note without one. */
+  /** Something in the score names channels in `route`, so a filter table can still run while its voice plays a note without one. */
   routed: boolean;
 }
 
@@ -163,7 +163,8 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
       ...(typeof fields.cutoff === "string" ? { hz: fields.cutoff } : {}),
       resonance: fields.resonance ?? ctx.filter.resonance,
       type: fields.type ?? ctx.filter.type,
-      ...(fields.route === undefined ? {} : { route: fields.route }),
+      // Without a mode the filter passes nothing, so a voice that is routed only because its table runs would fall silent.
+      ...(fields.route !== undefined ? { route: fields.route } : fields.type === undefined && ctx.filter.type === 0 ? { route: [] } : {}),
       ...(fields.voice3_off === undefined ? {} : { voice3Off: fields.voice3_off }),
     } as SidSourceRegisterTable["steps"][number];
     const held = ctx.registerTable({ steps: [step] } as SidSourceRegisterTable);
