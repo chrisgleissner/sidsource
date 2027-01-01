@@ -78,15 +78,24 @@ Read the `groove` line like a lead sheet: note names play, `~` holds, `-` rests 
 |---|---|---|---:|
 | GoatTracker 2 | read and write `.sng` | read, versions 2.65 to 2.77, one SID | 13.1 % |
 | GoatTracker 1 | read `.sng` | | 2.3 % |
-| SID-Wizard | read and write `.swm` | read, versions 1.6 to 1.9, one to three SIDs | 1.9 % |
-| SID Factory II | read and write `.sf2` | read, the driver builds that SIDSource lists | 0.8 % |
-| CheeseCutter 2 | read and write `.ct` | | 0.5 % |
-| JCH NewPlayer 20.G | read an editor image | | part of 6.0 % |
-| Furnace | read and write `.fur` | | |
+| SID-Wizard | read and write `.swm`, and `.sws` with two SIDs | read, known SID-Maker builds of 1.6 to 1.9, one to three SIDs | 1.9 % |
+| SID Factory II | read `.sf2` of drivers 11 to 16; write drivers 11.00 to 11.05 | read, known builds of drivers 11 to 16 | 0.8 % |
+| CheeseCutter 2 | read `.ct` of revision 6 or later; write | | 0.5 % |
+| JCH NewPlayer 20.G | read an unpacked editor image | | part of 6.0 % |
+| Furnace | read `.fur` of format 157 or later with one SID; write format 228 | | |
 
-These trackers come first because they are still in use and their formats or sources are public. GoatTracker 2, SID-Wizard and SID Factory II made 74 % of the HVSC tunes of the 2020s. [Players in HVSC](sidsource/doc/hvsc-players.md) has all shares. Packed tunes are read from their song data with `convert --method decode`. Any other `.sid` file, for example from DMC, Future Composer or Music Assembler, is recorded while it plays, and the score is an approximation.
+Writing `.sf2` or `.ct` needs a driver or player file, given with `--driver`, unless the source file brings its own.
 
-**How exact is it?** A conversion names what it changes or leaves out. In a test in December 2026 between GoatTracker, SID-Wizard and CheeseCutter, 432 of 575 conversions of small songs, each made for one feature, played like the original. Of the 74 conversions of real example songs, none did. Their median agreement with the original was 77 to 85 %, depending on the pair of trackers. The goal is 99.5 % for every song. `convert --verify-native` checks your own song in the players of both trackers.
+These trackers come first because their formats or sources are public and many new tunes are made with them: GoatTracker 2, SID-Wizard and SID Factory II made 74 % of the HVSC tunes of the 2020s. [Players in HVSC](sidsource/doc/hvsc-players.md) has all shares. `convert --method decode` and `import` read the song data of a known packed tune; some builds and songs cannot be read. Any other `.sid` file, for example from DMC, Future Composer or Music Assembler, is recorded while it plays, and the score is an approximation. [Import and export](sidsource/doc/interchange.md) has the limits of each format.
+
+**How exact is it?** A conversion reports the losses that it detects. A test in December 2026 converted songs between CheeseCutter and GoatTracker or SID-Wizard and compared the SID registers in the trackers' own players:
+
+| Path | Small songs, one feature each: passed | Example songs of the trackers: passed | Example songs: median agreement |
+|---|---:|---:|---:|
+| Direct, from tracker to tracker | 432 of 575 | 0 of 74 | 77 to 85 % |
+| Through the SIDSource text | 320 of 575 | 0 of 74 | 64 to 76 % |
+
+So real songs do not yet play exactly like the original. The goal is 99.5 % for every song. Later corrections are not in these figures. `convert --verify-native` checks your own song in the players of both trackers, if they are installed.
 
 ## Play it on your computer
 
