@@ -40,9 +40,8 @@ export const GOATTRACKER_RULES: TimingRules = {
   rests: { pulse: "fetch", pitch: "first" },
   clock: 985000,
   widthByte: true,
-  // The player works for about 250 cycles before the first voice and for 230 on each. SIDSource writes the first voice at once.
-  // This distance puts the second and the third voice nearest to their places, which are about 480 and 700.
-  voiceGap: 300,
+  // The time the player needs to calculate one voice: the median of 90 songs is 229 cycles, and 223 of 45 others.
+  voiceGap: 230,
   restart: [0, 15, 0, 0],
 };
 

@@ -546,12 +546,12 @@ describe("packedRules", () => {
     const first = (fields) => /gate_first: release/.test(played({ rows: [[on(48, 1)]] }, packedRules({ ...settings, ...fields })).text);
     assert.deepEqual([first({}), first({ alternative: true }), first({ alternative: true, buffered: false })], [false, true, false]);
   });
-  it("writes the voices 300 cycles apart, but one right after the other for a player that copies all registers at once", () => {
+  it("writes the voices 230 cycles apart, but one right after the other for a player that copies all registers at once", () => {
     // Why it matters: the release counter is past the period of an attack of 1 when the gate goes on. The attack begins 32768 cycles later and
-    // has 32 cycles for each step, so 600 cycles are 19 steps.
+    // has 32 cycles for each step, so 460 cycles are 14 steps.
     const sung = { rows: [[held()], [held()], [on(48, 1), held(), held()]], instruments: [instrument(1, { envelope: [1, 0, 15, 10] })] };
     const places = (rules) => { const at = gates(writeText(lift(project(sung), rules)).text); return [at[1] - at[0], at[2] - at[1]]; };
-    for (const gap of places(packedRules(settings))) assert.ok(Math.abs(gap - 300) <= 2, `${gap} cycles`);
+    for (const gap of places(packedRules(settings))) assert.ok(Math.abs(gap - 230) <= 2, `${gap} cycles`);
     for (const gap of places(packedRules({ ...settings, copied: true }))) assert.ok(gap < 80, `${gap} cycles`);
   });
 });
