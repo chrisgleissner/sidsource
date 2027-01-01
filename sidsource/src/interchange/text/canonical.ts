@@ -80,7 +80,7 @@ export function canonical(m: Meaning): Meaning {
       const pattern: Pattern = { ...raw, entries: mergeHolds(raw.entries) };
       const first = firstPitch(pattern);
       // A short pattern says more under its own name than as a transposition of another.
-      const shift = first !== undefined && (pattern.entries.length >= 4 || pattern.arpeggio !== undefined) ? first : 60;
+      const shift = first !== undefined && pattern.entries.length >= 4 ? first : 60;
       const key = stable(moved(pattern, 60 - shift));
       const twin = seen.get(key);
       const by = twin ? shift - twin.first : 0;
@@ -96,8 +96,13 @@ export function canonical(m: Meaning): Meaning {
   }
   const songs = m.songs.map((song) => {
     if (!song.sections) return song;
-    const sections = song.sections.map((section): Section => ({
+    // A section says its metre and tempo only where they differ from the song's.
+    const meter = stable(m.meter ?? { sig: "4/4", beats: 4, groups: [1, 1, 1, 1] });
+    const tempo = stable(song.tempo ?? m.tempo);
+    const sections = song.sections.map(({ meter: ownMeter, tempo: ownTempo, ...section }): Section => ({
       ...section,
+      ...(ownMeter && stable(ownMeter) !== meter ? { meter: ownMeter } : {}),
+      ...(ownTempo !== undefined && stable(ownTempo) !== tempo ? { tempo: ownTempo } : {}),
       play: Object.fromEntries(Object.entries(section.play).map(([key, items]) => [key, joinItems(itemsRenamed(items, renames.get(key) ?? new Map()), undefined).items])),
     }));
     // A section that occurs more than once gets a name, so that the text says it once.

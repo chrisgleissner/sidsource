@@ -47,6 +47,8 @@ function readTables(doc: ParsedSidSource): { tables: Tables; instruments: Map<st
     const sound: Record<string, any> = defined({ ...inst });
     delete sound.loop;
     if (sound.wave !== undefined) { sound.waveform ??= sound.wave; delete sound.wave; }
+    // One name for each waveform.
+    if (typeof sound.waveform === "string") sound.waveform = sound.waveform.toLowerCase().replace(/^sawtooth$/, "saw").replace(/^triangle$/, "tri");
     for (const kind of KINDS) {
       if (inst[kind] === undefined) continue;
       const ref = refs.some(([k, n]) => k === kind && n === name) ? inst[kind] : undefined;
@@ -81,7 +83,7 @@ function readPattern(pattern: any, path: string, voice: { instrument?: string },
   }
   const head = defined({ fx, transpositions: pattern.transpositions, gateOff: pattern.gate_off });
   if (pattern.notes && pattern.frame_rate !== undefined) {
-    return { ...head, entries: [], arpeggio: { notes: pattern.notes.map(noteNumber), frameRate: Number(pattern.frame_rate), length } };
+    return { ...head, entries: [], arpeggio: defined({ notes: pattern.notes.map(noteNumber), frameRate: Number(pattern.frame_rate), length, sound: voice.instrument }) };
   }
   const raws: any[] = Array.isArray(pattern.groove) ? pattern.groove.filter((raw: unknown) => raw !== "|") : [];
   const source = Array.isArray(pattern.groove) ? { ...pattern, groove: raws } : pattern;

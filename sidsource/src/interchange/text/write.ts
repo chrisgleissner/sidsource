@@ -153,22 +153,36 @@ function patternLength(entries: Entry[], grid: number | undefined): number {
   return Math.max(1 / 128, Math.min(64, best));
 }
 
-/** Bar lines where every bar of the pattern ends between two entries. */
-function barEnds(entries: Entry[], bar: number | undefined): Set<number> {
-  const ends = new Set<number>();
-  if (!bar) return ends;
+/** Bar lines when the pattern is a whole number of bars: held notes and rests are split there; the reader joins them again. */
+function barred(entries: Entry[], bar: number | undefined): { entries: Entry[]; ends: Set<number> } {
+  const unsplit = { entries, ends: new Set<number>() };
+  const total = entries.reduce((sum, e) => sum + e.length, 0);
+  if (!bar || total <= bar + 1e-8 || Math.abs(total / bar - Math.round(total / bar)) > 1e-8) return unsplit;
+  const out: Entry[] = [], ends = new Set<number>();
   let beat = 0, next = bar;
-  for (let i = 0; i < entries.length; i++) {
-    beat += entries[i]!.length;
-    if (beat > next + 1e-8) return new Set();
-    if (Math.abs(beat - next) <= 1e-8) { ends.add(i); next += bar; }
+  for (const entry of entries) {
+    let rest = entry.length;
+    let piece = entry;
+    while (beat + rest > next + 1e-8) {
+      const head = next - beat;
+      // Only what reads the same when it is held on can be split.
+      if (head <= 1e-8 || piece.gateOff !== undefined || piece.fermata !== undefined || piece.bend || piece.portamento !== undefined) return unsplit;
+      out.push({ ...piece, length: head });
+      ends.add(out.length - 1);
+      beat = next; next += bar; rest -= head;
+      piece = { kind: entry.kind === "rest" ? "rest" : "tie", length: rest };
+    }
+    out.push({ ...piece, length: rest });
+    beat += rest;
+    if (Math.abs(beat - next) <= 1e-8) { ends.add(out.length - 1); next += bar; }
   }
-  return ends.size > 1 && ends.has(entries.length - 1) ? ends : new Set();
+  return { entries: out, ends };
 }
 
 interface VoiceContext { voiceSound: string | undefined; m: Meaning; kit: Map<string, string>; range: Range; place: string; grid: number | undefined; bar: number | undefined }
 
-function groove(entries: Entry[], length: number, ctx: VoiceContext): string | unknown[] {
+function groove(all: Entry[], length: number, ctx: VoiceContext): string | unknown[] {
+  const { entries, ends } = barred(all, ctx.bar);
   const times = (beat: number): string | undefined => {
     const ratio = beats(beat / length);
     return ratio === 1 ? "" : Math.abs(beat / length - Math.round(beat / length * 96) / 96) < 1e-9 ? `*${ratio}` : undefined;
@@ -193,7 +207,6 @@ function groove(entries: Entry[], length: number, ctx: VoiceContext): string | u
     }
     if (last > i) { opens.add(i); closes.add(last); i = last; }
   }
-  const bars = barEnds(entries, ctx.bar);
   const out: unknown[] = [];
   let words: string[] = [];
   const flush = () => { if (words.length) out.push(words.join(" ")); words = []; };
@@ -210,7 +223,10 @@ function groove(entries: Entry[], length: number, ctx: VoiceContext): string | u
       const note = e.kind === "rest" ? "-" : e.kind === "tie" ? "~" : letter ?? (e.chord ? e.chord.chord : noteName(midi!)
         + (e.cents ? `${e.cents > 0 ? "+" : ""}${e.cents}c` : ""));
       const token = `${e.glide ? "/" : ""}${note}${e.accent ? "!" : ""}${e.chord ? "@arp" : sound && !letter ? `@${sound}` : ""}${times(e.length)}`;
-      words.push(`${opens.has(i) ? "(" : ""}${token}${closes.has(i) ? ")" : ""}`);
+      // Two or three steps of a rest or tie read better one by one.
+      const ratio = Math.round(e.length / length);
+      if ((e.kind === "rest" || e.kind === "tie") && ratio >= 2 && ratio <= 3 && Math.abs(e.length / length - ratio) < 1e-9) words.push(...Array(ratio).fill(note));
+      else words.push(`${opens.has(i) ? "(" : ""}${token}${closes.has(i) ? ")" : ""}`);
     } else {
       flush();
       const len = Math.abs(e.length - length) > 1e-9 ? beats(e.length) : undefined;
@@ -224,10 +240,23 @@ function groove(entries: Entry[], length: number, ctx: VoiceContext): string | u
           set: e.change && change(e.change, ctx.range, place), late: e.late, late_beats: e.lateBeats, fermata: e.fermata,
         }));
     }
-    if (bars.has(i) && i < entries.length - 1) words.push("|");
+    if (ends.has(i) && i < entries.length - 1) words.push("|");
   });
   flush();
-  return out.length === 1 && typeof out[0] === "string" ? out[0] : out;
+  return out.length === 1 && typeof out[0] === "string" ? out[0] : out.flatMap((part) => typeof part === "string" ? pieces(part) : [part]);
+}
+
+/** A note string beside mappings, in parts that fit a line. A slur stays in one string. */
+function pieces(text: string): string[] {
+  const out: string[] = [];
+  let part = "", open = false;
+  for (const word of text.split(" ")) {
+    if (part && !open && part.length + word.length > 90) { out.push(part); part = ""; }
+    part += part ? ` ${word}` : word;
+    if (word.includes("(")) open = true;
+    if (word.includes(")")) open = false;
+  }
+  return [...out, part];
 }
 
 function pattern(p: Pattern, ctx: VoiceContext): Record<string, unknown> {
@@ -304,8 +333,8 @@ function kitLetters(m: Meaning): Map<string, string> {
   const kit = new Map<string, string>();
   for (const voice of m.voices) for (const p of voice.patterns.values()) for (const e of p.entries) {
     if (!e.drum || !e.sound || kit.has(e.sound)) continue;
-    const letters = `${e.sound.replace(/^lib:/, "")}${e.sound.replace(/^lib:/, "").toUpperCase()}khstcobmpxyzjklnqvw`.replace(/[^A-Za-z]/g, "");
-    const letter = [...letters].find((c) => c !== "r" && ![...kit.values()].includes(c));
+    const letters = `${e.sound.replace(/^lib:/, "")}${e.sound.replace(/^lib:/, "").toUpperCase()}khstopxzijlnquvwy`.replace(/[^A-Za-z]/g, "");
+    const letter = [...letters].find((c) => !/[a-gA-GrRmM]/.test(c) && ![...kit.values()].includes(c));
     if (letter) kit.set(e.sound, letter);
   }
   return kit;
@@ -316,6 +345,7 @@ const DEFAULT_ADSR = stable([2, 2, 10, 3]);
 function voice(v: VoicePart, m: Meaning, ctx: Omit<VoiceContext, "voiceSound" | "place">): Record<string, unknown> {
   const uses = new Map<string | undefined, number>();
   for (const p of v.patterns.values()) for (const e of p.entries) if (e.pitch !== undefined && !e.drum) uses.set(e.sound, (uses.get(e.sound) ?? 0) + 1);
+  for (const p of v.patterns.values()) if (p.arpeggio) uses.set(p.arpeggio.sound, (uses.get(p.arpeggio.sound) ?? 0) + 1);
   // The voice names an instrument only when every note has one; otherwise a note without one would get it.
   const voiceSound = uses.has(undefined) ? undefined : [...uses].sort((a, b) => b[1] - a[1])[0]?.[0];
   const patterns = Object.fromEntries([...v.patterns].map(([name, p]) => [name, pattern(p, { ...ctx, voiceSound, place: `voices[${v.id}].patterns.${name}` })]));
@@ -389,7 +419,7 @@ function compose(m: Meaning, range: Range): string {
   const top: Array<[string, unknown, number?]> = [
     ["sidsource", SIDSOURCE_LATEST_VERSION], ["title", m.title], ["author", m.author], ["mode", m.mode === "PAL" ? undefined : m.mode],
     ["tempo", tempoOut(head)], ["speed", m.speed === 1 || !single ? undefined : m.speed], ["call_rate", m.callRate], ["call_spacing", m.callSpacing],
-    ["cpu", m.cpu], ["meter", m.meter && (m.meter.sig === "4/4" ? undefined : { sig: m.meter.sig, groups: m.meter.groups })],
+    ["cpu", m.cpu], ["meter", m.meter && { sig: m.meter.sig, groups: m.meter.groups }],
     ["accent", m.accent], ["swing", m.swing], ["swing_unit", m.swingUnit], ["length_bars", m.lengthBars],
     ["sids", sids(m)], ["tuning", tuning(m)], ["player", m.player && player(m.player)], ["global_fx", some(m.globalFx)],
     ["kit", kit.size ? Object.fromEntries([...kit].map(([sound, letter]) => [letter, sound])) : undefined],

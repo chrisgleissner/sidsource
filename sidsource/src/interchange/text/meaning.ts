@@ -118,7 +118,7 @@ export interface Pattern {
   transpositions?: number[];
   gateOff?: number;
   /** A pattern that is one entry cycling through `notes` every `frameRate` frames; `entries` is then empty. */
-  arpeggio?: { notes: number[]; frameRate: number; length: number };
+  arpeggio?: { notes: number[]; frameRate: number; length: number; sound?: string };
 }
 
 export interface Entry {

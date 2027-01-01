@@ -40,21 +40,29 @@ function fold(text: string, pad: string): string[] {
   return lines;
 }
 
-/** A flow collection over several lines: items are packed, and an item too wide for a line is broken itself. */
-function wrap(value: object, indent: number): string[] {
+/**
+ * A flow collection over several lines: items are packed, and an item too wide for a line is broken itself. `lead` is
+ * what the first line holds before the collection beyond its indent, `tail` what follows its closing bracket.
+ */
+function wrap(value: object, indent: number, lead: number, tail: number): string[] {
   const list = Array.isArray(value);
   const pad = " ".repeat(indent);
   const items = list ? value.map((v) => ["", v] as const) : entriesOf(value).map(([k, v]) => [`${scalar(k)}: `, v] as const);
   const lines: string[] = [];
   let line = list ? "[" : "{";
+  const used = () => indent + line.length + (lines.length ? 0 : lead);
   items.forEach(([key, v], i) => {
-    const comma = i < items.length - 1 ? "," : "";
+    const last = i === items.length - 1;
+    const comma = last ? "" : ",";
     const text = key + flow(v) + comma;
-    if (line.length + text.length + indent + 3 <= WIDTH) { line += `${line.length === 1 ? "" : " "}${text}`; return; }
-    if (line.length > 1) { lines.push(pad + line); line = " "; }
-    if (indent + 2 + text.length + 2 <= WIDTH || typeof v !== "object" || v === null) { line += line === " " ? ` ${text}` : text; return; }
-    const inner = wrap(v as object, indent + 2);
-    lines.push(`${pad}${line === " " ? "  " : line}${key}${inner[0]!.trimStart()}`, ...inner.slice(1));
+    const closing = last ? 2 + tail : 0;
+    const space = line.length === 1 && line !== " " ? 0 : 1;
+    if (used() + space + text.length + closing <= WIDTH) { line += space ? ` ${text}` : text; return; }
+    if (line.trim().length > 1) { lines.push(pad + line); line = " "; }
+    if (used() + 1 + text.length + closing <= WIDTH || typeof v !== "object" || v === null) { line += line === " " ? ` ${text}` : text; return; }
+    const opening = (line === " " ? "  " : `${line} `) + key;
+    const inner = wrap(v as object, indent + 2, opening.length - 2 + (lines.length ? 0 : lead), last ? 2 + tail : 1);
+    lines.push(pad + opening + inner[0]!.trimStart(), ...inner.slice(1));
     lines[lines.length - 1] += comma;
     line = " ";
   });
@@ -76,11 +84,11 @@ export function emit(head: string, value: unknown, indent: number, depth = 0): s
     return [one];
   }
   if (mapping && depth > 0) return [pad + head, ...entriesOf(value as object).flatMap(([k, v]) => emit(`${scalar(k)}:`, v, indent + 2, depth - 1))];
-  // A mapping with a long string in it is a block, so that the string can be folded.
-  if (mapping && entriesOf(value as object).some(([k, v]) => typeof v === "string" && indent + k.length + v.length + 8 > WIDTH)) {
+  // A mapping with note strings in it is a block, so that each string has its own lines.
+  if (mapping && entriesOf(value as object).some(([k, v]) => k === "groove" || k === "layers" || k === "play" || (typeof v === "string" && indent + k.length + v.length + 4 > WIDTH))) {
     return [pad + head, ...entriesOf(value as object).flatMap(([k, v]) => emit(`${scalar(k)}:`, v, indent + 2))];
   }
-  const lines = wrap(value as object, indent + 2);
+  const lines = wrap(value as object, indent + 2, head.length + 1 - 2, 0);
   lines[0] = `${pad}${head} ${lines[0]!.trimStart()}`;
   return lines;
 }
