@@ -1657,6 +1657,8 @@ export interface ArrangedNote {
   setFields?: Array<{ frame: number; fields: SidSourceSetFields }>;
   glideFrom?: number;
   glideFromCents?: number;
+  /** `gate_off` of the instrument that sounds, for a legato note that follows. */
+  instrumentGateOff?: number;
   gateOff?: number;
   releaseFrame?: number;
   sustain?: number;
@@ -2608,7 +2610,9 @@ function arrangeChip(
             // The explicit glide supplies its own initial offset and duration.
             inst = { ...inst, slideSemis: 0, slideSpeed: 0, slideRecip: 0 };
           }
-          const ownGateOff = entry.gateOff ?? (pattern as SidSourcePatternGroove).gate_off ?? namedInstrument?.gate_off;
+          // A legato note keeps the instrument that sounds, with its gate_off.
+          const instrumentGateOff = legato && entry.instrument === undefined ? previous!.instrumentGateOff : namedInstrument?.gate_off;
+          const ownGateOff = entry.gateOff ?? (pattern as SidSourcePatternGroove).gate_off ?? instrumentGateOff;
           const gateOff = ownGateOff === undefined ? undefined : ownGateOff * doc.speed;
           // Only an entry that fails a check on its own length needs the check again on its tied length.
           const check: LengthCheck | undefined = (entry.bend || f1 - f0 < minFrames ||
@@ -2646,7 +2650,7 @@ function arrangeChip(
             inst: legato ? effectiveInstrument(previous!) : instIndex(inst, instrumentName),
             legato,
             percussion,
-            portamento, glideFrom, gateOff,
+            portamento, glideFrom, gateOff, ...(instrumentGateOff === undefined ? {} : { instrumentGateOff }),
             ...(cents ? { cents } : {}),
             ...(glideFromCents ? { glideFromCents } : {}),
             ...(portamentoAdd ? { portamentoAdd } : {}),
