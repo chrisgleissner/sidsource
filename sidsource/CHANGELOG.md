@@ -4,6 +4,15 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- `replica` says `identical` only when both programs write the same values to the SID registers at the same cycles and neither file names another clock or SID model. It compared the registers on a time grid without the values of samples, so that for example a sample cut from 115 to 100 ms was `identical`. That pair is now `transparent`.
+- `replica` renders each SID with the original's model where the file format supports it. A version 5 replica uses the original's first SID model for all chips. A further SID with an unspecified model inherits the first SID's model when comparing filter cutoffs, which can change the verdict.
+
+## 0.19.0 - 2027-01-01
+
+The language stays at version 1.8. This release reads more packed tunes, and corrects the player, the imports and exports, and the checks of a conversion.
+
 ### Added
 
 - The language specification says in which player call notes, tables, vibrato, slides, releases, hard restarts and tempo changes take effect ([When things happen](data/sound/sidsource.md#when-things-happen)).
@@ -16,15 +25,23 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - Commands that take a score also take any file that `convert` reads: `validate`, `compile`, `lint`, `check`, `render`, `trace`, `analyze`, `compare`, `replica`, `extract-instruments`, `export`, `transform`, `complete`, `retarget`, `diff`, `watch` and `live`. The file is imported into SIDSource text, one line on standard error names the losses, and `--json` lists all of them. `verify` and other commands that cannot take a file name the command that does and exit 3. See `doc/command-line.md`.
 - `sidsource info` names the player of a SID file when SIDSource recognises it, or with `--sidid`.
 - The package root exports `loadScore`, which gives the SIDSource text of any readable file.
+- `sidsource diff` compares two GoatTracker, SID-Wizard, CheeseCutter or SID Factory II files in musical terms, with file size, peak player cycles when the native player is available, `--audible` for the time ranges that play differently, and the same git diff driver. See `doc/tracker-diff-and-check.md`.
+- `sidsource check` reports size, load range, zero page, cycles, play rate and SID addresses of a score or tracker file; `--max-bytes` and `--max-cycles` fail with exit code 5, or 6 when the value cannot be determined.
+- Native verification of Furnace modules uses `FURNACE_REGDUMP`, built with `scripts/furnace-regdump`. It compares the SID writes of a limited time. Audio verification is not available for Furnace.
+- `convert --verify-native` compares the source and the output by the rules in `doc/conversion-guarantees.md`, for the formats that have a native check. With `--require` or `--lossless`, the converted file and a requested score are written only when the required checks pass. With `--verify-native`, `--require` or `--lossless`, `--report` writes a `sidsource.verification/1` report also when a required check fails or is inconclusive. Exit code 6 means that a required check was inconclusive. `--explain` prints how the features of the source are classified for the target.
 
 ### Changed
 
 - The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
+- `convert` from GoatTracker to GoatTracker keeps the whole project: all subtunes, the order lists, patterns, instruments and tables as stored (unused ones included), GTUltra stereo songs and their settings. The output is no longer rebuilt from the SIDSource score, so `--verify-native` and `--lossless` can pass. `--voices` below the number of channels of the song still converts through the score.
+- `convert` from SID-Wizard to SID-Wizard keeps the whole project in the same way: all subtunes, order lists, patterns, instruments with their tables, the chord table, the tempo programs and the editor settings.
+- `convert --verify` compares the timbre over the whole song (up to one hour), not only the first 1,500 player calls, and reports the coverage in `metrics.timbre.coverage`. Agreement values of longer songs can differ from earlier versions. The readable summary shows the timbre agreement.
+- `convert --verify`: a ratio with nothing to compare is `null` (`not compared` in the summary) instead of 1. In TypeScript the ratios of `NoteAgreement` and `TimbreMeasure` are `number | null`.
 
 ### Fixed
 
-- `replica` says `identical` only when both programs write the same values to the SID registers at the same cycles and neither file names another clock or SID model. It compared the registers on a time grid without the values of samples, so that for example a sample cut from 115 to 100 ms was `identical`. That pair is now `transparent`.
-- `replica` renders each SID with the original's model where the file format supports it. A version 5 replica uses the original's first SID model for all chips. A further SID with an unspecified model inherits the first SID's model when comparing filter cutoffs, which can change the verdict.
+- A `portamento` or `glide` on the first note of a loop starts from the last note of the round in every later round, when `loop_to` is behind the start of the song. Every round glided from the note before the loop target. The stream of that voice writes the start of the loop a second time, about 20 bytes more; the calls cost the same. A tie at the loop target and a song that loops to its start play as before.
+- The offsets of `filter_mod` and of a section, and a section's `resonance`, act while a `filtertable` drives the filter of a SID without `filter.owner`. The player ignored them and the `filter_mod` ramp stood still. Only scores that have a filter table and one of these offsets get other player code, 105 to 165 bytes longer, with about 220 to 315 more cycles per call for each filtered SID. A section offset together with `filter_mod` costs the most.
 - A tie at a `loop_to` behind the start of the song holds the last note of the round in every later round, also after a rest before the target and for a loop of ties only. A tie at the very start of a song that loops to its start stays a rest in every round. The note ends with the tie and releases with its own `gate_off`. Its gate closed at the end of the round in some of these scores, and the voice was silent up to the next note.
 - `LOOP-TIE` also names each loop that one stream of events cannot play as written: another release or early release of the note before the target and of the last note, a legato note behind the tie that is a rest in only some rounds or takes an instrument that differs between the rounds, and a glide behind the tie from another note, cents included.
 - A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` changes a filter-table step that holds. The step wrote its own values again in the next call; now the next step does, or the next new attack on the voice, also one of an instrument without a filter table while the table goes on. Scores that set one of these fields and have a filter table with a step of more than one call get other player code, 45 to 80 bytes longer, with up to 30 cycles more per call for each voice with a filter table.
@@ -90,6 +107,12 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `convert` and `export` no longer drop `loop: false` of a song in a `songs` list without a message. GoatTracker, SID-Wizard, CheeseCutter and SID Factory II files report the loss `loop.restart` with severity `lost`, as for `end`, so `--strict` refuses the conversion. A Furnace module now stops at the end of such a song.
 - `lint` and the warnings of `compile` read the tempo and the grid of the one song in a `songs` list. A song with its own grid no longer gets a false `TEMPO-GRID`, and a song with a number tempo in a document with a grid now gets this warning.
 - `lint` and `compile` count the patterns that the `tracks` of a song play. They no longer report `SONG-SILENT` or `UNUSED-PATTERN` for such patterns.
+- Conversions between GoatTracker, SID-Wizard, CheeseCutter and SID Factory II: the first frame of a note with waveform $09 is written once, as the target player's own first-frame setting. A `note: hold` wavetable step is exported as a held pitch; it was written as the lowest note.
+- SID-Wizard export no longer pads a song that is shorter than a whole number of patterns to 32 rows, so the song loops where the score loops.
+- CheeseCutter, SID-Wizard and SID Factory II export write the hard restart envelope of the score; they wrote a fixed one.
+- GoatTracker export writes legato glides and `set.slide` as portamento commands; they were written as plain notes.
+- SID-Wizard import and export: a filter table sweep step adds its byte to the 11-bit cutoff. It was taken as eight times that.
+- Furnace export writes the three asset directories. Furnace refused the exported `.fur` files before ("invalid instrument directory data").
 
 ## 0.18.1 - 2026-12-29
 
@@ -129,31 +152,6 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `play` uses `afplay` on macOS and Windows PowerShell on Windows when no other audio program is installed.
 - Imports, reconstructions and `generate` write language version 1.8 when it plays the same as 1.7.
 - `compile`, `play` and `watch` leave timing and musical advice to `lint`.
-
-## Unreleased
-
-### Added
-
-- `sidwave diff` compares two GoatTracker, SID-Wizard, CheeseCutter or SID Factory II files in musical terms, with file size, peak player cycles when the native player is available, `--audible` for the time ranges that play differently, and the same git diff driver. See `doc/tracker-diff-and-check.md`.
-- `sidwave check` reports size, load range, zero page, cycles, play rate and SID addresses of a score or tracker file; `--max-bytes` and `--max-cycles` fail with exit code 5, or 6 when the value cannot be determined.
-- A native adapter for Furnace modules (`src/verify/native/adapters/furnace.ts`), not yet reachable from the command line. It logs the SID writes of each engine tick with `furnace-regdump`, built from the pinned Furnace source.
-- `convert --verify-native`, `--require`, `--lossless` and `--explain`: the source and the output are run in the players of their own editors (GoatTracker, GTUltra, SID-Wizard, CheeseCutter, SID Factory II) and compared by the rules of `doc/conversion-guarantees.md`. With `--require` or `--lossless` nothing is written unless every required check passes. `--report` then writes the report `sidwave.verification/1`. New exit code 6: a required check is inconclusive.
-
-### Changed
-
-- `convert` from GoatTracker to GoatTracker keeps the whole project: all subtunes, the order lists, patterns, instruments and tables as stored (unused ones included), GTUltra stereo songs and their settings. The output is no longer rebuilt from the SIDWave score, so `--verify-native` and `--lossless` can pass. `--voices` below the number of channels of the song still converts through the score.
-- `convert` from SID-Wizard to SID-Wizard keeps the whole project in the same way: all subtunes, order lists, patterns, instruments with their tables, the chord table, the tempo programs and the editor settings.
-- `convert --verify` compares the timbre over the whole song (up to one hour), not only the first 1,500 player calls, and reports the coverage in `metrics.timbre.coverage`. Agreement values of longer songs can differ from earlier versions. The readable summary shows the timbre agreement.
-- `convert --verify`: a ratio with nothing to compare is `null` (`not compared` in the summary) instead of 1. In TypeScript the ratios of `NoteAgreement` and `TimbreMeasure` are `number | null`.
-
-### Fixed
-
-- Conversions between GoatTracker, SID-Wizard, CheeseCutter and SID Factory II: the first frame of a note with waveform $09 is written once, as the target player's own first-frame setting. A `note: hold` wavetable step is exported as a held pitch; it was written as the lowest note.
-- SID-Wizard export no longer pads a song that is shorter than a whole number of patterns to 32 rows, so the song loops where the score loops.
-- CheeseCutter, SID-Wizard and SID Factory II export write the hard restart envelope of the score; they wrote a fixed one.
-- GoatTracker export writes legato glides and `set.slide` as portamento commands; they were written as plain notes.
-- SID-Wizard import and export: a filter table sweep step adds its byte to the 11-bit cutoff. It was taken as eight times that.
-- Furnace export writes the three asset directories. Furnace refused the exported `.fur` files before ("invalid instrument directory data").
 
 ## 0.15.0 - 2026-12-26
 
