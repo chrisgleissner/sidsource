@@ -275,9 +275,10 @@ test("convert reads a packed .prg and writes every target from the SIDSource tex
   const sid = Buffer.concat([psid, Buffer.from(tune)]);
   assert.match(String.fromCharCode(...(await convert(sid, { inputName: "tune.sid", to: "sidsource", method: "decode" })).output), /mode: NTSC/);
   fs.writeFileSync(path.join(dir, "tune.sid"), sid);
-  let err = "";
-  assert.equal(await runCli(["import", "tune.sid", "-o", "tune.yaml"], { cwd: dir, env: {}, out: () => {}, err: (s) => { err += s; }, outBytes: () => {} }), 0, err);
+  let out = "", err = "";
+  assert.equal(await runCli(["import", "tune.sid", "-o", "tune.yaml", "--json"], { cwd: dir, env: {}, out: (s) => { out += s; }, err: (s) => { err += s; }, outBytes: () => {} }), 0, err);
+  const said = JSON.stringify(JSON.parse(out).result.report.warnings);
   assert.match(fs.readFileSync(path.join(dir, "tune.yaml"), "utf8"), /mode: NTSC/);
-  assert.match(err, /"sidsource convert" traces it/);
-  assert.match(err, /same register values on NTSC/);
+  assert.match(said, /sound match of the score has not been measured.*sidsource convert[^a-z]*traces it/);
+  assert.match(said, /same register values on NTSC/);
 });

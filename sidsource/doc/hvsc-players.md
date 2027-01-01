@@ -11,7 +11,7 @@ The numbers are from 2026-12-31 and HVSC #86 (61,722 SID files). Percentages are
 
 ## Shares
 
-Versions and packed variants of one editor are counted together. "Song file" is the editor's own format, where SIDSource 0.18.1 can read it. SIDSource 0.18.1 reads every `.sid` file by recording what the player writes to the SID; it does not decode the song data in the file.
+Versions and packed variants of one editor are counted together. "Song file" is the editor's own format, where SIDSource 0.18.1 can read it. By default SIDSource reads every `.sid` file by recording what the player writes to the SID. For three editors, `convert --method decode` and `import` can read the song data instead ([decoded songs](#decoded-songs)).
 
 | Editor or player | Files | Share | Song file |
 |---|---:|---:|---|
@@ -41,6 +41,16 @@ Versions and packed variants of one editor are counted together. "Song file" is 
 | 615 other players, each below 0.5 % | 12,185 | 19.74 % | |
 | Not identified | 1,358 | 2.20 % | |
 | **Total** | **61,722** | **100 %** | |
+
+### Decoded songs
+
+These counts were measured on 2027-01-01 with the unreleased version after 0.18.1. "Decoded" means that the decoder read the song data of the tune and its check against the file passed. "Score" means that the importer also made an accepted SIDSource score of it. They do not say how close the score sounds to the tune. The GoatTracker 2 and SID-Wizard rows are random samples; the SID Factory II row is every file of that editor.
+
+| Editor | Files measured | Decoded | Score |
+|---|---:|---:|---:|
+| GoatTracker 2 | 400 | 341 (85 %) | 301 (75 %) |
+| SID-Wizard | 200 | 119 (60 %) | 114 (57 %) |
+| SID Factory II | 487 | 389 (80 %) | 341 (70 %) |
 
 ## Shares by decade
 
