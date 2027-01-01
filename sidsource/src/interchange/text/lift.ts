@@ -71,6 +71,31 @@ interface PulseReach { until: number; extra?: number; /** The length of its rows
 
 const restsIn = (call: number, row: number, rest: number, { extra, rests }: Omit<PulseReach, "until"> = {}): boolean => rests ? rests.includes(call) : call % row === rest % row || call === extra;
 
+/** The lengths of the rows from a call on: those of `head` once, then those of `cycle` again and again. */
+interface RowLengths { head: number[]; cycle: number[] }
+
+/** The rows of a note with the longest tail that repeats, so that a table can loop over it. */
+function rowLengths(lengths: number[]): RowLengths {
+  let best: RowLengths = { head: lengths, cycle: [last(lengths)!] };
+  for (let period = 1; period <= 4 && period < lengths.length; period++) {
+    let from = lengths.length - period;
+    while (from > 0 && lengths[from - 1] === lengths[from - 1 + period]) from--;
+    // A period counts only when it is heard again.
+    if (lengths.length - from >= 2 * period && from < best.head.length) best = { head: lengths.slice(0, from), cycle: lengths.slice(from, from + period) };
+  }
+  return best;
+}
+
+/** Whether a call stands at the start of a row, and what of it tells the later ones apart. */
+function rowStart({ head, cycle }: RowLengths, call: number): { first: boolean; at: string } {
+  let left = call;
+  for (const length of head) { if (left < length) return { first: !left, at: `at ${call}` }; left -= length; }
+  left %= cycle.reduce((a, b) => a + b, 0);
+  const at = `${left}`;
+  for (const length of cycle) { if (left < length) break; left -= length; }
+  return { first: !left, at };
+}
+
 class Lift {
   readonly losses: Loss[] = [];
   readonly tables = emptyTables();
@@ -747,14 +772,15 @@ class Lift {
   }
 
   /** A wave table, or what is left of it after `skip` calls, with a movement in the calls in which the table leaves the pitch alone. */
-  private woven(wave: ReturnType<Lift["waveSteps"]>, fx: Movement, from: Phase, row: number, skip = 0): Steps<WaveStep> | undefined {
+  private woven(wave: ReturnType<Lift["waveSteps"]>, fx: Movement, from: Phase, row: number, skip = 0, lengths: RowLengths = { head: [], cycle: [row] }): Steps<WaveStep> | undefined {
     let left = fx.kind === "glide" ? fx.moves : 0;
     const rests = this.rules.rests.pitch !== "none", p: Phase = { ...from }, calls: WaveStep[] = [], seen = new Map<string, number>();
     // The step that holds has all its calls again: a call that sets a pitch moves nothing.
     const source = wave.steps.map((x, k) => (k < wave.steps.length - 1 ? x : { ...x, ...(wave.ending ? { note: wave.ending } : {}), frames: wave.tail ?? x.frames }) as WaveStep);
     let at = 0, frame = 0, ended = false, begin: number | undefined;
     for (let call = 1; ; call++) {
-      const key = `${at}:${frame}:${ended}:${p.time}:${p.delay}:${left}:${fx.kind === "glide" && call <= skip + row ? call : 0}:${rests ? call % row : 0}`, { note, add, reg, frames, ...shape } = source[at]!;
+      const place = rowStart(lengths, call);
+      const key = `${at}:${frame}:${ended}:${p.time}:${p.delay}:${left}:${fx.kind === "glide" && call <= skip + row ? call : 0}:${rests ? place.at : 0}`, { note, add, reg, frames, ...shape } = source[at]!;
       begin = call > skip ? seen.get(key) : undefined;
       if (begin !== undefined) break;
       if (calls.length > 2000) return undefined;
@@ -768,7 +794,7 @@ class Lift {
       }
       else if (!ended && add !== undefined) calls.push({ ...shape, add, frames: 1 } as WaveStep);
       else {
-        const stands = rests && call % row === 0, arrives = !stands && left === 1, by = stands || (fx.kind === "glide" && left < 2) ? 0 : stepOf(fx, p);
+        const stands = rests && place.first, arrives = !stands && left === 1, by = stands || (fx.kind === "glide" && left < 2) ? 0 : stepOf(fx, p);
         if (!stands && left) left--;
         calls.push({ ...shape, ...(ended ? { kept: true } : {}), ...(arrives ? { note: "+0" } : by ? { add: by } : { note: "hold" }), frames: 1 } as WaveStep);
       }
@@ -790,11 +816,11 @@ class Lift {
     return steps.length > WOVEN_STEPS ? undefined : { steps, ...(loop === undefined ? {} : { loop }) };
   }
 
-  sound(id: number, over: Override, row: number, high: number, lead: number, before: number, note: number): string {
+  sound(id: number, over: Override, row: number, high: number, lead: number, before: number, note: number, lengths: RowLengths): string {
     const i = this.instrument(id)!, own = this.perNote(i, over, high);
     const clean = i.name.text.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
     const base = /^[a-z]/.test(clean) ? clean : `sound${id}${clean ? `_${clean}` : ""}`;
-    const key = stable([id, over, row, high, lead, i.start.control === null ? before : 0, own ? note : -1]);
+    const key = stable([id, over, row, high, lead, i.start.control === null ? before : 0, own ? note : -1, ...(this.rules.rests.pitch === "none" || same(lengths, { head: [], cycle: [row] }) ? [] : [lengths])]);
     const found = this.soundKeys.get(key);
     if (found) return found;
     const place = `instruments.${base}`;
@@ -804,7 +830,9 @@ class Lift {
     const waveAt = over.wave === undefined ? i.tables.wave?.position : over.wave;
     let wave: ReturnType<Lift["waveSteps"]> = waveAt === undefined || waveAt === null ? { steps: [] as WaveStep[] } : this.waveSteps(waveAt, control, high, place, this.opens(i), own ? note : undefined, over.waited);
     if (wave.steps.length && this.weaves(i, over)) {
-      const woven = this.woven(wave, this.ownMove(i, this.lastPitch(i, over, note)), { time: 0, delay: i.vibrato.delay! }, row);
+      const move = this.ownMove(i, this.lastPitch(i, over, note)), from = { time: 0, delay: i.vibrato.delay! };
+      // Rows of several lengths can take too long a table; then the rests follow the length of most rows.
+      const woven = this.woven(wave, move, from, row, 0, lengths) ?? this.woven(wave, move, from, row);
       if (woven) { wave = woven; over = { ...over, vibrato: false }; }
     }
     const first: WaveStep = { ...controlStep(control), note: "hold", frames: start };
@@ -1269,7 +1297,9 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           if (s.attack + s.settle[kind] > now - lead) l.lost(place, `${kind} table that stands in the hard restart`, lead);
         }
         running(over);
-        const name = l.sound(s.instrument, over, row, highest(sounds(), index), lead, s.control, sounds());
+        const rowsOfNote = [calls];
+        for (let k = index + 1; k < flat.length && !(flat[k]!.r.note.kind === "on" && flat[k]!.r.note.restart); k++) rowsOfNote.push(callsOf(k));
+        const name = l.sound(s.instrument, over, row, highest(sounds(), index), lead, s.control, sounds(), rowLengths(rowsOfNote));
         if (!legatoStart) s.sound = name;
         if (settled < Infinity) s.off = s.slid ? s.off : travel(calls, Math.min(calls, settled + 1));
         {

@@ -370,6 +370,15 @@ describe("lift: movement of the pitch", () => {
     const song = played({ tempo: [9], rows: [[on(48, 1), held(), held()]], instruments: [instrument(1, { vibrato: { shape, delay: 3 } })], tables });
     assert.deepEqual(song.column("freq", 1, 9), [4455, 4455, 4455, 4455, 4455, 4455, 4475, 4455]);
   });
+  it("rests the vibrato of an instrument at the starts of the rows of its note, whatever most rows of the song last", () => {
+    // Eight rows of 6 calls, then a note in rows of 9. It begins in call 48; five calls of delay behind the table, then the
+    // vibrato moves, except in the calls 9 and 18 of the note, which begin its rows.
+    const tempo = (calls) => ({ kind: "tempo", scope: "all", cycle: [calls] }), rows = [on(48, 1, tempo(6)), ...Array.from({ length: 7 }, () => held()), on(48, 1, tempo(9)), held(), held()];
+    const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 };
+    const song = played({ rows: [rows], instruments: [instrument(1, { vibrato: { shape, delay: 5 } })] }, GOATTRACKER_RULES);
+    const moves = [0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0, -1, -2, -1, 0, 1, 2, 2, 1];
+    assert.deepEqual(song.column("freq", 49, 68), moves.map((n) => 4455 + 64 * n));
+  });
   it("keeps the period of a vibrato in semitones through a long note", () => {
     // An eighth of the way from C-4 (4455) to C#4 (4720) in each call: 33 units, turning every 6 calls around the note.
     const shape = { depth: { unit: "semitone", shift: 3 }, callsPerDirection: 6, firstCalls: 3 };
