@@ -283,6 +283,15 @@ describe("lift: pulse", () => {
 describe("lift: filter", () => {
   const table = { filter: [{ kind: "filter", mode: 0x10, resonance: 15, route: 1, calls: 1 }, { kind: "filter", set: 800 }, { kind: "filter", add: 16, calls: 20 }, { kind: "end" }] };
   const filtered = instrument(1, { tables: { wave: { table: 0, position: 0 }, filter: { table: 2, position: 0 } } });
+  it("says a long sweep that passes the end of the range many times", () => {
+    // 24 sweeps of 127 calls pass the end of the range about 95 times, which takes about 190 steps.
+    const sweeps = { filter: [{ kind: "filter", mode: 0x10, resonance: 15, route: 1, calls: 1 }, { kind: "filter", set: 0 }, ...Array.from({ length: 24 }, () => ({ kind: "filter", add: 126, calls: 127 })), { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 220 }, () => held())]], instruments: [filtered], tables: sweeps });
+    assert.deepEqual(codes(song.losses).filter((code) => /end of its range/.test(code)), []);
+    // Near the end the cutoff still rises and starts again at the other end.
+    const late = song.column("cutoff", 1100, 1200);
+    assert.equal(late.some((value, n) => n && value < late[n - 1]), true, late.join(" "));
+  });
   it("keeps the calls of the steps behind the first one", () => {
     const song = played({ rows: [[on(48, 1), held(), held()]], instruments: [filtered], tables: table });
     // Cutoff 800 / 16 in $D416 is 400 in eleven bits; each step adds 8.

@@ -38,7 +38,7 @@ type Movement = { kind: "hold"; /** A vibrato command without a shape: the count
 interface Phase { time: number; delay: number }
 const MOVE_STEPS = 48;
 const WOVEN_STEPS = 64;
-const WRAP_STEPS = 160;
+const WRAP_STEPS = 250;
 const MAX_RETURNS = 24;
 /** The movement of one call. */
 function stepOf(fx: Movement, p: Phase): number {
