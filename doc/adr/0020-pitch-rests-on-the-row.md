@@ -30,4 +30,4 @@ The scenarios of the spec, the compiled bytes of all committed scores, and the m
 
 ## Links
 
-[Spec 0002](../specs/0002-pitch-rests-on-the-row.md), [ADR-0001](0001-common-language.md), [ADR-0005](0005-language-extensions.md), [ADR-0019](0019-tables-until-the-next-attack.md)
+[Spec 0002](../specs/0002-pitch-rests-on-the-row.md), [ADR-0001](0001-common-language.md), [ADR-0022](0022-reasons-for-an-extension.md), [ADR-0019](0019-tables-until-the-next-attack.md)

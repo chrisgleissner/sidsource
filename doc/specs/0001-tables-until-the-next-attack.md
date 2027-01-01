@@ -23,7 +23,7 @@ When the gate closes, SIDSource stops the wavetable and the pulse table of the n
 - **Hard restart.** The restart can be written as a tie: `{ note: "~", len: "1/12", set: { gate: false, adsr: [0, 15, 0, 0] } }` before each note, and `hard_restart: { frames: 0, regate: true }`. On 12 songs, 10 compiled. Their sound match was within 1.5 points of the field in 9 and 3.1 points lower in one. The lines grew by a factor of 1.3 to 3.5, median 1.9 (219 to 583, 655 to 2,020). Nine of the ten got longer by more than half, and the bar structure of the patterns is lost. This breaks [ADR-0004](../adr/0004-readable-text.md).
 - **`reset: false`** on a pulse table keeps it running, but also across the attack, and there is no such setting for the wavetable.
 - **Importer and exporter** cannot help: the difference is in SIDSource's own player.
-- **Changing the player for everybody** would change 23 of 51 examined scores, which [ADR-0007](../adr/0007-existing-scores.md) forbids.
+- **Changing the player for everybody** would change 23 of 51 examined scores, without a gain for the language ([ADR-0021](../adr/0021-changes-before-version-1.md)).
 
 The language can express the songs today. The reason for the field is the length and the structure of the text: the ties make 47 % of the lines in the median of ten songs. This is above the limit of 10 % in [ADR-0030](../adr/0030-readable-text-can-justify-an-extension.md).
 

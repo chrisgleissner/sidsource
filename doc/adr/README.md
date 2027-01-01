@@ -4,7 +4,7 @@ These records state what SIDSource is and which rules every change follows. A ch
 
 ## Records
 
-The topics go from the core of the product to the work on the project. Start with Product.
+The topics go from the core of the product to the work on the project. Start with Product. A superseded record no longer applies; it stays for its history.
 
 ### Product
 
@@ -19,23 +19,24 @@ The topics go from the core of the product to the work on the project. Start wit
 
 | No. | Decision | Date | Status |
 | --- | --- | --- | --- |
-| [0005](0005-language-extensions.md) | The language is extended only as a last resort. | 2026-12-31 | Accepted |
+| [0005](0005-language-extensions.md) | The language is extended only as a last resort. | 2026-12-31 | Superseded by 0022 |
 | [0006](0006-no-register-lists.md) | A song is written as music, not as a list of register writes. | 2026-12-31 | Accepted |
-| [0007](0007-existing-scores.md) | Existing scores keep their output. | 2026-12-31 | Accepted |
-| [0008](0008-language-versions.md) | Every score names its language version; a new version only adds. | 2026-12-31 | Accepted |
+| [0007](0007-existing-scores.md) | Existing scores keep their output. | 2026-12-31 | Superseded by 0021 |
+| [0008](0008-language-versions.md) | Every score names its language version; a new version only adds. | 2026-12-31 | Superseded by 0021 |
 | [0009](0009-strict-validation.md) | An invalid score is refused with its place; nothing is guessed. | 2026-12-31 | Accepted |
 | [0019](0019-tables-until-the-next-attack.md) | The tables of an instrument can go on until the next attack. | 2027-01-01 | Proposed |
 | [0020](0020-pitch-rests-on-the-row.md) | The pitch can rest in one call of each row. | 2027-01-01 | Proposed |
-| [0021](0021-sidsource-1.9.md) | 1.9 reads 1.7 and 1.8 too; its parts share words, clocks and one order of a call. | 2027-01-01 | Proposed |
-| [0022](0022-filter-tables-that-go-on.md) | A filter table can go on from the present filter, start later, wrap, and have no mode. | 2027-01-01 | Proposed |
-| [0023](0023-envelope-in-a-wavetable.md) | A wavetable step can set the envelope (draft, not in 1.9). | 2027-01-01 | Proposed |
-| [0024](0024-changes-on-every-entry.md) | Filter and volume can change on every entry, and every entry can start early or late. | 2027-01-01 | Proposed |
-| [0025](0025-exact-vibrato-and-late-slides.md) | A vibrato can name its period and its first rise in frames. | 2027-01-01 | Proposed |
-| [0026](0026-key-tracking.md) | A pulse width or a cutoff can depend on the pitch of the note (draft, not in 1.9). | 2027-01-01 | Proposed |
-| [0027](0027-tempo-of-a-pattern.md) | A pattern can have a tempo of its own (draft, not in 1.9). | 2027-01-01 | Proposed |
-| [0028](0028-fm-voices.md) | A score can play the FM chip of a sound expander (draft for the version after 1.9). | 2027-01-01 | Proposed |
-| [0029](0029-pause-of-a-pulse-table.md) | A pulse table can pause in one call of each row, and go on across an attack. | 2027-01-01 | Proposed |
-| [0030](0030-readable-text-can-justify-an-extension.md) | A clearly shorter, more readable text can justify an extension; to replace 0005. | 2027-01-01 | Proposed |
+| [0021](0021-changes-before-version-1.md) | The version of the language follows semantic versioning. A breaking change needs a demonstrated benefit, and breaking changes are collected. | 2027-01-01 | Accepted |
+| [0022](0022-reasons-for-an-extension.md) | The language is extended for precision or for a clearly more readable text. | 2027-01-01 | Accepted |
+| [0023](0023-sidsource-1.9.md) | SIDSource 1.9 adds its parts at once; they share words, clocks and one order of a call. | 2027-01-01 | Proposed |
+| [0024](0024-filter-tables-that-go-on.md) | A filter table can go on from the present filter, start later, wrap, and have no mode. | 2027-01-01 | Proposed |
+| [0025](0025-envelope-in-a-wavetable.md) | A wavetable step can set the envelope. | 2027-01-01 | Proposed |
+| [0026](0026-changes-on-every-entry.md) | Filter and volume can change on every entry, and a rest can start early or late. | 2027-01-01 | Proposed |
+| [0027](0027-exact-vibrato.md) | A vibrato can name its period in frames, its first rise and its growth. | 2027-01-01 | Proposed |
+| [0028](0028-key-tracking.md) | A pulse width or a cutoff can depend on the pitch of the note. | 2027-01-01 | Proposed |
+| [0029](0029-pause-of-a-pulse-table.md) | A pulse table can pause, in each row or once, and go on across an attack. | 2027-01-01 | Proposed |
+| [0030](0030-fm-voices.md) | A score can play the FM chip of a sound expander (for the version after 1.9). | 2027-01-01 | Proposed |
+| [0031](0031-tempo-of-a-pattern.md) | A pattern can have a tempo of its own. | 2027-01-01 | Rejected |
 
 ### Player
 
@@ -74,8 +75,8 @@ Answer these questions in the pull request when a change touches the language, a
 2. Does the converter use only the text? (0002)
 3. What is the match on real songs, in SIDSource's player and in the target's player? Is every loss shown? (0003)
 4. How long are the texts, and can a person edit them? (0004)
-5. Does the change add to the language? Which record accepts it? (0005)
-6. Do existing scores compile to the same bytes? (0007)
+5. Does the change add to the language? For which reason, and which record accepts it? (0022)
+6. Do existing scores play the same? If not, which form changed, what is the demonstrated benefit, and why is a workaround not enough? (0021)
 7. Who reviewed it, and what did the reviewer measure? (0016)
 8. Does the change conflict with one of the other records? Name it.
 
