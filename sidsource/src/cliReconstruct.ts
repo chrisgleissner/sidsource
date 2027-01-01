@@ -12,6 +12,7 @@ import { createLibsidplayfpEngine } from "./engine/libsidplayfp.js";
 import { fmLossDetail } from "./sidFm.js";
 import { parseSidFile } from "./sidFile.js";
 import { readInput } from "./sidSourceTools.js";
+import { classifyScoreInput } from "./interchange/scoreInput.js";
 import { DEFAULT_HORIZON_SECONDS, reconstructSid, type ReconstructReport } from "./reconstruct/reconstruct.js";
 
 
@@ -120,10 +121,20 @@ export function failOnInternalError(report: ReconstructReport, file: string): vo
   });
 }
 
+/** A file that already holds notes is not reconstructed: its importer reads more of it than a recovery from a tune. */
+function refuseNotes(bytes: Uint8Array, file: string): void {
+  if (/^[PR]SID/.test(Buffer.from(bytes.subarray(0, 4)).toString("latin1"))) return;
+  let input;
+  try { input = classifyScoreInput(bytes, file); } catch { return; }
+  if (input.kind === "import") throw new SidSourceOperationError("input", `${file} is a ${input.format.name}; reconstruct recovers a score from a SID file, "sidsource convert ${file} score.yaml" writes the score of this file`, { file });
+  if (input.kind === "score" && /^[ \t]*["']?(?:sidsource|sidwave|song)["']?[ \t]*:/m.test(Buffer.from(bytes).toString("utf8"))) throw new SidSourceOperationError("input", `${file} is a score already; reconstruct recovers a score from a SID file`, { file });
+}
+
 export async function reconstructCommand(io: CliIo, options: ReconstructOptions): Promise<number> {
   if (options.positional.length !== 1) throw new UsageError("reconstruct needs exactly one SID file");
   const file = options.positional[0]!;
   const bytes = readInput(file, { cwd: io.cwd });
+  refuseNotes(bytes, file);
   const header = parseSidFile(bytes);
   if (options.run.song !== undefined && options.run.song > header.songs) {
     throw new SidSourceOperationError("input", `--song ${options.run.song} is outside 1..${header.songs}, the subtunes of ${file}`, { file });

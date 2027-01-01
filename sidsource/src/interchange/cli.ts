@@ -5,8 +5,9 @@
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
-import { UsageError, envelope, withFile, type CliIo } from "../cliCore.js";
+import { UsageError, envelope, withFile, type CliIo, SidSourceOperationError } from "../cliCore.js";
 import { parseSidSource } from "../sidsource.js";
+import { chain, loadScore, noteImport } from "./scoreInput.js";
 import { confinedReadOptions } from "../sidSourceOps.js";
 import { InterchangeUsageError, InterchangeInputError } from "./errors.js";
 import { exportEvents } from "./events.js";
@@ -121,15 +122,19 @@ export function writeOutput(io: CliIo, input: string, target: string, bytes: Uin
   return path;
 }
 
+const EXPORT_RECORDING = '"sidsource convert" writes another format from a SID file through a recovered score';
 const stem = (file: string): string => basename(file, extname(file)).replace(/\.(?:sidsource|sidwave)$/i, "");
 
-function swmExportCommand(format: "swm" | "swi", file: string, a: InterchangeArgs, io: CliIo): number {
-  const { bytes, path } = readBounded(io, file);
-  const song = numberFlag(a, "--song");
+function swmExportCommand(format: "swm" | "swi", file: string, a: InterchangeArgs, io: CliIo): number | Promise<number> {
+  const { bytes: input, path } = readBounded(io, file);
+  const asked = numberFlag(a, "--song");
+  return chain(loadScore(input, file, { recording: EXPORT_RECORDING, ...(asked === undefined ? {} : { song: asked }) }), ({ text, record }) => {
+  noteImport(io, record);
+  const song = record ? undefined : asked;
   const json = a.flags.has("--json");
   const output = (a.flags.get("-o") ?? a.flags.get("--output")) as string | undefined ?? `${stem(file)}.${format}`;
   try {
-    const doc = withFile(file, () => parseSidSource(bytes.toString("utf8"), confinedReadOptions(io.cwd, a.allowDirs)));
+    const doc = withFile(file, () => parseSidSource(text, confinedReadOptions(io.cwd, a.allowDirs)));
     const common = song === undefined ? {} : { song };
     let out: Uint8Array;
     let result: Record<string, unknown>;
@@ -154,6 +159,7 @@ function swmExportCommand(format: "swm" | "swi", file: string, a: InterchangeArg
     if (error instanceof RangeError) throw new UsageError(error.message);
     throw error;
   }
+  });
 }
 
 function printLines(io: CliIo, lines: readonly string[], stream: "out" | "err" = "out"): void {
@@ -180,8 +186,11 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
   if (a.flags.has("--instrument") || a.flags.has("--pattern-rows")) throw new UsageError("--instrument and --pattern-rows apply to --format swi and swm only");
   if (a.flags.has("--driver") && format !== "cheesecutter" && format !== "sf2") throw new UsageError("--driver applies to --format cheesecutter and --format sf2 only");
   if (format !== "midi" && a.flags.has("--bend")) throw new UsageError("--bend applies to --format midi only");
-  const { bytes, path } = readBounded(io, file);
-  const song = numberFlag(a, "--song");
+  const { bytes: input, path } = readBounded(io, file);
+  const asked = numberFlag(a, "--song");
+  return chain(loadScore(input, file, { recording: EXPORT_RECORDING, ...(asked === undefined ? {} : { song: asked }) }), ({ text: scoreText, record }) => {
+  noteImport(io, record);
+  const song = record ? undefined : asked;
   const ppq = numberFlag(a, "--ppq");
   const json = a.flags.has("--json");
   let lines: string[] = [];
@@ -191,7 +200,7 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
     return 0;
   };
   try {
-    const doc = withFile(file, () => parseSidSource(bytes.toString("utf8"), confinedReadOptions(io.cwd, a.allowDirs)));
+    const doc = withFile(file, () => parseSidSource(scoreText, confinedReadOptions(io.cwd, a.allowDirs)));
     const common = { ...(song === undefined ? {} : { song }), ...(ppq === undefined ? {} : { ppq }) };
     if (format === "events") {
       const events = exportEvents(doc, common);
@@ -263,6 +272,7 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
     if (error instanceof RangeError) throw new UsageError(error.message);
     throw error;
   }
+  });
 }
 
 function musicXmlExport(doc: ReturnType<typeof parseSidSource>, common: { song?: number; ppq?: number }, output: string | undefined, input: string, io: CliIo, json: boolean): number {
@@ -501,6 +511,8 @@ function importCommand(args: string[], io: CliIo): number {
   if (a.positional.length !== 1) throw new UsageError("import needs exactly one input file");
   const file = a.positional[0]!;
   const { bytes, path } = readBounded(io, file);
+  const magic = bytes.subarray(0, 4).toString("latin1");
+  if (magic === "PSID" || magic === "RSID") throw new SidSourceOperationError("input", `${file} is a SID file, which "import" does not read; "sidsource reconstruct ${file} -o score.yaml" recovers an approximate score`, { file });
   const format = (a.flags.get("--format") as string | undefined) ?? detect(file, bytes);
   if (format === undefined) throw new UsageError(`cannot tell the format of ${file}; pass --format midi, musicxml, goattracker, furnace, cheesecutter, sf2, mod, jch, swm, swi, sid or prg`);
   if (a.flags.get("-o") === "-" || a.flags.get("--output") === "-") {

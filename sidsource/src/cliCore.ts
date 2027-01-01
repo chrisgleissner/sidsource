@@ -106,6 +106,8 @@ export function classifyError(error: unknown): ErrorReport {
 }
 
 export interface CliIo {
+  /** The files this run imported into SIDSource text; --json output lists them (cli.ts). */
+  imports?: import("./interchange/scoreInput.js").ImportRecord[];
   cwd: string;
   out(text: string): void;
   err(text: string): void;

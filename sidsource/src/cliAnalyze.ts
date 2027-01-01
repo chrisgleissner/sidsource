@@ -18,6 +18,8 @@ import { createLibsidplayfpEngine } from "./engine/libsidplayfp.js";
 import type { SidEmulation, SidEngine } from "./engine/types.js";
 import { parseSidFile } from "./sidFile.js";
 import { confinedReadOptions } from "./sidSourceOps.js";
+import { COMPARES_IMPORT, classifyScoreInput, songAfterImport } from "./interchange/scoreInput.js";
+import { tuneInput } from "./cliTuneInput.js";
 import { defaultHorizon, loadRoms, loadTune, readInput, readSonglengths, type LoadedTune } from "./sidSourceTools.js";
 import { parseA1Rules } from "./verify/a1.js";
 import { replicaCommand, type ReplicaFlags } from "./cliReplica.js";
@@ -95,8 +97,6 @@ interface Options {
 /** Largest STIL file read, in bytes (the HVSC STIL.txt is a few megabytes). */
 const STIL_FILE_MAX_BYTES = 32 * 1024 * 1024;
 
-const isPsid = (bytes: Uint8Array) => bytes.length >= 4 && ["PSID", "RSID"].includes(String.fromCharCode(...bytes.subarray(0, 4)));
-
 function engineOf(io: CliIo, emulation: SidEmulation = "sidlite"): SidEngine {
   return io.createEngine ? io.createEngine(emulation) : createLibsidplayfpEngine({ emulation });
 }
@@ -130,15 +130,21 @@ function reject(options: Options, command: string, flags: Array<[keyof Options, 
 }
 
 
-function inputOf(io: CliIo, options: Options, file: string): CompareInput & { path: string } {
+async function inputOf(io: CliIo, options: Options, file: string): Promise<CompareInput & { path: string; imported: boolean }> {
   const bytes = readInput(file, { cwd: io.cwd, ...(options.run.maxBytes === undefined ? {} : { maxBytes: options.run.maxBytes }) });
   const path = resolve(io.cwd, file);
-  const extension = extname(file).toLowerCase();
-  if (extension === ".sid" || extension === ".psid" || isPsid(bytes)) {
+  const input = await tuneInput(io, bytes, file, options.run.song);
+  if (input.text === undefined) {
     parseSidFile(bytes);
-    return { kind: "sid", bytes, source: file, path };
+    return { kind: "sid", bytes, source: file, path, imported: false };
   }
-  return { kind: "score", text: Buffer.from(bytes).toString("utf8"), source: file, read: confinedReadOptions(io.cwd, options.allowDirs, path), path };
+  return { kind: "score", text: input.text, source: file, read: confinedReadOptions(io.cwd, options.allowDirs, path), path, imported: input.imported };
+}
+
+function refuseImport(io: CliIo, file: string, message: string): void {
+  let input;
+  try { input = classifyScoreInput(readInput(file, { cwd: io.cwd }), file); } catch { return; }
+  if (input.kind === "import") throw new SidSourceOperationError("input", `${message} (${file} is a ${input.format.name})`, { file });
 }
 
 function one(options: Options, command: string): string {
@@ -146,10 +152,11 @@ function one(options: Options, command: string): string {
   return options.positional[0]!;
 }
 
-function horizon(io: CliIo, options: Options, file: string): number {
+/** `text` is the score of a file that is not a SID file. */
+function horizon(io: CliIo, options: Options, file: string, text?: string): number {
   const run = options.run;
   const songlengths = run.songlengths ? readSonglengths(run.songlengths, { cwd: io.cwd }) : undefined;
-  const tune: LoadedTune = loadTune(file, { cwd: io.cwd, allowDirs: options.allowDirs });
+  const tune: LoadedTune = loadTune(file, { cwd: io.cwd, allowDirs: options.allowDirs, ...(text === undefined ? {} : { text }) });
   return run.seconds ?? defaultHorizon(tune, run.song, songlengths);
 }
 
@@ -168,7 +175,7 @@ const lostLines = (losses: Array<{ message: string }> | undefined): string => lo
 async function analyzeCommand(io: CliIo, options: Options): Promise<number> {
   reject(options, "analyze", [["output", "-o"], ["force", "--force"], ["format", "--format"]]);
   const file = one(options, "analyze");
-  const input = inputOf(io, options, file);
+  const input = await inputOf(io, options, file);
   const report = input.kind === "sid"
     ? (checkSong(file, input.bytes, options.run.song), await analyzeSid(input.bytes, { engine: engineOf(io), ...(options.run.song === undefined ? {} : { song: options.run.song }), seconds: horizon(io, options, file), ...(io.signal ? { signal: io.signal } : {}) }))
     : await analyzeScore(input.text, { read: input.read });
@@ -179,8 +186,9 @@ async function analyzeCommand(io: CliIo, options: Options): Promise<number> {
 async function compareCommand(io: CliIo, options: Options): Promise<number> {
   reject(options, "compare", [["output", "-o"], ["force", "--force"], ["format", "--format"]]);
   if (options.positional.length !== 2) throw new UsageError("compare needs two files");
-  const [a, b] = options.positional.map((file) => inputOf(io, options, file)) as [CompareInput & { path: string }, CompareInput & { path: string }];
-  const run = options.run;
+  const a = await inputOf(io, options, options.positional[0]!), b = await inputOf(io, options, options.positional[1]!);
+  if (a.imported || b.imported) io.err(COMPARES_IMPORT);
+  const run = { ...options.run, song: songAfterImport([a.imported, b.imported], options.run.song) };
   const rules = run.a1Rules ? parseA1Rules(Buffer.from(readInput(run.a1Rules, { cwd: io.cwd })).toString("utf8")) : undefined;
   const rom = run.roms ? loadRoms(run.roms, { cwd: io.cwd }) : undefined;
   const songlengths = run.songlengths ? readSonglengths(run.songlengths, { cwd: io.cwd }) : undefined;
@@ -200,7 +208,8 @@ async function isolateCommand(io: CliIo, options: Options): Promise<number> {
   reject(options, "isolate", [["format", "--format"]]);
   const file = one(options, "isolate");
   if (options.analyze.voice === undefined) throw new UsageError("isolate needs --voice <n>");
-  const input = inputOf(io, options, file);
+  refuseImport(io, file, "isolate reads a SID file; \"sidsource render --stems\" writes one WAV per voice of this file, \"sidsource play --solo\" plays one");
+  const input = await inputOf(io, options, file);
   if (input.kind !== "sid") throw new UsageError("isolate reads a SID file");
   checkSong(file, input.bytes, options.run.song);
   const toStdout = options.output === "-";
@@ -238,7 +247,8 @@ async function preserveCommand(io: CliIo, options: Options): Promise<number> {
   if (flags.includeOriginal && !flags.rightsPermitted) throw new UsageError("--include-original needs --rights-permitted: the original SID is stored only when redistribution is permitted");
   if (flags.rightsPermitted && !flags.includeOriginal) throw new UsageError("--rights-permitted only applies together with --include-original");
   if ((flags.stil === undefined) !== (flags.stilPath === undefined)) throw new UsageError("--stil and --stil-path are used together");
-  const input = inputOf(io, options, target);
+  refuseImport(io, target, "preserve archives a SID file; \"sidsource convert\" writes one from this file (x.sid)");
+  const input = await inputOf(io, options, target);
   if (input.kind !== "sid") throw new UsageError("preserve reads a SID file");
   checkSong(target, input.bytes, options.run.song);
   const run = options.run;
@@ -266,7 +276,7 @@ async function preserveCommand(io: CliIo, options: Options): Promise<number> {
 async function extractCommand(io: CliIo, options: Options): Promise<number> {
   reject(options, "extract-instruments", [["format", "--format"]]);
   const file = one(options, "extract-instruments");
-  const input = inputOf(io, options, file);
+  const input = await inputOf(io, options, file);
   const flags = options.analyze;
   const common = { ...(flags.name ? { name: flags.name } : {}), ...(flags.licence ? { licence: flags.licence } : {}), ...(flags.author ? { author: flags.author } : {}), ...(flags.created ? { created: flags.created } : {}) };
   let result;

@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 import { type ErrorCategory } from "../../cliCore.js";
 import type { SidEmulation } from "../../engine/types.js";
+import type { ImportRecord } from "../../interchange/scoreInput.js";
 import { watchFiles } from "../files.js";
 import type { ScoreSelection } from "../select.js";
 import type { WatchFinding } from "../watch.js";
@@ -24,11 +25,15 @@ export type LiveEvent =
   | { type: "checked"; findings: WatchFinding[]; buildMs: number }
   | { type: "error"; file: string; message: string; category: ErrorCategory; path?: string; line?: number; column?: number; keptPlaying: boolean }
   | { type: "missing"; file: string }
+  /** The file is of another format and was imported into SIDSource text. */
+  | { type: "imported"; record: ImportRecord }
   /** A score with an end was played to its end. */
   | { type: "finished" };
 
 export interface LiveOptions extends ScoreSelection {
   file: string;
+  /** Registry id of the format of a file that is not a score: it is imported at every save. */
+  from?: string;
   cwd?: string;
   allowDirs?: readonly string[];
   output: LiveOutput;
@@ -61,7 +66,7 @@ export async function playLive(options: LiveOptions): Promise<LiveSummary> {
   const engine = await loadEngine(options.emulation ?? "residfp");
   const summary: LiveSummary = { versions: 0, errors: 0, underruns: 0 };
   const { song, solo, mute, fromBar, loopSection } = options;
-  const setup: WorkerSetup = { path, cwd, allowDirs: [...options.allowDirs ?? []], loop: options.loop ?? true,
+  const setup: WorkerSetup = { path, name: options.file, ...(options.from === undefined ? {} : { from: options.from }), cwd, allowDirs: [...options.allowDirs ?? []], loop: options.loop ?? true,
     selection: { ...(song === undefined ? {} : { song }), ...(solo ? { solo } : {}), ...(mute ? { mute } : {}), ...(fromBar === undefined ? {} : { fromBar }), ...(loopSection === undefined ? {} : { loopSection }) } };
   const worker = new Worker(new URL(import.meta.url.endsWith(".ts") ? "./worker.ts" : "./worker.js", import.meta.url), { workerData: setup });
   const post = (message: ToWorker) => worker.postMessage(message);
@@ -179,6 +184,10 @@ export async function playLive(options: LiveOptions): Promise<LiveSummary> {
   worker.on("error", fail);
   worker.on("message", (message: FromWorker) => {
     try {
+      if (message.type === "imported") {
+        options.onEvent(message);
+        return;
+      }
       if (message.type === "files") files.follow(message.files);
       else if (message.type === "gone") {
         if (message.key === current?.message.key) throw new Error(`live lost the calls of version ${message.key}`);

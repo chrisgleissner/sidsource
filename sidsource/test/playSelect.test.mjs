@@ -225,7 +225,7 @@ test("a file that convert reads is imported into a score", async () => {
   const source = await readPlaySource(midi.output, { name: "a.mid" });
   assert.equal(source.kind, "score");
   assert.equal(source.format, "midi");
-  assert.match(source.notes[0], /imported from midi/);
+  assert.match(source.notes[0], /imported from Standard MIDI File/);
   assert.ok(buildPlayTune(source, { target: "local" }).sid);
   await assert.rejects(readPlaySource(bytesOf("not music"), { name: "a.bin" }), /cannot tell the format/);
 });

@@ -27,6 +27,7 @@ Study    analyze key, form, motifs      compare two tunes        verify same sou
          preserve archive a tune        extract-instruments to a library
 SID      sid headers and players        songlengths durations    stil tune notes
 
+A command that takes a score also takes a tracker file (sidsource formats lists them).
 Options: -h, --help   -V, --version   --json (machine-readable result, for most commands)
 Exit codes: 0 ok, 1 check failed, 2 usage, 3 bad input, 4 no engine or player,
             5 limit or abort, 70 internal error.
@@ -34,6 +35,10 @@ Exit codes: 0 ok, 1 check failed, 2 usage, 3 bad input, 4 no engine or player,
 
 const JSON_NOTE = `With --json the output is { "ok", "command", "result" }, or { "ok": false, "command",
 "error": { "category", "message", "details" } }.`;
+
+/** For the help of every command that takes a score. */
+const IMPORTS = `<score> or <file> may be a tracker, MIDI or other file that "convert" reads: it is imported
+into SIDSource text first, and one line on standard error names the losses (--json: all).`;
 
 const ALLOW_DIR = `  --allow-dir <dir>   Allow "file:" samples and imported libraries below <dir>; may be repeated.
                       Samples must otherwise lie below the current directory.`;
@@ -52,6 +57,8 @@ const RUN_OPTIONS = `  --song <n>          Song, 1 is the first.
 export const COMMAND_HELP: Record<string, string> = {
   validate: `sidsource validate <file> [--json] [--allow-dir <dir>]
 
+${IMPORTS}
+
 Parse a score and report the first error with its path.
 
 ${ALLOW_DIR}
@@ -63,6 +70,8 @@ ${exits("0 valid, 2 usage, 3 invalid or unreadable.")}`,
 
   compile: `sidsource compile <file> [-o <out>] [--format prg|sid] [options]
 sidsource compile <file> --target game --origin <addr> [options]
+
+${IMPORTS}
 
 Write a PRG (default) or PSID file. <out> defaults to the input name with .prg or .sid; "-o -"
 writes to standard output. A -o name ending in .sid selects PSID.
@@ -98,6 +107,8 @@ Examples:
 ${exits("0 written, 2 usage, 3 invalid input, 5 limit.")}`,
 
   lint: `sidsource lint <file> [--loop|--no-loop] [--strict] [--json] [--allow-dir <dir>]
+
+${IMPORTS}
 
 List likely musical problems of a score.
 
@@ -150,6 +161,9 @@ ${exits("0 ok, 2 usage, 3 the file cannot be written.")}`,
 
   verify: `sidsource verify <reference.sid|score> <candidate.sid|score> [options]
 
+A tracker file is not taken: "sidsource convert <file> <output> --verify-native" checks a
+conversion in the players of the editors.
+
 Compare two tunes. Levels, strongest first: T0 identical register writes per player call,
 T1 the same within --tolerance-cycles, A0 identical SIDLite audio, A1 calibrated audio
 comparison on reSIDfp.
@@ -166,6 +180,8 @@ ${exits("0 passed, 1 no level up to the requested one passed, 2 usage, 3 bad inp
 
   render: `sidsource render <file.sid|score> [-o <out.wav>] [options]
 sidsource render <score> --stems [-o <dir>] [options]
+
+${IMPORTS}
 
 Write 16-bit WAV (default <name>.wav, "-o -" for standard output). Sampler voices make it
 stereo. --stems writes the mix, one file per voice and a manifest (default <name>-stems).
@@ -188,6 +204,8 @@ ${exits("0 written, 2 usage, 3 bad input, 4 no engine, 5 limit.")}`,
 
   trace: `sidsource trace <file.sid|score> [-o <out>] [--format csv|jsonl] [options]
 
+${IMPORTS}
+
 Write every SID register write (sid,address,value,cycle).
 
 ${RUN_OPTIONS}
@@ -199,6 +217,8 @@ ${exits("0 written, 2 usage, 3 bad input, 4 no engine, 5 limit.")}`,
 
   analyze: `sidsource analyze <file.sid|score> [--song <n>] [--seconds <s>] [--songlengths <file>] [--json]
 
+${IMPORTS}
+
 Report key, metre, form, motifs, voice use, techniques and resources. Each fact is marked
 observed or inferred. The length is --seconds, else the Songlengths entry, else 30 s.
 
@@ -208,6 +228,8 @@ Example:
 ${exits("0 ok, 2 usage, 3 bad input, 4 no engine.")}`,
 
   compare: `sidsource compare <a> <b> [--song <n>] [--seconds <s>] [--level T0|T1|A0|A1] [--no-ladder] [--json]
+
+${IMPORTS}
 
 Compare two scores or SID tunes: register writes per voice and class, the levels of
 "sidsource verify" (--no-ladder leaves them out) and, for two scores, what differs in the text.
@@ -219,6 +241,8 @@ ${exits("0 same register writes, 1 they differ, 2 usage, 3 bad input.")}`,
 
   replica: `sidsource replica <original.sid> <score.yaml|replica.sid> [options]
 sidsource replica --corpus <tunes.json> [options]
+
+${IMPORTS}
 
 Judge whether a score can be told apart from the original tune: identical, transparent or
 audible (100 means nothing is audible). Differences are grouped by cause and placed by bar.
@@ -267,6 +291,8 @@ ${exits("0 exact or all checks pass, 1 not (the archive is still written), 2 usa
 
   "extract-instruments": `sidsource extract-instruments <file.sid|score> [-o <library.yaml> [--force]] [options]
 
+${IMPORTS}
+
 Write the instruments of a score or SID tune as a SIDSource library (to standard output
 without -o).
 
@@ -295,6 +321,8 @@ Examples:
 ${exits("0 exact, 1 differences remain, 2 usage, 3 bad input, 4 no engine.")}`,
 
   export: `sidsource export <score> [-o <out>] [--format <format>] [options]
+
+${IMPORTS}
 
 Write a score in another format and list what that format cannot hold. --format is one of
 events, midi, musicxml, goattracker, furnace, cheesecutter, sf2, vice-dump, swm, swi; else it

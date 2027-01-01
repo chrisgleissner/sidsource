@@ -8,6 +8,8 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseSidSource, type ParsedSidSource } from "./sidsource.js";
+import { chain, loadScore, noteImport } from "./interchange/lazyScore.js";
+import type { ScoreInputOptions } from "./interchange/scoreInput.js";
 import { confinedReadOptions } from "./sidSourceOps.js";
 import {
   EXIT_CODES, SidSourceOperationError, UsageError, classifyError, envelope, type CliIo,
@@ -93,13 +95,20 @@ export function reportFailure(command: string, json: boolean, io: CliIo, error: 
 /** Runs `body`, prints a failure in the form requested (text, or the JSON envelope) and returns the exit code. */
 export function runAuthoring(
   command: string, help: string, spec: FlagSpec, args: readonly string[], io: CliIo,
-  body: (parsed: ParsedFlags, context: AuthoringContext) => number,
-): number {
+  body: (parsed: ParsedFlags, context: AuthoringContext) => number): number;
+export function runAuthoring(
+  command: string, help: string, spec: FlagSpec, args: readonly string[], io: CliIo,
+  body: (parsed: ParsedFlags, context: AuthoringContext) => number | Promise<number>): number | Promise<number>;
+export function runAuthoring(
+  command: string, help: string, spec: FlagSpec, args: readonly string[], io: CliIo,
+  body: (parsed: ParsedFlags, context: AuthoringContext) => number | Promise<number>,
+): number | Promise<number> {
   const json = args.includes("--json");
   try {
     const parsed = parseFlags(args, spec);
     if (parsed.help) { io.out(help); return 0; }
-    return body(parsed, { io, json: parsed.json });
+    const result = body(parsed, { io, json: parsed.json });
+    return result instanceof Promise ? result.catch((error: unknown) => reportFailure(command, json, io, error)) : result;
   } catch (error) {
     return reportFailure(command, json, io, error);
   }
@@ -112,15 +121,29 @@ export function emit(io: CliIo, json: boolean, command: string, result: unknown,
 }
 
 export function readText(io: CliIo, file: string): { text: string; path: string } {
+  const { bytes, path } = readRaw(io, file);
+  return { text: bytes.toString("utf8"), path };
+}
+
+export function readRaw(io: CliIo, file: string): { bytes: Buffer; path: string } {
   const path = resolve(io.cwd, file);
   try {
-    return { text: readFileSync(path, "utf8"), path };
+    return { bytes: readFileSync(path), path };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     const reason = code === "ENOENT" ? `no such file: ${file}` : code === "EISDIR" ? `is a directory: ${file}; name a score file`
       : code === "EACCES" ? `permission denied: ${file}` : `cannot read ${file}: ${code ?? (error as Error).message}`;
     throw new SidSourceOperationError("input", reason, { file, code });
   }
+}
+
+/** `readText` for a command that takes a score: any other file the registry reads is imported (interchange/scoreInput.ts). */
+export function readScore(io: CliIo, file: string, options: ScoreInputOptions = {}) {
+  const { bytes, path } = readRaw(io, file);
+  return chain(loadScore(bytes, file, options), ({ text, record }) => {
+    noteImport(io, record);
+    return { text, path, record };
+  });
 }
 
 /** Parses `text` as a score and throws a validation error that names `file` when it is not one. */

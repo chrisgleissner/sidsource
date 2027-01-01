@@ -34,8 +34,8 @@ sidsource isolate  <file.sid> --voice <n> [--mute] [-o <out.wav>] [options]
 sidsource preserve <file.sid> [-o <dir>] [options] | --verify <dir>
 sidsource extract-instruments <file.sid|score> [-o <library.yaml>] [options]
 sidsource play     <file> [--target local|vice|u64] [--host <h>] [options]     (see Playing and watching)
-sidsource live     <score> [--loop-section <name>] [--from-bar <n>] [--browser] [options]
-sidsource watch    <score> [--loop-section <name>] [--no-play] [options]
+sidsource live     <score|tracker file> [--loop-section <name>] [--from-bar <n>] [--browser] [options]
+sidsource watch    <score|tracker file> [--loop-section <name>] [--no-play] [options]
 sidsource sid info|edit|player <file.sid|dir> [options]      (sid-info is the old name of "sid info")
 sidsource songlengths lookup|verify|write ...
 sidsource stil parse|query ...
@@ -89,6 +89,32 @@ With `--json` every command prints one JSON document on standard output:
 
 Operational failures never use exit code 1, so a failed verdict cannot be mistaken for a broken run. Every command is a library function (`compileSidSourceBytes`, `lintSidSource`, `loadTune`, `verifyTunes`, `renderTune`, `traceTune`, `sidInfo`, ...); the command line only translates arguments and output. `classifyError` maps any thrown error to its category.
 
+## Tracker files as input
+
+A command that takes a score also takes any other file that `sidsource formats` lists as readable. The format is
+recognised by the content first, then by the extension. The file is imported into SIDSource text and the command works on
+that text alone, so what it reports, renders or plays is SIDSource's reading of the file, not the sound of the tracker's
+own player. Every run that imported a file says so in one line on standard error with the number of losses the importer
+reports and the first ones. With `--json`, the result has `imports` with every loss. The input file is never changed.
+
+| Commands | Tracker, MIDI, MusicXML, ABC, MUS, MOD file | SID file or register trace |
+| --- | --- | --- |
+| `validate`, `lint`, `compile`, `transform`, `complete`, `retarget` | imported | refused: `reconstruct` |
+| `export` (also `--format swm`, `swi` and `vice-dump`), `render --stems` | imported | refused: `convert`, `isolate` |
+| `render`, `trace`, `analyze`, `compare`, `replica`, `extract-instruments` | imported | SID file read as it is |
+| `verify` | refused, see `convert --verify-native` | SID file read as it is |
+| `play` | imported | played |
+| `watch`, `live` | imported at every save | refused: `play` |
+| `check` | GoatTracker, SID-Wizard, CheeseCutter and SID Factory II run in the editor's player; others imported | refused: `analyze`, `sid info` |
+| `diff` | two files of those four editors are compared as they are; other pairs are imported | refused: `compare` |
+| `isolate`, `preserve` | refused: `render --stems`, `convert` | SID file read as it is |
+| `reconstruct` | refused: `convert` | read |
+| `format`, `merge`, `lock`, `bundle` | refused: `convert` (these work on a score file) | refused |
+
+A refused file ends the command with exit code 3. `--song` selects the song of an imported file (`compile --song` counts
+from 0, as for a score). `compare` and `replica` add that the comparison is with SIDSource's playback of the
+imported score. `import`, `convert`, `formats` and `info` are described in [interchange.md](interchange.md).
+
 ## Playing the compiled files
 
 - **VICE**: open the PRG with `x64sc song.prg` (autostart), or attach it from the emulator's menu. VICE needs a normal C64 setup with ROMs.
@@ -117,7 +143,7 @@ sidsource watch song.yaml --target vice                   # start again on every
 sidsource watch song.yaml --no-play --json                # check only, one JSON object per event
 ```
 
-`play` takes a SIDSource score, a PSID or RSID file, or any input that `convert` reads (MIDI, MusicXML, ABC, GoatTracker, Furnace, SID-Wizard, MOD and the others). `live` and `watch` take a score. `sidsource play --help`, `sidsource live --help` and `sidsource watch --help` list every option.
+`play` takes a SIDSource score, a PSID or RSID file, or any input that `convert` reads (MIDI, MusicXML, ABC, GoatTracker, Furnace, SID-Wizard, MOD and the others). `live` and `watch` take a score or such a file other than a SID file, and import it again at every save; a file that cannot be read at the start ends the command. `sidsource play --help`, `sidsource live --help` and `sidsource watch --help` list every option.
 
 | Target | What it uses | Notes |
 | --- | --- | --- |

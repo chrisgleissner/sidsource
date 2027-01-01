@@ -7,11 +7,14 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 ### Added
 
 - `convert --method decode` and `import` read the song data of a `.sid` or `.prg` that GoatTracker 2.65 to 2.77 packed, check it against the image and import one song of it into a score. `info` says whether a tune can be read. `convert` without `--method decode` traces as before. Settings that the output cannot store (speed, hard restart ADSR, clock, pitch, `-O0`, `-R0`, player variant) are `approx` losses.
+- `convert --method decode` and `import` also read a `.sid` or `.prg` that SID-Maker saved (SID-Wizard 1.6 to 1.9, one to three SIDs), check the decoded module against the data of the image, and write every output from the score it imports as.
+- `convert --method decode` and `import` also read a `.sid` or `.prg` that SID Factory II packed (drivers 11 to 16, the builds listed in `data/sidfactory2-drivers.json`), check it by packing the decoded song again, and write every output from the score it imports as.
 - The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
 - SID files that use the FM chip of an SFX Sound Expander or FM-YAM: `analyze` lists the FM notes and instruments, and `render` and `play` take `--fm-chip YM3812|YM3526` (default YM3812).
-- `convert --method decode` and `import` also read a `.sid` or `.prg` that SID-Maker saved (SID-Wizard 1.6 to 1.9, one to three SIDs), check the decoded module against the data of the image, and write every output from the score it imports as.
-- `convert --method decode` and `import` also read a `.sid` or `.prg` that SID Factory II packed (drivers 11 to 16, the builds listed in `data/sidfactory2-drivers.json`), check it by packing the decoded song again, and write every output from the score it imports as.
+- Commands that take a score also take any file that `convert` reads: `validate`, `compile`, `lint`, `check`, `render`, `trace`, `analyze`, `compare`, `replica`, `extract-instruments`, `export`, `transform`, `complete`, `retarget`, `diff`, `watch` and `live`. The file is imported into SIDSource text, one line on standard error names the losses, and `--json` lists all of them. `verify` and other commands that cannot take a file name the command that does and exit 3. See `doc/command-line.md`.
+- `sidsource info` names the player of a SID file when SIDSource recognises it, or with `--sidid`.
+- The package root exports `loadScore`, which gives the SIDSource text of any readable file.
 
 ### Fixed
 
@@ -40,6 +43,8 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - Web page: an export keeps the name of the file it came from when another file is opened meanwhile, the page does not open files above 16 MiB, and a compiler call is ended after 60 seconds.
 - Documentation: corrected statements about CI, the Furnace export, SID Factory II note agreement, the first npm release, per-note velocity and the number of bundled examples; the command line page lists `check` and `replica`.
 - Tunes with an FM part are no longer read as if they had none. `reconstruct`, `convert`, `preserve`, `extract-instruments`, `isolate` and `trace` report the FM part as lost (`convert` names each FM voice); `compare`, `verify` and `replica` compare the FM register writes; `sid info`, `sid edit` and `play` name the chip. A tune that writes to the chip without the header flag is detected; `render` plays it with the chip, and local `play` does when the data holds a store to $DF50 and a run shows a write.
+- GTUltra songs can be verified when `TMPDIR` is a long path. The relocator was given absolute paths, which overflowed a buffer in it.
+- `play` of an imported file names the losses instead of only their number.
 
 ## 0.18.1 - 2026-12-29
 

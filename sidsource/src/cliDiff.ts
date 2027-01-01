@@ -3,10 +3,11 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 
 import { EXIT_FAILED, EXIT_OK, UsageError, type CliIo } from "./cliCore.js";
-import { brief, emit, guard, parseFlags, readText, reportFailure, requireScore, runAuthoring } from "./cliAuthoring.js";
+import { brief, emit, guard, parseFlags, readScore, reportFailure, requireScore, runAuthoring } from "./cliAuthoring.js";
 import { diffSidSource, type SemanticDiff } from "./format/sidSourceFormat.js";
 import { confinedReadOptions } from "./sidSourceOps.js";
 import { readFileSync } from "node:fs";
+import { chain } from "./interchange/lazyScore.js";
 import { resolve } from "node:path";
 
 export const DIFF_HELP = `sidsource diff: show what differs between two SIDSource scores or two tracker files
@@ -138,14 +139,31 @@ function gitDriver(io: CliIo, rest: string[]): number | Promise<number> {
 
 const SPEC = { value: ["--allow-dir"], bool: ["--ignore-formatting", "--compile", "--audible"] };
 
-/** Whether one of the two files is binary; every other case, errors included, is left to the score comparison. */
-function tracker(args: readonly string[], io: CliIo): boolean {
+/** Whether both files are binary; every other case, errors included, is left to the score comparison. */
+function bothBinary(args: readonly string[], io: CliIo): string[] | undefined {
   try {
     const p = parseFlags(args, SPEC);
-    return !p.help && p.positional.length === 2 && p.positional.some((file) => readFileSync(resolve(io.cwd, file)).includes(0));
+    if (p.help || p.positional.length !== 2) return undefined;
+    return p.positional.every((file) => readFileSync(resolve(io.cwd, file)).includes(0)) ? p.positional : undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/**
+ * Whether a pair of binary files is compared as scores: a SID file, a trace, or a file that imports and is not of the
+ * editors whose files are compared as they are. An unreadable file is none of these, and its message comes from there.
+ */
+async function comparedAsScores(files: readonly string[], io: CliIo): Promise<boolean> {
+  const [{ classifyScoreInput }, { TRACKER_FORMATS }] = await Promise.all([import("./interchange/scoreInput.js"), import("./tracker/load.js")]);
+  return files.some((file) => {
+    try {
+      const input = classifyScoreInput(readFileSync(resolve(io.cwd, file)), file);
+      return input.kind === "recording" || (input.kind === "import" && !(input.format.id in TRACKER_FORMATS));
+    } catch {
+      return false;
+    }
+  });
 }
 
 async function runTracker(args: readonly string[], io: CliIo): Promise<number> {
@@ -169,12 +187,18 @@ export function runDiffCli(args: string[], io: CliIo): number | Promise<number> 
       return reportFailure("diff", false, io, error);
     }
   }
-  if (tracker(args, io)) return runTracker(args, io);
-  return runAuthoring("diff", DIFF_HELP, SPEC, args, io, (p, { json }) => {
+  const pair = bothBinary(args, io);
+  if (pair) return comparedAsScores(pair, io).then((scores) => (scores ? scoreDiff(args, io) : runTracker(args, io)));
+  return scoreDiff(args, io);
+}
+
+function scoreDiff(args: string[], io: CliIo): number | Promise<number> {
+  return runAuthoring("diff", DIFF_HELP, SPEC, args, io, (p, { json }): number | Promise<number> => {
     if (p.flags.has("--audible")) throw new UsageError("--audible needs two tracker files");
     if (p.positional.length !== 2) throw new UsageError("diff needs two score files: sidsource diff <a> <b>");
     const [a, b] = p.positional as [string, string];
-    const A = readText(io, a), B = readText(io, b);
+    const recording = '"sidsource compare" compares what two files play';
+    return chain(readScore(io, a, { recording }), (A) => chain(readScore(io, b, { recording }), (B) => {
     const allow = p.values.get("--allow-dir") ?? [];
     const read = confinedReadOptions(io.cwd, allow, A.path);
     requireScore(io, a, A.text, A.path, allow);
@@ -184,5 +208,6 @@ export function runDiffCli(args: string[], io: CliIo): number | Promise<number> 
     const equal = diff.changes.length === 0 || (onlyFormatting && p.flags.has("--ignore-formatting"));
     emit(io, json, "diff", { a, b, equal, changes: diff.changes, compiledEqual: diff.compiledEqual }, formatDiff(diff, [a, b]), equal);
     return equal ? EXIT_OK : EXIT_FAILED;
+    }));
   });
 }

@@ -205,6 +205,7 @@ export function setTempo(text:string,{bpm,validate,read,inputChecked}:TransformO
 export function scaleTempo(text:string,{factor,validate,read,inputChecked}:TransformOptions&{factor:number}):TransformResult {
   if(!Number.isFinite(factor)||factor<=0) throw new SidSourceTransformError("precondition","factor must be positive and finite");
   const root=js(docFor(text,validate,read,inputChecked)), current=numericTempo(root), bpm=current*factor;
+  if(Number.isNaN(bpm)) throw new SidSourceTransformError("precondition","--tempo-factor needs a tempo in beats per minute; this score gives its tempo in frames per row, as imported tracker files do. --tempo <bpm> replaces it");
   if(!Number.isFinite(bpm)||bpm<SIDSOURCE_TEMPO_RANGE.min||bpm>SIDSOURCE_TEMPO_RANGE.max) throw new SidSourceTransformError("out_of_range",`scaled tempo ${bpm} is outside ${SIDSOURCE_TEMPO_RANGE.min}..${SIDSOURCE_TEMPO_RANGE.max}`);
   return setTempo(text,{bpm,validate,read,inputChecked:true});
 }

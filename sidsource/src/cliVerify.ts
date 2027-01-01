@@ -10,6 +10,8 @@ import {
   VERIFY_LEVELS, defaultHorizon, loadRoms, loadTune, readInput, readSonglengths, renderTune, traceTune, verifyTunes,
   type LoadedTune, type RunControl, type TraceFormat, type VerifyLevel, type VerifyReport,
 } from "./sidSourceTools.js";
+import { classifyScoreInput, songAfterImport } from "./interchange/scoreInput.js";
+import { tuneInput } from "./cliTuneInput.js";
 import { renderStemsCommand } from "./interchange/renderCli.js";
 import { parseA1Rules } from "./verify/a1.js";
 
@@ -162,8 +164,28 @@ function reject(options: CommandOptions, command: string, keys: Array<keyof RunF
   for (const key of keys) if (options.run[key] !== undefined) throw new UsageError(`${flagName(key)} does not apply to ${command}`);
 }
 
-function loadInputs(io: CliIo, options: CommandOptions, files: string[]): LoadedTune[] {
-  return files.map((file) => loadTune(file, { cwd: io.cwd, allowDirs: options.allowDirs, ...(options.run.maxBytes === undefined ? {} : { maxBytes: options.run.maxBytes }) }));
+/**
+ * `verify` takes no tracker file: a verdict on an imported score would rest on the importer that it should check
+ * (ADR-0012), and an importer's mistake would pass.
+ */
+function refuseTrackerFile(io: CliIo, options: CommandOptions, file: string): void {
+  const load = { cwd: io.cwd, ...(options.run.maxBytes === undefined ? {} : { maxBytes: options.run.maxBytes }) };
+  const input = classifyScoreInput(readInput(file, load), file);
+  if (input.kind !== "import") return;
+  throw new SidSourceOperationError("input", `verify compares SID files and scores, not a ${input.format.name} file: a verdict on its import would not check the import. `
+    + `"sidsource convert ${file} <output> --verify-native" checks a conversion in the players of the editors; "sidsource compare" shows differences`, { file });
+}
+
+/** The tunes of `files`, imported where needed, and `--song` as far as the imports have not used it up. */
+async function loadInputs(io: CliIo, options: CommandOptions, files: string[]): Promise<{ tunes: LoadedTune[]; imported: boolean; song: number | undefined }> {
+  const tunes: LoadedTune[] = [], imported: boolean[] = [];
+  for (const file of files) {
+    const load = { cwd: io.cwd, allowDirs: options.allowDirs, ...(options.run.maxBytes === undefined ? {} : { maxBytes: options.run.maxBytes }) };
+    const input = await tuneInput(io, readInput(file, load), file, options.run.song);
+    imported.push(input.imported);
+    tunes.push(loadTune(file, { ...load, ...(input.text === undefined ? {} : { text: input.text }) }));
+  }
+  return { tunes, imported: imported.includes(true), song: songAfterImport(imported, options.run.song) };
 }
 
 function textOf(tune: LoadedTune): string {
@@ -231,8 +253,10 @@ async function verifyCommand(io: CliIo, options: CommandOptions): Promise<number
   common("verify", options);
   reject(options, "verify", ["rate", "engine", "model", "fmChip", "stems", ...MIX_FLAGS]);
   if (options.positional.length !== 2) throw new UsageError("verify needs a reference and a candidate");
-  const run = options.run;
-  const [reference, candidate] = loadInputs(io, options, options.positional) as [LoadedTune, LoadedTune];
+  for (const file of options.positional) refuseTrackerFile(io, options, file);
+  const loaded = await loadInputs(io, options, options.positional);
+  const [reference, candidate] = loaded.tunes as [LoadedTune, LoadedTune];
+  const run = { ...options.run, song: loaded.song };
   const songlengths = run.songlengths ? readSonglengths(run.songlengths, { cwd: io.cwd }) : undefined;
   const rom = run.roms ? loadRoms(run.roms, { cwd: io.cwd }) : undefined;
   const rules = run.a1Rules ? parseA1Rules(Buffer.from(readInput(run.a1Rules, { cwd: io.cwd })).toString("utf8")) : undefined;
@@ -260,7 +284,7 @@ async function renderCommand(io: CliIo, options: CommandOptions): Promise<number
   common("render", options, { output: true, force: !!options.run.stems });
   reject(options, "render", ["level", "toleranceCycles", "maxRecords", "a1Rules", "alignCalls"]);
   const file = singleInput(options, "render");
-  const run = options.run;
+  const run = { ...options.run };
   if (run.stems) {
     reject(options, "render --stems", ["clock", "roms", "songlengths", "fmChip", ...MIX_FLAGS]);
     return renderStemsCommand(io, {
@@ -271,7 +295,9 @@ async function renderCommand(io: CliIo, options: CommandOptions): Promise<number
       ...(run.maxSeconds === undefined ? {} : { maxSeconds: run.maxSeconds }), ...(run.maxBytes === undefined ? {} : { maxBytes: run.maxBytes }),
     });
   }
-  const [tune] = loadInputs(io, options, [file]) as [LoadedTune];
+  const { tunes, song } = await loadInputs(io, options, [file]);
+  const tune = tunes[0]!;
+  run.song = song;
   if (!tune.sampler) reject(options, "a render without the Ultimate Audio sampler", MIX_FLAGS.filter((key) => key !== "channels"));
   const songlengths = run.songlengths ? readSonglengths(run.songlengths, { cwd: io.cwd }) : undefined;
   const rom = run.roms ? loadRoms(run.roms, { cwd: io.cwd }) : undefined;
@@ -309,10 +335,12 @@ async function traceCommand(io: CliIo, options: CommandOptions): Promise<number>
   common("trace", options, { output: true, format: true });
   reject(options, "trace", ["level", "toleranceCycles", "a1Rules", "alignCalls", "rate", "model", "fmChip", "engine", "stems", ...MIX_FLAGS]);
   const file = singleInput(options, "trace");
-  const run = options.run;
+  const run = { ...options.run };
   const format = options.format === undefined ? "csv" : oneOf("--format", options.format, ["csv", "jsonl"] as const) as TraceFormat;
   if (options.json && options.output === undefined) throw new UsageError("trace --json needs -o <file>; without it the trace itself is written to standard output");
-  const [tune] = loadInputs(io, options, [file]) as [LoadedTune];
+  const { tunes, song } = await loadInputs(io, options, [file]);
+  const tune = tunes[0]!;
+  run.song = song;
   const songlengths = run.songlengths ? readSonglengths(run.songlengths, { cwd: io.cwd }) : undefined;
   const rom = run.roms ? loadRoms(run.roms, { cwd: io.cwd }) : undefined;
   const toStdout = options.output === undefined || options.output === "-";

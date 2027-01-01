@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SidSourceOperationError, UsageError, envelope, withFile, type CliIo } from "./cliCore.js";
 import { bundleScore, lockScore } from "./sidSourceLibs.js";
+import { requireScoreFile } from "./interchange/lazyScore.js";
 
 export interface AssetCommandArgs {
   file: string;
@@ -21,11 +22,14 @@ export interface AssetCommandArgs {
 
 function read(io: CliIo, args: AssetCommandArgs): { text: string; path: string } {
   const path = resolve(io.cwd, args.file);
+  let bytes: Buffer;
   try {
-    return { text: readFileSync(path, "utf8"), path };
+    bytes = readFileSync(path);
   } catch (error) {
     throw new SidSourceOperationError("input", `cannot read ${args.file}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`, { file: args.file });
   }
+  requireScoreFile(bytes, args.file, "lock and bundle", `they pin and pack the libraries a score imports, and a file of another format imports none; "sidsource convert ${args.file} score.yaml" writes its score`);
+  return { text: bytes.toString("utf8"), path };
 }
 
 /** Runs `fn`: score errors keep their category, any other plain error (a refused sample, a full directory) is input. */

@@ -623,6 +623,11 @@ sidsource formats                            # the format table below, from the 
 sidsource info unknown.bin                   # detect and describe any supported file
 ```
 
+Most other commands also take a file in one of these formats and import it into SIDSource text first; see
+[Tracker files as input](command-line.md#tracker-files-as-input). `info` on a SID file names the player when another
+registry entry claims the content (a JCH NewPlayer editor image), or when a signature of the SIDId file given with
+`--sidid` or `SIDID_CFG` matches. SIDSource ships no signature file.
+
 ### Formats
 
 | Id | Reads | Writes | Extensions | Detected by |
