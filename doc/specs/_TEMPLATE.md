@@ -32,11 +32,11 @@ Scenario: one behaviour, seen from the outside
 
 ## Text
 
-What a composer writes, beside the way it is written today. The text is general, readable and free of tracker terms.
+What a composer writes, beside the way it is written today. The text is general, readable and free of tracker terms. When readability is the reason: the number of lines, the number of characters and the longest line of both texts, for the real songs that need it.
 
 ## Default
 
-What happens when the field is absent. Existing scores keep their bytes.
+What happens when the field is absent, and what changes for existing scores. For a changed or removed form: the old form, the new one, the benefit with its figures, the workaround that was considered, and the number of scores that use the form.
 
 ## Validation
 

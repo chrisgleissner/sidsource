@@ -4,10 +4,7 @@
 @doc/adr/0002-conversion-through-the-text.md
 @doc/adr/0003-fidelity.md
 @doc/adr/0004-readable-text.md
-@doc/adr/0005-language-extensions.md
 @doc/adr/0006-no-register-lists.md
-@doc/adr/0007-existing-scores.md
-@doc/adr/0008-language-versions.md
 @doc/adr/0009-strict-validation.md
 @doc/adr/0010-generated-player.md
 @doc/adr/0011-format-registry.md
@@ -20,3 +17,5 @@
 @doc/adr/0018-licence-of-the-output.md
 @doc/adr/0019-tables-until-the-next-attack.md
 @doc/adr/0020-pitch-rests-on-the-row.md
+@doc/adr/0021-changes-before-version-1.md
+@doc/adr/0022-reasons-for-an-extension.md
