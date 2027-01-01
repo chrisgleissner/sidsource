@@ -35,7 +35,7 @@ type Movement = { kind: "hold" } | { kind: "slide"; add: number } | { kind: "gli
 /** Where the vibrato of the player stands: its counter, whose lowest bit is the direction, and the calls that it still waits. */
 interface Phase { time: number; delay: number }
 const MOVE_STEPS = 12;
-const WOVEN_STEPS = 32;
+const WOVEN_STEPS = 64;
 const WRAP_STEPS = 160;
 /** The movement of one call. */
 function stepOf(fx: Movement, p: Phase): number {
