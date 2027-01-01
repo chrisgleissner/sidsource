@@ -1,7 +1,7 @@
 // One shape for one meaning, shared by the reader and the writer: held notes are one entry, a pattern that repeats
 // another (also transposed) is that pattern, and repeated sections carry a name.
 import type { SidSourceTableRef } from "../../sidsource.js";
-import { emptyTables, type Entry, type Meaning, type OrderItem, type Pattern, type Section, type TableKind, type VoicePart } from "./meaning.js";
+import { emptyTables, type Entry, type Meaning, type OrderItem, type Pattern, type Section, type SongForm, type TableKind, type VoicePart } from "./meaning.js";
 
 const plainHold = (e: Entry): boolean => e.kind === "tie" && e.change === undefined && e.fermata === undefined;
 
@@ -150,7 +150,7 @@ export function canonical(meaning: Meaning): Meaning {
     const joined = joinItems(itemsRenamed(voice.order, rename), voice.loopTo);
     voices.push({ ...voice, patterns, order: joined.items, ...(joined.loopTo === undefined ? {} : { loopTo: joined.loopTo }) });
   }
-  const songs = m.songs.map((song) => {
+  const said = m.songs.map((song) => {
     if (!song.sections) return song;
     // A section says its metre and tempo only where they differ from the song's.
     const meter = stable(m.meter ?? { sig: "4/4", beats: 4, groups: [1, 1, 1, 1] });
@@ -161,17 +161,44 @@ export function canonical(meaning: Meaning): Meaning {
       ...(ownTempo !== undefined && stable(ownTempo) !== tempo ? { tempo: ownTempo } : {}),
       play: Object.fromEntries(Object.entries(section.play).map(([key, items]) => [key, joinItems(itemsRenamed(items, renames.get(key) ?? new Map()), undefined).items])),
     }));
-    // A section that occurs more than once gets a name, so that the text says it once.
+    return { ...song, sections };
+  });
+  return { ...m, voices, songs: nameSections(said) };
+}
+
+/**
+ * The songs share one set of named sections. Equal sections may have one name; sections that differ get different
+ * names, and a section that occurs more than once in a song gets one, so that the text says it once.
+ */
+function nameSections(songs: SongForm[]): SongForm[] {
+  const content = (s: Section) => stable({ ...s, name: undefined });
+  const taken = new Set(songs.flatMap((song) => (song.sections ?? []).flatMap((s) => s.name ?? [])));
+  const owner = new Map<string, string>();
+  const names = new Map<string, string>();
+  let next = 0;
+  const own = songs.map((song) => song.sections && {
+    ...song,
+    sections: song.sections.map((s): Section => {
+      if (!s.name) return s;
+      const key = content(s);
+      let name = s.name;
+      for (let n = 2; owner.has(name) && owner.get(name) !== key; n++) {
+        name = `${s.name}_${n}`;
+        if (taken.has(name)) name = s.name;
+      }
+      owner.set(name, key);
+      return name === s.name ? s : { ...s, name };
+    }),
+  } || song);
+  return own.map((song) => {
+    if (!song.sections) return song;
     const count = new Map<string, number>();
-    for (const s of sections) count.set(stable({ ...s, name: undefined }), (count.get(stable({ ...s, name: undefined })) ?? 0) + 1);
-    const names = new Map<string, string>();
-    const taken = new Set(sections.map((s) => s.name));
-    let next = 0;
+    for (const s of song.sections) count.set(content(s), (count.get(content(s)) ?? 0) + 1);
     return {
       ...song,
-      sections: sections.map((s) => {
-        const key = stable({ ...s, name: undefined });
-        if (s.name || count.get(key)! < 2) return s;
+      sections: song.sections.map((s) => {
+        const key = content(s);
+        if (s.name || (count.get(key)! < 2 && !names.has(key))) return s;
         if (!names.has(key)) {
           let name: string;
           do name = `part${++next}`; while (taken.has(name));
@@ -181,5 +208,4 @@ export function canonical(meaning: Meaning): Meaning {
       }),
     };
   });
-  return { ...m, voices, songs };
 }
