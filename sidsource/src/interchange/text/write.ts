@@ -384,23 +384,23 @@ function settle(meaning: Meaning, losses: Loss[]): Meaning {
     ...v, patterns: new Map([...v.patterns].map(([name, p]) => [name, quiet(p, { sounding: true }, `voices[${v.id}].patterns.${name}`, v.tempo ?? meaning.tempo)])),
   })) };
   const variants = m.voices.map((v) => new Map(v.patterns));
+  /** The name of a pattern of this content, made from `base` if there is none. */
+  const formName = (index: number, pattern: Pattern, base: string): string => {
+    const wanted = stable(pattern);
+    const made = [...variants[index]!].find(([, p]) => stable(p) === wanted)?.[0];
+    if (made) return made;
+    let name = base;
+    for (let n = 2; variants[index]!.has(name); n++) name = `${base}_${n}`;
+    variants[index]!.set(name, pattern);
+    return name;
+  };
   /** One pass of a pattern, as the name of the form that it needs here. */
   const pass = (index: number, item: OrderItem, tempo: Tempo, state: { sounding: boolean }): OrderItem => {
     const voice = m.voices[index]!;
     if (item.pattern === null) { state.sounding = false; return { ...item, count: 1 }; }
-    const source = voice.patterns.get(item.pattern)!;
-    let name = item.pattern;
+    const source = variants[index]!.get(item.pattern)!;
     const changed = quiet(source, state, `voices[${voice.id}].patterns.${item.pattern}`, tempo);
-    if (changed !== source) {
-      const wanted = stable(changed);
-      const made = [...variants[index]!].find(([, p]) => stable(p) === wanted)?.[0];
-      if (made) name = made;
-      else {
-        for (let n = 2; variants[index]!.has(name); n++) name = `${item.pattern}_${n}`;
-        variants[index]!.set(name, changed);
-      }
-    }
-    return { ...item, pattern: name, count: 1 };
+    return { ...item, pattern: changed === source ? item.pattern : formName(index, changed, item.pattern), count: 1 };
   };
   const joined = (passes: OrderItem[]): OrderItem[] => passes.reduce<OrderItem[]>((out, item) => {
     const last = out[out.length - 1];
@@ -421,9 +421,32 @@ function settle(meaning: Meaning, losses: Loss[]): Meaning {
       return p.arpeggio?.length ?? p.entries.reduce((sum, e) => sum + e.length, 0);
     };
     const period = list.reduce((sum, item) => sum + length(item), 0);
+    if (!(period > 0)) return joined(play(index, items, tempo, state));
+    /** Every pass up to the end of the section, as the language repeats the list. */
+    const passes = (from: { sounding: boolean }, form: (item: OrderItem) => OrderItem = (item) => item): [OrderItem, OrderItem][] => {
+      const out: [OrderItem, OrderItem][] = [];
+      for (let at = 0, i = 0; at < beats - 1e-9 || i < list.length; at += length(list[i % list.length]!), i++) {
+        const item = list[i % list.length]!;
+        out.push([item, pass(index, form(item), tempo, from)]);
+      }
+      return out;
+    };
+    // `transpositions` count the passes of one pattern name: a second form would start its own count.
+    const varies = (p: Pattern | undefined) => new Set(p?.transpositions).size > 1;
+    const source = (item: OrderItem) => (item.pattern === null ? undefined : variants[index]!.get(item.pattern));
+    const split = new Set(look(() => passes({ ...state })).flatMap(([item, made]) => (made.pattern !== item.pattern && varies(source(item)) ? [item.pattern] : [])));
+    if (split.size) {
+      const counts = new Map<string, number>();
+      return joined(passes(state, (item) => {
+        if (!split.has(item.pattern)) return item;
+        const { transpositions, ...plain } = source(item)!;
+        const n = counts.get(item.pattern!) ?? 0;
+        counts.set(item.pattern!, n + 1);
+        return { ...item, pattern: formName(index, plain, `${item.pattern}_t`), transpose: item.transpose + transpositions![n % transpositions!.length]! };
+      }).map(([, made]) => made));
+    }
     const first = play(index, items, tempo, state);
-    if (!(period > 0) || period >= beats - 1e-9) return joined(first);
-    if (named(look(() => play(index, items, tempo, { ...state }))) === named(first)) return joined(first);
+    if (period >= beats - 1e-9 || named(look(() => play(index, items, tempo, { ...state }))) === named(first)) return joined(first);
     const out = [...first];
     for (let at = period, i = 0; at < beats - 1e-9; at += length(list[i % list.length]!), i++) out.push(pass(index, list[i % list.length]!, tempo, state));
     return joined(out);
@@ -464,7 +487,7 @@ function settle(meaning: Meaning, losses: Loss[]): Meaning {
   const used = m.voices.map((v, i) => new Set([...orders[i]!.order, ...songs.flatMap((s) => (s.sections ?? []).flatMap((x) => x.play[`v${v.id}`] ?? []))].map((item) => item.pattern)));
   const voices = m.voices.map((v, i) => {
     const added = variants[i]!.size > v.patterns.size;
-    const patterns = added ? new Map([...variants[i]!].filter(([name]) => used[i]!.has(name) || !v.patterns.has(name))) : v.patterns;
+    const patterns = added ? new Map([...variants[i]!].filter(([name]) => used[i]!.has(name))) : v.patterns;
     const { loopTo, order } = orders[i]!;
     return { ...v, patterns, order, ...(loopTo === undefined ? {} : { loopTo }) };
   });
@@ -522,8 +545,28 @@ function tuning(m: Meaning): Record<string, unknown> | undefined {
 
 // ------------------------------------------------------------------ what has no form in the language
 
-const ENTRY_FIELDS = new Set(["kind", "length", "pitch", "cents", "sound", "drum", "chord", "accent", "level", "glide", "change", "vibrato",
-  "portamento", "portamentoBeats", "slideFrom", "bend", "gateOff", "late", "lateBeats", "fermata"]);
+// The fields of each kind of thing in a Meaning. The types keep the lists complete.
+const FIELDS = {
+  meaning: { title: 1, author: 1, copyright: 1, mode: 1, speed: 1, callRate: 1, callSpacing: 1, cpu: 1, meter: 1, accent: 1, swing: 1, swingUnit: 1, lengthBars: 1,
+    tempo: 1, sids: 1, layout: 1, tuning: 1, player: 1, globalFx: 1, instruments: 1, tables: 1, voices: 1, songs: 1, losses: 1 } satisfies Record<keyof Meaning, 1>,
+  voice: { id: 1, name: 1, waveform: 1, pulse_width: 1, adsr: 1, echo: 1, unison: 1, detune: 1, level: 1, role: 1, center: 1, follow: 1, order: 1, loopTo: 1,
+    once: 1, tempo: 1, patterns: 1 } satisfies Record<keyof VoicePart, 1>,
+  song: { name: 1, speed: 1, tempo: 1, loop: 1, sections: 1, loopTo: 1, end: 1 } satisfies Record<keyof SongForm, 1>,
+  section: { name: 1, bars: 1, tempo: 1, meter: 1, swing: 1, transpose: 1, level: 1, levels: 1, volume: 1, filter: 1, play: 1 } satisfies Record<keyof Section, 1>,
+  "order item": { pattern: 1, transpose: 1, count: 1, fade: 1 } satisfies Record<keyof OrderItem, 1>,
+  pattern: { entries: 1, fx: 1, transpositions: 1, gateOff: 1, arpeggio: 1 } satisfies Record<keyof Pattern, 1>,
+  note: { kind: 1, length: 1, pitch: 1, cents: 1, sound: 1, drum: 1, chord: 1, accent: 1, level: 1, glide: 1, change: 1, vibrato: 1, portamento: 1,
+    portamentoBeats: 1, slideFrom: 1, bend: 1, gateOff: 1, late: 1, lateBeats: 1, fermata: 1 } satisfies Record<keyof Entry, 1>,
+};
+
+/** `holder` without the fields that its kind does not have, each of which is a loss. */
+function known<T extends object>(holder: T, kind: keyof typeof FIELDS, place: string, losses: Loss[]): T {
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(FIELDS[kind], key);
+  const unknown = Object.entries(holder).filter(([key, value]) => !has(key) && value !== undefined);
+  if (!unknown.length) return holder;
+  addLoss(losses, place, `unknown field of a ${kind}`, unknown.length);
+  return Object.fromEntries(Object.entries(holder).filter(([key]) => has(key))) as T;
+}
 
 /**
  * The Meaning as the text can hold it: what has another form takes that form, and what has none is left out and named
@@ -538,26 +581,39 @@ function sayable(meaning: Meaning, losses: Loss[]): Meaning {
     return rest as T;
   };
   const entry = (e: Entry, place: string): Entry => {
-    let out: Record<string, any> = e;
-    const unknown = Object.keys(e).filter((key) => !ENTRY_FIELDS.has(key) && (e as any)[key] !== undefined);
-    if (unknown.length) {
-      addLoss(losses, place, "unknown field of a note", unknown.length);
-      out = Object.fromEntries(Object.entries(e).filter(([key]) => ENTRY_FIELDS.has(key)));
-    }
+    let out: Record<string, any> = known(e, "note", place, losses);
     if (out.change?.type === 0) {
       const change = typed(out.change, place);
       out = { ...out, change: Object.keys(change).length ? change : undefined };
     }
     return out as Entry;
   };
+  const items = (list: OrderItem[], place: string) => list.map((item) => known(item, "order item", place, losses));
+  const own = known(meaning, "meaning", "meaning", losses);
   let m: Meaning = {
-    ...meaning,
+    ...own,
     tables: { ...meaning.tables, filtertable: new Map([...meaning.tables.filtertable].map(([name, t]) =>
       [name, { ...t, steps: (t.steps as any[]).map((s) => typed(s, `tables.${name}`)) } as any])) },
-    voices: meaning.voices.map((v) => ({ ...v, patterns: new Map([...v.patterns].map(([name, p]) =>
-      [name, { ...p, entries: p.entries.map((e) => entry(e, `voices[${v.id}].patterns.${name}`)) }])) })),
+    voices: meaning.voices.map((voice) => {
+      const v = known(voice, "voice", `voices[${voice.id}]`, losses);
+      return { ...v, order: items(v.order, `voices[${v.id}].order`), patterns: new Map([...v.patterns].map(([name, pattern]) => {
+        const place = `voices[${v.id}].patterns.${name}`;
+        const p = known(pattern, "pattern", place, losses);
+        return [name, { ...p, entries: p.entries.map((e) => entry(e, place)) }];
+      })) };
+    }),
+    songs: meaning.songs.map((song, k) => {
+      const s = known(song, "song", `songs[${k}]`, losses);
+      return s.sections ? { ...s, sections: s.sections.map((section, i) => {
+        const x = known(section, "section", `songs[${k}].sections[${i}]`, losses);
+        return { ...x, play: Object.fromEntries(Object.entries(x.play).map(([key, list]) => [key, items(list, `songs[${k}].sections[${i}].${key}`)])) };
+      }) } : s;
+    }),
   };
   const single = m.songs.length === 1 && !m.songs[0]!.name;
+  if (!single && m.songs.some((s) => !s.sections)) {
+    throw new Error("the text writer holds order lists for one song without a name only; songs in a list need sections");
+  }
   const songs = m.songs.map((song, k): SongForm => {
     const out = { ...song };
     const place = `songs[${k}]`;
@@ -586,18 +642,27 @@ function sayable(meaning: Meaning, losses: Loss[]): Meaning {
       m.voices = m.voices.map(({ loopTo: _never, ...v }) => ({ ...v, once: true }));
     } else if (m.lengthBars !== undefined && !song.end) {
       addLoss(losses, "songs[0]", "a song that plays once with length_bars");
-    } else {
-      song.end ??= { holdBeats: 0, release: true };
+    } else if (!song.end) {
+      // `end: true` releases the last notes at the end; a song in a list with `loop: false` stops them and fades out.
+      addLoss(losses, "songs[0]", "the fade of a song that plays once");
+      song.end = { holdBeats: 0, release: true };
     }
   }
   if (song.end) delete song.loopTo;
   return m;
 }
 
-/** Times that are counted in beats outside the entry lengths: shorter rows would change them. */
-const timedInBeats = (m: Meaning): boolean => stable(m.globalFx) !== "{}" || m.sids.some((sid: any) => sid.filter?.filter_mod)
-  || m.voices.some((v) => v.echo || [...v.patterns.values()].some((p) => p.fx
-    || p.entries.some((e) => e.portamentoBeats !== undefined || e.lateBeats !== undefined || e.bend?.beats !== undefined || e.fermata !== undefined)));
+/**
+ * Whether something lasts beats or bars outside the entry lengths, which shorter rows would change: a bar of silence in
+ * an order list, and every time given in beats.
+ */
+const timedInBeats = (m: Meaning): boolean => m.lengthBars !== undefined || stable(m.globalFx) !== "{}"
+  || m.sids.some((sid: any) => sid.filter?.filter_mod || sid.filter?.filter_env)
+  || m.voices.some((v) => v.order.some((item) => item.pattern === null)
+    || (v.echo as any)?.delay_beats !== undefined || (v.follow as any)?.delay_beats !== undefined
+    || [...v.patterns.values()].some((p) => p.fx
+      || p.entries.some((e) => e.portamentoBeats !== undefined || e.lateBeats !== undefined || e.fermata !== undefined
+        || [e.bend ?? []].flat().some((bend: any) => bend.beats !== undefined))));
 
 // ------------------------------------------------------------------ the score
 

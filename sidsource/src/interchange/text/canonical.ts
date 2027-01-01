@@ -138,7 +138,8 @@ export function canonical(meaning: Meaning): Meaning {
       // A short pattern says more under its own name than as a transposition of another.
       const shift = first !== undefined && pattern.entries.length >= 4 ? first : 60;
       const key = stable(moved(pattern, 60 - shift));
-      const twin = seen.get(key);
+      // `transpositions` count the passes of one pattern name, so two names with them stay two.
+      const twin = new Set(pattern.transpositions).size > 1 ? undefined : seen.get(key);
       const by = twin ? shift - twin.first : 0;
       if (twin && used.every((item) => item.pattern !== name || Math.abs(item.transpose + by) <= 48)) rename.set(name, { name: twin.name, by });
       else {

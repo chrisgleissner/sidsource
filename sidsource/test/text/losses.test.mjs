@@ -33,7 +33,8 @@ test("speed, tempo and playing once of a single song without a name are written"
   assert.match(timeline.text, /^tempo: 90$/m);
   assert.match(timeline.text, /^speed: 2$/m);
   assert.match(timeline.text, /^end: true$/m);
-  assert.deepEqual(codes(timeline.losses), []);
+  // `end: true` releases the last notes and keeps the volume; a song that does not loop fades out.
+  assert.deepEqual(codes(timeline.losses), ["the fade of a song that plays once"]);
   const tracks = written(TRACKS, (m) => { m.songs[0].loop = false; });
   assert.match(tracks.text, /loop: false/);
   assert.ok(!tracks.text.includes("loop_to"), tracks.text);
@@ -165,4 +166,69 @@ test("the first repeat of a looping order list gets its own form where it starts
   assert.deepEqual(losses.map(({ code, items }) => [code, items]), [["change where no note sounds", 1]]);
   assert.match(text, /play: a b b_2, loop_to: 3/);
   assert.equal(writeText(textToMeaning(text)).text, text);
+});
+
+test("a bar of silence in an order list keeps its length", () => {
+  for (const frames of ["[2]", "[1]", "[1, 2]", "[2, 3]"]) {
+    assertSame(`${HEAD(`tempo: { frames: ${frames} }\n`)}${TWO}tracks: { v1: { play: "a - b" } }\n`);
+  }
+});
+
+test("rows are not shortened where something lasts a number of beats", () => {
+  const head = HEAD("tempo: { frames: [2] }\n");
+  for (const score of [
+    `${head}${TWO.replace("b: { groove:", "b: { fx: { vibrato: { depth: 0.2, rate: 6 } }, groove:")}tracks: { v1: { play: "a b" } }\n`,
+    `${head}voices: [{ id: 1, instrument: lead, patterns: { a: { groove: [C4, { note: D4, len: 2, bend: { to: E4, beats: 1 } }] } } }]\ntracks: { v1: { play: a } }\n`,
+  ]) {
+    const { text } = assertSame(score);
+    assert.match(text, /^tempo: \{ frames: \[2\] \}$/m);
+  }
+});
+
+const TURNS = "{ length: 1, transpositions: [0, 5], groove: \"C4 E4 G4 E4\" }";
+
+test("patterns with transpositions stay apart, equal or transposed", () => {
+  for (const b of [TURNS, TURNS.replace("C4 E4 G4 E4", "D4 F#4 A4 F#4")]) {
+    assertSame(`${HEAD("tempo: 125\n")}voices: [{ id: 1, instrument: lead, patterns: { a: ${TURNS}, b: ${b} } }]\ntimeline: [{ bars: 4, layers: { v1: "a b" } }]\n`);
+  }
+});
+
+test("a second form of a pattern does not restart the count of its transpositions", () => {
+  const m = textToMeaning(`${HEAD("tempo: 125\n")}${TWO}timeline: [{ layers: { v1: a } }, { bars: 4, layers: { v1: a } }]\n`);
+  const pattern = (first) => ({ transpositions: [0, 5], entries: [first, { kind: "attack", length: 1, pitch: 64, sound: "lead" }, { kind: "rest", length: 1 }] });
+  m.songs[0].sections[1].play.v1 = [{ pattern: "b", transpose: 0, count: 1 }];
+  const pitches = (first) => {
+    const meaning = structuredClone(m);
+    meaning.voices[0].patterns.set("b", pattern(first));
+    const registersOf = registers(writeText(meaning).text, { extra: 0 });
+    // The note of each of the four passes, after the bar of the first section: its frequency.
+    return [1, 2, 3, 4].map((p) => registersOf[Math.round(96 * p + 63)].slice(0, 4));
+  };
+  const plain = pitches({ kind: "rest", length: 2 });
+  assert.deepEqual(pitches({ kind: "tie", length: 2, change: { volume: 7 } }), plain);
+  assert.notEqual(plain[0], plain[1]);
+});
+
+test("order lists of several songs are refused with a reason", () => {
+  const m = textToMeaning(TRACKS);
+  m.songs = [{ name: "A" }, { name: "B" }];
+  assert.throws(() => writeText(m), /order lists for one song/);
+});
+
+test("an unknown field of anything is a loss", () => {
+  const { losses } = written(ONE, (m) => {
+    m.foo = 1;
+    m.voices[0].foo = 1;
+    m.voices[0].patterns.get("a").foo = 1;
+    m.songs[0].foo = 1;
+    m.songs[0].sections[0].foo = 1;
+    m.songs[0].sections[0].play.v1[0].foo = 1;
+  });
+  assert.deepEqual(codes(losses), ["meaning", "order item", "pattern", "section", "song", "voice"].map((kind) => `unknown field of a ${kind}`));
+});
+
+test("a new name of a repeated section does not take one that is in use", () => {
+  const score = `${HEAD("tempo: 125\n")}${TWO}timeline: [{ section: part1, layers: { v1: a } }, { layers: { v1: b } }, { layers: { v1: b } }]\n`;
+  const { text } = assertSame(score);
+  assert.match(text, /part2/);
 });
