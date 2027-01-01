@@ -26,6 +26,7 @@ import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures }
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidsource16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidsource18/finePitch.js";
 import { compactInstrumentColumns } from "./sidsource18/compactColumns.js";
+import { fastVoicesCode, useFastVoices, withoutFastVoices, type FastVoicesPlan } from "./sidsource18/fastVoices.js";
 import { flattenVoices } from "./sidsource18/flatVoices.js";
 import { skipStillVoices } from "./sidsource18/stillVoices.js";
 import { buildPulseDictionary, pulseDictionaryCode } from "./sidsource18/pulseDictionary.js";
@@ -702,8 +703,15 @@ export function lateCallShare(doc: ParsedSidSource): number | undefined {
 }
 
 export function* lateCallShareSteps(doc: ParsedSidSource): Generator<void, number | undefined> {
-  const { arrangement, streams, turboOnly } = preparePlayer(doc, { loop: true });
+  const prepared = preparePlayer(doc, { loop: true }), { arrangement, streams, turboOnly } = prepared;
   if (arrangement.songs || arrangement.effects || arrangement.samples || !arrangement.chips) return undefined;
+  try {
+    // The compiler chooses the player in this check.
+    checkCycleBudget(doc, prepared);
+  } catch (error) {
+    if (!(error instanceof SidSourceValidationError)) throw error;
+  }
+  yield;
   const cpu = playerInMemory(buildPlayerAsm(arrangement, streams, true, turboOnly)), free = CLOCK_HZ[arrangement.system] / arrangement.fps * (1 - VIDEO_SHARE);
   let count = 0;
   for (let i = 0, late = 0; i < LATE_CALLS; i++) {
@@ -841,6 +849,26 @@ function checkRasterLine(prepared: PreparedPlayer, assembled: ReturnType<typeof 
     `the SID writes do not fit before the next badline: the last one comes ${cycles} cycles after the start of line ${line}, which leaves ${limit}; ${help}.${earlier}`);
 }
 
+/** Runs `measure` on the player with own code for every voice, and keeps that player when it fits in time and memory. */
+function withFastVoices(prepared: PreparedPlayer, measure: () => MeasuredPlayer | undefined): MeasuredPlayer | undefined {
+  const { arrangement, streams, loop, turboOnly } = prepared, { tightPages } = arrangement;
+  arrangement.fastVoices = true;
+  try {
+    if (buildPlayerAsm(arrangement, streams, loop, turboOnly).includes("\nfv_n0:\n")) {
+      checkPlayerFits(prepared);
+      const measured = measure();
+      if (measured) return measured;
+    }
+  } catch (error) {
+    // The larger player does not fit in memory.
+    if (!(error instanceof SidSourceValidationError)) throw error;
+  }
+  delete arrangement.fastVoices;
+  if (tightPages === undefined) delete arrangement.tightPages;
+  else arrangement.tightPages = tightPages;
+  return undefined;
+}
+
 /** Throws when the player does not fit its call period at 1 MHz. Returns the measurement when only it shows that it fits. */
 function checkCycleBudget(doc: ParsedSidSource, prepared: PreparedPlayer, planned?: Arrangement): MeasuredPlayer | undefined {
   const { arrangement, digiCycles, requiresTurbo, tightest } = prepared;
@@ -848,14 +876,19 @@ function checkCycleBudget(doc: ParsedSidSource, prepared: PreparedPlayer, planne
   const availableCycles = tightest.available;
   const required = tightest.cycles / availableCycles;
   if (!planned && requiresTurbo(arrangement.system) && !doc.cpu) {
-    const limit = availableCycles - MEASURED_MARGIN_CYCLES, measured = measurePlayerCycles(doc, prepared, limit, digiCycles);
-    if (measured !== undefined) return measured;
-    // A player that catches up needs the time on average only. The video chip takes a twentieth of it.
-    if (catchesUp(arrangement)) {
+    const limit = availableCycles - MEASURED_MARGIN_CYCLES;
+    const measure = (): MeasuredPlayer | undefined => {
+      const measured = measurePlayerCycles(doc, prepared, limit, digiCycles);
+      if (measured !== undefined || !catchesUp(arrangement)) return measured;
+      // A player that catches up needs the time on average only. The video chip takes a twentieth of it.
       const period = CLOCK_HZ[arrangement.system] / arrangement.fps;
-      const queued = measurePlayerCycles(doc, prepared, limit, digiCycles, { average: period * (1 - VIDEO_SHARE) - MEASURED_MARGIN_CYCLES, latest: Math.max(period, LATEST_CALL_CYCLES) });
-      if (queued !== undefined) return queued;
-    }
+      return measurePlayerCycles(doc, prepared, limit, digiCycles, { average: period * (1 - VIDEO_SHARE) - MEASURED_MARGIN_CYCLES, latest: Math.max(period, LATEST_CALL_CYCLES) });
+    };
+    const usual = measure();
+    if (usual !== undefined && usual.latest <= LATE_CYCLES) return usual;
+    // Own code for every voice takes more memory, so only a score that needs the time gets it.
+    const fast = withFastVoices(prepared, measure);
+    if (fast ?? usual) return fast ?? usual;
     let detail = "";
     if (doc.version === "1.8" && !arrangement.songs) {
       const costs: VoiceCycleCost[] = [];
@@ -1729,6 +1762,8 @@ export interface Arrangement {
   /** `player.steady_writes`: all registers of a call are written at the start of the next one. */
   steadyWrites?: boolean;
   fastIrq?: boolean;
+  /** Own code for every voice (see `fastVoices.ts`): faster and larger. Set by `withFastVoices` for a score that does not fit without it. */
+  fastVoices?: boolean;
   rasterLine?: number;
   /** `player.gate_first`: the control register of a voice is written before its envelope. */
   gateFirst?: boolean | "release";
@@ -5735,15 +5770,27 @@ pt_alternate:
   streams.forEach((s, i) => pushByteRows(T, `stream${i}`, s.map((b) => typeof b === "string" ? b : `$${hex2(b)}`)));
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
+  // A voice with a wavetable step that the code does not know keeps the usual code, and so does a score with other features that move a voice.
+  const modes = new Set(waveRows.flat().map((row) => row.mode));
+  const plan: FastVoicesPlan | undefined = !arr.fastVoices || !arr.steadyWrites || arr.fps <= HURRIED_CALLS || modes.has(6) || use16.ctrlOverride || pulseCadence || pulseReset || (use16.setMask & SET_BIT.pw) || hasFilterTable || (!oneStandard && (modes.has(3) || modes.has(5))) ? undefined : {
+    voices: channels, modes, ...(dictionary ? { dictionary: timedWaves ? "timed" as const : "untimed" as const } : {}), paged: new Set(paged.map(([prefix]) => prefix)),
+    ...(hasPulseTable ? { pulse: { sets: insts.some((inst) => inst.pulsetable?.steps.some((step) => !step.add)), adds: insts.some((inst) => inst.pulsetable?.steps.some((step) => step.add)), wraps: pulseWrap, fraction: pulseFraction, dictionary: pulses !== undefined, keepsWidth: pulseContinue || (use16.setMask & SET_BIT.pulsetable) !== 0 } } : {}),
+  };
   const finish = (asm: string) => {
     const steps = pulses ? pulseDictionaryCode(asm) : asm;
     const read = dictionary ? waveDictionaryCode(timedWaves ? timedDictionaryCode(steps, timedWaves.pages.length > 1) : steps, dictionary.pages.length > 1, oneStandard) : steps;
     const complete = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
     const gated = hasRegate ? addRegate(complete, channels, arr.steadyWrites ? arr.chips!.map((chip) => chip.address) : undefined) : complete;
-    return arr.compactColumns ? compactInstrumentColumns(gated) : gated;
+    const complemented = plan ? gated.replace("\nchip_index: .res 1\n", (index) => `\n${fastVoicesCode(plan)}${index.slice(1)}`) : gated;
+    return arr.compactColumns ? compactInstrumentColumns(complemented) : complemented;
   };
   /** The write order of `player.steady_writes` and `player.gate_first`, the same in a PRG and a game build. */
-  const ordered = (code: string): string => arr.steadyWrites ? steadyWrites(flattenVoices(skipStillVoices(code, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), channels), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst, arr.gateLast, arr.writeOrder, arr.fps > HURRIED_CALLS, arr.writeGap) : arr.gateFirst && !(arr.softVolume && arr.chips) ? gateFirst(code) : code;
+  const ordered = (code: string): string => {
+    if (!arr.steadyWrites) return arr.gateFirst && !(arr.softVolume && arr.chips) ? gateFirst(code) : code;
+    const parts = plan ? withoutFastVoices(code) : { code, fast: "" };
+    const flat = flattenVoices(skipStillVoices(parts.code, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), channels, plan !== undefined);
+    return steadyWrites((plan && useFastVoices(flat, parts.fast, channels)) ?? flat, arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst, arr.gateLast, arr.writeOrder, arr.fps > HURRIED_CALLS, arr.writeGap);
+  };
   if (game) {
     L.push(`game_image_end:`, ...R, `game_ram_end:`);
     if (split) L.push(`* = $${game.dataOrigin!.toString(16).toUpperCase().padStart(4, "0")}`, `game_data:`, ...T, `game_data_end:`);

@@ -117,10 +117,13 @@ vs_still:
   return code;
 }
 
-/** Writes out the loop over `voices` voices behind the code of `skipStillVoices`. Code that is not known is returned unchanged. */
-export function flattenVoices(asm: string, voices: number): string {
+/**
+ * Writes out the loop over `voices` voices behind the code of `skipStillVoices`. Code that is not known is returned unchanged.
+ * With `fast`, the code of `fastVoices` replaces the calls between the events of a voice, so theirs does not have to be known.
+ */
+export function flattenVoices(asm: string, voices: number, fast = false): string {
   const single = (text: string): boolean => asm.split(text).length === 2;
-  if (!LOOP.test(asm) || ![BUSY, STEP, TABLE, "\nv_seq:\n", "\nvs_known:\n", "\nini_state:\n"].every(single)) return asm;
+  if (!LOOP.test(asm) || !["\nv_seq:\n", "\nini_state:\n", ...(fast ? [] : [BUSY, STEP, TABLE, "\nvs_known:\n"])].every(single)) return asm;
   // Commands may only change the volume of a SID, and no voice may end.
   const players = asm.slice(asm.indexOf("\nvoice:\n"), asm.indexOf("\nchip_index: .res 1\n"));
   if (players.length === 0 || /^ {2}(?:st[axy]|dec|inc) voice_live/m.test(asm.slice(asm.indexOf("\nplay:\n")))) return asm;

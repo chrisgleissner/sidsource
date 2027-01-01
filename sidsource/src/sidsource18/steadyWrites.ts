@@ -8,6 +8,7 @@
 // every call, one call later.
 
 import type { WriteOrder } from "../sidsource.js";
+import { sentOperand } from "./fastVoices.js";
 import { steadyRegate } from "./regate.js";
 
 /** Registers of one SID that the player writes. */
@@ -62,6 +63,10 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
   // makes the release begin 33 ms late. Both ways through this code take the same time.
   const release = (address: number, copy: number, id: string): string => `  lda sid_copy+${copy + 4}\n  lsr\n  bcs gated_${id}\n  asl\n  sta ${hex(address + 4)} ; steady\n  jmp released_${id}\ngated_${id}:\n  nop\n  nop\n  nop\n  nop\nreleased_${id}:\n`;
   const write = (chip: number, register: number): string => `  lda sid_copy+${chip * REGISTERS + register}\n  sta ${hex(addresses[chip]! + register)} ; steady\n`;
+  // The code of `fastVoices` keeps the values in the operands that send them. The envelope and the common registers stay in the copy.
+  const fast = asm.includes("\nfv_n0:\n");
+  const direct = (register: number): boolean => fast && register % REGISTERS < 21 && register % REGISTERS % 7 < 5;
+  const send = (chip: number, register: number): string => direct(register) ? `fv_r${chip * REGISTERS + register}:\n  lda #0\n  sta ${hex(addresses[chip]! + register)} ; steady\n` : write(chip, register);
   const before = (chip: number, voice: number): string => `${regate ? steadyRegate(chip, voice) : ""}${gate !== "release" ? "" : release(addresses[chip]! + 7 * voice, chip * REGISTERS + 7 * voice, `${chip}_${7 * voice + 6}`)}`;
   // The code of `flattenVoices` tells which voices had an event. The envelope of the others is already in the SID, and a player
   // in a hurry leaves it out. Any other one writes every register in every call: two SIDs that play the same noise stay in step
@@ -71,7 +76,7 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
     const envelope = `${before(chip, voice)}${(controlFirst ? [4, 5, 6] : [6, 5]).map((register) => write(chip, 7 * voice + register)).join("")}`, id = 3 * chip + voice;
     // With `gate_last` the gate comes about 50 cycles behind the envelope instead of 16. An attack that counts to 32 has then
     // been missed by the counter of the envelope and begins 33 ms late, as in tunes that write their registers in this order.
-    const rest = (last ? [3, 2, 1, 0, 4] : events || !controlFirst ? [4, 3, 2, 1, 0] : [3, 2, 1, 0]).map((register) => write(chip, 7 * voice + register)).join("");
+    const rest = (last ? [3, 2, 1, 0, 4] : events || !controlFirst ? [4, 3, 2, 1, 0] : [3, 2, 1, 0]).map((register) => send(chip, 7 * voice + register)).join("");
     return `${events ? `  lda v_env+${id}\n  beq env_sent${id}\n  lda #0\n  sta v_env+${id}\n${envelope}env_sent${id}:\n` : envelope}${rest}`;
   };
   const common = (chip: number): string => [21, 22, 23, 24].map((register) => write(chip, register)).join("");
@@ -81,21 +86,22 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
   // Numbers from 1 are voices, the others are the filter and the volume of a SID. With `write_gap` the player waits behind a
   // voice, for less when a filter is written before the next voice.
   const voiceCycles = 40 + (events ? 7 : 16 + (regate ? 7 : 0) + (gate === "release" ? 17 : 0));
-  const send = parts.map((part, i) => {
+  const sent = parts.map((part, i) => {
     if (part < 1) return common(-part);
     const next = parts.findIndex((other, k) => k > i && other > 0);
     return voice(part) + (gap && next > 0 ? delay(gap - voiceCycles - 32 * (next - i - 1), `voice_gap${part}`) : "");
   }).join("");
   const shared = still ? `  lda v_volume\n  beq volume_sent\n  lda #0\n  sta v_volume\n${addresses.map((_, chip) => common(chip)).join("")}volume_sent:\n` : "";
 
-  const writes = order[0] === "filter" ? shared + send : send + shared;
+  const writes = order[0] === "filter" ? shared + sent : sent + shared;
 
   // `global_table`, `player.start` and `player.init` write a SID by its address. Init also has to reach the copy.
   code = code.replace(/^ {2}sta \$([0-9A-F]{4})( ; init| ; start)?$/gm, (line, digits: string, kind?: string) => {
     const address = Number.parseInt(digits, 16);
     const sid = addresses.findIndex((base) => address >= base && address < base + REGISTERS);
     if (sid < 0) return line;
-    const copy = `  sta sid_copy+${sid * REGISTERS + address - addresses[sid]!}`;
+    const index = sid * REGISTERS + address - addresses[sid]!;
+    const copy = `  sta sid_copy+${index}${direct(index) ? `\n  sta ${sentOperand(index)}` : ""}`;
     if (kind === " ; init") return `${line}\n${copy}`;
     // A write of `player.start` is no event of the voice.
     const register = (address - addresses[sid]!) % REGISTERS, voice = 3 * sid + Math.floor(register / 7);
