@@ -4,7 +4,7 @@
 
 Write Commodore 64 SID music as text, for one SID or up to ten, and compile it to a C64 program or a SID file.
 
-SIDSource was called SIDWave up to version 0.17.0. Existing scores still work.
+SIDSource was called SIDWave up to version 0.17.0. Scores of language 1.7 and 1.8 that begin with `sidwave:` can still be read.
 
 ![Three oscilloscope traces, one for each SID voice, above the notes each voice is playing](https://raw.githubusercontent.com/chrisgleissner/sidsource/main/doc/media/sidsource.gif)
 
@@ -102,7 +102,7 @@ The public API is not final. Names may change before 1.0.
 - [Game player](doc/game.md): call contract, songs and sound effects.
 - [Library](doc/library.md): formatting, transforming, retargeting, emulation and verification.
 - [Authoring commands](doc/authoring.md): format, diff, merge and assembler includes. [Tracker diff and build checks](doc/tracker-diff-and-check.md) covers comparing tracker files and enforcing byte or cycle limits.
-- [Conversion](doc/interchange.md): MIDI, MusicXML and tracker formats.
+- [Conversion](doc/interchange.md): MIDI, MusicXML and tracker formats. [Supported trackers](doc/interchange.md#supported-trackers) shows which trackers can be read and written.
 - [Analysis](doc/analysis.md) and [preservation bundles](doc/preservation.md).
 - [HVSC tools](doc/hvsc.md): SID headers, song lengths and STIL.
 - [Players in HVSC](doc/hvsc-players.md): which editors made the songs, in percent.
