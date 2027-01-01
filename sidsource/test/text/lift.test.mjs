@@ -823,6 +823,12 @@ describe("lift: rules that stand in for a movement with rests", () => {
     assert.match(song.text, /slide: \{ add: 50/);
     assert.equal(codes(song.losses).includes("slide without the rest of each row"), true);
   });
+  it("transposes a note that begins in the pattern before with its own pattern", () => {
+    const tables = { wave: [wave(0x41), wave(0x41, { rel: 0 }, 6), { kind: "end" }] };
+    const song = playedProject(patterned({ tables }, [[[on(48, 1), glide(50, at), held(slides(register(60)))]], [[glide(50, at), held()], 5]]));
+    // D-4 and 5 semitones are G-4, 6675.
+    assert.equal(song.calls[21].freq, 6675);
+  });
 });
 
 describe("lift: the loop of a song", () => {
