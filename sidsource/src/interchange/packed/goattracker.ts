@@ -290,7 +290,7 @@ function describe(image: PackedImage, memory: Uint8Array, end: number, reading: 
       speed: multiplier, hardRestartAdsr, ...(tuning.kind === "pitch" ? { tuningHz: tuning.hz } : {}), ...(tuning.kind === "custom" ? { customTuning: true } : {}),
       ...(clock ? { clock } : {}), ...(sid ? { model: sid.model } : {}), pitches: pitchesOf(memory, match, sections),
       alternative: reading.alternative, buffered: flag("BUFFEREDWRITES"),
-      pulseOptimization: match.symbols.get("PULSEOPTIMIZATION") !== 0, realtimeOptimization: match.symbols.get("REALTIMEOPTIMIZATION") !== 0, ...(["2.67", "2.72"].includes(last) ? { olderPlayer: player } : {}),
+      pulseOptimization: match.symbols.get("PULSEOPTIMIZATION") !== 0, realtimeOptimization: match.symbols.get("REALTIMEOPTIMIZATION") !== 0, simplePulse: flag("SIMPLEPULSE"), ...(["2.67", "2.72"].includes(last) ? { olderPlayer: player } : {}),
     },
     facts: {
       player, playerAddress: hex(match.start), songs: data.songs, patterns: data.patterns, instruments: data.instruments,

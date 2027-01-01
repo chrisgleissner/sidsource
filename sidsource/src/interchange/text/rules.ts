@@ -43,6 +43,8 @@ export function packedRules(settings: PackedSettings): TimingRules {
   return {
     ...GOATTRACKER_RULES,
     rests: { pulse: settings.pulseOptimization ? "fetch" : "none", pitch: settings.realtimeOptimization ? "first" : "none" },
+    // Editors and packer options that keep all widths apart leave the one-byte form out, also for multiples of 16.
+    widthByte: settings.simplePulse !== false,
     // With buffered registers and AD before SR (any -A but $0F00) the control register goes out before both.
     ...(settings.buffered && settings.alternative ? { releaseFirst: true } : {}),
     restart: [adsr >> 12, (adsr >> 8) & 15, (adsr >> 4) & 15, adsr & 15],

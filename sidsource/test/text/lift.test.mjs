@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "#test/assert";
 import { lift } from "../../src/interchange/text/lift.ts";
+import { playRows } from "../../src/interchange/text/rows.ts";
 import { GOATTRACKER_RULES, packedRules } from "../../src/interchange/text/rules.ts";
 import { writeText } from "../../src/interchange/text/write.ts";
 import { registers } from "./kit.mjs";
@@ -96,17 +97,22 @@ describe("lift: tempo", () => {
     assert.deepEqual(calls(song).slice(0, 5), [0, 7, 12, 19, 24]);
   });
   it("gives rows of another length lengths of their own", () => {
-    const row = on(48, 1), slow = on(48, 1, { kind: "tempo", scope: "all", cycle: [9] });
-    const song = played({ rows: [[row, row, row, row, slow]] });
-    // The rows before the command last 6 calls in the first round.
+    const row = on(48, 1), [slow, quick] = [9, 6].map((calls) => on(48, 1, { kind: "tempo", scope: "all", cycle: [calls] }));
+    const song = played({ rows: [[row, row, row, row, slow, quick]] });
     assert.match(song.text, /frames: \[6\]/);
-    assert.deepEqual(calls(song).slice(0, 5), [0, 6, 12, 18, 24]);
+    assert.deepEqual(calls(song).slice(0, 7), [0, 6, 12, 18, 24, 33, 39]);
   });
 });
 
+const swept = instrument(1, { tables: { wave: { table: 0, position: 0 }, pulse: { table: 1, position: 0 } } });
 describe("lift: pulse", () => {
+  it("passes the end of the range with a sweep that goes on from the width of the note before", () => {
+    const down = { pulse: [{ kind: "pulse", set: 100, calls: 1 }, { kind: "end" }, { kind: "pulse", add: -30, calls: 20 }, { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), on(50, 2), held()]], instruments: [swept, { ...swept, id: 2, tables: { ...swept.tables, pulse: { table: 1, position: 2 } } }], tables: down });
+    // The second note is call 6; its first step acts in call 7: 100 less 30 in each call, modulo 4096.
+    assert.deepEqual(song.column("width", 6, 13), [100, 70, 40, 10, 4076, 4046, 4016]);
+  });
   const sweep = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 32, calls: 40 }, { kind: "end" }] };
-  const swept = instrument(1, { tables: { wave: { table: 0, position: 0 }, pulse: { table: 1, position: 0 } } });
   const rows = [[on(48, 1), ...Array.from({ length: 11 }, () => held())]];
   it("starts the table one call after the gate", () => {
     const song = played({ rows, instruments: [swept], tables: sweep });
@@ -353,12 +359,45 @@ describe("lift: changes on held notes", () => {
   });
 });
 
+describe("playRows", () => {
+  it("lists the second round of a song whose end leaves another tempo than its beginning", () => {
+    const tempo = (calls) => ({ kind: "tempo", scope: "all", cycle: [calls] });
+    const song = project({ rows: [[on(48, 1), on(50, 1), held(tempo(4)), held()]] });
+    const { voices, drift } = playRows(song.subtunes[0], new Map(song.patterns.map((x) => [x.id, x])), 1);
+    // Two rows of 6 calls and two of 4, then four of 4 in every later round.
+    assert.deepEqual([voices[0].plays.map((x) => [x.start, x.calls]), voices[0].loop, drift], [[[0, [6, 6, 4, 4]], [20, [4, 4, 4, 4]]], 1, false]);
+    const heard = played({ rows: [[on(48, 1), on(50, 1), held(tempo(4)), held()]] });
+    // Attacks in calls 0 and 6, then in 20 and 24, 36 and 40.
+    assert.deepEqual(heard.column("control", 0, 48).flatMap((c, n) => (c === 9 ? [n] : [])), [0, 6, 20, 24, 36, 40]);
+  });
+});
+
+describe("playRows: a voice that begins its rows one call before another", () => {
+  it("takes the length of a row from a tempo command of a voice before it that comes in the second call of the row", () => {
+    const tempo = (calls, scope = "all") => ({ kind: "tempo", scope, cycle: [calls] });
+    // One row of 5 calls sets the third voice one call ahead: rows in 0, 5, 11 and so on, against 0, 6, 12 of the first.
+    const rows = (...list) => list.map((c) => (c ? held(c) : held()));
+    const lengths = (first, third) => {
+      const song = project({ rows: [first, rows(0, 0, 0), third] });
+      return playRows(song.subtunes[0], new Map(song.patterns.map((x) => [x.id, x])), 3).voices.map((v) => v.plays[0].calls);
+    };
+    // The command of the first voice comes in call 12, the second call of the row that the third voice begins in call 11.
+    assert.deepEqual(lengths(rows(0, 0, tempo(4)), rows(tempo(5, "voice"), tempo(6, "voice"), 0, 0))[2], [5, 6, 4, 4]);
+    // The other way round the row of the first voice has its length before the third voice speaks.
+    assert.deepEqual(lengths(rows(tempo(5, "voice"), tempo(6, "voice"), 0, 0), rows(0, 0, tempo(4)))[0], [5, 6, 6, 4]);
+  });
+});
+
 describe("packedRules", () => {
   const settings = { speed: 1, hardRestartAdsr: 0x0f00, pitches: { first: 0, values: [] }, alternative: false, buffered: true, pulseOptimization: true, realtimeOptimization: true };
   it("takes the rests and the restart envelope from the settings of a packed tune", () => {
     assert.deepEqual(packedRules(settings), GOATTRACKER_RULES);
     const other = packedRules({ ...settings, hardRestartAdsr: 0xf801, pulseOptimization: false, realtimeOptimization: false });
     assert.deepEqual([other.rests, other.restart], [{ pulse: "none", pitch: "none" }, [15, 8, 0, 1]]);
+  });
+  it("writes the two bytes of a width apart for a player without the one-byte form", () => {
+    const widths = (simplePulse) => played({ rows: [[on(48, 1), held()]], instruments: [swept], tables: { pulse: [{ kind: "pulse", set: 2048, calls: 1 }, { kind: "end" }] } }, packedRules({ ...settings, simplePulse })).column("width", 2, 4);
+    assert.deepEqual([widths(true), widths(false)], [[2056, 2056], [2048, 2048]]);
   });
   it("closes the gate before the restart envelope only when the player buffers its registers and writes AD first", () => {
     const first = (fields) => /gate_first: release/.test(played({ rows: [[on(48, 1)]] }, packedRules({ ...settings, ...fields })).text);

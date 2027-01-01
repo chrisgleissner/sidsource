@@ -212,6 +212,8 @@ class Lift {
       previous = end;
       if (part.set !== undefined) { value = part.set; steps.push({ value, add: false, frames }); continue; }
       if (value !== undefined) { value += add; if (value < 1 || value > 4094) wrap = true; value &= 4095; }
+      // A movement that goes on from the width of the note before can pass the end of the range at any place.
+      else if (add) wrap = true;
       for (let left = frames; left > 0; left -= 255) steps.push({ value: Math.round(add / frames * 256) / 256, add: true, frames: Math.min(255, left) });
     }
     // A short sweep can say its rests: some calls of movement, one call without.
