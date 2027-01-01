@@ -34,7 +34,7 @@ import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAG
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidsource16/instruments.js";
 import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles, regateWaitCycles, REGATEX_BURST_CYCLES, REGATE_LOOP_CYCLES } from "./sidsource18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidsource18/instrumentRecords.js";
-import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
+import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, PULSE_PAUSE_OPCODE, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
 import { Cpu6502 } from "./sidSourceEmulator.js";
 import { SIDSOURCE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidSourceEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidSourceSongs.js";
@@ -1712,7 +1712,7 @@ export interface ChipArrangement {
 
 export interface Arrangement {
   /** PROTOTYPE (audit/lang): `tempo.rest`, with the lengths of the rows in calls. */
-  rowRest?: { rows: number[]; pitch?: number; pulse?: number };
+  rowRest?: { rows: number[]; pitch?: number; pulse?: number; /** PROTOTYPE (audit/pulse-pause): pulse tables with `row_pause`. */ tables?: true };
   fps: number;
   speed: number;
   /** `call_spacing`. */
@@ -1934,7 +1934,11 @@ export function arrangeSidSource(doc: ParsedSidSource, pool?: InstrumentPool): A
 function arrangeAll(doc: ParsedSidSource, endTail: number, onPart?: (part: Arrangement, chip: number) => void,
   sharedPool?: InstrumentPool): Arrangement {
   const arrangement = arrangeDocument(doc, endTail, onPart, sharedPool), rest = doc.tempoGrid?.rest;
-  return rest ? { ...arrangement, rowRest: { rows: doc.tempoGrid!.frames.map((n) => n * doc.speed), ...rest } } : arrangement;
+  // PROTOTYPE (audit/pulse-pause): `row_pause` needs rows. A row that is too short for the pause has none.
+  const pauses = arrangement.instruments.flatMap((inst) => inst.pulsetable?.rowPause ?? []), calls = doc.tempoGrid?.frames.map((n) => n * doc.speed);
+  if (pauses.length && !calls) throw new SidSourceValidationError("$.tempo", "row_pause in a pulsetable needs a frame grid: tempo: { frames, row }");
+  if (pauses.length && Math.max(...pauses, 1) >= Math.max(...calls!)) throw new SidSourceValidationError("$.instruments", `row_pause: ${Math.max(...pauses)} needs a row of at least ${Math.max(...pauses, 1) + 1} player calls; the longest has ${Math.max(...calls!)}`);
+  return rest || pauses.length ? { ...arrangement, rowRest: { rows: calls!, ...rest, ...(pauses.length ? { tables: true as const } : {}) } } : arrangement;
 }
 
 function arrangeDocument(doc: ParsedSidSource, endTail: number, onPart?: (part: Arrangement, chip: number) => void,
@@ -2935,7 +2939,7 @@ function scaleRegisterTable(table: SidSourceRegisterTable | undefined, speed: nu
       steps.push({ ...step, value, frames: Math.min(left, chunk), ...(cadence > 1 ? { cadence } : {}) });
     }
   }
-  return { steps, loop, reset: table.reset, ...(table.wrap ? { wrap: true } : {}), ...(table.continue ? { continue: true } : {}) };
+  return { steps, loop, reset: table.reset, ...(table.wrap ? { wrap: true } : {}), ...(table.continue ? { continue: true } : {}), ...(table.rowPause === undefined ? {} : { rowPause: table.rowPause }) };
 }
 
 function buildInstrument(voice: SidSourceVoice, fx: Record<string, any>, arp: number[], arpSpeed: number, filter: number, fps: number,
@@ -3060,6 +3064,7 @@ export const OP = {
   REGATE: REGATE_OPCODE, // the attack of this call switches the gate off first (1.8)
   REGATEX: REGATEX_OPCODE, // the same with an envelope and a time for the gap, and a start level (1.8)
   RELATE: RELATE_OPCODE, // the release of this call begins late (1.8)
+  PULSEPAUSE: PULSE_PAUSE_OPCODE, // the running pulse table stands still in this call (prototype)
   INSTF: INSTF_OPCODE, // number of an instrument record, for the instruments behind the direct ones (1.8)
   FILTEROFFSET: 0xeb, // section cutoff offset (signed 24-bit, cutoff x 32), resonance + 1 (0 = table value)
 } as const;
@@ -4982,7 +4987,7 @@ ${restore}
  * PROTOTYPE (audit/lang): movement rests in one call of each row. A counter over the lengths of the rows sets a flag for the
  * pitch (read when vibrato, glide and slide move for the next call) and one for the pulse table.
  */
-function addRowRest(code: string, { rows, pitch, pulse }: NonNullable<Arrangement["rowRest"]>): string {
+function addRowRest(code: string, { rows, pitch, pulse, tables }: NonNullable<Arrangement["rowRest"]>): string {
   const patch = (find: string, by: string): void => { if (!code.includes(find)) throw new Error(`row rest: ${JSON.stringify(find)} not found`); code = code.replace(find, by); };
   const flag = (name: string, left: number): string => `  cpy #${left}\n  bne ${name}_no\n  inc ${name}\n${name}_no:\n`;
   patch("\nini_state:\n", "\nini_state:\n  lda #1\n  sta rr_left\n  lda #0\n  sta rr_row\n");
@@ -4992,6 +4997,8 @@ function addRowRest(code: string, { rows, pitch, pulse }: NonNullable<Arrangemen
     if (code.includes("vr_fs_add:\n")) patch("vr_fs_add:\n", "vr_fs_add:\n  lda rr_pitch\n  beq vr_fs_moves\n  jmp vr_fs_done\nvr_fs_moves:\n");
   }
   if (pulse !== undefined && code.includes("\npt_tick:\n")) patch("\npt_tick:\n", "\npt_tick:\n  lda rr_pulse\n  beq pt_moves\n  lda v_ptpos,x\n  cmp #$FF\n  beq pt_moves\n  rts\npt_moves:\n");
+  // The call of the row, as its distance from the next row; 255 is the first call. An instrument whose table does not pause has 0.
+  if (tables) patch("\npt_running:\n", "\npt_running:\n  lda v_ptpos,x\n  cmp #$FF\n  beq pt_in_row\n  ldy v_inst,x\n  lda i_ptrow,y\n  cmp rr_call\n  bne pt_in_row\n  rts\npt_in_row:\n");
   return code + `
 rr_tick:
   lda #0
@@ -5009,14 +5016,14 @@ rr_tick:
 rr_cycle:
   sty rr_row
   tay
-${pulse === 0 ? "  inc rr_pulse\n" : ""}rr_same:
+${pulse === 0 ? "  inc rr_pulse\n" : ""}${tables ? "  sty rr_left\n  lda #$FF\n  bne rr_known\n" : ""}rr_same:
   sty rr_left
-${pitch === undefined ? "" : flag("rr_pitch", pitch + 1)}${pulse ? flag("rr_pulse", pulse) : ""}  rts
+${tables ? "  tya\nrr_known:\n  sta rr_call\n" : ""}${pitch === undefined ? "" : flag("rr_pitch", pitch + 1)}${pulse ? flag("rr_pulse", pulse) : ""}  rts
 rr_left: .byte 1
 rr_row: .byte 0
 rr_pitch: .byte 0
 rr_pulse: .byte 0
-rr_len: .byte ${rows.join(",")}
+${tables ? "rr_call: .byte 0\n" : ""}rr_len: .byte ${rows.join(",")}
 `;
 }
 
@@ -5063,7 +5070,8 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const pulseFraction = insts.some((i) => i.pulsetable?.steps.some((step) => step.fraction));
   const pulseContinue = insts.some((i) => i.pulsetable?.continue);
   const filterReset = insts.some((i) => i.filtertable?.reset === false);
-  const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(pulseCadence ? ["ptclock"] : []), ...(pulseFraction ? ["ptfrac"] : []), ...(pulseReset ? ["ptinst"] : [])] : [];
+  const hasPulsePause = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.PULSEPAUSE));
+  const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(hasPulsePause ? ["ptstop"] : []), ...(pulseCadence ? ["ptclock"] : []), ...(pulseFraction ? ["ptfrac"] : []), ...(pulseReset ? ["ptinst"] : [])] : [];
   const filterTableSteps = filterStepExtensions(insts.map((i) => i.filtertable));
   const filterSteps = {
     route: filterTableSteps.route || !!(use16.setFilterMask & SET_FILTER_BIT.route),
@@ -5482,6 +5490,12 @@ pt_alternate:
     playerCode = playerCode.replace(test, MODULATED_STEP);
   }
   if (arr.rowRest) playerCode = addRowRest(playerCode, arr.rowRest);
+  // PROTOTYPE (audit/pulse-pause). The counter of the table is not 0 while the table runs, so it also marks the pause.
+  if (hasPulsePause) {
+    const running = "\npt_running:\n";
+    if (playerCode.includes(running)) playerCode = playerCode.replace(running, `${running}  lda v_ptstop,x\n  beq pt_goes_on\n  lda #0\n  sta v_ptstop,x\n  rts\npt_goes_on:\n`);
+    playerCode += hasPulseTable ? "\nc_ptpause:\n  lda v_ptleft,x\n  sta v_ptstop,x\n  jmp v_read\n" : "\nc_ptpause:\n  jmp v_read\n";
+  }
   L.push(playerCode);
   // Constants
   if (!game) {
@@ -5574,6 +5588,10 @@ pt_alternate:
   if (hasRegate) {
     while (commands.length < OP.REGATE - 0xe0) commands.push("c_loop");
     commands.push("c_regate", "c_regatex", "c_relate");
+  }
+  if (hasPulsePause) {
+    while (commands.length < OP.PULSEPAUSE - 0xe0) commands.push("c_loop");
+    commands.push("c_ptpause");
   }
   for (const name of commands) L.push(`  .byte <(${name}-1), >(${name}-1)`);
 
@@ -5743,6 +5761,7 @@ pt_alternate:
       frequencies("wd", dictionary.pages.flat(), contentCol);
     }
   }
+  const rowPauses = insts.map(({ pulsetable: table }) => table?.rowPause === undefined ? 0 : table.rowPause || 255);
   const pulseColumns = ["pt_lo", "pt_hi", "pt_add", "pt_frames", ...(pulseCadence ? ["pt_cadence"] : []), ...(pulseWrap ? ["pt_wrap"] : []), ...(pulseFraction ? ["pt_frac"] : [])];
   const pulses = arr.compactColumns && hasPulseTable ? buildPulseDictionary(insts.map(({ pulsetable: table }) => (table?.steps ?? []).map((step) => [
     step.value & 255, (step.value >> 8) & 255, +step.add, step.frames, ...(pulseCadence ? [step.cadence ?? 1] : []), ...(pulseWrap ? [Number(table!.wrap === true)] : []), ...(pulseFraction ? [step.fraction ?? 0] : []),
@@ -5760,6 +5779,7 @@ pt_alternate:
       tabCol("pt_number", numbers);
       for (const [k, label] of pulseColumns.entries()) col(label, pulses.contents.map((row) => row[k]!));
       if (pulseReset) col("i_ptreset", tables.map((table) => Number(table?.reset !== false)));
+      if (arr.rowRest?.tables) col("i_ptrow", rowPauses);
       if (pulseContinue) col("i_ptkeep", tables.map((table) => Number(table?.continue === true)));
       continue;
     }
@@ -5776,6 +5796,7 @@ pt_alternate:
     if (prefix === "pt" && pulseWrap) tabCol("pt_wrap", wraps);
     if (prefix === "pt" && pulseFraction) tabCol("pt_frac", steps.map((step) => step.fraction ?? 0));
     if (prefix === "pt" ? pulseReset : filterReset) col(`i_${prefix}reset`, tables.map((table) => Number(table?.reset !== false)));
+    if (prefix === "pt" && arr.rowRest?.tables) col("i_ptrow", rowPauses);
     if (prefix === "pt" && pulseContinue) col("i_ptkeep", tables.map((table) => Number(table?.continue === true)));
     if (prefix === "ft") {
       tabCol("ft_res", steps.map((step) => step.resonance === undefined ? 255 : step.resonance << 4));

@@ -69,7 +69,7 @@ function readTables(doc: ParsedSidSource): { tables: Tables; instruments: Map<st
 
 function readChange(set: SidSourceSetFields, rename: (kind: TableKind, use: string) => string): SidSourceSetFields {
   const out: SidSourceSetFields = { ...set };
-  for (const kind of KINDS) if (out[kind]) out[kind] = { use: rename(kind, out[kind]!.use), step: out[kind]!.step };
+  for (const kind of KINDS) { const ref = out[kind]; if (ref && ref !== "pause") out[kind] = { use: rename(kind, ref.use), step: ref.step }; }
   return out;
 }
 

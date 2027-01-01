@@ -88,8 +88,8 @@ interface TablesOut { named: Record<string, Record<string, unknown>>; inline: Ma
 /** Which tables stand in their instrument: those with one user that starts them at the top, under that instrument's name. */
 function tablesOut(m: Meaning, range: Range): TablesOut {
   const users = new Map<string, number>();
-  const use = (kind: TableKind, ref: { use: string; step: number } | undefined, weight = 1) => {
-    if (ref) users.set(`${kind}:${ref.use}`, (users.get(`${kind}:${ref.use}`) ?? 0) + (ref.step ? 2 : weight));
+  const use = (kind: TableKind, ref: { use: string; step: number } | "pause" | undefined, weight = 1) => {
+    if (ref && ref !== "pause") users.set(`${kind}:${ref.use}`, (users.get(`${kind}:${ref.use}`) ?? 0) + (ref.step ? 2 : weight));
   };
   for (const sound of m.instruments.values()) for (const kind of KINDS) use(kind, sound[kind]);
   for (const voice of m.voices) for (const pattern of voice.patterns.values()) for (const e of pattern.entries) for (const kind of KINDS) use(kind, e.change?.[kind], 2);
@@ -99,7 +99,7 @@ function tablesOut(m: Meaning, range: Range): TablesOut {
     for (const [name, table] of m.tables[kind]) {
       const steps = (table.steps as any[]).map((s, i) => kind === "wavetable" ? waveStep(s, range, `tables.${kind}.${name}[${i}]`) : registerStep(s, kind));
       const t = table as any;
-      const mapped = clean({ steps, loop: t.loop, reset: t.reset, wrap: t.wrap, continue: t.continue });
+      const mapped = clean({ steps, loop: t.loop, reset: t.reset, wrap: t.wrap, continue: t.continue, row_pause: t.rowPause });
       const owner = name.slice(0, -SHORT[kind].length - 1);
       if (users.get(`${kind}:${name}`) === 1 && name === `${owner}_${SHORT[kind]}` && m.instruments.get(owner)?.[kind]?.use === name) {
         out.inline.set(`${kind}:${name}`, { steps, loop: t.loop, mapped });
@@ -139,7 +139,7 @@ function change(set: Record<string, any>, range: Range, place: string): Record<s
     pulse_width: set.pulse_width === undefined ? undefined : width(set.pulse_width),
     type: set.type === undefined ? undefined : FILTER_TYPES[set.type],
     vibrato: set.vibrato ? vibrato(set.vibrato, range, `${place}.set.vibrato`) : set.vibrato,
-    ...Object.fromEntries(KINDS.flatMap((kind) => set[kind] ? [[kind, clean({ use: set[kind].use, step: set[kind].step || undefined })]] : [])),
+    ...Object.fromEntries(KINDS.flatMap((kind): [string, unknown][] => set[kind] === "pause" ? [[kind, "pause"]] : set[kind] ? [[kind, clean({ use: set[kind].use, step: set[kind].step || undefined })]] : [])),
   });
 }
 

@@ -26,6 +26,7 @@ The topics go from the core of the product to the work on the project. Start wit
 | [0009](0009-strict-validation.md) | An invalid score is refused with its place; nothing is guessed. | 2026-12-31 | Accepted |
 | [0019](0019-tables-until-the-next-attack.md) | The tables of an instrument can go on until the next attack. | 2027-01-01 | Proposed |
 | [0020](0020-pitch-rests-on-the-row.md) | The pitch can rest in the first call of each row. | 2027-01-01 | Proposed |
+| [0029](0029-pause-of-a-pulse-table.md) | A pulse table can pause for one call. | 2027-01-01 | Proposed |
 
 ### Player
 

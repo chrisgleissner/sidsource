@@ -25,6 +25,8 @@ export function preparePlayerFeatures(doc: ParsedSidSource): ParsedSidSource {
 
 /** Stream opcode of `set`: `$EE mask [fields]`. */
 export const SET_OPCODE = 0xee;
+/** PROTOTYPE (audit/pulse-pause): `set: { pulsetable: pause }`; the running pulse table stands still in this call. */
+export const PULSE_PAUSE_OPCODE = 0xf6;
 /** The SET handler's position in the player's command table (`cmd_tab`, indexed by opcode - $E0). */
 export const SET_COMMAND_INDEX = SET_OPCODE - 0xe0;
 
@@ -145,7 +147,7 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
     variant.waveloop = table.loop;
     mask |= SET_BIT.wavetable;
   }
-  if (fields.pulsetable) {
+  if (fields.pulsetable && fields.pulsetable !== "pause") {
     variant.pulsetable = ctx.registerTable(ctx.linear("pulsetable", fields.pulsetable, path + ".set.pulsetable") as SidSourceRegisterTable);
     mask |= SET_BIT.pulsetable;
   }
@@ -241,6 +243,7 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
     const envelope = !!fields.adsr || fields.gate !== undefined;
     sets.push({ frame, bytes, ...(mask & SET_BIT.inst ? { inst: index } : {}), ...(envelope ? { path, envelope } : {}) });
   }
+  if (fields.pulsetable === "pause") sets.push({ frame, bytes: [PULSE_PAUSE_OPCODE] });
   if (fields.volume !== undefined) sets.push({ frame, bytes: [SET_SETVOL, fields.volume] });
 }
 

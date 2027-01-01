@@ -23,7 +23,7 @@ interface Source {
   loop?: number;
   reset?: boolean;
   wrap?: boolean;
-  continue?: boolean;
+  continue?: boolean; rowPause?: number;
 }
 
 /** A linearised table: steps without jumps and one loop target, as the 1.5 compiler expects. */
@@ -32,7 +32,7 @@ export interface LinearTable {
   loop?: number;
   reset?: boolean;
   wrap?: boolean;
-  continue?: boolean;
+  continue?: boolean; rowPause?: number;
 }
 
 const isJump = (step: Step): step is { jump: { use?: string; step: number } } => step.jump !== undefined;
@@ -46,7 +46,7 @@ function ownTable(doc: ParsedSidSource, kind: SidSourceTableKind, name: string):
   if (field === undefined || isRef(field)) return undefined;
   if (kind === "wavetable") return { id: `instrument:${name}`, steps: field as Step[], ...(inst!.loop === undefined ? {} : { loop: Number(inst!.loop) }) };
   const table = field as SidSourceRegisterTable;
-  return { id: `instrument:${name}`, steps: table.steps, loop: table.loop, reset: table.reset, wrap: table.wrap, continue: table.continue };
+  return { id: `instrument:${name}`, steps: table.steps, loop: table.loop, reset: table.reset, wrap: table.wrap, continue: table.continue, rowPause: table.rowPause };
 }
 
 /**
@@ -60,7 +60,7 @@ function resolveName(doc: ParsedSidSource, kind: SidSourceTableKind, name: strin
     const table = doc.tables?.[kind]?.[current];
     if (table && Object.prototype.hasOwnProperty.call(doc.tables![kind], current)) {
       const register = table as SidSourceRegisterTable;
-      return { id: `table:${current}`, steps: table.steps as Step[], loop: table.loop, reset: register.reset, wrap: register.wrap, continue: register.continue };
+      return { id: `table:${current}`, steps: table.steps as Step[], loop: table.loop, reset: register.reset, wrap: register.wrap, continue: register.continue, rowPause: register.rowPause };
     }
     const own = ownTable(doc, kind, current);
     if (own) return own;
@@ -123,7 +123,7 @@ function linearize(doc: ParsedSidSource, kind: SidSourceTableKind, start: Source
   if (steps.length > MAX_TABLE_STEPS) {
     throw new SidSourceValidationError(path, `after linearisation the ${kind} tables need ${steps.length} steps; the player holds ${MAX_TABLE_STEPS}`);
   }
-  return { steps, ...(loop === undefined ? {} : { loop }), ...(start.reset === undefined ? {} : { reset: start.reset }), ...(start.wrap ? { wrap: true } : {}), ...(start.continue ? { continue: true } : {}) };
+  return { steps, ...(loop === undefined ? {} : { loop }), ...(start.reset === undefined ? {} : { reset: start.reset }), ...(start.wrap ? { wrap: true } : {}), ...(start.continue ? { continue: true } : {}), ...(start.rowPause === undefined ? {} : { rowPause: start.rowPause }) };
 }
 
 /**
@@ -167,7 +167,7 @@ export function linearizeTables(doc: ParsedSidSource): ParsedSidSource {
         if (table.loop === undefined) delete result.loop;
         else result.loop = table.loop;
       } else {
-        result[kind] = { steps: table.steps, loop: table.loop, ...(table.reset === undefined ? {} : { reset: table.reset }), ...(table.wrap ? { wrap: true } : {}), ...(table.continue ? { continue: true } : {}) };
+        result[kind] = { steps: table.steps, loop: table.loop, ...(table.reset === undefined ? {} : { reset: table.reset }), ...(table.wrap ? { wrap: true } : {}), ...(table.continue ? { continue: true } : {}), ...(table.rowPause === undefined ? {} : { rowPause: table.rowPause }) };
       }
     }
     instruments[name] = result;

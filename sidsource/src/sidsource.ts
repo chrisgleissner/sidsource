@@ -416,7 +416,8 @@ export interface SidSourceSetFields {
   /** Only on a legato note. */
   portamento?: SidSourcePortamentoAdd;
   wavetable?: SidSourceTableRef;
-  pulsetable?: SidSourceTableRef;
+  /** PROTOTYPE (audit/pulse-pause): `pause` holds the running table for one player call. */
+  pulsetable?: SidSourceTableRef | "pause";
   filtertable?: SidSourceTableRef;
   /** Register value 0 to 2047, or a frequency text such as "1.2kHz". */
   cutoff?: number | string;
@@ -1587,18 +1588,21 @@ export interface SidSourceRegisterTable {
   wrap?: boolean;
   /** Pulse tables: a note start leaves the pulse width as it is, so that the first `add` goes on from the note before. */
   continue?: boolean;
+  /** PROTOTYPE (audit/pulse-pause), pulse tables: in each row the table stands still in the call that lies so many calls before the next row; 0 is the first call. */
+  rowPause?: number;
 }
 
 function normalizeRegisterTable(
   raw: unknown, instrumentLoop: unknown, path: string, setKey: "set" | "cutoff",
 ): SidSourceRegisterTable16 {
   const mapped = isPlainObject(raw);
-  if (mapped) checkKeys(raw, new Set(["steps", "loop", ...["reset"], ...(setKey === "set" ? ["wrap", "continue"] : [])]), path);
+  if (mapped) checkKeys(raw, new Set(["steps", "loop", ...["reset"], ...(setKey === "set" ? ["wrap", "continue", "row_pause"] : [])]), path);
   if (mapped && raw.continue !== undefined && typeof raw.continue !== "boolean") throw new SidSourceValidationError(path + ".continue", "expected boolean");
   if (mapped && raw.wrap !== undefined) {
     if (typeof raw.wrap !== "boolean") throw new SidSourceValidationError(path + ".wrap", "expected boolean");
   }
   if (mapped && raw.reset !== undefined && typeof raw.reset !== "boolean") throw new SidSourceValidationError(path + ".reset", "expected boolean");
+  const rowPause = mapped && raw.row_pause !== undefined ? requireNumber(raw.row_pause, path + ".row_pause", { min: 0, max: 254, integer: true }) : undefined;
   const list = mapped ? raw.steps : raw;
   const stepPath = mapped ? `${path}.steps` : path;
   if (!Array.isArray(list) || list.length < 1 || list.length > 255) {
@@ -1658,7 +1662,7 @@ function normalizeRegisterTable(
       ...(step.voice3_off === undefined ? {} : { voice3Off: step.voice3_off }) };
   });
   checkLocalJumps(steps, stepPath);
-  return { steps, loop, ...(mapped && raw.reset !== undefined ? { reset: raw.reset as boolean } : {}), ...(mapped && raw.wrap === true ? { wrap: true } : {}), ...(mapped && raw.continue === true ? { continue: true } : {}) };
+  return { steps, loop, ...(mapped && raw.reset !== undefined ? { reset: raw.reset as boolean } : {}), ...(mapped && raw.wrap === true ? { wrap: true } : {}), ...(mapped && raw.continue === true ? { continue: true } : {}), ...(rowPause === undefined ? {} : { rowPause }) };
 }
 
 /**
@@ -2179,6 +2183,11 @@ function parseSet(raw: unknown, np: string, legato: boolean): SidSourceSetFields
   }
   for (const kind of TABLE_KINDS) {
     if (raw[kind] === undefined) continue;
+    if (kind === "pulsetable" && typeof raw[kind] === "string") {
+      if (raw[kind] !== "pause") throw new SidSourceValidationError(`${sp}.${kind}`, "expected pause or { use, step }");
+      out.pulsetable = "pause";
+      continue;
+    }
     const ref = parseRefFields(raw[kind], `${sp}.${kind}`);
     const steps = tableLookup?.(kind, ref.use);
     if (steps === undefined) throw new SidSourceValidationError(np, `set.${kind}.use: no instrument or table named ${JSON.stringify(ref.use)} has a ${kind}`);
