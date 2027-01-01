@@ -55,8 +55,10 @@ function vibrato(v: Record<string, any> | undefined, range: Range, place: string
 
 // ------------------------------------------------------------------ tables and instruments
 
+const jumpStep = (step: any): Record<string, unknown> => step.jump.use === undefined ? { jump: step.jump.step } : step;
+
 function waveStep(step: any, range: Range, place: string): Record<string, unknown> {
-  if (step.jump) return step;
+  if (step.jump) return jumpStep(step);
   const { frames, gate, note, ...rest } = step;
   let pitchText = note;
   let reg = rest.reg;
@@ -72,7 +74,7 @@ function waveStep(step: any, range: Range, place: string): Record<string, unknow
 const width = (value: number): number => value === 1 ? 1 / 4095 : value;
 
 function registerStep(step: any, kind: TableKind): Record<string, unknown> {
-  if (step.jump) return step;
+  if (step.jump) return jumpStep(step);
   const value = step.value + (step.fraction ?? 0) / 256;
   const filter = kind === "filtertable";
   return clean({
@@ -114,7 +116,8 @@ function instrument(sound: Sound, tables: TablesOut, range: Range, place: string
   const out: Record<string, unknown> = { waveform: waveform === "sawtooth" ? "saw" : waveform === "triangle" ? "tri" : waveform, ...rest };
   if (pulse_width !== undefined) out.pulse_width = width(pulse_width);
   if (hard_restart) {
-    const zero = stable(hard_restart.adsr) === stable([0, 0, 0, 0]);
+    // With `regate` an envelope that is written holds while the gate is off; without it zeros are the default.
+    const zero = !hard_restart.regate && stable(hard_restart.adsr) === stable([0, 0, 0, 0]);
     out.hard_restart = clean({ ...hard_restart, adsr: zero ? undefined : hard_restart.adsr, test: hard_restart.test || undefined });
   }
   out.vibrato = vibrato(vib, range, `${place}.vibrato`);
@@ -217,7 +220,7 @@ function groove(all: Entry[], length: number, ctx: VoiceContext): string | unkno
     const letter = e.drum && e.sound ? ctx.kit.get(e.sound) : undefined;
     const plain = e.kind === "rest" || e.kind === "tie"
       ? e.change === undefined && e.fermata === undefined && times(e.length) !== undefined
-      : plainNote(e) && (letter !== undefined || (sound === undefined || (!e.chord && safe(sound)))) && (e.kind === "attack" ? true : slurred[i]!)
+      : plainNote(e) && (letter !== undefined || (sound === undefined || safe(sound))) && (e.kind === "attack" ? true : slurred[i]!)
         && !(e.kind === "attack" && legatoByDefault(e)) && !(e.drum && !letter) && (!e.chord || sound === undefined);
     if (plain) {
       const note = e.kind === "rest" ? "-" : e.kind === "tie" ? "~" : letter ?? (e.chord ? e.chord.chord : noteName(midi!)
@@ -230,7 +233,8 @@ function groove(all: Entry[], length: number, ctx: VoiceContext): string | unkno
     } else {
       flush();
       const len = Math.abs(e.length - length) > 1e-9 ? beats(e.length) : undefined;
-      const legato = e.kind === "legato" ? (legatoByDefault(e) ? undefined : true) : e.kind === "attack" && legatoByDefault(e) ? false : undefined;
+      // `set` on a note needs the word, also where the instrument is legato anyway.
+      const legato = e.kind === "legato" ? (legatoByDefault(e) && !e.change ? undefined : true) : e.kind === "attack" && legatoByDefault(e) ? false : undefined;
       out.push(clean(e.kind === "rest" ? { note: "-", len, fermata: e.fermata }
         : e.kind === "tie" ? { note: "~", len, set: e.change && change(e.change, ctx.range, place), fermata: e.fermata }
         : {
@@ -386,15 +390,18 @@ function player(p: NonNullable<Meaning["player"]>): Record<string, unknown> | un
   });
 }
 
-function sids(m: Meaning): unknown[] | undefined {
+function sids(m: Meaning): unknown {
   if (stable(m.sids) === stable([{ id: "sid1", address: 0xd400, volume: 15 }])) return undefined;
-  return m.sids.map((sid: any) => clean({
-    id: sid.id, address: `$${sid.address.toString(16).toUpperCase()}`, model: sid.model, volume: sid.volume === 15 ? undefined : sid.volume, pan: sid.pan,
+  const fields = (sid: any) => clean({
+    model: sid.model, volume: sid.volume === 15 ? undefined : sid.volume, pan: sid.pan,
     filter: sid.filter && clean({
       ...sid.filter,
       filter_mod: sid.filter.filter_mod && { sweep: sid.filter.filter_mod.sweep, beats: sid.filter.filter_mod.amount },
     }),
-  }));
+  });
+  // A layout says which SIDs pair up for `center`, so it is kept.
+  if (m.layout) return { layout: m.layout, overrides: some(Object.fromEntries(m.sids.map((sid: any) => [sid.id, some(fields(sid))]))) } as any;
+  return m.sids.map((sid: any) => ({ id: sid.id, address: `$${sid.address.toString(16).toUpperCase()}`, ...fields(sid) }));
 }
 
 function tuning(m: Meaning): Record<string, unknown> | undefined {
@@ -473,6 +480,7 @@ function compose(m: Meaning, range: Range): string {
 
 /** The score of a Meaning, with what could not be said. Throws when no valid score can be made (doc/adr/0009). */
 export function writeText(meaning: Meaning): Written {
+  if (!meaning.voices.length) throw new Error("no SID voice to write: the song has none that a Meaning holds");
   const range: Range = { top: meaning.mode === "NTSC" ? 107 : 106, losses: meaning.losses.map((l) => ({ ...l })) };
   const m = canonical(beatTempo(meaning));
   if (m.copyright) addLoss(range.losses, "copyright", "copyright line", 1);

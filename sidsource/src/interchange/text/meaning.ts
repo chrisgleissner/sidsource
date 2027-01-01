@@ -30,6 +30,8 @@ export interface Meaning {
   lengthBars?: number;
   tempo: Tempo;
   sids: ParsedSidSource["sids"];
+  /** The SIDs are those of this layout. */
+  layout?: ParsedSidSource["layout"];
   tuning?: ParsedSidSource["tuning"];
   player?: PlayerOptions;
   globalFx: Record<string, unknown>;

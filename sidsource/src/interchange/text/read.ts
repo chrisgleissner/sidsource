@@ -11,6 +11,34 @@ const SHORT: Record<TableKind, string> = { wavetable: "wave", pulsetable: "pulse
 const defined = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 
 /** Instrument tables become named tables; equal ones are one table. Returns how a `use` of the score is now named. */
+/** The parser names the variants it makes of an instrument with signs that a score would read again: plain names instead. */
+function plainNames(doc: ParsedSidSource): ParsedSidSource {
+  const names = new Map<string, string>();
+  for (const name of Object.keys(doc.instruments)) {
+    if (/^[\w.\-]+$/.test(name)) continue;
+    const base = name.replace(/[^\w.\-]+/g, "_").replace(/^_+|_+$/g, "") || "sound";
+    let as = base;
+    for (let n = 2; Object.prototype.hasOwnProperty.call(doc.instruments, as) || [...names.values()].includes(as); n++) as = `${base}_${n}`;
+    names.set(name, as);
+  }
+  if (!names.size) return doc;
+  const rename = (value: any): any => {
+    if (Array.isArray(value)) return value.map(rename);
+    if (typeof value === "string") {
+      const [head, sound] = value.split("@");
+      return sound !== undefined && names.has(sound) ? `${head}@${names.get(sound)}` : value;
+    }
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, (k === "inst" || k === "instrument" || k === "use") && names.has(v as string) ? names.get(v as string) : rename(v)]));
+  };
+  return {
+    ...doc,
+    instruments: Object.fromEntries(Object.entries(doc.instruments).map(([name, inst]) => [names.get(name) ?? name, rename(inst)])),
+    voices: rename(doc.voices),
+    ...(doc.tables ? { tables: rename(doc.tables) } : {}),
+  };
+}
+
 function readTables(doc: ParsedSidSource): { tables: Tables; instruments: Map<string, Sound>; rename: (kind: TableKind, use: string) => string } {
   const tables = emptyTables();
   const own = new Map<string, string>();
@@ -46,6 +74,10 @@ function readTables(doc: ParsedSidSource): { tables: Tables; instruments: Map<st
   for (const [name, inst] of Object.entries(doc.instruments)) {
     const sound: Record<string, any> = defined({ ...inst });
     delete sound.loop;
+    if (sound.hard_restart && !sound.hard_restart.regate) {
+      const { adsr, test, ...restart } = sound.hard_restart;
+      sound.hard_restart = defined({ ...restart, adsr: adsr?.some((n: number) => n) ? adsr : undefined, test: test || undefined });
+    }
     if (sound.wave !== undefined) { sound.waveform ??= sound.wave; delete sound.wave; }
     // One name for each waveform.
     if (typeof sound.waveform === "string") sound.waveform = sound.waveform.toLowerCase().replace(/^sawtooth$/, "saw").replace(/^triangle$/, "tri");
@@ -73,7 +105,7 @@ function readChange(set: SidSourceSetFields, rename: (kind: TableKind, use: stri
   return out;
 }
 
-function readPattern(pattern: any, path: string, voice: { instrument?: string }, m: Meaning, rename: (kind: TableKind, use: string) => string): Pattern {
+function readPattern(pattern: any, path: string, voice: { instrument?: string }, m: Meaning, rename: (kind: TableKind, use: string) => string, version: string): Pattern {
   const length = Number(pattern.length ?? 1);
   const fx: Record<string, any> | undefined = pattern.fx && { ...pattern.fx };
   if (fx?.filter_mod) {
@@ -95,13 +127,28 @@ function readPattern(pattern: any, path: string, voice: { instrument?: string },
     if (e.kind === "tie") return defined<Entry>({ kind: "tie", length: beats, fermata, change: e.set && readChange(e.set, rename) });
     const sound = e.instrument ?? voice.instrument;
     const legato = e.legato ?? (sound ? m.instruments.get(sound)?.legato : undefined);
-    return defined<Entry>({
+    // Before 1.8 a wavetable with pitch steps took no glide; the language now needs that said.
+    const table = sound ? m.instruments.get(sound)?.wavetable : undefined;
+    const fixed = version === "1.7" && (e.chord !== undefined || !!(table && m.tables.wavetable.get(table.use)?.steps.some((s: any) => s.note !== undefined)))
+      && !!(e.portamento ?? raw.portamento ?? (e.glide || (sound ? m.instruments.get(sound)?.portamento : undefined)));
+    const entry = defined<Entry>({
       kind: legato ? "legato" : "attack", length: beats, pitch: e.notes[0], cents: e.cents || undefined, sound, drum: e.kitNote || undefined,
       chord: e.chord ? defined({ chord: raw.chord ?? String(raws[i]).slice(0, -4), arp: raw.arp, speed: raw.speed }) : undefined,
       accent: e.accented || undefined, level: e.level, glide: e.glide || undefined, change: e.set && readChange(e.set, rename),
       vibrato: e.vibrato, portamento: e.portamento ?? raw.portamento, portamentoBeats: e.glideBeats, slideFrom: e.slideFrom, bend: e.bend,
       gateOff: e.gateOff, late: e.late, lateBeats: e.late_beats, fermata,
     });
+    if (fixed) {
+      delete entry.glide;
+      if (!entry.chord) entry.portamento = 0;
+      else {
+        // A chord takes no `portamento`: it gets the instrument without one.
+        const as = `${sound}_chord`;
+        if (!m.instruments.has(as)) { const { portamento: _none, ...rest } = m.instruments.get(sound!)!; m.instruments.set(as, rest); }
+        entry.sound = as;
+      }
+    }
+    return entry;
   });
   return { ...head, entries };
 }
@@ -131,7 +178,8 @@ export function textToMeaning(text: string, options: SidSourceReadOptions = {}):
   return parsedToMeaning(parseSidSource(text, options));
 }
 
-export function parsedToMeaning(doc: ParsedSidSource): Meaning {
+export function parsedToMeaning(parsed: ParsedSidSource): Meaning {
+  const doc = plainNames(parsed);
   const losses: Loss[] = [];
   const { tables, instruments, rename } = readTables(doc);
   if (doc.samples) addLoss(losses, "$.samples", "CIA2 digis", doc.samples.triggers.length || 1);
@@ -143,7 +191,7 @@ export function parsedToMeaning(doc: ParsedSidSource): Meaning {
   const grid = doc.tempoGrid;
   const m: Meaning = {
     ...defined({ author: doc.song.author, callRate: doc.callRate, callSpacing: doc.callSpacing, cpu: doc.cpu, meter: doc.song.meterSig,
-      accent: doc.accent, swing: doc.swing, swingUnit: doc.swingUnit, tuning: doc.tuning, player: doc.player }),
+      layout: doc.layout, accent: doc.accent, swing: doc.swing, swingUnit: doc.swingUnit, tuning: doc.tuning, player: doc.player }),
     title: doc.song.title, mode: doc.song.mode, speed: doc.speed, tempo: grid ?? doc.song.tempo,
     sids: doc.sids.map(({ globalTable: _unused, ...sid }) => plain(sid)),
     globalFx: plain(doc.song.global_fx), instruments, tables, voices: [], songs: [], losses,
@@ -152,7 +200,7 @@ export function parsedToMeaning(doc: ParsedSidSource): Meaning {
     const { instrument, patterns, ...fields } = voice;
     const part: VoicePart = { ...defined(plain(fields)), order: [], patterns: new Map() };
     for (const [name, pattern] of Object.entries(patterns ?? {})) {
-      part.patterns.set(name, readPattern(pattern, `$.voices[${voice.id}].patterns.${name}`, { instrument }, m, rename));
+      part.patterns.set(name, readPattern(pattern, `$.voices[${voice.id}].patterns.${name}`, { instrument }, m, rename, doc.version));
     }
     m.voices.push(part);
   }
