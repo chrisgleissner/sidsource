@@ -13,6 +13,8 @@ import { compileSidSourceToPrg } from "../src/sidSourceCompiler.js";
 // data/sound/examples at that release, so the pin survives a rewrite of the live examples.
 // stereo_echo, ultisid_orchestra and wall_of_sid have the bytes of the first release after 0.18.1: their filter tables run
 // on a SID without filter.owner, and the player no longer switches such a filter off at a release or hard restart.
+// stereo_echo was recorded again: its section filter offsets now also act on the filter tables of the SID without
+// filter.owner.
 const EXPECTED = {
   "acid_line.yaml": ["2414600aecb44fd93ae4fda044f097a2d926f40be3a6f6df33cf94db6bcd2819", "2414600aecb44fd93ae4fda044f097a2d926f40be3a6f6df33cf94db6bcd2819"],
   "ambient_filter.yaml": ["0bc79375688350badc79ee4edf4833ccbfff3b913bd9ecde15caa1245b025ce4", "609bac2cddd44065dacdd502cb7d2149ac000849fa6293dea86c0b7a2f991b4f"],
@@ -23,7 +25,7 @@ const EXPECTED = {
   "drum_and_bass.yaml": ["c3dba7058ba3d04b79a4dcb7a464e7719a9604257859bec30a82548a5b976cc0", "c3dba7058ba3d04b79a4dcb7a464e7719a9604257859bec30a82548a5b976cc0"],
   "funk_bass.yaml": ["a2db313eb381adfe34d3ac4e76c735bd50d091f64a490ee7b9557d2aa4654107", "a2db313eb381adfe34d3ac4e76c735bd50d091f64a490ee7b9557d2aa4654107"],
   "metal_sync.yaml": ["b78a0cdbb4b222c087a9609d5b01abeb5cf10de28cb9f9355791fd2d25ca4d83", "b78a0cdbb4b222c087a9609d5b01abeb5cf10de28cb9f9355791fd2d25ca4d83"],
-  "stereo_echo.yaml": ["8a1346bfa83690a6ad5f654e0a480a96eefa58b1d1af1d3114517463e06d55c7", "8a1346bfa83690a6ad5f654e0a480a96eefa58b1d1af1d3114517463e06d55c7"],
+  "stereo_echo.yaml": ["1212a066843853e22097a8e80f1083a6c929cffd8e602194a3eaeae88692b4aa", "1212a066843853e22097a8e80f1083a6c929cffd8e602194a3eaeae88692b4aa"],
   "title_fanfare.yaml": ["d09817664c79bee541399040c302748ae84f534a289ac8ccef7e8aba899c1b78", "d09817664c79bee541399040c302748ae84f534a289ac8ccef7e8aba899c1b78"],
   "ultisid_orchestra.yaml": ["8e9637e8023a0803e01073f803f901c152da956dc71818d368e359071d7bf389", "8e9637e8023a0803e01073f803f901c152da956dc71818d368e359071d7bf389"],
   "wall_of_sid.yaml": ["c3ee5e9d4cd9e32d321cfeca61aaaef6ea93b63aa70bd1e619fabfe42d599f0b", "c3ee5e9d4cd9e32d321cfeca61aaaef6ea93b63aa70bd1e619fabfe42d599f0b"],
