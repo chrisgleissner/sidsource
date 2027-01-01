@@ -323,19 +323,11 @@ function assemble(records: BasicRecord[], endJiffies: number): Program {
   return { text: source.map((line, i) => `${(i + 1) * 10} ${line}\n`).join(""), programBytes, values, checksum, lines: source.length, ...(fitSeconds === undefined ? {} : { fitSeconds }) };
 }
 
-/**
- * The score without `short_step`. The program holds one value per note, not a value that a call writes for a few
- * microseconds, and the traced player would not return from the wait for the timer. unheldLosses names the loss.
- */
-function withoutShortSteps(doc: WriteContext["doc"]): WriteContext["doc"] {
-  return { ...doc, instruments: Object.fromEntries(Object.entries(doc.instruments).map(([name, { short_step: _, ...instrument }]) => [name, instrument])) };
-}
-
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 const ms = (seconds: number): number => Math.round(seconds * 1000);
 
 export function writeBasic(ctx: WriteContext): { bytes: string; losses: Loss[]; report: Record<string, unknown> } {
-  const view = withoutShortSteps(ctx.doc.songs ? songDoc(ctx.doc, ctx.song) : ctx.doc);
+  const view = ctx.doc.songs ? songDoc(ctx.doc, ctx.song) : ctx.doc;
   const score = exportEvents(ctx.doc, ctx.plan.exportOptions);
   const losses: Loss[] = [];
   const loss = (code: string, severity: Loss["severity"], count: number, message: string): void => {

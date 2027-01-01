@@ -5,6 +5,8 @@ import { parseSidSource } from "../src/sidsource.js";
 import { compileSidSourceBytes } from "../src/sidSourceOps.js";
 import { compileSidSourceToPrg } from "../src/sidSourceCompiler.js";
 import { Cpu6502 } from "../src/sidSourceEmulator.js";
+import { traceDocument } from "../src/compose/trace.js";
+import { PlayerTrace } from "../src/play/live/trace.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 
 const score = (step, callRate = 50) => parseSidSource(YAML.stringify({
@@ -40,6 +42,21 @@ for (const [step, register, encoded, setMask] of [
     assert.ok(spans.every((span) => Math.abs(span - step.cycles) <= 50), JSON.stringify([...new Set(spans)]));
   });
 }
+
+// The player waits on a CIA timer. The two emulators that trace it have none and run the wait as the time of its latch.
+test("the traces of a short step return, write the value for its time and write the ordinary value again", () => {
+  const doc = score({ wave: "noise", cycles: 1970 });
+  const traced = traceDocument(doc, { calls: 3 });
+  const control = [...traced.writes.subarray(traced.starts[1], traced.starts[2])].filter((write) => write >>> 8 === 4).map((write) => write & 255);
+  // Pulse with gate, noise with gate, pulse with gate.
+  assert.deepEqual(control, [0x41, 0x81, 0x41]);
+  const { events, starts } = new PlayerTrace(compileSidSourceBytes(doc, { format: "sid" }).bytes, "PAL").log(3);
+  const timed = [];
+  for (let i = starts[1]; i < starts[2]; i += 2) if (events[i + 1] >>> 8 === 0xd404) timed.push([events[i], events[i + 1] & 255]);
+  assert.deepEqual(timed.map(([, value]) => value), [0x41, 0x81, 0x41]);
+  // Between the two writes lie the latch of the timer and the instructions around the wait.
+  assert.ok(Math.abs(timed[2][0] - timed[1][0] - 1970) <= 50, `${timed[2][0] - timed[1][0]} cycles`);
+});
 
 test("short steps are charged to the player budget and omitted when unused", () => {
   assert.doesNotThrow(() => score({ cycles: 1970, reg: 5000 }));
