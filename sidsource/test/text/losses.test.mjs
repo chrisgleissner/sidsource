@@ -137,7 +137,8 @@ timeline: [{ bars: 2, layers: { v1: a } }]
 });
 
 test("swing_unit and call_spacing are read and written", () => {
-  assertSame(`${HEAD("tempo: 125\nswing: 0.66\nswing_unit: 0.5\n")}${VOICE}timeline: [{ layers: { v1: a } }]\n`);
+  // Notes of half a beat, so that the unit of the swing decides which of them are late.
+  assertSame(`${HEAD("tempo: 125\nswing: 0.66\nswing_unit: 0.5\n")}${VOICE.replace("{ groove: \"C4 D4 E4 F4\" }", "{ length: 0.5, groove: \"C4 D4 E4 F4 G4 A4 B4 C5\" }")}timeline: [{ layers: { v1: a } }]\n`);
   const spaced = assertSame(`${HEAD("tempo: 125\ncall_rate: 100\ncall_spacing: [1, 3]\n")}${VOICE}timeline: [{ layers: { v1: a } }]\n`);
   assert.match(spaced.text, /^call_spacing: \[1, 3\]$/m);
 });
