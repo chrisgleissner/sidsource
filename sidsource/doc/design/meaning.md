@@ -43,6 +43,7 @@ Call 0 is the call in which the gate opens. `+1` means one call later. Rows mark
 | End of a slide | M | the next attack | the end of its row | the next note | the next note | the next note or a stop command |
 | Tempo change | | grid of the song, section or voice | any row, all voices or one | any row, by a program | any row, by a program | any row, all voices |
 | Order of the writes in a call | M | voices 1, 2, 3, filter | filter, voices 1, 2, 3 | voices 3, 2, 1, filter | voices 3, 2, 1, filter | voices 3, 2, 1, filter |
+| Cycles from the writes of one voice to those of the next | M | 48 to 80, or `write_gap` | 110 to 320, half of the songs 200 to 250; 98 from voice 3 to 1 when the player copies all registers at once | not measured | not measured | not measured |
 
 ## What follows from it
 
@@ -61,6 +62,11 @@ Call 0 is the call in which the gate opens. `+1` means one call later. Rows mark
 `src/interchange/text/rules.ts` and lists what the language cannot say as losses. So far only the column of GoatTracker 2
 is there, and no command uses it yet.
 
+An attack that the envelope counter misses begins 32768 cycles late, which is in the next call. The level at the end of that
+call then depends on where in its call the voice opened the gate: 600 cycles are 19 steps of an attack of 1. `lift` therefore
+writes `write_gap: 300` for the GoatTracker player, which calculates and writes one voice after the other. The value is the
+same for all songs. It does not reproduce the time of the single writes, which changes in GoatTracker from call to call.
+
 ## How it was measured
 
 Small songs of one to two voices with 6 calls a row, written by the encoders in `test/corpus/encoders`, were played by the
@@ -70,6 +76,8 @@ writes. The songs were: notes, a rest and a note with a pulse and a filter sweep
 filtered note beside a voice with restarts; a filtered note followed by one without a filter program; two voices with
 filter programs; a slide, a vibrato and a wavetable that changes the waveform in each call. SIDSource's column is checked by
 `test/meaning`.
+
+The cycles between the voices come from 104 real songs: the median of the place of each voice over all calls of the song.
 
 Not measured: other drivers of SID Factory II, more than one call per frame, two SIDs, other sizes of the gate timer than 2,
 and the behaviour of a wavetable that changes the pitch.
