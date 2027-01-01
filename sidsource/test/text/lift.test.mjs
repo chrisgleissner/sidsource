@@ -397,16 +397,14 @@ describe("lift: movement of the pitch", () => {
     const moves = song.column("freq", 148, 178).map((f, n, all) => f - all[n - 1]).slice(1);
     assert.equal(moves.every((m) => Math.abs(m) === 64), true, moves.join(" "));
   });
-  it("rests a vibrato in the first call of each row when two row lengths alternate", () => {
-    // Rows of 5 and 7 calls: they begin in the calls 5, 12, 17, 24 and so on. The vibrato of the instrument and that of a
-    // command on held rows move in all other calls.
-    const row = on(48, 1), shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 }, trill = { kind: "vibrato", shape, lasts: "row" };
-    const alternate = { ...row, commands: [{ kind: "tempo", scope: "all", cycle: [5, 7] }] };
-    const starts = [5, 12, 17, 24, 29, 36, 41, 48, 53, 60];
-    const rests = (rows, vibrato) => played({ rows: [rows], instruments: [instrument(1, vibrato ? { vibrato: { shape, delay: 0 } } : {})] }, GOATTRACKER_RULES)
-      .column("freq", 0, 62).flatMap((f, n, all) => (n > 2 && f === all[n - 1] ? [n] : []));
-    assert.deepEqual(rests([alternate, ...Array.from({ length: 11 }, () => held())], true).filter((n) => n > 2), starts);
-    assert.deepEqual(rests([alternate, held(), ...Array.from({ length: 10 }, () => held(trill))], false).filter((n) => n > 12), starts.slice(2));
+  it("rests a vibrato beside a wave table at the starts of the rows when two row lengths alternate", () => {
+    // Rows of 5 and 7 calls: they begin in the calls 5, 12, 17, 24, 29 and so on. The table sets a pitch in two of three
+    // calls, and the vibrato moves in the third one, the calls 2, 5, 8 and so on, unless a row begins there.
+    const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 }, trill = { kind: "vibrato", shape, lasts: "row" };
+    const first = on(48, 1, { kind: "tempo", scope: "all", cycle: [5, 7] }), rows = [first, held(), ...Array.from({ length: 10 }, () => held(trill))];
+    const song = played({ rows: [rows] , tables: { wave: [wave(0x41), wave(0x41, { rel: 12 }, 1), { kind: "jump", jump: 0 }] } }, GOATTRACKER_RULES);
+    const freq = song.column("freq", 0, 66), starts = [12, 17, 24, 29, 36, 41, 48, 53, 60, 65], beside = freq.flatMap((_, n) => (n >= 12 && n % 3 === 2 ? [n] : []));
+    assert.deepEqual(beside.filter((n) => freq[n] === freq[n - 1]), beside.filter((n) => starts.includes(n)));
   });
   it("keeps the period of a vibrato in semitones through a long note", () => {
     // An eighth of the way from C-4 (4455) to C#4 (4720) in each call: 33 units, turning every 6 calls around the note.
