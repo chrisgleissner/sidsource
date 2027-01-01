@@ -17,7 +17,7 @@ The filter belongs to the SID, and trackers let a new filter table start from wh
 - A table with `delay` cannot be started by `set`, and a `set` of filter values does not cancel a waiting one.
 - `type` gets the value `none`, in a step and in `set`. It belongs to the table in which it stands, and `set.filtertable` moves this table without changing it.
 - During a delay the filter does what it would do without the new note.
-- Pulse and wave tables get no `delay`: a waiting first step says the same exactly.
+- Pulse and wave tables get no `delay`: a waiting first step says the same, because the old table ends with the attack.
 
 ## Consequences
 

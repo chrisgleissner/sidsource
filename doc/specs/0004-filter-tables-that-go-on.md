@@ -27,7 +27,7 @@ A filter table of a new note starts from fixed values: cutoff 0, resonance 8, lo
 SIDSource 1.8 refuses `continue`, `wrap` and `delay` in a filter table, and `type: none`.
 
 - **Present values.** An importer can write them as a first step. That needs an instrument for each state that can come before the note, and it cannot be done where the value depends on the order of the patterns.
-- **Later start.** A waiting first step (`{ add: 0, frames: 1 }`) takes the filter from the table before, which then misses its last move. For a pulse table the waiting step is exact, because the old pulse table ends with the attack, so the pulse table gets no `delay`.
+- **Later start.** A waiting first step (`{ add: 0, frames: 1 }`) takes the filter from the table before, which then misses its last move. For a pulse table the waiting step says the later start without this fault, because the old pulse table ends with the attack, so the pulse table gets no `delay`.
 - **No mode.** In 1.8 a `set` that names `cutoff` and `route` and no `type` switches the mode off, but only in a voice without a filter table, and it then holds the filter. While the own table runs, `set` changes only what it names, and the mode stays: the compiler plays cutoff 508, `$D417` $82 and band-pass. Where the SID has a `filter_env`, the mode of that stays too, also in a voice without a filter table. A table cannot say it in a step.
 - **Wrap.** `cutoff` steps can set the value behind the end, when the start value is known and the sweep meets its start again after a few rounds.
 
@@ -106,6 +106,10 @@ Scenario: a set gives the new table its first values
   And in call 8 a note in voice 2 with { continue: true, steps: [{ add: 3, frames: 80 }] }
   Then the cutoff from call 7 on is 456, 613, 616, and from call 8 on high-pass with resonance 7 and only voice 2 in the filter
   And with set: { cutoff: 610 } the cutoff is the same, band-pass with resonance 3 and only voice 1 in the filter
+
+Scenario: two tables go on in the same call
+  Given the scenario above with every field in the set, and in call 8 also a note in voice 3 with { continue: true, steps: [{ add: 3, frames: 80 }] }
+  Then the cutoff from call 7 on is 456, 613, 616, and from call 8 on high-pass with resonance 7 and only voice 2 in the filter
 
 Scenario: a handback that wrote nothing is not the source
   Given voice 2 with a note in call 0 and [{ cutoff: 800, type: highpass, resonance: 5 }, { add: -6, frames: 80 }] and tables_end: { filtertable: next_attack }

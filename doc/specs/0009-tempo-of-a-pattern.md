@@ -16,8 +16,8 @@ In a tracker, a command in any row changes the length of the rows that follow. S
 
 ## What was tried
 
-- **Sections** (`timeline`) have a tempo each. This is exact for the 73 songs.
-- **`tracks.v2.tempo`** gives a voice rows of its own. This is exact when the voice keeps them.
+- **Sections** (`timeline`) have a tempo each. The rows of the 73 songs can be said with them; no song was played against its original.
+- **`tracks.v2.tempo`** gives a voice rows of its own. This says the rows when the voice keeps them.
 
 Both were played by the compiler of 1.8, see the scenarios.
 

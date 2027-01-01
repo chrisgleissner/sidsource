@@ -35,7 +35,7 @@ The statement "only GoatTracker needs it" is wrong. The rule "the pitch rests in
 
 ## What was tried
 
-An exact model of the GoatTracker player on 288 songs; "pass" is 99.5 % by sound and by registers. The tables go on in the restart ([0001](0001-tables-until-the-next-attack.md)) except in the last three rows.
+A model of the GoatTracker player on 288 songs; "pass" is 99.5 % by sound and by registers. The tables go on in the restart ([0001](0001-tables-until-the-next-attack.md)) except in the last three rows.
 
 | Movement in the text | pass | no clear difference in 99.5 % of the time |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ Scenario: rows that are too short
 tempo: { frames: [6], row: 0.25, row_pause: { pitch: 0 } }   # vibrato, slides and glides stand still in the first call of each row
 ```
 
-Without it a slide of 50 units a call has to be written as `slide: { add: 42 }` and misses the original by up to 42 units inside each row.
+Without it a slide of 50 units a call has to be written as `slide: { add: 42 }` and is up to 42 units away from the steps of the tracker inside each row (calculated).
 
 ## Default
 

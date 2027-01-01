@@ -12,7 +12,7 @@ In GoatTracker a pulse table stands still in the call in which the voice reads i
 
 ## Songs
 
-An exact model of the GoatTracker player compared songs with themselves, with `tables_end` and the pause of the pitch in place. "Pass" is 99.5 % by sound and by registers.
+A model of the GoatTracker player compared songs with themselves, for up to 9,000 calls, with `tables_end` and the pause of the pitch in place. "Pass" is 99.5 % by sound and by registers.
 
 | How the text says the pauses | pass of 336 |
 | --- | --- |
@@ -29,21 +29,33 @@ These figures say what the movement of the table needs. They say nothing about t
 
 | | with steps | with `row_pause`, `pause` and `pulsetable: continue` | the same, with `wrap: true` on every pulse table, and a continued voice that keeps its width |
 | --- | --- | --- | --- |
-| no such difference | 62 songs | 196 songs | 216 songs |
-| at most 15 such differences | 70 | 204 | 221 |
+| no such difference | 61 songs | 188 songs | 204 songs |
+| at most 15 such differences | 68 | 198 | 211 |
 
 **Every difference counted.** In the last column, with the small differences and the 20 calls at both ends:
 
 | | songs |
 | --- | --- |
-| no difference at all | 165 |
-| differences, all of them from the one-byte width of the packed player, in the text as the converter writes it today | 48 |
-| other differences, at most 15 of them above 15 units | 8 |
-| more than 15 differences above 15 units | 55 |
+| no difference at all | 168 |
+| differences, all of them in the low digit, from the one-byte width of the packed player | 33 |
+| other differences, at most 15 of them above 15 units | 10 |
+| more than 15 differences above 15 units | 65 |
 
-The packed player of GoatTracker stores the width in one byte when every value of the pulse tables is a multiple of 16, and writes this byte to both registers. So the low digit of the width repeats its high digit: 512 sounds as 514, and the distance is 0 to 15 units, the same each time the width is the same. It does not grow, so the sweep does not drift. The converter writes the widths of the table, so this is its difference and not one of the language. 1.8 can say the widths that sound: `set` and `add` times 257/256, such as `{ set: 803.125 }, { add: 32.125, frames: 60 }`, which its compiler plays exactly, and 16 units less in the call in which a sweep passes the upper end, 16 more at the lower. With the widths rewritten in this way, songs 1 and 2 of the table [below](#what-was-tried) have no difference in 10,000 calls, and 39 of the 48 have none in 3,000 calls. Nine still differ. All differences there are at least 16 units. In the one that was looked at, the loop of the table ends at another width in each round, so the sweep passes the end at changing steps, which a fixed correction misses. These nine are not shown to be equal. The converter does not do this yet. Of the eight other songs, one is 9 units ahead in 2,235 places, three are 1 unit away in 70 to 162, and four differ in 1 to 51 places. Their causes were not examined to the end.
+The packed player of GoatTracker can store the width in one byte, when all widths and speeds of its pulse tables are multiples of 16, and then writes this byte to both registers. So the low digit of the width repeats its high digit: 512 sounds as 514. When a sweep passes the end of the range, the carry goes round into the byte, and the width is 16 units further than in two bytes. Within the range the distance to the table is 0 to 15 units and does not grow.
 
-55 songs stay wrong. In 19 of them more than 15 calls also have another gate or waveform.
+The converter writes the widths of the table. 1.8 can say the widths that sound:
+
+- `set`, `add` and `pulse_width` times 257/256, such as `{ set: 803.125 }, { add: 32.125, frames: 60 }`. The compiler of 1.8 plays this example with the widths of the one-byte model in all 40 calls that were compared.
+- `set` and `pulse_width` end at 4094, and 4080 times 257/256 is 4095.9375. Such a `set` has to be 4094, which is one unit off, and the next `add` takes the other 1.9375. No song of the sample has this value.
+- In the call in which a sweep passes the end, `add` gets 1/16 more upwards and 1/16 less downwards. Without it the width can be one unit off behind the end.
+
+With the widths rewritten in this way, 39 of the songs that differ have no difference from the model in 3,000 calls, so 207 of 276 have none. 221 then have at most 15 differences above 15 units. The compiler of 1.8 accepts the rewritten pulse tables of the 39 songs; the whole texts need 1.9 and were played by the reference. The converter does not rewrite the widths yet. It has to read from the packed player whether it uses one byte: three songs have only multiples of 16 and use two.
+
+Of the ten songs with other differences, two pass the end, one is 9 units ahead in 2,235 places, three are 1 unit away in 70 to 162, and four differ in 1 to 51 places. The causes of the last eight were not examined to the end.
+
+**The model and the original.** 267 of the 276 songs are packed SID files, and 255 of them ran in the emulator. In 253 the model has the pulse width of the original in each of the calls 30 to 2,999, wherever a voice has the pulse waveform. In two it differs from the start, for a cause that is not known. The other 21 songs were compared with the model only. An earlier version of the model did not carry the bit round at the end of the range, which concerned 14 songs, and it took one byte for the three songs that use two. The comparisons above were repeated. Those of a song with itself, in the first table, were not.
+
+55 songs stay wrong against the model, also with the rewritten widths. In 19 of them more than 15 calls also have another gate or waveform.
 
 Five of the songs that stay wrong were looked at, up to the first call that differs:
 
@@ -63,24 +75,24 @@ A pulse table that stands still in one call of each row is not special to GoatTr
 ## What was tried
 
 - **Steps for the pauses of the rows.** After one `pause` in the notes, all later pauses in the steps come one call late.
-- **Steps for everything.** Exact, and 153 of 288 songs then need more than the 255 steps of a table.
+- **Steps for everything.** This can say every pause, but 153 of 288 songs need more than the 255 steps of a table.
 - **`set: { pulse_width }`** in the row of the pause. The table has counted the call, so each later turn of the sweep comes one call early.
-- **`row_pause` with a jump into the rest of the table instead of `pause`.** The jump goes to a short tail with the steps that are left, and a pattern that meets the table at another place gets a copy. 48 songs were written in both ways by one program, and the reference compared every register of 10,000 calls (200 seconds). They are every third one of the songs that hold a `pause` and have no difference above 15 units from the width of the original. `row_pause` is in both texts, so the figures are those of `pause` alone.
+- **`row_pause` with a jump into the rest of the table instead of `pause`.** The jump goes to a short tail with the steps that are left, and a pattern that meets the table at another place gets a copy. 48 songs were written in both ways by one program, and the reference compared every register of 10,000 calls (200 seconds). They are every third one of the songs that hold a `pause` and had no difference above 15 units from the width of the model, in its earlier version. `row_pause` is in both texts, so the figures are those of `pause` alone.
 
 | | songs |
 | --- | --- |
 | both texts play the same registers | 37 |
 | the text with jumps differs in 3 to 7,320 calls | 11 |
 
-**What the jump cannot say.** In three of the 11 a pause meets another place of the table in each pass of the loop. A jump goes to a fixed step, so a text of one pass cannot hold it. Played for 10,000 calls. The first three columns compare the width of the text with `pause` with the model of the original player, and count every call with any difference in a sounding pulse voice. The last one compares the two texts with each other, in all registers:
+**What the jump cannot say.** In three of the 11 a pause meets another place of the table in each pass of the loop. A jump goes to a fixed step, so a text of one pass cannot hold it. Played for 10,000 calls. The first three columns compare the width of the text with `pause` with the model, which has the widths of the packed original in these three songs in all calls from 30 to 9,999. They count every call with any difference in a sounding pulse voice. The last one compares the two texts with each other, in all registers:
 
 | Song | Calls with another width, `pause` | Size in units | Above 15 units | Calls in which the two texts differ |
 | --- | --- | --- | --- | --- |
 | 1 | 3,362 | 2 | 0 | 5,262 |
-| 2 | 9,729 | 6 to 14 | 0 | 7,320 |
+| 2 | 9,729 | 6 to 14, and more behind an end | 464 | 7,320 |
 | 3 | 18 | 53 | 18 | 582 |
 
-In songs 1 and 2 the one-byte width of the packed player explains every difference, and the text with the rewritten widths has none, so the pauses are at the right calls. The 18 calls of song 3 are not explained.
+In songs 1 and 2 the one-byte width of the packed player explains every difference, and the text with the rewritten widths has none in 10,000 calls, so the pauses are at the right calls. The 18 calls of song 3 are not explained.
 
 The cause in the other eight was not examined.
 
@@ -161,7 +173,7 @@ Absent: a pulse table moves in every call and ends at the attack, as today.
 `row_pause` in the instrument, beside that of the tempo, the word `pause` in `set`, and the word `continue` in place of a table.
 
 - **`row_pause` inside the table**, as in an earlier version: with an instrument that keeps the table of another one, the pause has to be that of the new instrument. In one of six songs tried, the pause of the table gives 635 wrong calls and that of the instrument 360; the other five do not differ.
-- **The jump instead of `pause`:** exact where a song meets each pause at a known place of the table. Its text depends on the sweep and on the length of the notes before it, so a change of either changes the tails and the copies. Where the place differs in each pass, as in three of 48 songs, it is not exact. The word is proposed for this precision. That it saves 4.7 % of the lines in the median is a side effect.
+- **The jump instead of `pause`:** it plays the registers of the text with `pause` where a song meets each pause at a known place of the table. Its text depends on the sweep and on the length of the notes before it, so a change of either changes the tails and the copies. Where the place differs in each pass, as in three of 48 songs, it does not. The word is proposed for this precision. That it saves 4.7 % of the lines in the median is a side effect.
 - **A pause in every tie:** `C3*2` and `C3 ~` would sound different.
 - **A pause in every n-th call of a note:** 227 of 288 songs, because the rows change under held notes.
 - **One `row_pause` for pitch and tables, or one for all instruments:** 81 of 288 and 307 of 336 songs.

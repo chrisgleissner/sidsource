@@ -15,7 +15,7 @@ Trackers count the calls of a vibrato. SIDSource names cycles a second and round
 - `vibrato` gets `period` and `rise` in frames, wherever 1.8 takes a vibrato.
 - `period` needs `depth_reg` and excludes `rate` and `fade`. Only the vibrato of a note is merged, as in 1.8, and the result is validated.
 - `rate` keeps its rounding.
-- A depth that grows gets no field. 11 songs of one tracker have it, and `add` steps of a wavetable say it exactly.
+- A depth that grows gets no field. 11 songs of one tracker have it, and `add` steps of a wavetable say it in register units.
 
 ## Consequences
 

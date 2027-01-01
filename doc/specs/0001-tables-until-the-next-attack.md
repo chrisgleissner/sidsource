@@ -13,7 +13,7 @@ When the gate closes, SIDSource stops the wavetable and the pulse table of the n
 ## Songs
 
 - 220 of 240 GoatTracker songs have a pulse table that still moves in a hard restart, 210 a wavetable.
-- An exact model of the GoatTracker player compared 288 songs with themselves (first subtune, 3,000 frames or up to 9,000 calls). When the only difference is that both tables stand in the restart, 43 songs keep 99.5 % by sound and by registers. The other 245 need this change, whatever else is corrected.
+- A model of the GoatTracker player compared 288 songs with themselves (first subtune, 3,000 frames or up to 9,000 calls). When the only difference is that both tables stand in the restart, 43 songs keep 99.5 % by sound and by registers. The other 245 need this change, whatever else is corrected.
 - SID-Wizard and SID Factory II stop the pulse table in the restart only, and SID-Wizard the filter table of the same voice too. Of 117 decoded SID-Wizard songs of HVSC, 113 have a pulse table that moves together with a hard restart, 84 a filter table. Two or three calls before each note are wrong there with a single word for all tables.
 - After a release: 86 of 93 songs of four trackers move for more than 0.5 % of the heard calls.
 
@@ -39,7 +39,7 @@ The language can express the songs today. The reason for the field is the length
 | 8 | 1,586, 120,570, 120 | 836, 66,073, 120 | 389 |
 | 9 | 2,286, 185,896, 120 | 1,187, 100,246, 120 | 410 |
 
-In the four songs with equal registers the field saves 72, 68, 36 and 23 % of the lines and 80, 66, 44 and 43 % of the characters. In the other five the two texts do not play the same, so their lengths are no proof. Of 105 measured songs, 40 pass 99.5 % only with the field.
+In the four songs whose two texts play equal registers in all 2,000 calls the field saves 72, 68, 36 and 23 % of the lines and 80, 66, 44 and 43 % of the characters. In the other five the two texts do not play the same, so their lengths are no proof. Of 105 measured songs, 40 pass 99.5 % only with the field.
 
 ## Scenarios
 
@@ -151,7 +151,7 @@ The code for `hard_restart` and for the mapping is not built. Estimate: 20 bytes
 
 A field of the instrument whose value names the event that ends the table. One word serves the wavetable and the pulse table, and a mapping serves players that treat them differently.
 
-- **No change (ties):** exact, but the texts nearly double.
+- **No change (ties):** ties can say it, but the texts nearly double.
 - **A property inside each table:** shared tables would fix it for every instrument, and most instruments need the same word twice. With only one of the two tables going on, 25 (pulse) and 43 (wavetable) of 288 songs pass instead of 120.
 - **Inside `hard_restart`:** it belongs to the note that starts, while the tables belong to the note that ends, and it does not cover the release.
 - **A setting for the whole song:** shorter by a few words, but a composer then cannot mix both in one song.

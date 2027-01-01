@@ -100,7 +100,7 @@ Period and first rise in frames, beside the rate in Hz. A composer who wants a v
 - **`period` with a depth in semitones:** the trackers that count calls count register units. It can be added later without a break.
 - **`delay` of a slide:** 1.8 says it with a tie, see above.
 
-Left out: slides in cents. `add` writes each of them exactly; a transposed pattern needs a second copy.
+Left out: slides in cents. `add` says each of them in register units; a transposed pattern needs a second copy.
 
 ## A vibrato that grows: evidence, not in 1.9
 

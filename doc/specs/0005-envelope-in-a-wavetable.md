@@ -33,7 +33,7 @@ In the fourth (72 wrong calls) the envelope comes back in the next row, and the 
 | 5 | 1,052, 83,560, 120 | 1,020, 80,463, 120 | 368 |
 | 6 | 1,480, 135,378, 277 | 748, 55,423, 120 | 5 |
 
-Only song 4 compares equal sound: 10 % of the lines and 16 % of the characters. In song 6 neither text has the right envelope in most places.
+Only song 4 plays equal registers in its two texts: 10 % of the lines and 16 % of the characters. In song 6 neither text has the right envelope in most places.
 
 ## Scenarios
 
@@ -70,10 +70,10 @@ Estimates: 45 bytes, two bytes for each wavetable step of a score that uses it, 
 
 ## Decision
 
-Not accepted. [ADR-0022](../adr/0022-reasons-for-an-extension.md) asks for several real songs whose text becomes clearly shorter with equal registers. One song is shown. The demand, 15 of 336 songs, is real, and ties cover it exactly.
+Not accepted. [ADR-0022](../adr/0022-reasons-for-an-extension.md) asks for several real songs whose text becomes clearly shorter with equal registers. One song is shown. The demand, 15 of 336 songs, is real, and ties can say it.
 
 What would change this: several songs whose two texts play equal registers, and a clear gain in the median of them, with short ties as the text of 1.8 and the field played by a prototype.
 
-- **Ties:** exact. Drum patterns in text form are no longer possible in the 15 songs.
+- **Ties:** they can say each change. Drum patterns in text form are no longer possible in the 15 songs.
 - **Separate `sustain` and `release` fields:** a second spelling of the same registers.
 - **An envelope table of its own:** a fourth kind of table for 5 % of the songs.
