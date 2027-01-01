@@ -556,7 +556,8 @@ class Lift {
   /** The vibrato of an instrument as a movement. */
   ownMove(i: TrackerInstrument | undefined, note: number): Movement {
     const shape = i?.vibrato.shape;
-    if (!shape || i!.vibrato.delay === null || !shape.callsPerDirection) return { kind: "hold" };
+    // The vibrato of an instrument with speed 0 is left out, so that its counter stands; the command of a row counts.
+    if (!shape || i!.vibrato.delay === null || !shape.callsPerDirection || (shape.depth.unit === "register" && !shape.depth.value)) return { kind: "hold" };
     return { kind: "vibrato", add: this.unitsOf(shape.depth, Math.min(93, note)), calls: shape.callsPerDirection, own: true };
   }
 
@@ -571,9 +572,11 @@ class Lift {
   noteWave(control: number): string { return this.named("wavetable", { steps: [{ ...controlStep(control), frames: 1 }] }, "row"); }
 
   /** A table for a command on a row without a note: it starts at once. */
-  rowTable(kind: "wave" | "pulse", position: number | null, control: number, high: number, row: number, rest: number, place: string, note?: number): string | undefined {
+  rowTable(kind: "wave" | "pulse", position: number | null, control: number, high: number, row: number, rest: number, place: string, note?: number, move?: { fx: Movement; phase: Phase; done?: boolean }): string | undefined {
     if (kind === "wave") {
       const t = position === null ? { steps: [] } : this.waveSteps(position, control, high, place, true, note);
+      const woven = move && t.steps.length ? this.woven(t, move.fx, move.phase, row) : undefined;
+      if (woven) { move!.done = true; for (const step of woven.steps) delete step.kept; return this.named("wavetable", woven, "row"); }
       for (const step of t.steps) delete step.kept;
       delete t.ending;
       return this.named("wavetable", t.steps.length ? t : { steps: [{ ...controlStep(control), note: "hold", frames: 1 }] }, "row");
@@ -1352,6 +1355,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           }
           return true;
         };
+        const phaseBefore = { ...s.phase };
         if (!moved()) {
         s.slid ||= runs(c) || s.effect !== undefined;
         const own = ((): Vibrato | false => {
@@ -1422,7 +1426,9 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           case "table":
             if (c.table === "filter") break;
             if (c.table !== "wave" && c.table !== "pulse") { l.lost(place, `${c.table} table command`); break; }
-            set[`${c.table}table` as "wavetable"] = { use: l.rowTable(c.table, waveAt(c), s.control, highest(sounds(), index), row, row - (i?.gateLead ?? 0) + 1, place, s.last)!, step: 0 };
+            // The vibrato of the instrument goes on where the table leaves the pitch alone.
+            const own = c.table === "wave" && !resting ? l.ownMove(i, s.last ?? sounds()) : undefined, swing = own?.kind === "vibrato" ? { fx: own, phase: { ...phaseBefore }, done: false } : undefined;
+            set[`${c.table}table` as "wavetable"] = { use: l.rowTable(c.table, waveAt(c), s.control, highest(sounds(), index), row, row - (i?.gateLead ?? 0) + 1, place, s.last, swing)!, step: 0 };
             if (c.table === "wave") {
               const over: Override = { wave: waveAt(c) }, end = l.settles(i!, over).wave;
               s.settle.wave = now - s.attack + end - 1;
@@ -1436,7 +1442,12 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
               s.pitchEnd = now + pitchEnd.calls - 1;
               s.tabled = true;
               s.held = false;
-              if (s.fx.kind !== "hold") { l.lost(place, "movement under a wavetable command", calls); s.fx = { kind: "hold" }; }
+              if (swing?.done && pitchEnd.calls < Infinity) {
+                if (s.native) { set.vibrato = false; s.native = false; }
+                // A call in which the table sets a pitch moves nothing and starts the counter of the vibrato anew.
+                Object.assign(s, { fx: swing.fx, phase: { time: pitchEnd.calls ? 0 : phaseBefore.time, delay: Math.max(0, phaseBefore.delay - pitchEnd.idle) }, off: pitchEnd.calls ? 0 : s.off, rowCalls: calls });
+                s.off += travel(calls, pitchEnd.calls);
+              } else if (s.fx.kind !== "hold") { l.lost(place, "movement under a wavetable command", calls); s.fx = { kind: "hold" }; }
             } else s.settle.pulse = Infinity;
             if (c.table === "pulse") { const at = waveAt(c); s.pulse = at === null ? undefined : { at, left: 0 }; s.pulsed = now; s.pulseRuns = true; }
             break;

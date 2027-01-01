@@ -337,6 +337,20 @@ describe("lift: movement of the pitch", () => {
     const own = played({ tempo: [9], rows: [[on(48, 1), held(), held(), held()]], instruments: [instrument(1, { vibrato: { shape, delay: 2 } })] });
     assert.deepEqual(own.column("freq", 1, 13), [4455, 4455, 4455, 4475, 4455, 4435, 4415, 4435, 4455, 4475, 4455, 4435]);
   });
+  it("starts the vibrato of an instrument anew behind a wave table command", () => {
+    // Up 3, down 6 around the note, from the call behind the first step of the wave table on.
+    const shape = { depth: units(20), callsPerDirection: 6, firstCalls: 3 }, tables = { wave: [wave(0x41), { kind: "end" }, wave(0x41, { rel: 12 }), { kind: "end" }] };
+    const command = { kind: "table", table: "wave", ref: { table: 0, position: 2 } };
+    const song = played({ rows: [[on(48, 1), held(command), held(), held()]], instruments: [instrument(1, { vibrato: { shape, delay: 0 } })], tables });
+    // The command comes in call 6: C-5 (8910) for one call, then the vibrato from its beginning, also through the next rows.
+    const swing = [0, 20, 40, 60, 40, 20, 0, -20, -40, -60, -40, -20];
+    assert.deepEqual(song.column("freq", 6, 22), Array.from({ length: 16 }, (_, n) => 8910 + swing[n % 12]));
+  });
+  it("leaves the counter of the vibrato alone for an instrument whose vibrato has the speed 0", () => {
+    const shape = { depth: units(20), callsPerDirection: 4, firstCalls: 2 }, trill = { kind: "vibrato", shape, lasts: "row" };
+    const song = played({ rows: [[on(48, 1), held(), held(trill), held()]], instruments: [instrument(1, { vibrato: { shape: { ...shape, depth: units(0) }, delay: 0 } })] });
+    assert.deepEqual(song.column("freq", 11, 18), [4455, 4475, 4495, 4475, 4455, 4435, 4415]);
+  });
   it("goes from a slide to the note of the next row at once", () => {
     const song = played({ rows: [[on(48, 1), held(slide(60)), glide(50, to("immediate")), held()]] });
     assert.deepEqual(song.column("freq", 10, 15), [4755, 4815, 5001, 5001, 5001]);
