@@ -579,10 +579,13 @@ tracks: { v1: { play: p } }
 **Start of a note.** An attack needs one call. Call 0 opens the gate and writes the envelope, the pitch and the first step
 of the wavetable, the pulse table and the filter table. A step of `n` frames holds for `n` calls, and the next step
 follows without a gap. An `add` step adds in its first call already. A legato note changes only the pitch, in call 0; its
-tables, vibrato, `pwm_sweep` and slides go on. The distance that a `slide: { add }` has covered stays: after 8 calls of
-`add: 50` a legato note starts 400 units above its pitch.
+tables, vibrato, `pwm_sweep` and slides go on. The distance that a `slide: { add }` has covered stays on a legato note without a
+glide: after 8 calls of `add: 50` such a note starts 400 units above its pitch. A legato note with a glide or
+`portamento` starts at the same pitch and ends on the pitch of its note; a slide that still runs adds to the pitch from
+there on.
 
-**Movement of the pitch.**
+**Movement of the pitch.** A glide and a `portamento` end exactly on the pitch of their note, whatever moved the pitch
+before.
 
 | Movement | Call 0 | Afterwards |
 | --- | --- | --- |

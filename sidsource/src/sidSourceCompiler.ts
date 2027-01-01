@@ -1812,6 +1812,8 @@ export interface StreamEvent {
   select?: InstrumentSelection;
   /** Not part of the stream: the command is not needed for the number of its instrument. */
   omitted?: boolean;
+  /** A legato glide of a voice with a free slide: the player adds the slid distance to the glide. */
+  foldsSlide?: boolean;
   /** The pitch of a note command whose table index (`bytes[1]`) is assigned once all notes are known. */
   fine?: FinePitch;
 }
@@ -3079,6 +3081,8 @@ function gateStep({ wavetable }: Instrument): number | undefined {
 function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false, fps = 50): StreamEvent[] {
   const events: StreamEvent[] = [];
   const wrap = (f: number) => (f >= total && gateFrame === undefined ? f - total + (loopFrame ?? 0) : f);
+  // Whether a free slide moves this voice anywhere. The offset is the voice's own.
+  const slides = notes.some((note) => noteInstruments(note).some((inst) => !!instruments[inst]!.slideAdd));
   let currentInst = -1;
   // With records (1.8) the player numbers its instruments only once no step changes them any more, so a command that
   // names one keeps the arranged instrument in `select`, and numberInstruments writes its bytes.
@@ -3156,10 +3160,13 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       const calls = Math.max(...magnitudes.map((magnitude) => Math.ceil(magnitude / n.portamentoAdd!)));
       if (calls > 255) throw new SidSourceValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${calls} calls to reach the note; the player counts at most 255`);
       const step = n.portamentoAdd * 256;
-      bytes.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100));
+      // Behind a free slide the player works out the count of a legato glide; bit 1 of the direction keeps the step.
+      const rate = bytes[0] === OP.LEGATO && slides ? 2 : 0;
+      bytes.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100) | rate);
       for (const magnitude of magnitudes) bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
     }
-    events.push({ frame: n.start, order: ORDER.note, bytes, ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}) });
+    events.push({ frame: n.start, order: ORDER.note, bytes, ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}),
+      ...(slides && bytes[0] === OP.LEGATO && bytes.length > 2 ? { foldsSlide: true } : {}) });
     for (const set of n.sets ?? []) {
       if (set.envelope && set.frame >= gateOff) {
         throw new SidSourceValidationError(set.path!, `set.adsr and set.gate need a sounding call: the entry starts on call ${set.frame}, where the note's ${gateOff < hr ? "gate-off" : "hard restart"} (call ${gateOff}) has begun; lengthen the entry or the note`);
@@ -3467,7 +3474,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     const wrapFrame = (arr.perVoiceLoops ? own!.frame : arr.clock?.loopFrame) ?? 0;
     if (loop) add(wrapFrame, 149 + (slot % 3 === 0 && (!chip || chip.filter.used) ? 78 : 0));
     let currentInst = 0;
-    for (const { frame: eventFrame, bytes: [op, ...args] } of events.filter(({ omitted }) => !omitted).sort((a, b) => a.frame - b.frame || a.order - b.order)) {
+    for (const { frame: eventFrame, bytes: [op, ...args], foldsSlide } of events.filter(({ omitted }) => !omitted).sort((a, b) => a.frame - b.frame || a.order - b.order)) {
       const frame = loop && eventFrame === loopTotal ? wrapFrame : eventFrame;
       if (op! >= OP.INST && op! < OP.WAIT) {
         currentInst = op! - OP.INST;
@@ -3493,6 +3500,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
           if (arr.tuning && (inst.vibRate || inst.slideSemis)) cycles += 96;
         }
         if (args.length > (op === OP.LEGATO || op === OP.NOTEX ? 1 : 0)) cycles += 240; // portamento command and operands
+        if (foldsSlide) cycles += PORT_FOLD_CYCLES;
         add(frame, cycles);
       } else if (op === OP.RESTART || op === OP.SAMPLE) {
         const stopChips = op === OP.SAMPLE ? arr.samples?.commands[args[0]!]?.stopChips?.length ?? 0 : 0;
@@ -5224,7 +5232,8 @@ vr_wt_integer:
   }
   if (hasPortamento) {
     playerCode = playerCode.replace("init_core:\n", "init_core:\n  sta port_clock\n");
-    playerCode += PORTAMENTO_CODE;
+    const foldsSlide = arr.voices.some(({ events }) => events.some((event) => event.foldsSlide));
+    playerCode += foldsSlide ? PORTAMENTO_CODE.replace("port_done:\n", "port_done:\n  jsr port_fold\n") + PORT_FOLD_CODE : PORTAMENTO_CODE;
   }
   if (select) {
     // init takes the song index in A (the PSID host passes the song number minus one); song_select reads it from song_sel.
@@ -7170,6 +7179,130 @@ port_skip:
 port_skip_done:
   rts
 port_clock: .byte 0
+`;
+
+/** Cycles of `port_fold`: the pitch of the slide and the 24-bit division of the new step. */
+const PORT_FOLD_CYCLES = 1_500;
+
+// A glide of a legato note ends on the pitch of its note. The distance that a free slide has covered becomes part of the
+// glide, which therefore starts where the voice sounds, and the slide's offset is cleared.
+const PORT_FOLD_CODE = String.raw`
+port_fold:
+  lda v_sdir,x
+  sta pf_flags
+  and #1
+  sta v_sdir,x
+  lda v_fso0,x
+  ora v_fso1,x
+  ora v_fso2,x
+  bne pf_on
+  rts
+pf_on:
+  ldy v_note,x
+  lda v_sdir,x
+  beq pf_below
+  clc
+  lda ftlo,y
+  adc v_soffmd,x
+  sta pf_lo
+  lda fthi,y
+  adc v_soffhi,x
+  sta pf_hi
+  jmp pf_slid
+pf_below:
+  sec
+  lda ftlo,y
+  sbc v_soffmd,x
+  sta pf_lo
+  lda fthi,y
+  sbc v_soffhi,x
+  sta pf_hi
+pf_slid:
+  clc
+  lda pf_lo
+  adc v_fso0,x
+  sta pf_lo
+  lda pf_hi
+  adc v_fso1,x
+  sta pf_hi
+  lda v_fso2,x
+  adc #0
+  beq pf_pitch
+  ; past 0 or 65535: a wrapping slide goes round, any other stays at the end
+  sta pf_over
+  ldy v_inst,x
+  lda i_fswr,y
+  bne pf_pitch
+  lda #$FF
+  ldy pf_over
+  bpl pf_limit
+  lda #0
+pf_limit:
+  sta pf_lo
+  sta pf_hi
+pf_pitch:
+  ; the new offset is the distance from the note
+  ldy v_note,x
+  lda #1
+  sta v_sdir,x
+  sec
+  lda pf_lo
+  sbc ftlo,y
+  sta v_soffmd,x
+  lda pf_hi
+  sbc fthi,y
+  sta v_soffhi,x
+  bcs pf_clear
+  lda #0
+  sta v_sdir,x
+  sec
+  sbc v_soffmd,x
+  sta v_soffmd,x
+  lda #0
+  sbc v_soffhi,x
+  sta v_soffhi,x
+pf_clear:
+  lda #0
+  sta v_sofflo,x
+  sta v_fso0,x
+  sta v_fso1,x
+  sta v_fso2,x
+  lda pf_flags
+  and #2
+  beq pf_step
+  ; fixed step: it stops on the note, so the longest count does
+  lda #$FF
+  sta v_scnt,x
+  rts
+pf_step:
+  ; step = offset * 256 / count
+  lda #0
+  sta v_sstlo,x
+  lda v_soffmd,x
+  sta v_sstmd,x
+  lda v_soffhi,x
+  sta v_ssthi,x
+  lda #0
+  ldy #24
+pf_bit:
+  asl v_sstlo,x
+  rol v_sstmd,x
+  rol v_ssthi,x
+  rol
+  bcs pf_take
+  cmp v_scnt,x
+  bcc pf_next
+pf_take:
+  sbc v_scnt,x
+  inc v_sstlo,x
+pf_next:
+  dey
+  bne pf_bit
+  rts
+pf_flags: .res 1
+pf_over: .res 1
+pf_lo: .res 1
+pf_hi: .res 1
 `;
 
 const PULSE_TABLE_CODE = String.raw`
