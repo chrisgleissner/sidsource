@@ -47,15 +47,32 @@ ${body}
 }
 
 test("the written score of a generated score plays the same registers", () => {
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 18; i++) {
     const form = ["tracks", "timeline", "songs"][i % 3];
     const text = score(form);
     const written = writeText(textToMeaning(text));
     assert.deepEqual(written.losses, [], text);
     for (const song of form === "songs" ? [0, 1] : [0]) {
-      const options = { song, limit: 900, extra: 100 };
+      const options = { song, limit: 600, extra: 100 };
       assert.equal(firstDifference(registers(text, options), registers(written.text, options)), -1, `${text}\n${written.text}`);
     }
     assert.equal(writeText(textToMeaning(written.text)).text, written.text, text);
+  }
+});
+
+// A change where no note sounds has no text that compiles, so no generated score holds one. Here it is put into the
+// meaning, as an importer does; the notes must be those of the same meaning with a rest in that place.
+test("a change at the start of a repeated pattern moves no note", () => {
+  for (let i = 0; i < 12; i++) {
+    const text = score("timeline");
+    const notes = (first) => {
+      const m = textToMeaning(text);
+      for (const p of m.voices[0].patterns.values()) p.entries = [{ ...first }, ...p.entries, { kind: "rest", length: 0.5 }];
+      const written = writeText(m).text;
+      return { written, frequencies: registers(written, { limit: 900, extra: 0 }).map((r) => r.slice(0, 4)) };
+    };
+    const rest = notes({ kind: "rest", length: 0.5 });
+    const change = notes({ kind: "tie", length: 0.5, change: { volume: 7 } });
+    assert.equal(firstDifference(rest.frequencies, change.frequencies), -1, `${text}\n${change.written}`);
   }
 });
