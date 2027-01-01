@@ -17,6 +17,10 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `sidsource info` names the player of a SID file when SIDSource recognises it, or with `--sidid`.
 - The package root exports `loadScore`, which gives the SIDSource text of any readable file.
 
+### Changed
+
+- The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
+
 ### Fixed
 
 - A filter table goes on through hard restarts, releases and rests until something else takes the filter over: another note with a filter table, an older note that is still held, a `filter_env`, or a note without a filter table on the same voice. The player switched the filter off for all voices of the SID when the voice with the table restarted or rested, so a held note on another voice was unfiltered for the two frames of each restart, and so was the release of the filtered note. This changes scores with a `filtertable` on a SID without `filter.owner`, among the shipped examples `wall_of_sid` and `ultisid_orchestra`; only cutoff, resonance, routing and filter mode change. Scores without a filter table and without a `set` of filter fields, and scores in which every voice with one is the `filter.owner` of its SID, compile to the same bytes.
@@ -56,13 +60,6 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - CheeseCutter import: the note "gate on" no longer cuts a sounding note; envelope, waveform and volume commands on rows without a new note are imported; the chip model is written to the score.
 - SID Factory II import: a pulse program at row 0 of the pulse table is imported; the chip model, clock, song name and "no pulse reset" flag are read; the low-pass plus band-pass filter type is kept.
 - These four imports now report what they cannot write, instead of leaving it out without a notice.
-
-### Changed
-
-- The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
-
-### Fixed
-
 - SWM export reports the losses of the event export (sound effects, samples).
 - Furnace export: the instrument now loads its pulse width.
 - MIDI, MusicXML, event list and BASIC conversions report the subtunes they drop.
