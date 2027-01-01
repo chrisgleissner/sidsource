@@ -34,3 +34,7 @@ This file lists repository-level changes (CI, licences, documentation of the rep
 ### Documentation
 
 - Repository README restructured: tagline, "Choose your path" table, install and first-tune commands, repository layout.
+
+### Fixed
+
+- `npm test`, `test:bun` and the coverage run of both packages take the test files of every folder below `test/`, and a test fails when one of them leaves a file out.

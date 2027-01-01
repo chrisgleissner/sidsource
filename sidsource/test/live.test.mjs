@@ -127,6 +127,24 @@ test("registers that both versions hold are not written, and a control register 
   assert.deepEqual(changes.filter((_, i) => i % 2).map((entry) => entry >>> 8), [0xd400, 0xd406, 0xd404]);
 });
 
+// At 8000 Hz a sample takes 123 cycles of a PAL machine, more than the shortest step of the pump.
+for (const emulation of ["sidlite", "residfp"]) test(`the endless engine renders at 8000 Hz: ${emulation}`, async () => {
+  const tune = tuneOf(readExampleScore("arp_ballad"));
+  const pump = new SidPump(await loadEngine(emulation), { sid: tune.sid, clock: tune.clock, sampleRate: 8000 });
+  try {
+    const trace = new PlayerTrace(tune.sid, tune.clock);
+    const log = new VersionLog(0, trace.state());
+    let turn = registerChanges(pump.registers, log.registers);
+    log.add(trace.log(200));
+    let samples = 0;
+    for (let i = 0; i < 20; i++) samples += pump.render(0.05, () => { const events = [...turn, ...log.next()]; turn = []; return events; }).length;
+    // 20 renders of 0.05 s are at most 8000 samples; the engine runs a little less than the cycles asked for.
+    assert.ok(samples > 7200 && samples <= 8000, `${samples} samples`);
+  } finally {
+    pump.dispose();
+  }
+});
+
 for (const name of ["arp_ballad", "title_fanfare"]) test(`the endless engine sounds like the SID file: ${name}`, async () => {
   const tune = tuneOf(readExampleScore(name));
   const pump = new SidPump(await loadEngine("sidlite"), { sid: tune.sid, clock: tune.clock, sampleRate: RATE });

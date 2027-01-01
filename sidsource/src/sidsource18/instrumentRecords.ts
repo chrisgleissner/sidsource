@@ -74,6 +74,30 @@ export function setWithInstrument(bytes: readonly number[], number: number): num
   return [bytes[0]!, bytes[1]!, number, ...bytes.slice(3)];
 }
 
+/** A stream command that names an arranged instrument: a selection, or a SET with the INSTF that may precede it. */
+export type InstrumentSelection = { instrument: number } & ({ part: "select" | "record" } | { part: "set"; set: readonly number[] });
+
+interface SelectingEvent { bytes: number[]; select?: InstrumentSelection; omitted?: boolean }
+
+/**
+ * Writes the numbers of the player into the commands that name an instrument. This is the only place where an arranged
+ * instrument gets its number in the note stream, and it runs after every step that changes an instrument: the columns of
+ * the player are laid out from the same instruments. Every run starts from `select`, so it can be repeated.
+ */
+export function numberInstruments(parts: ReadonlyArray<{ voices: ReadonlyArray<{ events: SelectingEvent[] }> }>,
+  instruments: readonly PlayerInstrument[], direct: (number: number) => number[]): void {
+  const { numbers } = playerInstruments(instruments);
+  for (const { voices } of parts) for (const { events } of voices) for (const event of events) {
+    const { select } = event;
+    if (!select) continue;
+    const number = numbers[select.instrument]!, record = number >= DIRECT_INSTRUMENTS;
+    const bytes = select.part === "set" ? record ? setWithoutInstrument(select.set) : setWithInstrument(select.set, number)
+      : record ? [INSTF_OPCODE, number - DIRECT_INSTRUMENTS] : select.part === "select" ? direct(number) : undefined;
+    event.bytes = bytes ?? [];
+    event.omitted = !bytes;
+  }
+}
+
 /** The INSTF handler; the operand is the number of the record. `columns` are the labels of the copied columns. */
 export function instrumentRecordCode(columns: readonly string[]): string {
   return [
