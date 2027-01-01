@@ -44,3 +44,17 @@ for (const [name, change] of [["a sample that ends 15 ms earlier", { ms: 100 }],
     assert.equal(await verdict(change), "transparent");
   });
 }
+
+for (const offset of [0, 128]) {
+  test(`rendering preserves a Buffer at offset ${offset} and its conflicting model`, async () => {
+    const engine = sharedEngine();
+    const { bytes } = input({ model: "8580" });
+    const backing = Buffer.alloc(offset + bytes.length, 0x55);
+    const view = backing.subarray(offset);
+    view.set(bytes);
+    const before = Buffer.from(backing);
+    const { report } = await judgeReplica(input(), { bytes: view }, { seconds: 0.5, engine, audioEngine: engine });
+    assert.deepEqual({ bytesPreserved: backing.equals(before), verdict: report.verdict },
+      { bytesPreserved: true, verdict: "transparent" });
+  });
+}

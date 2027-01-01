@@ -13,7 +13,7 @@ import type { SidClock } from "../engine/types.js";
 import { DEFAULT_POWER_ON_DELAY, WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import type { ScoreModel } from "../analyze/music.js";
 import { compareFm, fmDifferenceDetail, type FmComparison } from "../sidFm.js";
-import { parseSidFile } from "../sidFile.js";
+import { parseSidFile, type SidFile } from "../sidFile.js";
 import { CLOCK, timelineSteps, STEP_SECONDS, stepsIn, type Onset, type Timeline } from "./timeline.js";
 import { compareTimelineSteps, waveName, type Difference, type DifferenceClass } from "./differences.js";
 import { compareFlutterSteps } from "./flutter.js";
@@ -194,15 +194,22 @@ function firstSample({ chips, steps }: Timeline): number {
 
 type SidModel = "6581" | "8580";
 
+/** Header model slots in the engine's chip order. A missing address takes no chip index. */
+function modelSlots(file: SidFile): number[] {
+  if (file.v5) return file.sidAddresses.map(() => 0);
+  return [0, ...(file.secondSidAddress === undefined ? [] : [1]), ...(file.thirdSidAddress === undefined ? [] : [2])];
+}
+
 /**
  * The model of each SID of a tune. A first SID without one is taken as an 8580, a further SID without one has the model of
  * the first, and a version 5 file names one model for all.
  */
-function modelsOf(bytes: Uint8Array, chips: number): SidModel[] {
-  const file = parseSidFile(bytes);
-  const named = (i: number) => file.sidModels[file.v5 ? 0 : i];
-  const first: SidModel = named(0) === "6581" ? "6581" : "8580";
-  return Array.from({ length: chips }, (_, i) => { const model = named(i); return model === "6581" || model === "8580" ? model : first; });
+function modelsOf(file: SidFile): SidModel[] {
+  const first = file.sidModels[0] === "6581" ? "6581" : "8580";
+  return modelSlots(file).map((slot) => {
+    const model = file.sidModels[slot];
+    return model === "6581" || model === "8580" ? model : first;
+  });
 }
 
 /**
@@ -212,12 +219,15 @@ function modelsOf(bytes: Uint8Array, chips: number): SidModel[] {
 function onModels(bytes: Uint8Array, models: SidModel[]): { sid: Uint8Array; model?: SidModel } {
   const file = parseSidFile(bytes);
   if (file.version === 1) return { sid: bytes, model: models[0]! };
-  const sid = bytes.slice();
+  const sid = new Uint8Array(bytes);
   const header = new DataView(sid.buffer);
   let flags = header.getUint16(0x76);
   // A version 5 file has one pair of bits for all SIDs; the bits behind it hold the stereo placement.
-  const chips = file.v5 ? 1 : file.sidAddresses.length;
-  for (let i = 0; i < chips; i += 1) flags = (flags & ~(3 << (4 + 2 * i))) | ((models[i] === "6581" ? 1 : 2) << (4 + 2 * i));
+  const slots = file.v5 ? [0] : modelSlots(file);
+  for (const [chip, slot] of slots.entries()) {
+    const shift = 4 + 2 * slot;
+    flags = (flags & ~(3 << shift)) | (((models[chip] ?? models[0]) === "6581" ? 1 : 2) << shift);
+  }
   header.setUint16(0x76, flags);
   return { sid };
 }
@@ -229,9 +239,9 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const loudness = (samples: Int16Array, offset: number, length: number) => runSteps(loudnessSteps(samples, offset, length), signal);
   const perceivedDifference = (...args: Parameters<typeof perceivedDifferenceSteps>) => runSteps(perceivedDifferenceSteps(...args), signal);
   let { seconds } = options;
-  const clock: SidClock = parseSidFile(original.bytes).clock === "NTSC" ? "NTSC" : "PAL";
-  // Both tunes sound on the chips of the original. A SID file holds at most three models.
-  const chipModels = modelsOf(original.bytes, 3);
+  const originalFile = parseSidFile(original.bytes);
+  const clock: SidClock = originalFile.clock === "NTSC" ? "NTSC" : "PAL";
+  const chipModels = modelsOf(originalFile);
   // The replica is traced a little longer, because it may start later.
   const margin = 1.5;
   const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
@@ -247,7 +257,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   // Only the later one is moved, so that nothing is cut off at the start.
   const a = await timeline(shift(ta, Math.max(0, -lag)), seconds);
   const b = await timeline(shift(tb, Math.max(0, lag)), seconds);
-  const differences = [...await runSteps(compareTimelineSteps(a, b, modelsOf(original.bytes, a.chips.length)), signal),
+  const differences = [...await runSteps(compareTimelineSteps(a, b, a.chipIds.map((id) => chipModels[id] ?? chipModels[0]!)), signal),
     ...await runSteps(compareFlutterSteps(shift(ta, Math.max(0, -lag)), shift(tb, Math.max(0, lag)), a, b), signal)];
 
   const sound = (input: ReplicaInput) => ({ ...request(input), ...onModels(input.bytes, chipModels), sampleRate: HEARING_RATE });
@@ -385,7 +395,9 @@ function sameWrites(a: TraceResult, b: TraceResult, seconds: number): boolean {
 function sameHardware(a: Uint8Array, b: Uint8Array): boolean {
   const [x, y] = [parseSidFile(a), parseSidFile(b)];
   const agree = (m: string | undefined, n: string | undefined, names: string[]) => !names.includes(m!) || !names.includes(n!) || m === n;
-  return agree(x.clock, y.clock, ["PAL", "NTSC"]) && x.sidModels.every((model, i) => agree(model, y.sidModels[i], ["6581", "8580"]));
+  const slotsY = modelSlots(y);
+  return agree(x.clock, y.clock, ["PAL", "NTSC"])
+    && modelSlots(x).every((slot, chip) => agree(x.sidModels[slot], y.sidModels[slotsY[chip]!], ["6581", "8580"]));
 }
 
 function worstMoments(perceived: Float32Array, differences: Difference[], hop: number): ReplicaReport["worst"] {

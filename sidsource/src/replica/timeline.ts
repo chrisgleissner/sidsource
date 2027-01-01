@@ -65,6 +65,8 @@ export interface Onset {
 export interface Timeline {
   clock: "PAL" | "NTSC";
   steps: number;
+  /** Engine chip indices for the rows that received writes. */
+  chipIds: number[];
   chips: ChipRow[];
   /** Gate-on times per global voice (0-based). */
   onsets: Onset[][];
@@ -283,5 +285,5 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
       from = to;
     }
   });
-  return { clock, steps, chips, onsets };
+  return { clock, steps, chipIds: ids, chips, onsets };
 }

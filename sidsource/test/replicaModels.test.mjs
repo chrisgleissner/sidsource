@@ -1,8 +1,10 @@
 // `sidsource replica` renders every SID of a tune with its own chip model. The scores are written for this test.
 import test from "#test/runner";
 import assert from "#test/assert";
+import { assemblyToPrgDetailed } from "6502-toolkit/assembler";
 import { parseSidSource } from "../src/sidsource.js";
 import { compileSidSourceBytes } from "../src/sidSourceOps.js";
+import { parseSidFile, writeSidFile } from "../src/sidFile.js";
 import { judgeReplica } from "../src/replica/replica.js";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
@@ -44,4 +46,61 @@ test("each SID is rendered with the model that the file names for it", async () 
     assert.ok(apart > 100, `the two models must sound different for this test to tell: ${apart}`);
     for (const heard of [original, replica]) assert.ok(distance(heard, own) < apart / 10, `${first} beside ${second}: ${distance(heard, own)} from its own models, ${distance(heard, forced)} from ${first} for both`);
   }
+});
+
+function cutoffProbe(cutoff, { sidModels, secondSidAddress, thirdSidAddress }) {
+  const sid = thirdSidAddress ?? secondSidAddress;
+  const store = (register) => `sta $${(sid + register).toString(16)}`;
+  const { prg, symbols } = assemblyToPrgDetailed(`.org $1000
+init:
+  lda #0
+  sta $d418
+  ${store(5)}
+  lda #31
+  ${store(24)}
+  lda #1
+  ${store(23)}
+  lda #${cutoff >> 3}
+  ${store(22)}
+  lda #32
+  ${store(1)}
+  lda #240
+  ${store(6)}
+  lda #33
+  ${store(4)}
+  rts
+play:
+  rts
+`, { loadAddress: 0x1000 });
+  return { bytes: writeSidFile({
+    magic: "PSID", version: thirdSidAddress ? 4 : 3, clock: "PAL", sidModels, secondSidAddress, thirdSidAddress,
+    loadAddress: 0x1000, initAddress: symbols.get("init"), playAddress: symbols.get("play"),
+    songs: 1, startSong: 1, speed: 0, name: "", author: "", released: "", payload: prg.subarray(2),
+  }) };
+}
+
+test("a version 4 third SID uses its own model slot when there is no second SID", async () => {
+  const engine = sharedEngine();
+  const renderedModels = [];
+  const audioEngine = { ...engine, render(request) {
+    renderedModels.push(parseSidFile(request.sid).sidModels);
+    return engine.render(request);
+  } };
+  const original = cutoffProbe(128, { thirdSidAddress: 0xd440, sidModels: ["8580", "unknown", "6581"] });
+  const replica = cutoffProbe(144, { thirdSidAddress: 0xd440, sidModels: ["8580", "unknown", "8580"] });
+  const { report } = await judgeReplica(original, replica, { seconds: 0.6, engine, audioEngine });
+  assert.deepEqual(renderedModels.slice(0, 2), Array(2).fill(["8580", "unknown", "6581"]));
+  assert.ok(!report.differences.some(({ class: kind }) => kind === "cutoff"));
+});
+
+test("an unspecified second SID uses the first SID's 6581 cutoff curve", async () => {
+  const engine = sharedEngine();
+  const judge = async (model) => {
+    const header = { secondSidAddress: 0xd420, sidModels: ["6581", model, "unknown"] };
+    const { report } = await judgeReplica(cutoffProbe(128, header), cutoffProbe(144, header),
+      { seconds: 0.6, engine, audioEngine: engine, registersOnly: true });
+    return report.verdict;
+  };
+  assert.equal(await judge("unknown"), "transparent");
+  assert.equal(await judge("8580"), "audible");
 });
