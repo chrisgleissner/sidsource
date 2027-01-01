@@ -2,9 +2,9 @@
 
 Date: 2027-01-01
 
-Status: Proposed
+Status: Rejected. Ties say it in 1.8, and a shorter text is shown for one song
 
-Decision record: [ADR-0025](../adr/0025-envelope-in-a-wavetable.md). The rules are in [spec 0003](0003-sidsource-1.9.md#envelope-steps-and-key-tracking).
+Decision record: [ADR-0025](../adr/0025-envelope-in-a-wavetable.md).
 
 ## Need
 
@@ -24,7 +24,7 @@ In the fourth (72 wrong calls) the envelope comes back in the next row, and the 
 
 ## What was tried
 
-`set: { adsr }` on a tie writes the same registers. Each hit then needs two entries with lengths in parts of a row. `with` and another instrument act at the attack only. 1.8 refuses `adsr` in a step. Both texts for four songs, 2,000 calls:
+**The text of 1.8.** `set: { adsr }` on a tie writes the same registers. An importer ends the note at the step that has the envelope command and writes the rest as a tie: with rows of 8 calls and a command in call 2, `{ note: C3, len: 1/16 }, { note: "~", len: 3/16, set: { adsr: [0, 4, 6, 3] } }`. The compiler of 1.8 plays 0 9 15 0 for two calls and 0 4 6 3 from call 2 on. A command that stands in the last step of a table that loops is written once. When a hard restart begins before the command, it is left out, because the restart sets the envelope. Each hit needs two entries with lengths in parts of a row. `with` and another instrument act at the attack only. 1.8 refuses `adsr` in a step. Both texts for four songs, 2,000 calls:
 
 | Song | With ties: lines, characters, longest line | With steps | Calls with other registers |
 | --- | --- | --- | --- |
@@ -36,6 +36,8 @@ In the fourth (72 wrong calls) the envelope comes back in the next row, and the 
 Only song 4 compares equal sound: 10 % of the lines and 16 % of the characters. In song 6 neither text has the right envelope in most places.
 
 ## Scenarios
+
+Of the field that was proposed. 1.9 does not have it.
 
 ```gherkin
 Scenario: a drum with a quieter body
@@ -68,9 +70,10 @@ Estimates: 45 bytes, two bytes for each wavetable step of a score that uses it, 
 
 ## Decision
 
-`adsr` as a field of the step, with the shape that it has everywhere. By the figures above the gain in lines is small, and the reason is the drum pattern that stays one entry for each hit.
+Not accepted. [ADR-0022](../adr/0022-reasons-for-an-extension.md) asks for several real songs whose text becomes clearly shorter with equal registers. One song is shown. The demand, 15 of 336 songs, is real, and ties cover it exactly.
 
-- **Ties:** exact. Drum patterns in text form are no longer possible.
+What would change this: several songs whose two texts play equal registers, and a clear gain in the median of them, with short ties as the text of 1.8 and the field played by a prototype.
+
+- **Ties:** exact. Drum patterns in text form are no longer possible in the 15 songs.
 - **Separate `sustain` and `release` fields:** a second spelling of the same registers.
 - **An envelope table of its own:** a fourth kind of table for 5 % of the songs.
-- **Pulse width in a step:** the pulse table does this.

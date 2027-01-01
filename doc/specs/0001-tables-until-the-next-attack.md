@@ -39,7 +39,7 @@ The language can express the songs today. The reason for the field is the length
 | 8 | 1,586, 120,570, 120 | 836, 66,073, 120 | 389 |
 | 9 | 2,286, 185,896, 120 | 1,187, 100,246, 120 | 410 |
 
-The median saving is 48 % of the lines and 47 % of the characters. In songs 7 to 9 the tie text is not exact, so its length is a lower limit. Of 105 measured songs, 40 pass 99.5 % only with the field.
+In the four songs with equal registers the field saves 72, 68, 36 and 23 % of the lines and 80, 66, 44 and 43 % of the characters. In the other five the two texts do not play the same, so their lengths are no proof. Of 105 measured songs, 40 pass 99.5 % only with the field.
 
 ## Scenarios
 
@@ -96,6 +96,13 @@ Scenario: the filter table stops in the restart
   When two notes follow each other
   Then the cutoff of calls 0 to 7 is 400, 408, 416, 424, 432, 440, 440, 440
   And call 8 starts again at 400
+
+Scenario: a wavetable step that is due in the first call of the restart
+  # test to be written; worked out by hand
+  Given rows of 8 calls, hard_restart 2 frames and the wavetable { wave: pulse, frames: 6 }, { wave: noise }, { wave: saw }
+  When two notes follow each other
+  Then the control register of calls 5 to 8 is $41, $80, $80, $41 with the default and with tables_end: hard_restart
+  And $41, $80, $20, $41 with tables_end: next_attack
 ```
 
 ## Text
@@ -125,7 +132,7 @@ Today the same sound needs, for each note, `C3*2/3` and `{ note: "~", len: "1/12
 
 ## Validation
 
-A word, `release`, `hard_restart` or `next_attack`, or a mapping with at least one table. Otherwise: `instruments.lead.tables_end: expected release, hard_restart, next_attack or a mapping of tables`. `filtertable` on an instrument of a voice whose SID has `filter.owner`: `the filter owner already stops its table at the release`. `pulsetable: hard_restart` with `alternate`: `an alternate table does not end`. An instrument that names a table which it does not have gets a lint finding, no error, because `extends` and `with` can add the table. There is no error for a combination with `hard_restart`, because the two fields can belong to different instruments.
+A word, `release`, `hard_restart` or `next_attack`, or a mapping with at least one table. Otherwise: `instruments.lead.tables_end: expected release, hard_restart, next_attack or a mapping of tables`. `filtertable` on an instrument of a voice whose SID has `filter.owner`: `the filter owner already stops its table at the release`. `release` or `hard_restart` for a pulse table with `reset: false` or `alternate`: `tables_end hard_restart beside a pulse table with reset: false, which goes on until the next attack`. No song of the sample has both. An instrument that names a table which it does not have gets a lint finding, no error, because `extends` and `with` can add the table. There is no error for a combination with `hard_restart`, because the two fields can belong to different instruments.
 
 ## Cost
 

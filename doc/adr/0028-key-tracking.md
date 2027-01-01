@@ -1,10 +1,10 @@
-# 0028. A pulse width or a cutoff can follow the pitch of the note
+# 0028. A pulse width or a cutoff does not follow the pitch of the note
 
 Date: 2027-01-01
 
 Topic: Language
 
-Status: Proposed
+Status: Rejected. An instrument for each pitch says it, and no original song was compared
 
 ## Context
 
@@ -12,20 +12,17 @@ Synthesizers open the filter for high notes. 60 of 117 decoded SID-Wizard songs 
 
 ## Decision
 
-- A pulse step beside `set` and a filter step beside `cutoff` take `key_track`, a mapping of notes to offsets. Between its points the offset is linear in semitones.
-- It follows the written note, also a legato note.
-- The reason is the readable text. In ten songs whose two texts sound the same, the field saves 11 % of the lines and 13 % of the characters in the median.
+- SIDSource gets no field for key tracking in 1.9. An instrument for each pitch says it.
+- In ten songs whose two texts sound the same, a field saved 11 % of the lines in the median, but with straight curves in place of those of the songs. No song was compared with its original, and [ADR-0003](0003-fidelity.md) asks for this.
 
 ## Consequences
 
-- A melody does not name an instrument at each note, and a pattern can be transposed.
-- One of the trackers examined has the field. It is a general idea of synthesizers.
-
-**Not met yet:** there is no prototype, so the gain in the product is not measured.
+- A melody with key tracking names an instrument at each note, and a transposed pattern needs its own.
+- The field can be added later without a break.
 
 ## How it is checked
 
-The scenarios of the spec, and the filter and pulse registers of the songs against their original player.
+The evidence and what is missing are in the spec.
 
 ## Links
 

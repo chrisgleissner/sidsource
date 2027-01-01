@@ -8,12 +8,12 @@ Status: Proposed
 
 ## Context
 
-The filter belongs to the SID, and trackers let a new filter table start from what is there, one call after the gate. SIDSource starts each table from fixed values in the call of the gate. 47 of 240 converted GoatTracker songs go on with the filter of the note before. In a model, the early start alone keeps 9 of 20 songs below 99.5 %. 9 songs of SID Factory II and SID-Wizard play a voice through the filter without a mode.
+The filter belongs to the SID, and trackers let a new filter table start from what is there, one call after the gate. SIDSource starts each table from fixed values in the call of the gate. 47 of 240 converted GoatTracker songs go on with the filter of the note before. In a model, the early start alone keeps 9 of 20 songs below 99.5 %.
 
 ## Decision
 
 - A filter table gets `continue`, `delay` and `wrap`, with the words and units that pulse tables and vibrato have.
-- `type` gets the value `none`.
+- A table with `delay` cannot be started by `set`.
 - During a delay the filter does what it would do without the new note.
 - Pulse and wave tables get no `delay`: a waiting first step says the same exactly.
 

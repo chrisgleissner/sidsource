@@ -84,6 +84,15 @@ Scenario: a pause in another call
   Given rows of 5 calls, row_pause { pitch: 1 } and slide { add: 10 }
   Then the distance from the note is 30 in calls 3 and 4, and 70 in calls 8 and 9
 
+Scenario: a legato note behind a slide
+  Given rows of 8 calls, row_pause { pitch: 1 }, slide { add: 10 } and C3 (2228) followed by a legato D3 (2500)
+  Then the frequency in calls 7 to 9 is 2288, 2570, 2580: the slide moves in call 8, and then the pitch changes
+
+Scenario: a scoop that does not fit
+  Given rows of 4 calls, row_pause { pitch: 0 } and a C3 of 8 calls with slide_from: D3
+  Then the pitch moves in calls 1, 2, 3, 5, 6 and 7, so portamento: 6 plays 2500, 2454, 2409, 2364, 2364, 2318, 2273, 2228
+  And portamento: 7 is refused with "bend or slide_from must reach its target during the note"
+
 Scenario: a bend in beats
   Given row_pause { pitch: 0 } and a note with bend { to: C4 }
   Then the score is refused with "bend counts beats; with tempo.row_pause write slide or portamento: { add }"

@@ -1,4 +1,4 @@
-# 0027. A vibrato can name its period, its first rise and its growth
+# 0027. A vibrato can name its period and its first rise
 
 Date: 2027-01-01
 
@@ -8,17 +8,18 @@ Status: Proposed
 
 ## Context
 
-Trackers count the calls of a vibrato. SIDSource names cycles a second and rounds to a multiple of four calls. 164 of 336 GoatTracker songs have another period, 62 songs are faster than 12 Hz, 12 SID-Wizard songs swing to one side, and in 11 the depth grows.
+Trackers count the calls of a vibrato. SIDSource names cycles a second and rounds to a multiple of four calls. 164 of 336 GoatTracker songs have another period, 62 songs are faster than 12 Hz, and 12 SID-Wizard songs swing to one side.
 
 ## Decision
 
-- `vibrato` gets `period` and `rise` in frames, and `grow` in register units a frame.
-- `period` needs `depth_reg` and excludes `rate` and `fade`. The fields of a note are merged into those of the instrument, and the result is validated.
+- `vibrato` gets `period` and `rise` in frames, wherever 1.8 takes a vibrato.
+- `period` needs `depth_reg` and excludes `rate` and `fade`. Only the vibrato of a note is merged, as in 1.8, and the result is validated.
 - `rate` keeps its rounding.
+- A depth that grows gets no field. 11 songs of one tracker have it, and `add` steps of a wavetable say it exactly.
 
 ## Consequences
 
-- Each vibrato of the four trackers can be written exactly in register units. For the growing one the traces of five songs show it for 71 of 71 notes.
+- The start and the period of the vibrato in the players of four trackers can be written exactly in register units.
 - Two ways to name the speed exist, one musical and one exact.
 
 **Not met yet:** there is no prototype, so the gain in the product is not measured.

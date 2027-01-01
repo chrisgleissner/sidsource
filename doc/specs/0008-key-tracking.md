@@ -2,9 +2,9 @@
 
 Date: 2027-01-01
 
-Status: Proposed
+Status: Rejected. An instrument for each pitch says it, and no original song was compared
 
-Decision record: [ADR-0028](../adr/0028-key-tracking.md). The rules are in [spec 0003](0003-sidsource-1.9.md#envelope-steps-and-key-tracking).
+Decision record: [ADR-0028](../adr/0028-key-tracking.md).
 
 ## Need
 
@@ -16,7 +16,7 @@ Synthesizers open the filter for high notes and close it for low ones. This is c
 
 ## What was tried
 
-1.8 can say it with an instrument for each pitch. 34 converted songs that have key tracking were written in both ways, with the same writer and a straight curve of 8 units a semitone in place of the curves of the songs. In ten songs both texts play the same registers for 1,500 calls:
+**The text of 1.8** is an instrument for each pitch that a melody uses. 34 converted songs that have key tracking were written in both ways, with the same writer and a straight curve of 8 units a semitone in place of the curves of the songs. In ten songs both texts play the same registers for 1,500 calls:
 
 | Instruments for the pitches | 1.8: lines, characters | 1.9: lines, characters |
 | --- | --- | --- |
@@ -34,6 +34,8 @@ Synthesizers open the filter for high notes and close it for low ones. This is c
 The longest line is 120 in all. The median saving is about 11 % of the lines and 13 % of the characters. In the other 24 songs the two texts differ or one did not play; a cause is legato notes, which an instrument for each pitch does not follow. A melody in 1.8 also names an instrument at each note, and a transposed pattern needs its own.
 
 ## Scenarios
+
+Of the field that was proposed. 1.9 does not have it.
 
 ```gherkin
 Scenario: a cutoff that follows the note
@@ -71,8 +73,16 @@ Estimates: 50 bytes, one or two bytes for each semitone between the first and th
 
 ## Decision
 
-Points of a curve, as samplers and FM synthesizers use them.
+Not accepted for 1.9.
 
-- **Units for each semitone (`key_track: 10`):** shorter. SID-Wizard's curve follows the frequency and not the semitone, in steps of 256 units of the pulse width, so a straight line misses it by more than the tolerance of 8 units.
+- **No original was compared.** The ten songs play equal registers in both texts, but with a straight curve in place of the curves of the songs. SID-Wizard's curve follows the frequency in steps, and it is not shown that points joined by lines give its registers.
+- **It needs more rules than it saves.** The offset has to be defined for a bend, for a `set` of the cutoff or of the width, for a table that goes on from the present filter, and for a pulse table that goes on in another instrument. Two readings of each were possible in the earlier version.
+- **One tracker** of those examined has it.
+
+What would change this: songs of SID-Wizard whose text with the field plays the pulse width and the cutoff of the original, and whose text without it does not, or is clearly longer.
+
+Forms that were considered:
+
+- **Units for each semitone (`key_track: 10`):** SID-Wizard's curve misses a straight line by more than the tolerance of 8 units.
 - **An offset proportional to the frequency:** right for that tracker before rounding, and wrong after it.
 - **A field of the instrument:** could not differ between the steps.

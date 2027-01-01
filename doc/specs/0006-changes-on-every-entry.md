@@ -1,14 +1,14 @@
-# 0006. Filter and volume can change on every entry, and every entry can start early or late
+# 0006. Filter and volume can change on every entry, and a rest can start early or late
 
 Date: 2027-01-01
 
 Status: Proposed
 
-Decision record: [ADR-0026](../adr/0026-changes-on-every-entry.md). The rules are in [spec 0003](0003-sidsource-1.9.md#set-and-late-on-every-entry).
+Decision record: [ADR-0026](../adr/0026-changes-on-every-entry.md). The rules are in [spec 0003](0003-sidsource-1.9.md#set-on-new-notes-and-rests-late-on-rests).
 
 ## Need
 
-The filter and the volume belong to the SID. A tracker can change them in any row of any voice, also beside a new note, in a rest and before the first note. SIDSource accepts the change on a tie and on a legato note only. There it also takes the filter away from the voice that drives it: `set: { cutoff: 600 }` sets the values that it does not name to cutoff 1024, resonance 8, no mode and no voice.
+The filter and the volume belong to the SID. A tracker can change them in any row of any voice, also beside a new note, in a rest and before the first note. SIDSource accepts the change on a tie and on a legato note only.
 
 A tracker also closes the gate some calls before the row of a rest. `gate_off` says this for the note before, but not when that note is in another pattern.
 
@@ -19,6 +19,8 @@ A tracker also closes the gate some calls before the row of a rest. `gate_off` s
 | Filter change on a new note | 55 of 323 decoded GoatTracker tunes |
 | Volume change on a new note | 33 of 323 |
 | Either before the first note of a voice | 36 of 323; 27 of 240 converted songs |
+| Cutoff, or resonance and routing, changed by a command of a pattern or a wavetable | 33 of 336 (model of the player, 3,000 calls) |
+| The same while the table that moves the filter belongs to another voice | 9 of the 33: on a held note in 4, a new note in 2, a rest in 3 |
 | A rest that starts before its row, in the first row of a pattern | 80 of 240 |
 
 ## What was tried
@@ -34,21 +36,22 @@ SIDSource 1.8 refuses each of these texts.
 Rows of 8 calls. Voice 2 plays a band-pass table from 400 that adds 8 in each call, with resonance 3. In call 7 the cutoff is 456.
 
 ```gherkin
-Scenario: a change of the filter that sounds
-  When voice 1 starts a note without a filter table, or a rest, with set: { filter: { cutoff: 600 } } in call 8
-  Then the cutoff from call 8 on is 608, 616, still band-pass, resonance 3 and voice 2
+Scenario: the voice whose table runs
+  When voice 2 itself has a rest or a tie with set: { cutoff: 600 } in call 8
+  Then the cutoff from call 8 on is 608, 616, still band-pass, resonance 3
 
-Scenario: only the resonance
-  When voice 1 has set: { filter: { resonance: 9 } } in call 8
-  Then the sweep goes on with 464, 472, and the resonance is 9
+Scenario: another voice takes the filter over, as in 1.8
+  When voice 1 has a note, a rest or a tie with set: { cutoff: 600 } in call 8
+  Then the cutoff is 600 and stays there, without a mode, and the table of voice 2 is not heard
 
-Scenario: the form of 1.8 keeps its meaning
-  When voice 1 has a tie with set: { cutoff: 600 } in a score with sidsource: 1.9
-  Then the cutoff is 600 and stays there, without a mode, as today
+Scenario: a complete change before the first note
+  Given a rest with set: { cutoff: 300, resonance: 5, type: lowpass, route: [2] } at the start of a song
+  Then the cutoff is 300, low-pass, resonance 5, with voice 2, until a filter table starts
 
-Scenario: no table runs
-  Given a rest with set: { filter: { cutoff: 300, route: [2] } } at the start of a song
-  Then the cutoff is 300, low-pass, resonance 8, with voice 2, until a filter table starts
+Scenario: a note with a table of its own
+  Given a note with filtertable: [{ cutoff: 400, resonance: 3 }, { add: 8, frames: 9 }] and set: { cutoff: 600, resonance: 9, route: [1, 2] }
+  Then the cutoff is 400, 408, the resonance is 3, and voices 1 and 2 are in the filter, because the first step comes after set
+  And with the steps [{ add: 10, frames: 30 }] and set: { cutoff: 500 } the cutoff is 510, 520
 
 Scenario: the volume beside a note
   When a note has set: { volume: 9 } in call 8
@@ -57,26 +60,29 @@ Scenario: the volume beside a note
 Scenario: a rest that begins early
   When a rest has late: -2 in call 8 and the next note no hard restart
   Then the gate closes in call 6
+
+Scenario: a rest that would pass the next note
+  Given a note, a rest with late: 9 in call 8, and a note in call 16
+  Then the score is refused with "late moves an entry to or past the start of the one beside it"
 ```
 
 ## Text
 
 ```yaml
 groove:
-  - { note: A3, set: { filter: { cutoff: 500, resonance: 6 }, volume: 10 } }
+  - { note: A3, set: { cutoff: 500, resonance: 6, type: lowpass, route: [1], volume: 10 } }
   - { note: "-", late: -2 }
 ```
 
 ## Default
 
-Absent: nothing changes. `set` with flat filter fields keeps its 1.8 meaning on ties and legato notes.
+Absent: nothing changes. `set` on ties and legato notes stays as it is.
 
 ## Validation
 
-- A flat filter field on a note or a rest: `write set: { filter: { ... } }`.
 - A voice field on a new note: `set.adsr belongs to the voice; on a new note write it in with`. On a rest: `set.adsr needs a sounding note`.
-- `set.filter` needs at least one of `cutoff`, `resonance`, `type`, `route`, `voice3_off`.
-- `late` that moves an entry to or before the start of the entry before it: the message of today. A negative `late` at the start of a song acts in call 0.
+- A filter value of a `set` that the first step of the note's own table replaces gets a lint finding.
+- `late` on a tie is refused, as in 1.8. A negative `late` at the start of a song acts in call 0.
 - Volume on a SID that plays CIA2 digis, and filter fields beside a `global_table`: as on a tie today.
 
 ## Cost
@@ -85,9 +91,10 @@ Estimates: no player code when the score already has a `set`; otherwise about 90
 
 ## Decision
 
-The existing field on all entries, for the values that belong to the SID, and a mapping `filter` for a change that leaves the rest alone.
+The existing field, with its existing meaning, on the entries that refuse it today, for the values that belong to the SID.
 
-- **The flat fields with the new meaning:** shorter by one word. It would change valid scores: 1 committed score and 67 of 322 converted texts have flat filter fields in `set`, and among the forms that would sound different is a complete one that names every field. It is in the list for a later major version.
-- **The flat fields on notes and rests with the old meaning:** the song needs the new one there, and one form would have two meanings.
+- **`set: { filter: {...} }` that changes the filter that sounds, whoever drives it**, as in an earlier version of this spec: a second spelling beside an old form, which [ADR-0021](../adr/0021-changes-before-version-1.md) excludes. 9 of 336 songs change the filter in a voice that does not drive it. The `set` in the voice whose table runs says the same: on a tie, on a rest, or on a new note without a table of its own. The cost is that the change stands in another voice than in the tracker, and a held note there gets a tie.
+- **The flat fields with that meaning:** it would change valid scores: 1 committed score and 67 of 322 converted texts have flat filter fields in `set`. It is in the [list for a later major version](0003-sidsource-1.9.md#breaking-changes-for-a-later-major-version).
+- **`late` on ties:** no song of the sample was found that needs it. A tie of a shorter length says it.
 - **Voice fields on a new note too:** `with` says this.
 - **A voice for the filter and the volume:** a second way beside `set` and the filter table.

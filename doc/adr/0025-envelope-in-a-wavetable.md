@@ -1,10 +1,10 @@
-# 0025. A wavetable step can set the envelope
+# 0025. A wavetable step cannot set the envelope
 
 Date: 2027-01-01
 
 Topic: Language
 
-Status: Proposed
+Status: Rejected. Ties say it, and a shorter text is shown for one song
 
 ## Context
 
@@ -12,20 +12,17 @@ Trackers give a drum another envelope from the wavetable, for example after a bu
 
 ## Decision
 
-- A wavetable step takes `adsr`, in the shape that it has everywhere.
-- It is written when the step starts, and not during a hard restart.
-- The reason is the readable text: a drum stays one entry. In the one song whose two texts sound the same, the field saves 10 % of the lines and 16 % of the characters.
+- A wavetable step gets no `adsr`. The change of the envelope is written with `set: { adsr }` on a tie, which plays the same registers.
+- The reasons of [ADR-0022](0022-reasons-for-an-extension.md) are not met: in the one song whose two texts sound the same the field saves 10 % of the lines, and three other pairs do not sound the same.
 
 ## Consequences
 
-- The importer can write each envelope command of a wavetable that starts at a step.
-- An envelope that a later row takes back needs a second command, which the text already has.
-
-**Not met yet:** there is no prototype, so the gain in the product is not measured.
+- In the 15 songs a drum hit with such a command needs two entries.
+- The field can be added later without a break, when several songs show a clear gain with equal registers.
 
 ## How it is checked
 
-The scenarios of the spec, the compiled bytes of all committed scores, and the envelope registers of the 15 songs with and without the field.
+The compiler of 1.8 plays the scenario with ties in [spec 0003](../specs/0003-sidsource-1.9.md#scenarios).
 
 ## Links
 
