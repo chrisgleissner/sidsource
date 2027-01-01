@@ -2,6 +2,12 @@
 
 All notable changes to `sidsource` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
+## Unreleased
+
+### Fixed
+
+- A pulse table with `reset: false` goes on through a hard restart that the player writes: one given with `hard_restart`, and the default restart at a `speed` above 1. The table stopped there and did not start again at the next attack. Registers change only in scores with such a table and one of these restarts, whatever version their first line names; the pulse width differs from the first such restart on. Their player keeps its size. The table that now runs costs the cycles of a running table: in the two game builds that the tests measure, 7 and 25 more cycles per call on average, and 104 more in the worst call of one.
+
 ## 0.19.0 - 2027-01-01
 
 The language stays at version 1.8. This release reads more packed tunes, and corrects the player, the imports and exports, and the checks of a conversion.
