@@ -216,8 +216,7 @@ function modelsOf(file: SidFile): SidModel[] {
  * What the engine gets to play `bytes` on chips of `models`: a header that names the model of each SID, because the engine
  * can force only one model on all of them. A version 1 file has one SID and no place for its model, so that one is forced.
  */
-function onModels(bytes: Uint8Array, models: SidModel[]): { sid: Uint8Array; model?: SidModel } {
-  const file = parseSidFile(bytes);
+function onModels(bytes: Uint8Array, file: SidFile, models: SidModel[]): { sid: Uint8Array; model?: SidModel } {
   if (file.version === 1) return { sid: bytes, model: models[0]! };
   const sid = new Uint8Array(bytes);
   const header = new DataView(sid.buffer);
@@ -240,8 +239,16 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const perceivedDifference = (...args: Parameters<typeof perceivedDifferenceSteps>) => runSteps(perceivedDifferenceSteps(...args), signal);
   let { seconds } = options;
   const originalFile = parseSidFile(original.bytes);
+  const replicaFile = parseSidFile(replica.bytes);
   const clock: SidClock = originalFile.clock === "NTSC" ? "NTSC" : "PAL";
   const chipModels = modelsOf(originalFile);
+  // Trace IDs index each file's compact address list. Match models by address, with the old order as a fallback.
+  const replicaToOriginal = replicaFile.sidAddresses.map((address, chip) => {
+    const match = originalFile.sidAddresses.indexOf(address);
+    return match === -1 ? chip : match;
+  });
+  const modelForOriginalChip = (chip: number) => chipModels[chip] ?? chipModels[0]!;
+  const replicaModels = replicaToOriginal.map(modelForOriginalChip);
   // The replica is traced a little longer, because it may start later.
   const margin = 1.5;
   const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
@@ -257,10 +264,13 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   // Only the later one is moved, so that nothing is cut off at the start.
   const a = await timeline(shift(ta, Math.max(0, -lag)), seconds);
   const b = await timeline(shift(tb, Math.max(0, lag)), seconds);
-  const differences = [...await runSteps(compareTimelineSteps(a, b, a.chipIds.map((id) => chipModels[id] ?? chipModels[0]!)), signal),
+  // Timeline rows pair in trace order, but the cutoff curve comes from the original row's chip ID.
+  const differences = [...await runSteps(compareTimelineSteps(a, b, a.chipIds.map(modelForOriginalChip)), signal),
     ...await runSteps(compareFlutterSteps(shift(ta, Math.max(0, -lag)), shift(tb, Math.max(0, lag)), a, b), signal)];
 
-  const sound = (input: ReplicaInput) => ({ ...request(input), ...onModels(input.bytes, chipModels), sampleRate: HEARING_RATE });
+  const sound = (input: ReplicaInput) => ({ ...request(input),
+    ...(input === original ? onModels(input.bytes, originalFile, chipModels) : onModels(input.bytes, replicaFile, replicaModels)),
+    sampleRate: HEARING_RATE });
   const audio = (input: ReplicaInput) => options.audioEngine.render(sound(input));
   const none = new Float32Array(0) as unknown as Awaited<ReturnType<typeof audio>>["samples"];
   const pcmA = options.registersOnly ? none : (await audio(original)).samples, pcmB = options.registersOnly ? none : (await audio(replica)).samples;
@@ -349,7 +359,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const matched = a.onsets.reduce((n, voice, v) => n + voice.length - differences.filter((d) => d.class === "missing_note" && d.voice === v + 1).length, 0);
   // The differences are judged on a grid with tolerances and hold no sample values, so their absence does not show that
   // nothing differs.
-  const same = differences.length === 0 && sameWrites(ta, tb, options.seconds) && sameHardware(original.bytes, replica.bytes);
+  const same = differences.length === 0 && sameWrites(ta, tb, options.seconds) && sameHardware(originalFile, replicaFile, replicaToOriginal);
   const side = (input: ReplicaInput) => ({ bytes: input.bytes, ...(input.song === undefined ? {} : { song: input.song }) });
   const fm = await compareFm(side(original), side(replica), { engine: options.engine, seconds: options.seconds, clock, ...(signal ? { signal } : {}) });
   const report: ReplicaReport = {
@@ -392,12 +402,11 @@ function sameWrites(a: TraceResult, b: TraceResult, seconds: number): boolean {
 }
 
 /** False when both files name a clock or the model of a SID and the names differ. */
-function sameHardware(a: Uint8Array, b: Uint8Array): boolean {
-  const [x, y] = [parseSidFile(a), parseSidFile(b)];
+function sameHardware(x: SidFile, y: SidFile, replicaToOriginal: number[]): boolean {
   const agree = (m: string | undefined, n: string | undefined, names: string[]) => !names.includes(m!) || !names.includes(n!) || m === n;
-  const slotsY = modelSlots(y);
+  const slotsX = modelSlots(x), slotsY = modelSlots(y);
   return agree(x.clock, y.clock, ["PAL", "NTSC"])
-    && modelSlots(x).every((slot, chip) => agree(x.sidModels[slot], y.sidModels[slotsY[chip]!], ["6581", "8580"]));
+    && replicaToOriginal.every((originalChip, chip) => agree(x.sidModels[slotsX[originalChip]!], y.sidModels[slotsY[chip]!], ["6581", "8580"]));
 }
 
 function worstMoments(perceived: Float32Array, differences: Difference[], hop: number): ReplicaReport["worst"] {

@@ -6,8 +6,8 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
-- `replica` says `identical` only when both programs write the same values to the SID registers at the same cycles and neither file names another clock or SID model. It compared the registers on a time grid without the values of samples, so that for example a sample cut from 115 to 100 ms was `identical`. That pair is now `transparent`.
-- `replica` renders each SID with the original's model where the file format supports it. A version 5 replica uses the original's first SID model for all chips. A further SID with an unspecified model inherits the first SID's model when comparing filter cutoffs, which can change the verdict.
+- `replica` says `identical` only when both programs write the same values to the SID registers at the same cycles and the two headers agree wherever both specify a clock or a model for a matched SID. It compared the registers on a time grid without the values of samples, so that for example a sample cut from 115 to 100 ms was `identical`. That pair is now `transparent`.
+- `replica` renders each SID with the original's model where the file format supports it. It matches SIDs by address where possible and falls back to chip order. A version 5 replica uses the original's first SID model for all chips. A further SID with an unspecified model inherits the first SID's model when comparing filter cutoffs, which can change the verdict.
 
 ## 0.19.0 - 2027-01-01
 

@@ -93,6 +93,19 @@ test("a version 4 third SID uses its own model slot when there is no second SID"
   assert.ok(!report.differences.some(({ class: kind }) => kind === "cutoff"));
 });
 
+test("a shared third SID keeps its model when the replica omits an unused second SID", async () => {
+  const engine = sharedEngine();
+  const renderedModels = [];
+  const audioEngine = { ...engine, render(request) {
+    renderedModels.push(parseSidFile(request.sid).sidModels);
+    return engine.render(request);
+  } };
+  const original = cutoffProbe(128, { secondSidAddress: 0xd420, thirdSidAddress: 0xd440, sidModels: ["8580", "8580", "6581"] });
+  const replica = cutoffProbe(128, { thirdSidAddress: 0xd440, sidModels: ["8580", "unknown", "6581"] });
+  const { report } = await judgeReplica(original, replica, { seconds: 0.6, engine, audioEngine });
+  assert.deepEqual({ model: renderedModels[1][2], verdict: report.verdict }, { model: "6581", verdict: "transparent" });
+});
+
 test("an unspecified second SID uses the first SID's 6581 cutoff curve", async () => {
   const engine = sharedEngine();
   const judge = async (model) => {
