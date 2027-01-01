@@ -5,6 +5,7 @@
 // and the way back. `packSections` repeats the data transformations of the packer (greloc.c of GoatTracker 2.77), so that a
 // decoded song can be compared byte for byte with the image it came from.
 
+import { hex } from "./run.js";
 import { GT, parseGoatTracker, writeGoatTracker, type GtInstrument } from "../goattracker.js";
 import type { PlayerMatch } from "./playerTemplate.js";
 import { PackedError } from "./types.js";
@@ -84,7 +85,6 @@ export function frequencyTable(tuning: Tuning, first: number, memory: Uint8Array
 const COLUMNS = ["mt_insad", "mt_inssr", "mt_inswaveptr", "mt_inspulseptr", "mt_insfiltptr", "mt_insvibparam", "mt_insvibdelay", "mt_insgatetimer", "mt_insfirstwave"] as const;
 type Column = (typeof COLUMNS)[number];
 
-const hex = (value: number, digits = 4): string => `$${value.toString(16).toUpperCase().padStart(digits, "0")}`;
 
 function require(match: PlayerMatch, name: string): number {
   const value = match.symbols.get(name);

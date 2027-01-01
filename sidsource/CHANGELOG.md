@@ -10,6 +10,8 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
 - SID files that use the FM chip of an SFX Sound Expander or FM-YAM: `analyze` lists the FM notes and instruments, and `render` and `play` take `--fm-chip YM3812|YM3526` (default YM3812).
+- `convert --method decode` and `import` also read a `.sid` or `.prg` that SID-Maker saved (SID-Wizard 1.6 to 1.9, one to three SIDs), check the decoded module against the data of the image, and write every output from the score it imports as.
+- `convert --method decode` and `import` also read a `.sid` or `.prg` that SID Factory II packed (drivers 11 to 16, the builds listed in `data/sidfactory2-drivers.json`), check it by packing the decoded song again, and write every output from the score it imports as.
 
 ### Fixed
 

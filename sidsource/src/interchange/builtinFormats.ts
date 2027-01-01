@@ -259,9 +259,9 @@ function packedPrgMagic(bytes: Uint8Array): number {
 export const PRG: FormatDefinition = {
   id: "prg", name: "C64 program (PRG)", extensions: [".prg"],
   magic: packedPrgMagic,
-  detection: "extension only (a PRG has no header), or the player of a tune that GoatTracker 2 packed",
+  detection: "extension only (a PRG has no header), or the player of a tune that GoatTracker 2, SID-Wizard or SID Factory II packed",
   caps: { kind: "program", tempo: "exact", instruments: "native", expression: "exact", loop: true, metadata: false },
-  lossSummary: "write only: the compiled player and score; the title and author are not stored; only a tune that GoatTracker 2 packed can be read",
+  lossSummary: "write only: the compiled player and score; the title and author are not stored; only a tune that GoatTracker 2, SID-Wizard or SID Factory II packed can be read",
   write: ({ doc, song }) => {
     const { bytes, summary } = compileSidSourceBytes(doc, { format: "prg", song });
     return { bytes, losses: lossesFromText("write", summary.warnings), report: summary };
@@ -294,7 +294,7 @@ export function reconstructLosses(report: ReconstructReport, what: string, fm?: 
 /** What `info` says about a tune that an editor packed. */
 function packedFacts(packed: PackedAttempt): Record<string, unknown> {
   if (packed.ok) return { packed: { ...packed.song.facts, decodes: true } };
-  return packed.recognised ? { packed: { player: "GoatTracker 2", decodes: false, reason: packed.reason } } : {};
+  return packed.recognised ? { packed: { player: packed.player, decodes: false, reason: packed.reason } } : {};
 }
 
 export const SID: FormatDefinition = {

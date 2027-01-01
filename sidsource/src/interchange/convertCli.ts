@@ -55,7 +55,7 @@ Options:
   --model 6581|8580    SID model of a WAV render (default 6581).
   --method auto|decode|trace
                        How a .sid or .prg input is read. auto (default) and trace: recover a .sid by tracing it.
-                       decode: read the song data of a tune packed by GoatTracker 2: a shorter score with its
+                       decode: read the song data of a tune packed by GoatTracker 2, SID-Wizard or SID Factory II: a shorter score with its
                        patterns and instruments, usually a weaker sound match. A .prg needs decode.
   --driver <file>      Driver for a CheeseCutter or SID Factory II output: an existing song of that format or a driver binary.
   --keep-score <file>  Also write the intermediate SIDSource score.

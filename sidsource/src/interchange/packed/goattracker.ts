@@ -6,10 +6,11 @@
 
 import { readFileSync } from "node:fs";
 import { decodeSections, FREQUENCIES, frequencyTable, packOptions, readSections, type DecodedData, type Sections, type SongTexts } from "./goattrackerData.js";
-import { captureExecution, FRAME_CYCLES } from "../../verify/native/execution.js";
+import { FRAME_CYCLES } from "../../verify/native/execution.js";
 import type { Execution } from "../../verify/native/types.js";
 import { gtText } from "../goattracker.js";
 import { rebuildDifference } from "./goattrackerVerify.js";
+import { hex, memoryOf, runner, sameWrites } from "./run.js";
 import { matchPlayer, parsePlayerTemplate, type PlayerMatch, type PlayerTemplate } from "./playerTemplate.js";
 import { PackedError, type WorkBudget, type DecodeOptions, type PackedFormat, type PackedImage, type PackedNote, type PackedSong } from "./types.js";
 
@@ -28,15 +29,6 @@ export interface GoatTrackerMatch {
   /** One reading of the player for every source that matches at this address. */
   readings: Array<{ releases: string; alternative: boolean; template: PlayerTemplate }>;
   start: number;
-}
-
-const hex = (value: number, digits = 4): string => `$${value.toString(16).toUpperCase().padStart(digits, "0")}`;
-
-function memoryOf(image: PackedImage): { memory: Uint8Array; end: number } {
-  const memory = new Uint8Array(0x10000);
-  const end = Math.min(0x10000, image.load + image.data.length);
-  memory.set(image.data.subarray(0, end - image.load), image.load);
-  return { memory, end };
 }
 
 /** Places that are tried against the player sources: a file holds a few, and the bound keeps a crafted one fast. */
@@ -98,22 +90,6 @@ interface Entry {
   mixedTiming?: boolean;
 }
 
-/** Init routines of packed tunes copy or relocate at most 64 KiB. */
-const INIT_CYCLES = 2_000_000;
-
-function runner(image: PackedImage, data: Uint8Array, budget: WorkBudget) {
-  const clock = image.sid?.clock === "NTSC" ? "NTSC" : "PAL";
-  return (initAddress: number, playAddress: number, song: number, maxCalls: number): Execution => {
-    budget.check();
-    const result = captureExecution({
-      memory: [{ address: image.load, data }], initAddress, playAddress, a: song, x: 0, y: 0, clock,
-      cyclesPerCall: FRAME_CYCLES[clock], sidAddresses: [0xd400], bankRegister: 0x35,
-    }, { maxCalls, initBudget: INIT_CYCLES, spend: budget.cycles });
-    budget.check();
-    return result;
-  };
-}
-
 /**
  * A packed tune is entered at the player: `jmp init`, `jmp play`. Other entry points are run next to the player's own, and
  * accepted when both write the same values to the SID in every call. The speed flags of the header say whether the player
@@ -152,11 +128,6 @@ function entryPoints(image: PackedImage, memory: Uint8Array, match: PlayerMatch,
     else return { ...entry, unverified: "the PSID header calls the player 60 times a second from the CIA timer, not once per PAL frame, which no GoatTracker speed multiplier gives" };
   }
   return entry;
-}
-
-function sameWrites(a: Execution, b: Execution): boolean {
-  if (a.calls !== b.calls || a.value.length !== b.value.length) return false;
-  return a.value.every((value, i) => value === b.value[i] && a.register[i] === b.register[i]) && a.first.every((from, i) => from === b.first[i]);
 }
 
 interface Reading { match: PlayerMatch; sections: Sections; data: DecodedData; entry: Entry; multiplier: number; releases: string; alternative: boolean }
@@ -328,4 +299,4 @@ function describe(image: PackedImage, memory: Uint8Array, end: number, reading: 
   };
 }
 
-export const GOATTRACKER_PACKED: PackedFormat<GoatTrackerMatch> = { id: "goattracker", name: "GoatTracker 2 packed tune", target: "goattracker", recognise, decode };
+export const GOATTRACKER_PACKED: PackedFormat<GoatTrackerMatch> = { id: "goattracker", name: "GoatTracker 2", target: "goattracker", recognise, decode };
