@@ -109,6 +109,18 @@ describe("lift: notes and wave tables", () => {
   });
 });
 
+describe("lift: pitch after a wave table command", () => {
+  it("counts a step beside the note from the note, whatever an earlier table left sounding", () => {
+    // The first command leaves the octave above; the second one leaves the note. A glide to the octave above starts there.
+    const table = (position) => ({ kind: "table", table: "wave", ref: { table: 0, position } });
+    const glideUp = { kind: "portamento", rate: { unit: "register", value: 160 }, lasts: "row" };
+    const rows = [on(36, 1), held(table(2)), held(table(4)), { ...on(48, 1, glideUp), note: { kind: "on", pitch: 48, restart: false } }, held(glideUp)];
+    const song = played({ rows: [rows], tables: { wave: [wave(0x41), { kind: "end" }, wave(0x41, { rel: 12 }), { kind: "end" }, wave(0x41, { rel: 0 }), { kind: "end" }] } }, GOATTRACKER_RULES);
+    const freq = song.column("freq", 0, 40);
+    assert.equal(new Set(freq.slice(16, 40)).size > 4, true, freq.join(" "));
+  });
+});
+
 describe("lift: tempo", () => {
   const calls = (song) => song.calls.map((c, n) => [c.control, n]).filter(([c], n, list) => c === 9 && list[n - 1]?.[0] !== 9).map(([, n]) => n);
   it("says two row lengths that alternate as a frame grid", () => {

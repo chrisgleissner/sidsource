@@ -707,8 +707,9 @@ class Lift {
   }
 
   /** The note that the wave table of an instrument leaves in the frequency register. */
-  lastPitch(i: TrackerInstrument, over: Override, note: number): number {
-    let at = this.follow("wave", over.wave === undefined ? i.tables.wave?.position ?? null : over.wave), out = note;
+  lastPitch(i: TrackerInstrument, over: Override, note: number, before = note): number {
+    // A step beside the note counts from the note, not from the pitch that sounds before the table.
+    let at = this.follow("wave", over.wave === undefined ? i.tables.wave?.position ?? null : over.wave), out = before;
     for (let n = 0; at !== null && n < 256; n++, at = this.follow("wave", at + 1)) {
       const e = this.entries.wave[at]!;
       if (e.kind === "wave" && typeof e.pitch === "object") out = "rel" in e.pitch ? note + e.pitch.rel : "abs" in e.pitch ? e.pitch.abs : out;
@@ -1503,13 +1504,13 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
             if (c.table === "filter") break;
             if (c.table !== "wave" && c.table !== "pulse") { l.lost(place, `${c.table} table command`); break; }
             // The vibrato of the instrument goes on where the table leaves the pitch alone.
-            const own = c.table === "wave" && !resting && i ? l.ownMove(i, l.lastPitch(i, { wave: waveAt(c) }, s.last ?? sounds())) : undefined, swing = own?.kind === "vibrato" ? { fx: own, phase: { ...phaseBefore }, done: false } : undefined;
+            const own = c.table === "wave" && !resting && i ? l.ownMove(i, l.lastPitch(i, { wave: waveAt(c) }, sounds(), s.last ?? sounds())) : undefined, swing = own?.kind === "vibrato" ? { fx: own, phase: { ...phaseBefore }, done: false } : undefined;
             set[`${c.table}table` as "wavetable"] = { use: l.rowTable(c.table, waveAt(c), s.control, highest(sounds(), index), row, row - (i?.gateLead ?? 0) + 1, place, s.last, swing)!, step: 0 };
             if (c.table === "wave") {
               const over: Override = { wave: waveAt(c) }, end = l.settles(i!, over).wave;
               s.settle.wave = now - s.attack + end - 1;
               s.control = l.lastControl(i!, over, s.control);
-              s.last = l.lastPitch(i!, over, s.last ?? sounds());
+              s.last = l.lastPitch(i!, over, sounds(), s.last ?? sounds());
               s.fixed = s.last !== sounds();
               const pitchEnd = l.pitchEnd(i!, over);
               s.pitched = pitchEnd.calls === Infinity;
