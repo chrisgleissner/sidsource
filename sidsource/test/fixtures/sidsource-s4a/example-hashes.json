@@ -55,13 +55,13 @@
     "sid": "038f7893619b4b9c828aab877590af115d0a0baa4e4ab5fe60ec388fa016d8e7"
   },
   "ultisid_orchestra": {
-    "prg": "a13ef8a48611d6f01a3706e2d8fb760ba6d655379812e62141efdf181b845dac",
-    "prgNoLoop": "a13ef8a48611d6f01a3706e2d8fb760ba6d655379812e62141efdf181b845dac",
-    "sid": "07c3bf6e0d3f5f7cb97585c5f2682d6c4f88ae8def1f67d1283e027bf20ee1b6"
+    "prg": "83e3806ef086101720946a9a052def0bcef93ec3ef978af72d6200176bac491e",
+    "prgNoLoop": "83e3806ef086101720946a9a052def0bcef93ec3ef978af72d6200176bac491e",
+    "sid": "921d3853f872ee21592e69465a0bef0a2079783b665d2cc69404e6918b126655"
   },
   "wall_of_sid": {
-    "prg": "ab5d495f32e0e69d5106e45284a10eea5edf0be6348e8e4d3201e9853b666dc4",
-    "prgNoLoop": "ab5d495f32e0e69d5106e45284a10eea5edf0be6348e8e4d3201e9853b666dc4",
+    "prg": "af079fa9865fe6a024464f0aee59fb910030806cb92eb9b03359c8c4837c2d08",
+    "prgNoLoop": "af079fa9865fe6a024464f0aee59fb910030806cb92eb9b03359c8c4837c2d08",
     "sid": "error: Invalid SIDSOURCE at $.sids: SID file version 5 has no address layout for $D400, $D480, $D500, $D580, $D420, $D4A0, $D520, $D5A0, $D440, and this output cannot move the SIDs"
   }
 }

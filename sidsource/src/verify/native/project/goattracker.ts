@@ -6,7 +6,8 @@
  * list semantics of `src/gplay.c`, and the settings block that GTUltra appends. This is not the SIDSource parser.
  */
 
-import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
+import { elementNumber, INTRO_ROWS, PROBE_AD, PROBE_ROWS, PROBE_SR } from "./harness.js";
+import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, notesBeforeInstrument, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
 
 const TABLES = ["wave table", "pulse table", "filter table", "speed table"] as const;
 const REPEAT = 0xd0, TRANSDOWN = 0xe0, TRANSUP = 0xf0, FIRSTNOTE = 0x60, LASTNOTE = 0xbc;
@@ -39,12 +40,14 @@ export function readGoatTrackerProject(bytes: Uint8Array): Project {
     return songs > 0;
   };
   const channels = current && stereo() ? 6 : 3;
+  const listsAt = map.pos;
   const lists: Uint8Array[] = [];
   for (let i = 0; i < songs * channels; i++) {
     const length = map.u8();
     lists.push(map.take(length + 1));
   }
 
+  const instrumentsAt = map.pos;
   // Instruments and tables. References into tables are resolved after the tables are split into programs.
   type Instrument = { fields: number[]; name: Uint8Array; wave?: number[] };
   const instruments: Instrument[] = [];
@@ -108,6 +111,8 @@ export function readGoatTrackerProject(bytes: Uint8Array): Project {
   const neutralInstruments: Neutral["instruments"] = [];
   for (const [i, instrument] of instruments.entries()) {
     const { fields, name, wave } = instrument;
+    // An envelope of instrument 63 other than 0 sets the start tempo (`initsong`).
+    const numbered = i === 62 && fields[0] !== 0;
     if (old && fields.every((v) => v === 0) && wave!.length === 0 && name.every((v) => v === 0)) {
       continue;
     }
@@ -116,12 +121,16 @@ export function readGoatTrackerProject(bytes: Uint8Array): Project {
       ? [...fields, wave]
       : [fields[0], fields[1], pointer(refs, 0, fields[2]!), pointer(refs, 1, fields[3]!), pointer(refs, 2, fields[4]!),
         ...(second ? [fields[5], fields[6]] : [pointer(refs, 3, fields[5]!), fields[6]]), fields[7], fields[8]];
-    // Every channel starts with instrument 1.
-    project.add(`instrument ${i + 1}`, "instrument", [...value, text(name)], { refs: refs.refs, raw: hex(name), root: i === 0 });
+    project.add(`instrument ${i + 1}`, "instrument", [...value, text(name)], { refs: refs.refs, raw: hex(name), root: numbered, numbered });
     neutralInstruments.push({ id: `instrument ${i + 1}`, name: text(name) });
   }
 
+  const patternsAt = map.pos;
   const patternCount = map.u8();
+  const firstColumn = new Map<string, "note" | "instrument">();
+  const column = (pattern: string, instrument: number, note: boolean): void => {
+    if (!firstColumn.has(pattern) && (instrument || note)) firstColumn.set(pattern, instrument ? "instrument" : "note");
+  };
   for (let p = 0; p < patternCount; p++) {
     const length = map.u8();
     const width = old ? 3 : 4;
@@ -144,17 +153,20 @@ export function readGoatTrackerProject(bytes: Uint8Array): Project {
       if (old) {
         const instrument = data[at + 1]! >> 3;
         if (note < 0x5e) pitches.push(note);
+        column(`pattern ${p}`, instrument, note < 0x5e);
         rows.push([note, instrument && project.has(`instrument ${instrument}`) ? refs.ref(`instrument ${instrument}`) : instrument, data[at + 1]! & 7, data[at + 2]!]);
         continue;
       }
       const instrument = data[at + 1]!, cmd = data[at + 2]!;
       if (note >= FIRSTNOTE && note <= LASTNOTE) pitches.push(note - FIRSTNOTE);
+      column(`pattern ${p}`, instrument, note >= FIRSTNOTE && note <= LASTNOTE);
       rows.push([note, instrument && project.has(`instrument ${instrument}`) ? refs.ref(`instrument ${instrument}`) : instrument, cmd, parameter(refs, cmd, data[at + 3]!)]);
     }
     if (old && size % width) rows.push([...data.subarray(count * width)]);
     project.add(`pattern ${p}`, "pattern", rows, { refs: refs.refs, pitches });
   }
 
+  const patternsEnd = map.pos;
   if (old) {
     const filters = map.take(256);
     project.add("filter table", "table", [...filters], { root: true });
@@ -201,7 +213,63 @@ export function readGoatTrackerProject(bytes: Uint8Array): Project {
     return project.channel(subtune + 1, voice + 1, id, order, loop);
   });
 
+  // Every channel starts with instrument 1.
+  if (notesBeforeInstrument(neutralChannels.map((c) => c.order.map((e) => e.pattern)), firstColumn)) project.number("instrument 1");
+
+  // A probe copy (V15) holds one subtune, the song's instruments, tables and patterns, and the patterns that play it.
+  const probe = (id: string): Uint8Array | undefined => {
+    // The copy adds three patterns, and from $D0 an order list value is a command.
+    if (!current || patternCount + 3 > REPEAT) return undefined;
+    const [kind, number] = elementNumber(id);
+    const count = instruments.length;
+    const extra: number[] = [];
+    const tables = [0, 1, 2, 3].map((t) => ({ left: [...left[t]!], right: [...right[t]!] }));
+    /** Appends a program and returns its 1-based pointer. */
+    const program = (t: number, rows: [number, number][]): number => {
+      const first = tables[t]!.left.length + 1;
+      for (const [l, r] of rows) { tables[t]!.left.push(l); tables[t]!.right.push(r); }
+      return first;
+    };
+    let played = 0, command = [0, 0] as number[], pattern: number | undefined;
+    if (kind === "pattern") pattern = number;
+    else if (kind === "instrument") played = number;
+    else {
+      // Instrument 63 sets the start tempo, so a song with 62 instruments has no free place.
+      if (count >= 62) return undefined;
+      const t = TABLES.indexOf(kind as (typeof TABLES)[number]);
+      if (t < 0) return undefined;
+      const wave = t === 0 ? number + 1 : program(0, [[t === 1 ? 0x41 : 0x21, 0], [0xff, 0]]);
+      const pulse = t === 1 ? number + 1 : program(1, [[0x88, 0], [0xff, 0]]);
+      const filter = t === 2 ? number + 1 : 0;
+      extra.push(PROBE_AD, PROBE_SR, wave, pulse, filter, 0, 0, 2, 9, ...new Array<number>(16).fill(0));
+      played = count + 1;
+      // A speed table row is read by the portamento and vibrato commands.
+      if (t === 3) command = [number + 1, number + 1];
+    }
+    if (tables.some((t) => t.left.length > 255)) return undefined;
+    const rows = PROBE_ROWS.map((row, i) => {
+      const note = row === undefined ? 0xbd : row === "off" ? 0xbe : FIRSTNOTE + row;
+      const [speed] = command;
+      // Portamento up and then vibrato while the long middle note is held.
+      const effect = !speed || i <= 16 || i >= 38 ? [0, 0] : i < 27 ? [1, speed] : [4, speed];
+      return [note, typeof row === "number" ? played : 0, ...effect];
+    });
+    const intro = INTRO_ROWS.map((row) => [row === undefined ? 0xbd : FIRSTNOTE + (row as number), row === undefined ? 0 : 1, 0, 0]);
+    const block = (notes: number[][]) => [notes.length + 1, ...notes.flat(), 0xff, 0, 0, 0];
+    const silent = patternCount + 1;
+    const first = pattern === undefined ? [patternCount] : [patternCount + 2, pattern];
+    const voices = Array.from({ length: channels }, (_, v) => (v === 0 ? first : [silent]));
+    return Uint8Array.from([
+      ...bytes.subarray(0, listsAt - 1), 1,
+      ...voices.flatMap((list) => [list.length + 1, ...list, 0xff, 0]),
+      count + (extra.length ? 1 : 0), ...bytes.subarray(instrumentsAt + 1, instrumentsAt + 1 + count * 25), ...extra,
+      ...tables.flatMap((t) => [t.left.length, ...t.left, ...t.right]),
+      patternCount + 3, ...bytes.subarray(patternsAt + 1, patternsEnd), ...block(rows), ...block([[0xbd, 0, 0, 0]]), ...block(intro),
+      ...bytes.subarray(patternsEnd),
+    ]);
+  };
+
   return project.finish("goattracker", {
     title, author, copyright, subtunes: songs, sids, instruments: neutralInstruments, patterns: patternCount, channels: neutralChannels,
-  }, map);
+  }, map, probe);
 }

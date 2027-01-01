@@ -212,6 +212,8 @@ export function createLibsidplayfpEngine({
         ...(req.model ? { sidModel: req.model === "6581" ? "MOS6581" : "MOS8580", forceSidModel: true } : {}),
         c64Model: clock,
         forceC64Model: true,
+        ...(req.oplModel ? { oplModel: req.oplModel } : {}),
+        ...(req.forceOpl === undefined ? {} : { forceOpl: req.forceOpl }),
         powerOnDelay: req.powerOnDelay ?? DEFAULT_POWER_ON_DELAY,
       });
       // Trace is enabled before loadSidBuffer so init writes are captured when the binding records them.

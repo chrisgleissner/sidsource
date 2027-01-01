@@ -10,6 +10,9 @@ import { compileSidSourceToPrg } from "../src/sidSourceCompiler.js";
 import { buildWaveDictionary, WAVE_DICTIONARY_PAGE } from "../src/sidsource18/waveDictionary.js";
 import { compileSidSourceBytes } from "../src/sidSourceOps.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
+import { compileSidSource } from "../src/sidSourceGame.js";
+import { runPrg } from "./helpers/sidSourceEmulator.mjs";
+import { gameMachine, sidTrace } from "./helpers/sidSourceGameHarness.mjs";
 
 const FRAME = 19656;
 
@@ -160,4 +163,22 @@ test("an audible recovery writes steadily although a voice starts late, unless t
   assert.equal(silent.idleWrites, "control");
   assert.equal(modulating.document.player.steady_writes, undefined);
   assert.equal(modulating.document.player.idle_writes, "control");
+});
+
+test("a game build writes the registers in the order of steady_writes and gate_first, as the PRG does", () => {
+  const gap = { frames: 0, regate: 900 };
+  for (const [player, hard_restart] of [[{ steady_writes: true }, undefined], [{ steady_writes: true, gate_first: "release" }, gap], [{ soft_start: false, gate_first: true }, undefined]]) {
+    const doc = parseSidSource(JSON.stringify({ sidsource: "1.8", title: "Order", tempo: 125, player,
+      instruments: { a: { waveform: "pulse", adsr: [0, 5, 10, 2], ...(hard_restart ? { hard_restart } : {}) } },
+      voices: [{ id: 1, instrument: "a", patterns: { p: { length: 1, groove: "C4 D4 E4 F4" } } }],
+      timeline: [{ bars: 1, layers: { v1: "p" } }] }));
+    const build = compileSidSource(doc, { target: "game", origin: 0x3001, dataOrigin: 0x9001, zeroPage: 0x40, measure: false });
+    const prg = compileSidSourceToPrg(doc), calls = 2 * prg.totalFrames;
+    const expected = runPrg(prg, calls).calls.map((call) => call.writes.map((write) => [write.addr, write.value]));
+    const machine = gameMachine(build, { garbage: true });
+    machine.init(0, 0);
+    for (let i = 0; i < calls; i++) machine.play();
+    const actual = sidTrace(machine);
+    for (let i = 0; i < calls; i++) assert.deepEqual(actual[i + 2] ?? [], expected[i], `${JSON.stringify(player)} call ${i}`);
+  }
 });

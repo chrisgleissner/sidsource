@@ -100,7 +100,15 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 3,
+    "where": "sweep_lead, filter_bass, tri_pad",
+    "message": "The instrument settings adsr, filtertable, filtertable.add, filtertable.frames, filtertable.loop, filtertable.resonance, filtertable.type, filtertable.value, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.resonance, pulsetable.type, pulsetable.value, vibrato, vibrato.delay, vibrato.depth, vibrato.rate, waveform are not stored in a MIDI file."
    }
   ]
  },
@@ -161,7 +169,7 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program in the part list."
    },
    {
     "stage": "write",
@@ -176,6 +184,14 @@
     "severity": "info",
     "count": 1,
     "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 3,
+    "where": "sweep_lead, filter_bass, tri_pad",
+    "message": "The instrument settings adsr, filtertable, filtertable.add, filtertable.frames, filtertable.loop, filtertable.resonance, filtertable.type, filtertable.value, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.resonance, pulsetable.type, pulsetable.value, vibrato, vibrato.delay, vibrato.depth, vibrato.rate, waveform are not stored in MusicXML."
    }
   ]
  },
@@ -192,7 +208,7 @@
     "compared": 370
    },
    "cutoff": {
-    "agreement": 0.995,
+    "agreement": 1,
     "compared": 370
    },
    "calls": 1126,
@@ -223,13 +239,6 @@
     "severity": "info",
     "count": 1,
     "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
-   },
-   {
-    "stage": "write",
-    "code": "volume.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
   ]
  },
@@ -259,24 +268,10 @@
   "losses": [
    {
     "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported."
-   },
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
+    "code": "sid-model.added",
     "severity": "info",
     "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "message": "The score names no SID model; a Furnace module stores one, and the 6581 is written."
    },
    {
     "stage": "write",
@@ -290,7 +285,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Level and chip volume changes and the hard restart settings are not exported."
+    "message": "The hard restart settings are not exported; Furnace applies its own."
    },
    {
     "stage": "write",
@@ -330,13 +325,6 @@
  "sidsource:timbre-tables -> events": {
   "ok": true,
   "losses": [
-   {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
-   },
    {
     "stage": "write",
     "code": "filter.dropped",
@@ -381,8 +369,8 @@
     "stage": "write",
     "code": "basic.filter.sampled",
     "severity": "approx",
-    "count": 353,
-    "message": "353 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+    "count": 369,
+    "message": "369 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
    },
    {
     "stage": "write",
@@ -390,6 +378,21 @@
     "severity": "approx",
     "count": 17,
     "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 8 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 37 gate-offs shortly before the next note of a voice are written together with that note."
+   },
+   {
+    "stage": "write",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The title: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "lost",
+    "count": 1,
+    "where": "sweep_lead",
+    "message": "The instrument settings vibrato.delay are not stored in the BASIC program."
    }
   ]
  },
@@ -406,7 +409,7 @@
     "compared": 369
    },
    "cutoff": {
-    "agreement": 0.997,
+    "agreement": 1,
     "compared": 369
    },
    "calls": 1123,
@@ -417,34 +420,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported."
-   },
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
    {
     "stage": "write",
     "code": "bend.approximated",
@@ -457,7 +432,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -472,6 +447,13 @@
     "severity": "info",
     "count": 4,
     "message": "The beat is not a whole number of rows of whole frames: the song uses a speed list of 4 row lengths (6, 7, 6, 6 frames) with the mean 6.25 frames per row."
+   },
+   {
+    "stage": "write",
+    "code": "sid-model.added",
+    "severity": "info",
+    "count": 1,
+    "message": "The score names no SID model; a CheeseCutter song stores one, and the 8580 is written."
    }
   ]
  },
@@ -488,7 +470,7 @@
     "compared": 370
    },
    "cutoff": {
-    "agreement": 0.995,
+    "agreement": 1,
     "compared": 370
    },
    "calls": 1125,
@@ -501,13 +483,6 @@
   "losses": [
    {
     "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "plan",
     "code": "metadata.dropped",
     "severity": "info",
     "count": 1,
@@ -515,31 +490,11 @@
    },
    {
     "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported."
-   },
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
     "code": "instrument.simplified",
-    "severity": "approx",
-    "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "severity": "lost",
+    "count": 2,
+    "where": "sweep_lead",
+    "message": "The instrument settings vibrato.delay are not stored in a SID Factory II song. | Hard restart settings other than the envelope and the TEST first frame and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -570,7 +525,7 @@
     "compared": 369
    },
    "cutoff": {
-    "agreement": 0.997,
+    "agreement": 1,
     "compared": 369
    },
    "calls": 1123,
@@ -581,13 +536,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
-   },
    {
     "stage": "write",
     "code": "tempo.quantised",

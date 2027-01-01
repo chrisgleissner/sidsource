@@ -26,6 +26,8 @@ export type Element = {
   refs: Ref[];
   /** Whether playback of some subtune can reach the element. */
   reachable: boolean;
+  /** Set when the player also selects the element by its number, without a reference: it pairs by `id` only. */
+  numbered?: boolean;
   /** Set when different encodings have this value: equal `value` with another `raw` is `EQUIVALENT`, not `EXACT`. */
   raw?: string;
 };
@@ -66,6 +68,11 @@ export type Project = {
   unexplained: Range[];
   /** Bytes that the format declares as ignored. */
   padding: Range[];
+  /**
+   * A copy of the file whose first subtune plays the element of this id (V15), or nothing when the reader cannot build
+   * one.
+   */
+  probe?: (id: string) => Uint8Array | undefined;
 };
 
 export class ProjectReadError extends Error {
@@ -150,10 +157,21 @@ export class ProjectBuilder {
   private readonly pitches = new Map<string, number[]>();
 
   /** A `root` element is reached by playback without a reference from another one. */
-  add(id: string, kind: ElementKind, value: unknown, options: { refs?: Ref[]; raw?: string; root?: boolean; pitches?: number[] } = {}): void {
-    this.elements.set(id, { id, kind, value, refs: options.refs ?? [], reachable: false, ...(options.raw === undefined ? {} : { raw: options.raw }) });
+  add(id: string, kind: ElementKind, value: unknown, options: { refs?: Ref[]; raw?: string; root?: boolean; numbered?: boolean; pitches?: number[] } = {}): void {
+    this.elements.set(id, {
+      id, kind, value, refs: options.refs ?? [], reachable: false,
+      ...(options.raw === undefined ? {} : { raw: options.raw }), ...(options.numbered ? { numbered: true } : {}),
+    });
     if (options.root) this.roots.push(id);
     if (options.pitches) this.pitches.set(id, options.pitches);
+  }
+
+  /** The player also selects this element by its number (V16), so playback reaches it. */
+  number(id: string): void {
+    const element = this.elements.get(id);
+    if (!element) return;
+    element.numbered = true;
+    this.roots.push(id);
   }
 
   has(id: string): boolean {
@@ -166,7 +184,7 @@ export class ProjectBuilder {
     return { subtune, voice, orderId, order, ...(loop === undefined ? {} : { loop }), notes };
   }
 
-  finish(format: ProjectFormat, neutral: Neutral, map: ByteMap): Project {
+  finish(format: ProjectFormat, neutral: Neutral, map: ByteMap, probe?: Project["probe"]): Project {
     const queue = this.roots.slice();
     while (queue.length) {
       const element = this.elements.get(queue.pop()!);
@@ -174,8 +192,16 @@ export class ProjectBuilder {
       element.reachable = true;
       for (const ref of element.refs) queue.push(ref.to);
     }
-    return { format, elements: [...this.elements.values()], neutral, unexplained: map.unexplained(), padding: map.padding() };
+    return { format, elements: [...this.elements.values()], neutral, unexplained: map.unexplained(), padding: map.padding(), ...(probe ? { probe } : {}) };
   }
+}
+
+/**
+ * Whether some voice can play a note before its first instrument column, so that the player takes the instrument that it
+ * starts with. `first` names what a pattern holds first: a note without an instrument, or an instrument.
+ */
+export function notesBeforeInstrument(orders: readonly (readonly string[])[], first: ReadonlyMap<string, "note" | "instrument">): boolean {
+  return orders.some((order) => order.map((p) => first.get(p)).find((kind) => kind !== undefined) === "note");
 }
 
 /** Collects the references of one value: `ref()` returns the placeholder. */

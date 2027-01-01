@@ -15,6 +15,35 @@ export function wavBytes(samples: Int16Array, rate: number): Buffer {
   return wav;
 }
 
+const EXCERPT_SECONDS = 4;
+/** An excerpt whose difference is this far below that of the strongest one is left out: 1/10 is 20 dB. */
+const LEAST_SHARE = 0.1;
+
+/**
+ * Start times of the excerpts of a test, at most four. `preferred` are the starts in the order they are wanted; without
+ * them the whole length is looked through, the largest difference first. An excerpt is taken only when the two sounds
+ * differ there by at least a tenth, in RMS, of what they differ in the strongest candidate, so that no question is about
+ * two sounds that are all but equal while others are not. Excerpts overlap by half at most.
+ */
+export function chooseExcerpts(a: Int16Array, b: Int16Array, rate: number, preferred: number[]): number[] {
+  const last = Math.max(0, Math.min(a.length, b.length) / rate - EXCERPT_SECONDS);
+  const level = (start: number) => {
+    const from = Math.round(start * rate), to = Math.min(a.length, b.length, from + EXCERPT_SECONDS * rate);
+    let sum = 0;
+    for (let i = from; i < to; i++) sum += (a[i]! - b[i]!) ** 2;
+    return Math.sqrt(sum / Math.max(1, to - from));
+  };
+  const starts = preferred.length ? preferred : Array.from({ length: Math.floor(last) + 1 }, (_, i) => i);
+  const measured = starts.map((start) => ({ start: Math.max(0, Math.min(last, start)) })).map(({ start }) => ({ start, level: level(start) }));
+  const floor = LEAST_SHARE * Math.max(...measured.map((m) => m.level));
+  if (!preferred.length) measured.sort((x, y) => y.level - x.level);
+  const chosen: number[] = [];
+  for (const m of measured) {
+    if (chosen.length < 4 && m.level >= floor && chosen.every((start) => Math.abs(start - m.start) >= EXCERPT_SECONDS / 2)) chosen.push(m.start);
+  }
+  return chosen;
+}
+
 /** Probability of at least `right` correct answers in `trials` by guessing. */
 export function guessingProbability(right: number, trials: number): number {
   if (trials > 1022) {

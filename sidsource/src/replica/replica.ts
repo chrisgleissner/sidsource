@@ -12,6 +12,7 @@ import type { SidEngine, TraceResult } from "../engine/types.js";
 import type { SidClock } from "../engine/types.js";
 import { DEFAULT_POWER_ON_DELAY, WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import type { ScoreModel } from "../analyze/music.js";
+import { compareFm, fmDifferenceDetail, type FmComparison } from "../sidFm.js";
 import { parseSidFile } from "../sidFile.js";
 import { CLOCK, timelineSteps, STEP_SECONDS, stepsIn, type Onset, type Timeline } from "./timeline.js";
 import { compareTimelineSteps, waveName, type Difference, type DifferenceClass } from "./differences.js";
@@ -91,6 +92,11 @@ export interface ReplicaReport {
   groups: DifferenceGroup[];
   /** All differences in time order; left out of the text report. */
   differences: Difference[];
+  /**
+   * Present when either file has a part on the FM chip. The differences above are those of the SID registers and the sound;
+   * FM writes that are not equal make the verdict "audible".
+   */
+  fm?: FmComparison & { detail: string };
 }
 
 const HINTS: Record<DifferenceClass, string> = {
@@ -305,9 +311,11 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const sorted = Float32Array.from(perceived).sort();
   const matched = a.onsets.reduce((n, voice, v) => n + voice.length - differences.filter((d) => d.class === "missing_note" && d.voice === v + 1).length, 0);
   const same = differences.length === 0 && registersEqual(a, b);
+  const side = (input: ReplicaInput) => ({ bytes: input.bytes, ...(input.song === undefined ? {} : { song: input.song }) });
+  const fm = await compareFm(side(original), side(replica), { engine: options.engine, seconds: options.seconds, clock, ...(signal ? { signal } : {}) });
   const report: ReplicaReport = {
     schema: REPLICA_SCHEMA, ...(options.registersOnly ? { registersOnly: true } : {}),
-    verdict: same ? "identical" : differences.length === 0 ? "transparent" : "audible",
+    verdict: fm?.equal === false ? "audible" : same ? "identical" : differences.length === 0 ? "transparent" : "audible",
     score: Math.floor(1000 * (1 - audibleCount / Math.max(1, perceived.length))) / 10,
     seconds, clock, lag: Math.round(lag * 10_000) / 10_000,
     notes: { original: count(a.onsets), replica: count(b.onsets), matched },
@@ -318,6 +326,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
     classes: {},
     groups: groupDifferences(differences, a, perceived, hop, replica.model, Math.max(0, lag)),
     differences,
+    ...(fm ? { fm: { ...fm, detail: fm.equal ? "FM chip: the FM register writes are equal." : fmDifferenceDetail(fm, "the original", "the replica") } } : {}),
   };
   for (const d of differences) {
     const entry = (report.classes[d.class] ??= { count: 0, seconds: 0 });
@@ -427,6 +436,7 @@ export function formatReplica(r: ReplicaReport): string {
     `  audible for ${r.audible.seconds} s; perceived difference: mean ${r.audible.mean}, 95 % ${r.audible.p95}, worst ${r.audible.worst} (audible above ${AUDIBLE_DIFFERENCE})${r.audible.phaseSeconds ? `; ${r.audible.phaseSeconds} s differ only in oscillator phase, as two playbacks of one tune do` : ""}`,
     `  notes: ${r.notes.original} in the original, ${r.notes.replica} in the replica, ${r.notes.matched} matched; the replica starts ${r.lag} s later`,
   ];
+  if (r.fm) lines.push(`  ${r.fm.detail}`);
   if (r.groups.length) lines.push("What differs, most audible first:");
   for (const g of r.groups.slice(0, 12)) {
     lines.push(`  ${(100 * g.impact).toFixed(1).padStart(5)} %  ${g.class}${g.voice === undefined ? "" : ` voice ${g.voice}`}${g.instrument ? ` (${g.instrument})` : ""}: ${g.count} times, ${g.seconds} s, up to ${g.times} times the threshold`);

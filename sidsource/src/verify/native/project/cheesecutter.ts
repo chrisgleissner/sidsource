@@ -9,8 +9,9 @@
  */
 
 import { createHash } from "node:crypto";
-import { inflateSync } from "node:zlib";
-import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
+import { deflateSync, inflateSync } from "node:zlib";
+import { elementNumber, INTRO_ROWS, PROBE_AD, PROBE_ROWS, PROBE_SR } from "./harness.js";
+import { ByteMap, ProjectBuilder, ProjectReadError, broken, hex, notesBeforeInstrument, refList, rowTargets, segments, text, type Neutral, type Project } from "./model.js";
 
 const HEADER = 0x10000, TITLE = HEADER + 261, NAMES = TITLE + 160, ORDERS = NAMES + 2048, END = ORDERS + 32 * 3 * 1024;
 const POINTERS = 0xfa0;
@@ -126,8 +127,18 @@ export function readCheeseCutterProject(bytes: Uint8Array): Project {
     }
   }
   const instrumentUsed = instruments.map((i, n) => used.instrument.has(n) || i.fields.some((v) => v !== 0) || i.name.some((v) => v !== 0 && v !== 0x20));
+  // Every voice starts with instrument 0 (`shinst` of player_v4.acme).
+  const firstColumn = new Map<string, "note" | "instrument">();
+  for (const [n, sequence] of sequences.entries()) {
+    for (let row = 0; row < sequence.count; row++) {
+      const [instrument, , note] = sequence.rows.subarray(4 * row, 4 * row + 3);
+      const holds = instrument! >= 0xc0 && instrument! < 0xf0 ? "instrument" : note! % 0x60 >= 3 ? "note" : undefined;
+      if (holds && !firstColumn.has(`${n}`)) firstColumn.set(`${n}`, holds);
+    }
+  }
+  const starts = notesBeforeInstrument(orders.map(({ entries }) => entries.map(([, n]) => `${n}`)), firstColumn);
   for (const [n, { fields }] of instruments.entries()) {
-    if (!instrumentUsed[n]) continue;
+    if (!instrumentUsed[n] && !(n === 0 && starts)) continue;
     used.filter.add(fields[4]!);
     used.pulse.add(fields[5]!);
     used.wave.add(fields[7]!);
@@ -160,7 +171,7 @@ export function readCheeseCutterProject(bytes: Uint8Array): Project {
     const refs = refList();
     const rows = [];
     for (let r = first; r <= last; r++) rows.push([wave[r], wave[r] === 0x7f ? to(refs, "wave", wave[256 + r]!) : wave[256 + r]]);
-    project.add(`wave program ${first}`, "table", rows, { refs: refs.refs });
+    project.add(`wave program ${first}`, "table", rows, { refs: refs.refs, numbered: first === 0 && starts });
   }
   for (const [name, sweep, list] of [["pulse", pulse, pulseList], ["filter", filter, filterList]] as const) {
     for (const [first, last] of list) {
@@ -170,7 +181,8 @@ export function readCheeseCutterProject(bytes: Uint8Array): Project {
         const next = sweep[4 * r + 3]!;
         rows.push([sweep[4 * r], sweep[4 * r + 1], sweep[4 * r + 2], next > 0 && next < 0x40 ? to(refs, name, next) : next]);
       }
-      project.add(`${name} program ${first}`, "table", rows, { refs: refs.refs });
+      // The player runs the sweep at row 0 before any instrument names one.
+      project.add(`${name} program ${first}`, "table", rows, { refs: refs.refs, numbered: first === 0 });
     }
   }
   for (const [n, [first, last]] of chordList.entries()) {
@@ -178,7 +190,8 @@ export function readCheeseCutterProject(bytes: Uint8Array): Project {
     const rows: unknown[] = [...chords.subarray(first, last + 1)];
     const terminator = chords[last]!;
     if (terminator >= 0x80) rows[rows.length - 1] = [0x80, chordTarget(refs, terminator & 0x7f, terminator & 0x7f)];
-    project.add(`chord ${n + 1}`, "chord", rows, { refs: refs.refs });
+    // A speed below 2 reads the row lengths from the chord table at row 0, without naming a chord.
+    project.add(`chord ${n + 1}`, "chord", rows, { refs: refs.refs, numbered: first === 0 });
   }
   for (let r = 0; r < 64; r++) {
     const row = [commands[r], commands[64 + r], commands[128 + r]];
@@ -187,15 +200,15 @@ export function readCheeseCutterProject(bytes: Uint8Array): Project {
 
   const names: Neutral["instruments"] = [];
   for (const [n, { fields, name }] of instruments.entries()) {
-    if (!instrumentUsed[n]) continue;
+    if (!instrumentUsed[n] && !(n === 0 && starts)) continue;
     const refs = refList();
     const value: unknown[] = [...fields];
     if (fields[4]! < 0x40) value[4] = to(refs, "filter", fields[4]!);
     if (fields[5]! < 0x40) value[5] = to(refs, "pulse", fields[5]!);
     value[7] = to(refs, "wave", fields[7]!);
     const label = text(name).replace(/ +$/, "");
-    project.add(`instrument ${n}`, "instrument", [...value, label], { refs: refs.refs, raw: hex(name), root: n === 0 });
-    names.push({ id: `instrument ${n}`, name: label });
+    project.add(`instrument ${n}`, "instrument", [...value, label], { refs: refs.refs, raw: hex(name), root: n === 0 && starts, numbered: n === 0 && starts });
+    if (instrumentUsed[n]) names.push({ id: `instrument ${n}`, name: label });
   }
 
   let patterns = 0;
@@ -258,5 +271,44 @@ export function readCheeseCutterProject(bytes: Uint8Array): Project {
   }, map);
   const consumed = 3 + inflated.engine.bytesWritten;
   if (consumed < bytes.length) out.unexplained.push({ offset: consumed, length: bytes.length - consumed });
+  out.probe = (id) => {
+    const [kind, number] = elementNumber(id);
+    const copy = Uint8Array.from(data);
+    const at = (address: number, values: readonly number[]) => copy.set(values, address);
+    const spare = (taken: number, from: number) => (taken === from ? from - 2 : from);
+    let sequence: number | undefined, instrument = spare(kind === "instrument" ? number : -1, 47), command = 0;
+    if (kind === "pattern") sequence = number;
+    else if (kind === "instrument") instrument = number;
+    else {
+      // A canonical wave program at the end of the table, clear of the probed one.
+      const rows = kind === "wave program" ? waveList.find(([first]) => first === number) : undefined;
+      const own = rows && rows[1] >= 250 ? 240 : 250;
+      const waveAt = pointer(offset.arp);
+      at(waveAt + own, [0, 0x7e]);
+      at(waveAt + 256 + own, [0x41, 0]);
+      let wave = own, pulse = 0, filter = 0;
+      if (kind === "wave program") wave = number;
+      else if (kind === "pulse program") pulse = number;
+      else if (kind === "filter program") filter = number;
+      else if (kind === "command" && number > 0) command = number;
+      else if (kind === "chord") command = 0x80 | (number - 1);
+      else return undefined;
+      const fields = [PROBE_AD, PROBE_SR, 0, 0x09, filter, pulse, 0, wave];
+      for (const [c, v] of fields.entries()) copy[instrumentAt + c * 48 + instrument] = v;
+    }
+    const played = spare(sequence ?? -1, 127), silent = spare(sequence ?? -1, 126);
+    const write = (n: number, rows: number[][]) => at(seqLo[n]! | (seqHi[n]! << 8), [...rows.flat(), 0xbf]);
+    // The state of the player recurs only after a power of two of passes through the sequence (24,576 calls for 64
+    // rows at speed 6), so the sequence has 64 rows.
+    write(played, [...PROBE_ROWS, undefined, undefined].map((row) => [typeof row === "number" ? 0xc0 + instrument : 0xf0, 0xf0,
+      0x60 + (row === undefined ? 0 : row === "off" ? 1 : row), typeof row === "number" ? command : 0]));
+    // The silent voices loop one row, so that the state of the copy recurs soon.
+    write(silent, [[0xf0, 0xf0, 0x60, 0]]);
+    const intro = spare(sequence ?? -1, 125);
+    write(intro, INTRO_ROWS.map((row) => [row === undefined ? 0xf0 : 0xc0, 0xf0, 0x60 + ((row as number | undefined) ?? 0), 0]));
+    const first = sequence === undefined ? [0xa0, played] : [0xa0, intro, 0xa0, sequence];
+    for (let v = 0; v < 3; v++) at(voiceAt(0, v), [...(v === 0 ? first : [0xa0, silent]), 0xf0, 0]);
+    return Buffer.concat([bytes.subarray(0, 3), deflateSync(copy)]);
+  };
   return out;
 }

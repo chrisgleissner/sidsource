@@ -29,6 +29,8 @@ import { isAdvice } from "./sidSourceLint.js";
 import { fileMessage, plainMessage, unknownCommandMessage, usageHint } from "./cliAuthoring.js";
 import { SID_PAN_LAYOUTS, SID_PAN_MODES, type SidExportOptions } from "./sidV5.js";
 import { runLiveCli } from "./cliLive.js";
+import { chain, loadScore, noteImport, scoreOf } from "./interchange/scoreInput.js";
+import { recordImports } from "./interchange/lazyScore.js";
 import { runPlayCli, runWatchCli } from "./cliPlay.js";
 import { RUN_COMMANDS, flagName, takeRunFlag, type RunFlags } from "./cliVerify.js";
 import {
@@ -178,27 +180,31 @@ function rejectRunFlags(options: Options, command: string): void {
   if (used.length > 0) throw new UsageError(`${flagName(used[0]!)} does not apply to ${command}`);
 }
 
-function readScore(io: CliIo, file: string): { text: string; path: string } {
+function readBytes(io: CliIo, file: string): { bytes: Buffer; path: string } {
   const path = resolve(io.cwd, file);
   try {
-    return { text: readFileSync(path, "utf8"), path };
+    return { bytes: readFileSync(path), path };
   } catch (error) {
     throw new SidSourceOperationError("input", `cannot read ${file}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`, { file });
   }
 }
+
+const RECOVERY = '"sidsource reconstruct" recovers an approximate score from a SID file; "sidsource info" describes the file';
 
 /** Prints a result: the JSON envelope with --json, else the text line. */
 function emit(io: CliIo, options: Options, command: string, result: unknown, text: string, ok = true): void {
   io.out(options.json ? `${JSON.stringify(envelope(command, ok, { result }), null, 2)}\n` : `${text}\n`);
 }
 
-function validate(io: CliIo, options: Options): number {
+function validate(io: CliIo, options: Options): number | Promise<number> {
   rejectOptions(options, "validate", [["output", "-o"], ["format", "--format"], ["loop", "--loop/--no-loop"], ["strict", "--strict"], ["force", "--force"], ...GAME_FLAGS]);
   const file = pickFile(options, "validate");
-  const { text, path } = readScore(io, file);
-  const description = withFile(file, () => describeSidSource(parseSidSource(text, confinedReadOptions(io.cwd, options.allowDirs, path))));
-  emit(io, options, "validate", { file, ...description }, `${file}: valid SIDSOURCE ${description.version}, ${description.voices} voices, ${description.sids} SID${description.sids === 1 ? "" : "s"}`);
-  return EXIT_OK;
+  const { bytes, path } = readBytes(io, file);
+  return chain(scoreOf(io, bytes, file, { recording: RECOVERY }), (text) => {
+    const description = withFile(file, () => describeSidSource(parseSidSource(text, confinedReadOptions(io.cwd, options.allowDirs, path))));
+    emit(io, options, "validate", { file, ...description }, `${file}: valid SIDSOURCE ${description.version}, ${description.voices} voices, ${description.sids} SID${description.sids === 1 ? "" : "s"}`);
+    return EXIT_OK;
+  });
 }
 
 function pickFormat(options: Options): SidSourceOutputFormat {
@@ -214,7 +220,7 @@ function sameFile(a: string, b: string): boolean {
   return real(a) === real(b);
 }
 
-function compile(io: CliIo, options: Options): number {
+function compile(io: CliIo, options: Options): number | Promise<number> {
   rejectOptions(options, "compile", [["force", "--force"]]);
   const file = pickFile(options, "compile");
   if (options.target !== undefined && options.target !== "prg" && options.target !== "game") {
@@ -229,7 +235,15 @@ function compile(io: CliIo, options: Options): number {
   const format = pickFormat(options);
   if (format !== "sid") rejectOptions(options, "PRG output", [["strict", "--strict"], ["sid", "a --sid-* option"]]);
   if (options.sid?.version === 4 && Object.keys(options.sid).length > 1) throw new UsageError("--sid-model, --sid-pan and --sid-layout belong to version 5");
-  const { text, path } = readScore(io, file);
+  const { bytes: input, path } = readBytes(io, file);
+  // --song counts from 0 here and from 1 in an importer.
+  return chain(loadScore(input, file, { recording: RECOVERY, ...(options.song === undefined ? {} : { song: options.song + 1 }) }), ({ text, record }) => {
+    noteImport(io, record);
+    return writeCompiled(io, record ? { ...options, song: undefined } : options, file, format, text, path);
+  });
+}
+
+function writeCompiled(io: CliIo, options: Options, file: string, format: SidSourceOutputFormat, text: string, path: string): number {
   const toStdout = options.output === "-";
   const stem = basename(file, extname(file)).replace(/\.(?:sidsource|sidwave)$/i, "");
   const outPath = toStdout ? undefined : resolve(io.cwd, options.output ?? `${stem}.${format}`);
@@ -268,7 +282,7 @@ const SYMBOL_EXTENSIONS: Record<SidSourceSymbolFormat, string> = {
 };
 
 /** `compile --target game`: raw binaries at the origin, symbol files and the contract. */
-function compileGame(io: CliIo, options: Options, file: string): number {
+function compileGame(io: CliIo, options: Options, file: string): number | Promise<number> {
   if (options.origin === undefined) throw new UsageError("--target game needs --origin");
   const format = options.format ?? (options.output !== undefined && extname(options.output).toLowerCase() === ".sid" ? "sid" : "bin");
   if (format !== "bin" && format !== "sid" && format !== "asm") throw new UsageError(`--format for --target game must be bin, sid or asm, not ${format}`);
@@ -283,7 +297,11 @@ function compileGame(io: CliIo, options: Options, file: string): number {
     }
     return name as SidSourceSymbolFormat;
   });
-  const { text, path } = readScore(io, file);
+  const { bytes, path } = readBytes(io, file);
+  return chain(scoreOf(io, bytes, file, { recording: RECOVERY }), (text) => writeGame(io, options, file, format, asm, symbols, text, path));
+}
+
+function writeGame(io: CliIo, options: Options & { origin?: number }, file: string, format: "bin" | "sid" | "asm", asm: SidSourceAssembler, symbols: SidSourceSymbolFormat[], text: string, path: string): number {
   const stem = basename(file, extname(file)).replace(/\.(?:sidsource|sidwave)$/i, "");
   const base = options.output === undefined ? resolve(io.cwd, stem)
     : resolve(io.cwd, options.output).replace(format === "asm" ? /\.(inc|asm|a|s)$/i : /\.(bin|sid)$/i, "");
@@ -309,7 +327,7 @@ function compileGame(io: CliIo, options: Options, file: string): number {
   try {
     doc = parseSidSource(text, confinedReadOptions(io.cwd, options.allowDirs, path));
     const gameOptions = {
-      target: "game" as const, origin: options.origin, dataOrigin: options.dataOrigin, zeroPage: options.zeroPage,
+      target: "game" as const, origin: options.origin!, dataOrigin: options.dataOrigin, zeroPage: options.zeroPage,
       symbols, symbolsAll: options.symbolsAll, measure: !options.noMeasure, maxCycles: options.maxCycles, ...(options.loop === undefined ? {} : { loop: options.loop }),
     };
     build = compileSidSource(doc, gameOptions);
@@ -349,15 +367,17 @@ function compileGame(io: CliIo, options: Options, file: string): number {
   return EXIT_OK;
 }
 
-function lint(io: CliIo, options: Options): number {
+function lint(io: CliIo, options: Options): number | Promise<number> {
   rejectOptions(options, "lint", [["output", "-o"], ["format", "--format"], ["force", "--force"], ...GAME_FLAGS]);
   const file = pickFile(options, "lint");
-  const { text, path } = readScore(io, file);
+  const { bytes, path } = readBytes(io, file);
+  return chain(scoreOf(io, bytes, file, { recording: RECOVERY }), (text) => {
   const report = withFile(file, () => lintSidSource(parseSidSource(text, confinedReadOptions(io.cwd, options.allowDirs, path)), options.loop === undefined ? {} : { loop: options.loop }));
   const failed = options.strict && report.actionable > 0;
   emit(io, options, "lint", { file, findings: report.findings, actionable: report.actionable },
     report.findings.length === 0 ? `${file}: no lint findings` : report.formatted.map((line) => `${file}: ${line}`).join("\n"), !failed);
   return failed ? EXIT_FAILED : EXIT_OK;
+  });
 }
 
 function examples(io: CliIo, options: Options): number {
@@ -395,6 +415,9 @@ const bundle: Command = (io, options) => bundleCommand(io, assetArgs(options, "b
 
 const COMMANDS: Record<string, Command> = { validate, compile, lint, examples, lock, bundle, ...RUN_COMMANDS, reconstruct: reconstructCommand, ...ANALYZE_COMMANDS };
 
+/** Every command that the command line accepts, without the old name "sid-info". */
+export const commandNames = (): string[] => [...Object.keys(COMMANDS), ...Object.keys(INTERCHANGE_COMMANDS), ...Object.keys(AUTHORING_COMMANDS), "retarget", "complete", "sid", "songlengths", "stil", "play", "watch", "live"];
+
 /** Reports a failure in the form the caller asked for and returns the exit code of its category. */
 function fail(io: CliIo, json: boolean, command: string, error: unknown): number {
   const report = classifyError(error);
@@ -415,7 +438,7 @@ function fail(io: CliIo, json: boolean, command: string, error: unknown): number
  * examples, sid, songlengths and stil finish synchronously; verify, render and trace return a promise.
  */
 export function runCli(args: string[], caller: CliIo): number | Promise<number> {
-  const io = relativePaths(caller, args);
+  const io = caller.imports ? relativePaths(caller, args) : recordImports(relativePaths(caller, args));
   const json = args.includes("--json");
   const [first, ...rest] = args;
   const interchange = first !== undefined && Object.prototype.hasOwnProperty.call(INTERCHANGE_COMMANDS, first) ? INTERCHANGE_COMMANDS[first] : undefined;
@@ -443,7 +466,7 @@ export function runCli(args: string[], caller: CliIo): number | Promise<number> 
     if (first === "watch") return runWatchCli(rest, io);
     if (first === "live") return runLiveCli(rest, io);
     const command = name === "sidsource" ? undefined : COMMANDS[name];
-    if (!command) throw new UsageError(unknownCommandMessage(first, [...Object.keys(COMMANDS), ...Object.keys(INTERCHANGE_COMMANDS), ...Object.keys(AUTHORING_COMMANDS), "retarget", "complete", "sid", "songlengths", "stil", "play", "watch", "live"]));
+    if (!command) throw new UsageError(unknownCommandMessage(first, commandNames()));
     const options = parseArgs(rest, name);
     if (options.help) { io.out(HELP); return EXIT_OK; }
     if (options.version) { io.out(`${packageVersion()}\n`); return EXIT_OK; }

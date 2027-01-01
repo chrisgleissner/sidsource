@@ -94,7 +94,9 @@ export async function relocate(binary: string, song: Uint8Array, extra: readonly
     const out = path.join(dir, "song.sid");
     // HOME is the private directory, so that no settings file of the user is read. GTUltra's build opens SDL.
     const env = { HOME: dir, PATH: options.env.PATH ?? "/usr/bin:/bin", SDL_VIDEODRIVER: "dummy", SDL_AUDIODRIVER: "dummy" };
-    await runTool(binary, [path.join(dir, "song.sng"), out, ...extra], dir, env, options);
+    // Names relative to the working folder: the relocator copies them into small buffers (MAX_FILENAME is 60 bytes in
+    // GTUltra's greloc.c), which a long TMPDIR overflows.
+    await runTool(binary, ["song.sng", "song.sid", ...extra], dir, env, options);
     try {
       return await fs.readFile(out);
     } catch {
@@ -185,12 +187,15 @@ async function load(project: Uint8Array, options: NativeOptions): Promise<Native
   const sidModel = settings?.sidModel ?? DEFAULT_SID_MODEL;
 
   const reason = "the song file does not store it; the default of the editor is used";
-  const assumptions = settings ? [] : [
+  // No song file stores the SID addresses: the relocator takes them as an option.
+  const addresses = psid.sidAddresses.length > 1 ? [{ field: "sidAddresses", value: psid.sidAddresses.map((a) => `$${a.toString(16).toUpperCase()}`).join(", "), reason }] : [];
+  const assumptions = settings ? addresses : [
     { field: "clock", value: clock, reason },
     { field: "callRate", value: CLOCK_HZ[clock] / gtCyclesPerCall(clock, multiplier), reason },
     { field: "speedMultiplier", value: multiplier, reason },
     { field: "hardRestartAdsr", value: adParam, reason },
     { field: "sidModel", value: sidModel, reason },
+    ...addresses,
   ];
   const restartWindow = restartWindowOf(song);
   const image = {

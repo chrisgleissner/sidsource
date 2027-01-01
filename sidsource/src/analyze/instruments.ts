@@ -18,6 +18,7 @@ import { DEFAULT_HORIZON_SECONDS, irOfTrace, reconstructSid } from "../reconstru
 import { parseSidSource } from "../sidsource.js";
 import { compileSidSourceBytes, confinedReadOptions } from "../sidSourceOps.js";
 import { md5, restrictIrToVoice, sha256 } from "./common.js";
+import { fmLoss, type FmLoss } from "../sidFm.js";
 import { parseSidFile } from "../sidFile.js";
 
 /** The instrument a note token of a compact token string names after `@`. */
@@ -66,6 +67,8 @@ export interface ExtractResult {
   instruments: ExtractedInstrument[];
   /** Instruments the score uses but does not define itself (built-in `lib:` instruments and imports). They are not copied. */
   external: string[];
+  /** SID input with a part on the FM chip, whose instruments are not in the library. */
+  losses?: FmLoss[];
   provenance: {
     source: { kind: "score" | "sid"; sha256: string; md5?: string };
     subtune?: number;
@@ -202,10 +205,11 @@ export async function extractInstruments(input: string | Uint8Array, options: Ex
   if (!options.engine) throw new Error("extractInstruments needs an engine to reconstruct a SID tune");
   const song = options.song ?? file.startSong;
   const seconds = options.seconds ?? DEFAULT_HORIZON_SECONDS;
-  const { score, report } = await reconstructSid(input, { engine: options.engine, song, seconds });
-  return extractInstrumentsFromScore(score, { author: file.author || undefined, ...options }, {
+  const { score, report, fm } = await reconstructSid(input, { engine: options.engine, song, seconds });
+  const result = extractInstrumentsFromScore(score, { author: file.author || undefined, ...options }, {
     source: { kind: "sid", sha256: sha256(input), md5: md5(input) }, subtune: song, horizonSeconds: seconds, reconstructionStrictExact: report.strictExact,
   });
+  return fm ? { ...result, losses: [fmLoss(fm, "the instrument library")] } : result;
 }
 
 // ---- reuse ---------------------------------------------------------------------------------------------------------

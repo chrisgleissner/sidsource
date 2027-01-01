@@ -4,9 +4,11 @@
 
 // `sidsource check`: what a game or demo has to reserve for a piece of music, and limits that fail a build.
 
-import { emit, last, parseFlags, parseInteger, readText, reportFailure, guard } from "./cliAuthoring.js";
+import { emit, last, parseFlags, parseInteger, reportFailure, guard } from "./cliAuthoring.js";
+import { resolve } from "node:path";
+import { isPlainScore } from "./interchange/lazyScore.js";
 import { EXIT_INCONCLUSIVE, EXIT_LIMIT, EXIT_OK, SidSourceOperationError, UsageError, type CliIo } from "./cliCore.js";
-import { isBinary, packedRange, peakOf, readBytes, readTracker, runNative, TRACKER_FORMATS } from "./tracker/load.js";
+import { packedRange, peakOf, readBytes, readTracker, runNative, TRACKER_FORMATS } from "./tracker/load.js";
 
 export const CHECK_HELP = `sidsource check: size, memory and player cycles of a piece of music, with limits for a build
 
@@ -70,11 +72,13 @@ const rangesOf = (addresses: readonly number[]): Range[] => [...new Set(addresse
   return all;
 }, []);
 
-async function scoreReport(io: CliIo, file: string, origin: number, allowDirs: string[]): Promise<CheckReport> {
+async function scoreReport(io: CliIo, file: string, bytes: Uint8Array, origin: number, allowDirs: string[]): Promise<CheckReport> {
   const [{ parseSidSource }, { compileSidSource }, { confinedReadOptions }] = await Promise.all([
     import("./sidsource.js"), import("./sidSourceGame.js"), import("./sidSourceOps.js"),
   ]);
-  const { text, path } = readText(io, file);
+  const path = resolve(io.cwd, file);
+  const { scoreOf } = await import("./interchange/scoreInput.js");
+  const text = await scoreOf(io, bytes, file, { recording: '"sidsource sid info" and "sidsource analyze" report on a SID file' });
   const build = guard(file, () => compileSidSource(parseSidSource(text, confinedReadOptions(io.cwd, allowDirs, path)), { target: "game", origin }));
   const { contract, cycles } = build;
   const ranges = [{ start: contract.memory.player.start, end: contract.memory.variables.end }, ...(contract.memory.data ? [contract.memory.data] : [])];
@@ -160,6 +164,13 @@ function parseAddress(value: string): number {
   return address;
 }
 
+async function isEditorFile(bytes: Uint8Array, file: string): Promise<boolean> {
+  if (isPlainScore(bytes, file)) return false;
+  const { classifyScoreInput } = await import("./interchange/scoreInput.js");
+  const input = classifyScoreInput(bytes, file);
+  return input.kind === "import" && input.format.id in TRACKER_FORMATS;
+}
+
 /** `sidsource check`. `args` excludes the command name. */
 export async function runCheckCli(args: string[], io: CliIo): Promise<number> {
   const json = args.includes("--json");
@@ -171,7 +182,8 @@ export async function runCheckCli(args: string[], io: CliIo): Promise<number> {
     const maxBytes = limit("--max-bytes"), maxCycles = limit("--max-cycles"), origin = parseAddress(last(p, "--origin") ?? "$1000");
     const file = p.positional[0]!;
     const bytes = readBytes(io, file);
-    const report = isBinary(bytes) ? await trackerReport(io, file, bytes) : await scoreReport(io, file, origin, p.values.get("--allow-dir") ?? []);
+    // A file of an editor is measured in that editor's player; every other file through its score.
+    const report = await isEditorFile(bytes, file) ? await trackerReport(io, file, bytes) : await scoreReport(io, file, bytes, origin, p.values.get("--allow-dir") ?? []);
     const limits = limitsOf(report, maxBytes, maxCycles);
     const code = limits.some((l) => l.result === "exceeded") ? EXIT_LIMIT : limits.some((l) => l.result === "unknown") ? EXIT_INCONCLUSIVE : EXIT_OK;
     emit(io, json, "check", { ...report, limits }, text(report, limits), code === EXIT_OK);

@@ -13,6 +13,8 @@ import { readSidSourceExample17 } from "./helpers/examples17.mjs";
 // before the S4a game build existed (fixtures/sidsource-s4a/example-hashes.json). A score that cannot be written
 // in a format records the error message. The game build must not change any of these bytes. fuer_elise was recorded
 // too, as a SIDSource 1.0 score; it has since been ported to 1.7, so its recorded bytes were removed from the fixture.
+// The bytes of ultisid_orchestra and wall_of_sid were recorded again after 0.18.1, because the player no longer switches
+// the filter off at a release or hard restart.
 // The PSIDs were recorded with the header credits of the former name, so the test asks for those.
 const fixture = JSON.parse(fs.readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "sidsource-s4a", "example-hashes.json"), "utf8"));

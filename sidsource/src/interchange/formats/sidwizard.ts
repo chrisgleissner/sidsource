@@ -19,11 +19,11 @@ export const SID_WIZARD: FormatDefinition = {
   id: "sidwizard", name: "SID-Wizard module", extensions: [".swm", ".sws"], aliases: ["swm", "sws", "sid-wizard"], songs: true,
   magic: (bytes) => (["SWM1", "SWMS"].includes(head(bytes, 2, 6)) ? 1 : 0),
   detection: "the identifier SWM1 or SWMS at offset 2",
-  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "none", drumHits: false, loop: true, metadata: true },
+  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", drumHits: false, loop: true, metadata: true },
   lossSummary: "export: up to three pitched voices as .swm, up to six on two SIDs as .sws (SWMS), no drums; import: chords and most effects are not read; .swi instruments are not handled by convert",
   read: (bytes, ctx) => {
     const result = importSwm(bytes, { ...(ctx.song === undefined ? {} : { subtune: ctx.song }), ...(ctx.title === undefined ? {} : { title: ctx.title }), ...(ctx.mode ? { mode: ctx.mode } : {}), validate: ctx.validate !== false });
-    return { yaml: result.yaml, report: result.report, losses: [...lossesFromText("read", result.report.losses), ...warningLosses("read", result.report.warnings)] };
+    return { yaml: result.yaml, report: result.report, subtuneCount: result.report.subtunes, losses: [...lossesFromText("read", result.report.losses), ...warningLosses("read", result.report.warnings)] };
   },
   write: ({ doc, plan, song }) => {
     const result = exportSwm(doc, { song, ...(plan.exportOptions.voiceIds ? { voiceIds: plan.exportOptions.voiceIds } : {}), ...(plan.exportOptions.source ? { source: plan.exportOptions.source } : {}) });

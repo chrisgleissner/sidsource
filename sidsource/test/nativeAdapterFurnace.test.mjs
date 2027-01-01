@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { CHIP_C64_6581, writeFurnace } from "../src/interchange/furnace.js";
+import { CHIP_C64_6581, parseFurnace, writeFurnace } from "../src/interchange/furnace.js";
 import { furnaceAdapter, FURNACE_HARNESS_SHA256, FURNACE_SOURCE_SHA256 } from "../src/verify/native/adapters/furnace.ts";
 import { compareMusical } from "../src/verify/native/compareMusical.ts";
 import { compareRegister } from "../src/verify/native/compareRegister.ts";
@@ -123,6 +123,12 @@ test("every subsong is captured with its gate-ons on the calls of its rows, at t
   assert.equal(one.subtunes.length, 2);
   assertNotes(one.subtunes[0].execution, MELODY);
   assertNotes(one.subtunes[1].execution, SECOND);
+  for (const [index, expected] of [MELODY, SECOND].entries()) {
+    const song = parseFurnace(module, index + 1);
+    const rows = song.patterns.get(song.orders[0][0]);
+    const notes = [...rows.entries()].filter(([, cell]) => cell.note !== undefined && cell.note < OFF);
+    assert.deepEqual(notes.map(([row, { note }]) => ({ row, note })), expected);
+  }
   const run = one.subtunes[0].execution;
   assert.equal(run.clock, "NTSC");
   assert.equal(run.cyclesPerCall, 20_404);

@@ -364,6 +364,32 @@ function flagsWord(f: Fields): number {
   return w;
 }
 
+// ---- FM chip ----------------------------------------------------------------------------
+
+/** A SID already lies on the ports of the FM chip ($DF40 and $DF50), so writes there are not for an FM chip. */
+export const sidOnFmPorts = (file: Pick<SidFile, "sidAddresses">): boolean => file.sidAddresses.some((address) => address + 0x1f >= 0xdf40 && address <= 0xdf5f);
+
+/**
+ * A store with an absolute address to the FM data register $DF50 (STA, STX, STY, and STA indexed) in the C64 data. A hint
+ * for a tune that uses the chip without the header flag; a packed or relocating player does not show it.
+ */
+export function fmStoresInImage(file: Pick<SidFile, "payload">): boolean {
+  const data = file.payload;
+  for (let i = 0; i + 2 < data.length; i++) {
+    if (data[i + 1] === 0x50 && data[i + 2] === 0xdf && [0x8d, 0x8e, 0x8c, 0x9d, 0x99].includes(data[i]!)) return true;
+  }
+  return false;
+}
+
+/**
+ * What the file alone says about the FM chip. "flag": the header asks for it. "stores": the data holds the bytes of a
+ * store to $DF50, which can also be other data, so only a run shows whether the tune writes to the chip.
+ */
+export function fmHint(file: Pick<SidFile, "v5" | "sidAddresses" | "payload">): "flag" | "stores" | undefined {
+  if (file.v5?.fmOpl) return "flag";
+  return !sidOnFmPorts(file) && fmStoresInImage(file) ? "stores" : undefined;
+}
+
 // ---- parse -----------------------------------------------------------------------------
 export function parseSidFile(bytes: Uint8Array, options: ParseOptions = {}): SidFile {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;

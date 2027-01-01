@@ -51,6 +51,6 @@ export async function reconstructFromTrace(trace: ImportedTrace, options: TraceR
       };
     },
   };
-  const result = await reconstructSid(placeholderSid(trace.clock), { engine, seconds, ...(options.title === undefined ? {} : { title: options.title }) });
+  const result = await reconstructSid(placeholderSid(trace.clock), { engine, seconds, fm: false, ...(options.title === undefined ? {} : { title: options.title }) });
   return { ...result, seconds, trace: { format: trace.format, writes: trace.count, approximate: trace.approximate, ignoredWrites: trace.ignoredWrites, warnings: trace.warnings } };
 }

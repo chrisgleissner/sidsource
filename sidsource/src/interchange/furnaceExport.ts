@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
-// Furnace export: the first three voices of a score as a Furnace module (format version 228, C64 6581 chip).
+// Furnace export: the first three voices of a score as a Furnace module (format version 228, C64 chip 6581 or 8580).
 
+import { setLosses, sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import type { SidSourceSetFields } from "../sidsource.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
-import { CHIP_C64_6581, writeFurnace, type FurWriteInstrument, type FurWriteMacro, type FurWriteSong } from "./furnace.js";
+import { CHIP_C64_6581, CHIP_C64_8580, writeFurnace, type FurWriteInstrument, type FurWriteMacro, type FurWriteRow, type FurWriteSong } from "./furnace.js";
 import { filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable } from "./exportPrograms.js";
 import { LossCode, loss } from "./loss.js";
 import { waveformBits, type FilterStep, type InstrumentProgram, type ProgramVibrato, type PulseStep } from "./program/model.js";
@@ -66,10 +68,41 @@ function vibratoEffect(source: ProgramVibrato, tickRate: number, callRate: numbe
   return (speed << 4) | depth;
 }
 
+/**
+ * The effects of one `set`: waveform (10xx), ring and sync (1E4x, 1E5x), envelope (20xy, 21xy), pulse width (3xxx), cutoff
+ * (4xxx), resonance (13xx), filter type (14xx) and vibrato (04xy). `volume` is the volume column (the chip volume) and
+ * `gate: false` a note off. `unwritten` names the fields that have no effect.
+ */
+function setEffects(fields: SidSourceSetFields, instrumentWave: number, tickRate: number, callRate: number, midi: number): { fx: Array<[number, number]>; vol?: number; off: boolean; unwritten: Array<keyof SidSourceSetFields> } {
+  const fx: Array<[number, number]> = [];
+  const unwritten: Array<keyof SidSourceSetFields> = [];
+  let vol: number | undefined, off = false;
+  for (const key of Object.keys(fields) as Array<keyof SidSourceSetFields>) {
+    if (key === "adsr") { const [a, d, s, r] = fields.adsr!; fx.push([0x20, (a << 4) | d], [0x21, (s << 4) | r]); }
+    else if (key === "wave") fx.push([0x10, fields.wave === "none" ? 0 : ((waveformBits(fields.wave!) ?? instrumentWave << 4) >> 4) & 0x0f]);
+    else if (key === "ring") fx.push([0x1e, 0x40 | Number(fields.ring)]);
+    else if (key === "sync") fx.push([0x1e, 0x50 | Number(fields.sync)]);
+    else if (key === "pulse_width") { const w = Math.max(0, Math.min(4095, Math.round(fields.pulse_width!))); fx.push([0x30 | (w >> 8), w & 0xff]); }
+    else if (key === "cutoff" && typeof fields.cutoff === "number") fx.push([0x40 | (fields.cutoff >> 8), fields.cutoff & 0xff]);
+    else if (key === "resonance") fx.push([0x13, fields.resonance!]);
+    else if (key === "type") fx.push([0x14, (fields.type! >> 4) & 7]);
+    else if (key === "vibrato") {
+      const v = fields.vibrato;
+      const source: ProgramVibrato | undefined = !v ? undefined : v.depth_reg === undefined
+        ? { kind: "semitone", depth: v.depth!, rateHz: v.rate!, delayCalls: 0 }
+        : { kind: "register", depth: v.depth_reg, quarterCalls: Math.max(1, Math.round(callRate / (4 * v.rate!))), delayCalls: 0 };
+      fx.push([0x04, source ? vibratoEffect(source, tickRate, callRate, midi)! : 0]);
+    } else if (key === "volume") vol = fields.volume;
+    else if (key === "gate" && fields.gate === false) off = true;
+    else unwritten.push(key);
+  }
+  return { fx, ...(vol === undefined ? {} : { vol }), off, unwritten };
+}
+
 /** Exports one song of a score as a Furnace module. See doc/interchange.md for the mapping and losses. */
 export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions = {}): FurnaceExportResult {
   const score = exportEvents(doc, options);
-  const losses: ExportLoss[] = [...score.losses];
+  const losses: ExportLoss[] = [...trackerLosses(score.losses), ...unheldLosses(doc, "furnace", score)];
   const warnings: string[] = [];
   // The module plays one tick per video frame; the call rate of a multispeed score (speed 2 to 4) does not apply.
   const fps = sidSourceFrameRate(score.mode);
@@ -77,6 +110,10 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
   const voices = options.voiceIds ? score.voices.slice(0, 3) : score.voices.filter((v) => v.sid === 0).slice(0, 3);
   if (voices.length === 0) throw new RangeError("the score has no voice on the first SID");
   if (!options.voiceIds && score.voices.length > voices.length) losses.push(`Only the first three voices of the first SID are exported (the score has ${score.voices.length} voices).`);
+  // The module has one chip; it is the one of the SID that the exported voices play, the 6581 when that SID has no model.
+  const model = doc.sids[voices[0]!.sid]?.model;
+  losses.push(...sidModelLosses(doc, "furnace", () => model ?? "6581"));
+  if (model === undefined) losses.push(sidModelAdded("furnace", "6581"));
   // Tempo: a module may run at any tick rate, so a row of whole ticks has the exact length of a sixteenth note: the tick rate is the
   // ticks per row divided by the row length in seconds. It is used when it stays near the frame rate and every note start and end
   // is within one tick of a row line; otherwise the module runs one tick per frame and the row length is the best fit.
@@ -97,16 +134,19 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
   if (best > 1) warnings.push(`No row length from 1 to 12 ticks fits every note start and end; ${ticks} ticks per row leaves an error of up to ${best} ticks.`);
   const ticksPerCall = tickRate / score.callRate;
   const rows = Math.max(1, Math.ceil(frameOf(score.durationSeconds) / ticks));
-  // The longest pattern length that divides the row count, else the shortest that keeps the order list within its 256 entries.
-  const PATTERN_ROWS = PATTERN_LENGTHS.find((n) => rows % n === 0) ?? PATTERN_LENGTHS.slice().reverse().find((n) => rows <= 256 * n) ?? 64;
+  const loopRow = score.loop ? Math.round(frameOf(score.loop.time) / ticks) : 0;
+  // The longest pattern length that divides the row count (and the loop row), else the shortest that keeps the order list within its 256 entries.
+  const PATTERN_ROWS = PATTERN_LENGTHS.find((n) => rows % n === 0 && loopRow % n === 0) ?? PATTERN_LENGTHS.find((n) => loopRow && loopRow % n === 0 && rows <= 256 * n) ?? PATTERN_LENGTHS.find((n) => rows % n === 0) ?? PATTERN_LENGTHS.slice().reverse().find((n) => rows <= 256 * n) ?? 64;
   if (rows > 256 * PATTERN_ROWS) throw new InterchangeLimitError(`the score has ${rows} rows; a Furnace order list holds at most ${256 * PATTERN_ROWS}`);
 
   const exported = new Map(score.instruments.map((i): [number, InstrumentProgram & { name?: string }] => [i.index, { ...programOf(i), ...(i.name === undefined ? {} : { name: i.name }) }]));
   const instMap = new Map<string, number>();
   const instruments: FurWriteInstrument[] = [];
   const count = { filterRouteOnly: 0, slides: 0, gateOff: 0, wavePitch: 0, rounded: 0, jumps: 0, vibratoRegister: 0, vibratoDelay: 0, vibrato: 0, slidesWritten: 0 };
-  const instrumentFor = (note: ExportedNote): number => {
-    const key = `${note.instrument}:${note.percussion ? note.drum ?? "" : ""}`;
+  // A note with the instrument of the note before keeps the registers that effects changed. After a `set`, the next note
+  // takes a second copy of its instrument, so that Furnace loads the instrument again.
+  const instrumentFor = (note: ExportedNote, copy = 0): number => {
+    const key = `${note.instrument}:${note.percussion ? note.drum ?? "" : ""}:${copy}`;
     let id = instMap.get(key);
     if (id !== undefined) return id;
     const inst = exported.get(note.instrument);
@@ -187,30 +227,66 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
     return id;
   };
 
-  const channelRows: Array<Array<{ note: number; ins: number; vol: number; fx?: [number, number] }>> = [];
+  const channelRows: FurWriteRow[][] = [];
+  const addEffects = (cell: FurWriteRow, fx: Array<[number, number]>): void => {
+    for (const effect of fx) { if (!cell.fx) cell.fx = effect; else (cell.more ??= []).push(effect); }
+  };
+  const unwrittenSets: Array<keyof SidSourceSetFields> = [];
+  let gateLost = 0, detuneLimited = 0;
   let shifted = 0;
   for (const voice of voices) {
-    const data = Array.from({ length: rows }, () => ({ note: -1, ins: -1, vol: -1 }));
+    const data: FurWriteRow[] = Array.from({ length: rows }, () => ({ note: -1, ins: -1, vol: -1 }));
+    let fine = 0x80, legato = false, copy = 0, reload = false;
     const notes = [...voice.notes].sort((a, b) => a.on.tick - b.on.tick || a.id - b.id);
     for (const [i, note] of notes.entries()) {
       const row = Math.min(rows - 1, Math.round(frameOf(note.on.time) / ticks));
       let pitch = note.pitch;
       while (pitch + 48 > 179) { pitch -= 12; shifted++; }
       if (data[row]!.note >= 0) { warnings.push(`Two notes fall on row ${row}; the later one is dropped.`); continue; }
-      const ins = instrumentFor(note);
+      if (reload) { copy ^= 1; reload = false; }
+      const ins = instrumentFor(note, copy);
       const vibrato = exported.get(note.instrument)?.vibrato;
       const effect = vibrato ? vibratoEffect(vibrato, tickRate, score.callRate, note.pitch) : undefined;
       if (vibrato?.kind === "register") count.vibratoRegister++;
       if (effect !== undefined) { count.vibrato++; if (vibrato!.delayCalls > 0) count.vibratoDelay++; }
       data[row] = { note: pitch + 48, ins, vol: -1, ...(effect === undefined ? {} : { fx: [0x04, effect] as [number, number] }) };
+      // E5xx sets the fine pitch in 1/128 semitone from 0x80 and stays until the next one.
+      const wanted = 0x80 + Math.round((note.cents ?? 0) * 1.28);
+      const value = Math.max(0, Math.min(255, wanted));
+      if (value !== wanted) detuneLimited++;
+      if (value !== fine) { addEffects(data[row]!, [[0xe5, value]]); fine = value; }
+      // EAxx switches legato: a note then changes the pitch without a new envelope.
+      if (!!note.effects?.legato !== legato) { legato = !legato; addEffects(data[row]!, [[0xea, Number(legato)]]); }
       const next = notes[i + 1];
-      const offRow = Math.min(rows - 1, Math.max(row + 1, Math.round(frameOf(note.off.time) / ticks)));
+      const offRow = Math.min(rows - 1, Math.max(row + 1, Math.round(frameOf((note.release ?? note.off).time) / ticks)));
       const nextRow = next ? Math.round(frameOf(next.on.time) / ticks) : rows;
       if (offRow < nextRow && data[offRow]!.note < 0) data[offRow] = { note: 180, ins: -1, vol: -1 };
+      else if (note.release) gateLost++;
+      for (const set of note.effects?.sets ?? []) {
+        const at = Math.round(frameOf(note.on.time + set.seconds) / ticks);
+        const written = setEffects(set.fields, (waveformBits(exported.get(note.instrument)?.waveform ?? "pulse") ?? 0x40) >> 4, tickRate, score.callRate, note.pitch);
+        unwrittenSets.push(...written.unwritten);
+        if (at >= Math.min(nextRow, rows)) { unwrittenSets.push(...(Object.keys(set.fields) as Array<keyof SidSourceSetFields>).filter((k) => !written.unwritten.includes(k))); continue; }
+        const cell = data[at]!;
+        addEffects(cell, written.fx);
+        if (written.vol !== undefined) cell.vol = written.vol;
+        if (written.off && cell.note < 0) cell.note = 180;
+        reload = true;
+      }
     }
     channelRows.push(data);
   }
   while (channelRows.length < 3) channelRows.push(Array.from({ length: rows }, () => ({ note: -1, ins: -1, vol: -1 })));
+  // FF00 stops the song; without it Furnace repeats the module from the start.
+  if (doc.end) addEffects(channelRows[0]![rows - 1]!, [[0xff, 0]]);
+  // 0Bxx jumps to order xx after its row. The loop point needs a pattern that starts on it.
+  else if (loopRow) {
+    if (loopRow % PATTERN_ROWS === 0) addEffects(channelRows[0]![rows - 1]!, [[0x0b, loopRow / PATTERN_ROWS]]);
+    else losses.push(loss(LossCode.LOOP_RESTART, "lost", "The loop point (loop_to) does not fall on a pattern of the module; the song repeats from the start."));
+  }
+  losses.push(...setLosses(unwrittenSets, "furnace"));
+  if (gateLost) losses.push(loss(LossCode.GATE_OFF_DROPPED, "lost", `The gate_off of ${gateLost} note(s) falls on the row of the next note and is not written.`, { count: gateLost }));
+  if (detuneLimited) losses.push(loss(LossCode.TUNING_DROPPED, "approx", `${detuneLimited} note(s) are more than a semitone off; the fine pitch effect (E5xx) is limited to one semitone.`, { count: detuneLimited }));
   if (shifted) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${shifted} notes were moved down by octaves to fit the Furnace note range.`, { count: shifted }));
   if (count.filterRouteOnly) losses.push(loss(LossCode.FILTER_DROPPED, "lost", "Filter routing of instruments without a filter table is not exported.", { count: count.filterRouteOnly }));
   if (count.slidesWritten) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${count.slidesWritten} slide(s) are written as pitch macro steps of whole semitones.`, { count: count.slidesWritten }));
@@ -222,7 +298,8 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
   if (count.wavePitch) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${count.wavePitch} wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch.`, { count: count.wavePitch }));
   if (count.rounded) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${count.rounded} pulse or filter table(s) have an add that applies every few calls; the macro holds the resulting values per tick.`, { count: count.rounded }));
   if (count.jumps) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${count.jumps} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: count.jumps }));
-  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Level and chip volume changes and the hard restart settings are not exported."));
+  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "The hard restart settings are not exported; Furnace applies its own."));
+  if (writesLevels(doc)) losses.push(loss(LossCode.VOLUME_DROPPED, "lost", "Level, accent and chip volume changes of the score are not exported."));
   losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
   if (Math.abs(tickRate - fps) > 1e-6) losses.push(loss(LossCode.TEMPO_QUANTISED, "info", `The module runs at ${Math.round(tickRate * 1000) / 1000} ticks per second (the frame rate is ${Math.round(fps * 1000) / 1000}) so that a row of ${ticks} ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick.`));
 
@@ -240,6 +317,6 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
       orders[k]![c] = id;
     }
   }
-  const bytes = writeFurnace({ name: score.title, author: score.author ?? "", chip: CHIP_C64_6581, tickRate, speed: ticks, patternLength: PATTERN_ROWS, orders, patterns, instruments });
+  const bytes = writeFurnace({ name: score.title, author: score.author ?? "", chip: model === "8580" ? CHIP_C64_8580 : CHIP_C64_6581, clock: score.mode, tickRate, speed: ticks, patternLength: PATTERN_ROWS, orders, patterns, instruments });
   return { bytes, ticksPerRow: ticks, tickRate, maxTimingErrorCalls: best, rows, patterns: patterns.reduce((n, p) => n + p.length, 0), instruments: instruments.length, voices: voices.length, losses: uniqueLosses(losses), warnings };
 }

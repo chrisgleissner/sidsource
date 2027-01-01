@@ -3,6 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // SIDSource to PRG Compiler
 
+import { joinSegments } from "./sidsource18/oscillatorDigi.js";
 import { sampleOffsetCycles } from "./sidsource18/sampleStarts.js";
 import { finishSteps } from "./cooperative.js";
 import { assemblePlayer } from "./sidsource18/longBranches.js";
@@ -20,9 +21,9 @@ import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiDataBytes, digiPeakC
 import { buildSamplerBank, SAMPLER_OPCODE, samplerCommandCycles, samplerEmbeddedBytes, samplerFrameCommands, samplerFrames, samplerFrameWrites, samplerHits, samplerPlayerAsm, type SamplerBank, type SamplerBankEntry, type SamplerConfig, type SamplerEvents, type SamplerSpan } from "./sidSourceSampler.js";
 import { AssemblyError } from "6502-toolkit/assembler";
 import { planSidV5, SID_PAN_LAYOUTS, SID_PAN_MODES, SID_V5_PRIMARY, type SidExportNote, type SidExportOptions, type SidV5Plan } from "./sidV5.js";
-import { sectionBarBeats, tickShare, type GlobalTable } from "./sidsource.js";
+import { sectionBarBeats, tickShare, type GlobalTable, type SidSourceSetFields } from "./sidsource.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidsource16/index.js";
-import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidsource16/tables.js";
+import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, readLastingFilterTables } from "./sidsource16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidsource18/finePitch.js";
 import { compactInstrumentColumns } from "./sidsource18/compactColumns.js";
 import { flattenVoices } from "./sidsource18/flatVoices.js";
@@ -31,9 +32,9 @@ import { buildPulseDictionary, pulseDictionaryCode } from "./sidsource18/pulseDi
 import { gateFirst, HURRIED_CALLS, steadyWrites, steadyWritesCycles } from "./sidsource18/steadyWrites.js";
 import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, timedDictionaryCode, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidsource18/waveDictionary.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidsource16/instruments.js";
-import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles } from "./sidsource18/regate.js";
-import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidsource18/instrumentRecords.js";
-import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidsource16/player.js";
+import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles, regateWaitCycles, REGATEX_BURST_CYCLES, REGATE_LOOP_CYCLES } from "./sidsource18/regate.js";
+import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, numberInstruments, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, tableIdentities, type InstrumentSelection } from "./sidsource18/instrumentRecords.js";
+import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
 import { Cpu6502 } from "./sidSourceEmulator.js";
 import { SIDSOURCE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidSourceEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidSourceSongs.js";
@@ -362,9 +363,16 @@ function voiceLoop(arr: Arrangement, voice: Arrangement["voices"][number], loop:
   return { total: arr.totalFrames, loopFrame: loop ? arr.clock?.loopFrame : undefined };
 }
 
-function layFinePitches(parts: Arrangement[], instruments: Instrument[]): void {
+/** Finishes the instruments of a 1.8 score: first the steps that still change them, then their numbers in the player. */
+function finishInstruments(parts: Arrangement[], instruments: Instrument[]): void {
   const finePitches = assignFinePitches(parts, instruments, true);
   if (finePitches.length) for (const part of parts) part.finePitches = finePitches;
+  numberInstruments(parts, instruments, instrumentBytes);
+}
+
+/** The command that selects instrument `number`: in the opcode up to 63, behind INSTX up to 255. */
+function instrumentBytes(number: number): number[] {
+  return number < 64 ? [OP.INST + number] : [OP.INSTX, number];
 }
 
 function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true, song = 0 }: SidSourceCompileOptions,
@@ -412,7 +420,7 @@ function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true,
     ? arrangeAll(doc, 0, (part, chip) => part.voices.forEach((voice, channel) => packVoice(voice, chip * 3 + channel, part)))
     : planned ?? arrangeSidSource(doc);
   if (!independent) {
-    if (doc.version === "1.8") layFinePitches([arrangement], arrangement.instruments);
+    if (doc.version === "1.8") finishInstruments([arrangement], arrangement.instruments);
     arrangement.voices.forEach((voice, i) => packVoice(voice, i, arrangement));
   }
   arrangement.loopOffsets = loopOffsets;
@@ -449,7 +457,7 @@ function prepareSongs(doc: ParsedSidSource, { loop = true, compress = true, song
     const view = songDoc(doc, k);
     return { entry, view, arrangement: arrangeSidSource(view, pool) };
   });
-  if (doc.version === "1.8") layFinePitches(arranged.map((part) => part.arrangement), pool.instruments);
+  if (doc.version === "1.8") finishInstruments(arranged.map((part) => part.arrangement), pool.instruments);
   const channels = doc.sids.length * 3;
   // Songs share the sample table: renumber every song's sample commands into one.
   const sampleCommands = mergeSampleCommands(arranged.map(({ arrangement }) => arrangement.samples?.commands),
@@ -637,6 +645,9 @@ function measuredCalls(arrangement: Arrangement, loop: boolean): { calls: number
   return calls <= MEASURED_MAX_CALLS ? { calls, aligned: true } : { calls: song, aligned: false };
 }
 
+/** What measurePlayerCycles found. `lateCalls` calls start late, by up to `latest` cycles. */
+interface MeasuredPlayer { worst: number; calls: number; lateCalls: number; latest: number }
+
 /** Latest start of a call of a player that catches up, in cycles: 12 ms, which is not heard as a wrong time. */
 const LATEST_CALL_CYCLES = 12_000;
 
@@ -664,23 +675,25 @@ function sampleCalls({ samples, fps, totalFrames, clock }: Arrangement): (call: 
  * `limit`. With `queue` a call may be longer when the calls behind it make up for it: `average` cycles are free per call, and no
  * call may start more than `latest` cycles late. Also undefined for what is not measured: several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
  */
-function measurePlayerCycles(doc: ParsedSidSource, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number, samples: number, queue?: { average: number; latest: number }): number | undefined {
+function measurePlayerCycles(doc: ParsedSidSource, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number, samples: number, queue?: { average: number; latest: number }): MeasuredPlayer | undefined {
   if (arrangement.instruments.some((inst) => inst.shortStep) || arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator && !arrangement.samples.fast) || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
   const extra = aligned ? 0 : (arrangement.globalTables ?? []).reduce((sum, { table }) => sum + GLOBAL_TABLE_VARIATION_CYCLES + (table.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0), 0);
   const cpu = playerInMemory(buildPlayerAsm(arrangement, streams, loop, turboOnly));
   const sampled = sampleCalls(arrangement);
-  let worst = 0;
+  let worst = 0, lateCalls = 0, latest = 0;
   for (let i = 0, late = 0; i < calls; i++) {
+    if (late) lateCalls += 1;
     const cycles = cpu.call(SIDSOURCE_PLAY_ADDRESS);
     worst = Math.max(worst, cycles);
     const total = cycles + extra + (sampled(i) ? samples : 0);
     if (!queue) { if (total > limit) return undefined; continue; }
     late = Math.max(0, late + total - queue.average);
+    latest = Math.max(latest, late);
     if (late > queue.latest) return undefined;
   }
-  return worst + extra;
+  return { worst: worst + extra, calls, lateCalls, latest: Math.ceil(latest) };
 }
 
 /** Delay of a player call that is heard on a note with a short attack, and calls that show how often it occurs. */
@@ -720,8 +733,123 @@ function playerInMemory(asm: string): Cpu6502 {
   return cpu;
 }
 
-/** Throws when the player does not fit its call period at 1 MHz. Returns the measured worst call when only the measurement shows that it fits. */
-function checkCycleBudget(doc: ParsedSidSource, prepared: PreparedPlayer, planned?: Arrangement): number | undefined {
+/** Cycles from the raster interrupt to the player: the instruction it interrupts, the interrupt and the KERNAL entry. */
+const RASTER_IRQ_CYCLES = 7 + 7 + 29;
+/** The same with the acknowledge and the prologue of the player, for the calculation of a player that cannot be measured. */
+const BURST_ENTRY_CYCLES = 150;
+/** The most cycles that a border line leaves before line 48: from line 251. */
+const MAX_RASTER_CYCLES = 109 * 63;
+
+type RasterField = "hard_restart.regate" | "hard_restart.start_level" | "hard_restart.late_start" | "release_start: late";
+
+/**
+ * The longest waits of the gate routines in one call of a `steady_writes` player, one after the other, and what the fields
+ * of the score add to them. A turn of a waiting loop takes one cycle more when the loop crosses a page.
+ */
+function gateWaits(arr: Arrangement, loop: boolean): { cycles: number; fields: Partial<Record<RasterField, number>> } {
+  type Waits = { cycles: number; fields: Partial<Record<RasterField, number>> };
+  const none = (): Waits => ({ cycles: 0, fields: {} });
+  const add = (to: Waits, field: RasterField, cycles: number): void => {
+    to.cycles += cycles;
+    to.fields[field] = (to.fields[field] ?? 0) + cycles;
+  };
+  const turns = (count: number): number => regateWaitCycles(count, 0) / REGATE_LOOP_CYCLES * (REGATE_LOOP_CYCLES + 1);
+  const late = arr.instruments.some((inst) => inst.restart?.late);
+  const frames = new Map<number, Waits>(), peaks: Waits[] = [];
+  for (const { events, loop: own } of arr.voices) {
+    const total = arr.perVoiceLoops ? own!.total : arr.totalFrames;
+    const wrapFrame = (arr.perVoiceLoops ? own!.frame : arr.clock?.loopFrame) ?? 0;
+    const voice = new Map<number, Waits>();
+    for (const { frame, bytes: [op, ...args] } of events) {
+      if (op !== OP.REGATE && op !== OP.REGATEX && op !== OP.RELATE) continue;
+      const at = loop && frame === total ? wrapFrame : frame;
+      const calls = arr.perVoiceLoops ? voice : frames;
+      const call = calls.get(at) ?? none();
+      calls.set(at, call);
+      if (op === OP.RELATE) add(call, "release_start: late", REGATE_CYCLES + turns(args[0]!));
+      else if (op === OP.REGATE) add(call, "hard_restart.regate", REGATE_CYCLES);
+      else if (late && args[0] === 0 && args[2] === LATE_TURNS && args[3] === 1) add(call, "hard_restart.late_start", REGATEX_BURST_CYCLES + turns(LATE_TURNS + 1));
+      else {
+        add(call, "hard_restart.regate", REGATEX_BURST_CYCLES + turns(args[2]!));
+        add(call, "hard_restart.start_level", turns(args[3]!));
+      }
+    }
+    // Voices that loop on their own periods can meet in any call.
+    if (arr.perVoiceLoops) peaks.push([...voice.values()].reduce((worst, call) => call.cycles > worst.cycles ? call : worst, none()));
+  }
+  if (!arr.perVoiceLoops) return [...frames.values()].reduce((worst, call) => call.cycles > worst.cycles ? call : worst, none());
+  const sum = none();
+  for (const { fields } of peaks) for (const [field, cycles] of Object.entries(fields)) add(sum, field as RasterField, cycles);
+  return sum;
+}
+
+/**
+ * The time from the raster interrupt to the last SID write of the slowest call, run on the bundled 6502 emulator over the
+ * calls of measuredCalls. Page crossings and the writes that end a song which plays once are part of it. Undefined for a
+ * score that is not measured: voices that loop on their own periods, and songs longer than MEASURED_MAX_CALLS.
+ */
+function measureRasterWrites({ arrangement, loop }: PreparedPlayer, { prg, symbols }: ReturnType<typeof assemblePlayer>): { cycles: number; ending: boolean } | undefined {
+  if (arrangement.perVoiceLoops) return undefined;
+  const { calls } = measuredCalls(arrangement, loop);
+  if (calls > MEASURED_MAX_CALLS) return undefined;
+  const mem = new Uint8Array(0x10000);
+  mem.set(prg.subarray(2), SIDSOURCE_LOAD_ADDRESS);
+  mem[1] = 0x37;
+  mem[0xd019] = 1;
+  mem[0xea31] = 0x60; // the player leaves through the KERNAL; here that returns to the caller
+  const irq = symbols.get("irq")!, chips = arrangement.chips!.map(({ address }) => address);
+  let start = 0, last = 0;
+  const cpu: Cpu6502 = new Cpu6502(mem, {
+    write: (address) => { if (chips.some((base) => address >= base && address < base + 25)) last = cpu.cycles - start; },
+    read: (address) => address === 0xdd0e ? 0 : undefined, // the timer that `short_step` waits for has run out
+  });
+  cpu.call(SIDSOURCE_INIT_ADDRESS);
+  mem[0x0314] = irq & 0xff;
+  mem[0x0315] = irq >> 8;
+  let worst = 0, ending = false;
+  for (let i = 0; i < calls; i++) {
+    start = cpu.cycles;
+    last = 0;
+    cpu.call(irq);
+    // A song that plays once gives the interrupt back to the KERNAL in its last call.
+    const ended = mem[0x0314] !== (irq & 0xff) || mem[0x0315] !== irq >> 8;
+    if (last > worst) { worst = last; ending = ended; }
+    if (ended) break;
+  }
+  return { cycles: RASTER_IRQ_CYCLES + worst, ending };
+}
+
+/** Throws when a call of a `player.raster_line` score can write the SID after the border: from line 48 on, badlines move the writes. */
+function checkRasterLine(prepared: PreparedPlayer, assembled: ReturnType<typeof assemblePlayer>): void {
+  const { arrangement, loop, tightest } = prepared, line = arrangement.rasterLine!;
+  const limit = (48 - line + 312) % 312 * 63;
+  const measured = measureRasterWrites(prepared, assembled);
+  const waits = gateWaits(arrangement, loop);
+  const sids = arrangement.chips!.length;
+  const gap = steadyWritesCycles(sids, arrangement.writeGap) - steadyWritesCycles(sids);
+  // Without a measurement the waits follow one another, a delay loop of `write_gap` may cross a page, and a song that
+  // plays once writes the SID again after the calculation of its last call.
+  const cycles = measured?.cycles ?? BURST_ENTRY_CYCLES + steadyWritesCycles(sids) + gap + Math.ceil(gap / 5) + waits.cycles + (loop ? 0 : tightest.cycles);
+  if (cycles <= limit) return;
+  const costs: Array<[string, number]> = [...Object.entries(waits.fields) as Array<[string, number]>, ["write_gap", gap]];
+  const [field, cost] = costs.reduce((worst, entry) => entry[1] > worst[1] ? entry : worst, ["", 0]);
+  const advice: Record<string, string> = {
+    "hard_restart.regate": "shorten it or let fewer voices attack in the same call" + (arrangement.writeOrder ? "; the gaps of one SID pass together only for voices that write_order lists in ascending order" : ""),
+    "hard_restart.start_level": "lower it or let fewer voices attack in the same call",
+    "hard_restart.late_start": "leave it out on some of the voices that attack in the same call",
+    "release_start: late": "leave it out on some of the voices whose notes end in the same call",
+    "write_gap": "shorten it",
+  };
+  const help = measured?.ending ? "this is the call that ends a song which plays once, and it silences the SID after its calculation; loop the song"
+    : cost > 0 ? `${field} costs the most time (up to ${Math.round(cost)} cycles): ${advice[field]}`
+      : `the register writes of ${sids} SID${sids > 1 ? "s" : ""} alone take this long; use fewer SIDs`;
+  const earlier = line !== 251 && cycles <= MAX_RASTER_CYCLES ? " Or choose an earlier border line, such as raster_line: 251." : ` No border line leaves more than ${MAX_RASTER_CYCLES} cycles.`;
+  throw new SidSourceValidationError("$.player.raster_line",
+    `the SID writes do not fit before the next badline: the last one comes ${cycles} cycles after the start of line ${line}, which leaves ${limit}; ${help}.${earlier}`);
+}
+
+/** Throws when the player does not fit its call period at 1 MHz. Returns the measurement when only it shows that it fits. */
+function checkCycleBudget(doc: ParsedSidSource, prepared: PreparedPlayer, planned?: Arrangement): MeasuredPlayer | undefined {
   const { arrangement, digiCycles, requiresTurbo, tightest } = prepared;
   if (!arrangement.chips) return undefined;
   const availableCycles = tightest.available;
@@ -747,6 +875,14 @@ function checkCycleBudget(doc: ParsedSidSource, prepared: PreparedPlayer, planne
       `the player needs up to ${tightest.cycles} cycles per call at speed ${tightest.speed}${digiCycles ? ` including ${digiCycles} for the CIA2 digi NMI` : ""} (${availableCycles} available at 1 MHz ${arrangement.system}); use cpu: turbo for a CPU speed of at least ${Math.ceil(required)} MHz${detail}`);
   }
   return undefined;
+}
+
+/** The warning for a player that only the measurement accepts. A player that catches up can have late calls. */
+function measuredWarning({ worst, calls, lateCalls, latest }: MeasuredPlayer, { cycles, available }: { cycles: number; available: number }, clock: number, fps: number): string {
+  const start = `the cycle estimate of ${cycles} per call exceeds the ${available} available at 1 MHz; the player was measured at ${worst} cycles in its worst call`;
+  if (!lateCalls) return `${start} and fits.`;
+  const period = Math.round(clock / fps);
+  return `${start}${worst > period ? `, longer than the ${period} cycles between two calls` : ""}. It keeps the mean call rate, but ${lateCalls} of ${calls} measured calls start late, by up to ${latest} cycles (${(latest * 1000 / clock).toFixed(1)} ms). The interrupt routines around the call can add to these delays.`;
 }
 
 /** True for the assembler's errors about a program that does not fit in the 64 KB address space. */
@@ -791,6 +927,10 @@ export function checkSidSourceCompiles(doc: ParsedSidSource, options: SidSourceC
   const prepared = preparePlayer(doc, options);
   checkPlayerFits(prepared);
   checkCycleBudget(doc, prepared);
+  const { arrangement, streams, loop, turboOnly } = prepared;
+  if (arrangement.rasterLine !== undefined) {
+    checkRasterLine(prepared, assemblePlayer(buildPlayerAsm(arrangement, streams, loop, turboOnly), { fileName: "sidsource_player.asm", loadAddress: SIDSOURCE_LOAD_ADDRESS }));
+  }
 }
 
 function compilePlayer(doc: ParsedSidSource, options: SidSourceCompileOptions,
@@ -808,17 +948,16 @@ function compilePlayer(doc: ParsedSidSource, options: SidSourceCompileOptions,
   if (arrangement.samples) {
     warnings.push(`CIA2 digi playback reserves up to ${digiCycles} CPU cycles per player call${arrangement.samples.oscillator ? "" : " and temporarily replaces the sample SID's master volume"}.`);
   }
-  let measuredCycles: number | undefined;
+  let measured: MeasuredPlayer | undefined;
   if (arrangement.chips) {
-    measuredCycles = checkCycleBudget(doc, prepared, planned);
-    if (measuredCycles !== undefined) {
-      warnings.push(`the cycle estimate of ${tightest.cycles} per call exceeds the ${tightest.available} available at 1 MHz; the player was measured at ${measuredCycles} cycles in its worst call and fits.`);
-    }
+    measured = checkCycleBudget(doc, prepared, planned);
+    if (measured) warnings.push(measuredWarning(measured, tightest, CLOCK_HZ[arrangement.system], arrangement.fps));
     const sawtooth = sawtoothWarning(arrangement);
     if (sawtooth) warnings.push(sawtooth);
   }
   const asm = buildPlayerAsm(arrangement, streams, loop, turboOnly);
   const assembled = assemblePlayer(asm, { fileName: "sidsource_player.asm", loadAddress: SIDSOURCE_LOAD_ADDRESS });
+  if (arrangement.rasterLine !== undefined) checkRasterLine(prepared, assembled);
   const prg = Buffer.from(assembled.prg);
   const endAddress = SIDSOURCE_LOAD_ADDRESS + prg.length - 2;
   for (const [label, expected] of [["install", SIDSOURCE_PRG_ENTRY], ["init_vec", SIDSOURCE_INIT_ADDRESS], ["play_vec", SIDSOURCE_PLAY_ADDRESS],
@@ -859,9 +998,9 @@ function compilePlayer(doc: ParsedSidSource, options: SidSourceCompileOptions,
     digiCyclesPerCall: digiCycles,
     digiWorstCaseCyclesPerNmi: arrangement.samples ? digiPeakCycles(arrangement.samples) : 0,
     sampleBytes,
-    sampleDefinitions: Object.fromEntries([...(arrangement.samples?.defs ?? [])].map(([name, sample]) => [name, sample.stats])),
+    sampleDefinitions: Object.fromEntries([...(arrangement.samples?.defs ?? [])].filter(([name]) => !name.endsWith("~")).map(([name, sample]) => [name, sample.stats])),
     bytesBelowD000: SIDSOURCE_MEMORY_END - (endAddress + 3),
-    requiresTurbo: measuredCycles === undefined && requiresTurbo(arrangement.system),
+    requiresTurbo: measured === undefined && requiresTurbo(arrangement.system),
     irqAddress: assembled.symbols.get("irq")!,
     playTickAddress: assembled.symbols.get("play")!,
     digiNmiAddress: assembled.symbols.get("digi_nmi"),
@@ -1290,6 +1429,9 @@ export function planSidSourceSidExport(doc: ParsedSidSource, options: SidExportO
   if (doc.player?.rasterLine !== undefined) {
     throw new SidSourceValidationError("$.player.raster_line", "raster timing uses the PRG installer; export a PRG");
   }
+  if (doc.player?.fastIrq) {
+    throw new SidSourceValidationError("$.player.fast_irq", "fast_irq changes the interrupt of the PRG installer and has no effect in a SID file; export a PRG");
+  }
   validateSidSourcePsidMap(doc);
   const wanted = options.version ?? "auto";
   const fits = doc.sids.length <= 3 && doc.sids.some(({ address }) => address === SID_V5_PRIMARY);
@@ -1518,6 +1660,8 @@ export interface ArrangedNote {
   portamentoAdd?: number;
   /** `set` on the note's ties (or on the legato note itself), in frame order. */
   sets?: SetEvent[];
+  /** The fields of each `set` with its start frame, for the exporters. */
+  setFields?: Array<{ frame: number; fields: SidSourceSetFields }>;
   glideFrom?: number;
   glideFromCents?: number;
   gateOff?: number;
@@ -1664,6 +1808,12 @@ export interface StreamEvent {
   frame: number;
   order: number;
   bytes: number[];
+  /** A command that names an instrument of the arrangement; numberInstruments writes `bytes` with its number in the player. */
+  select?: InstrumentSelection;
+  /** Not part of the stream: the command is not needed for the number of its instrument. */
+  omitted?: boolean;
+  /** A legato glide of a voice with a free slide: the player adds the slid distance to the glide. */
+  foldsSlide?: boolean;
   /** The pitch of a note command whose table index (`bytes[1]`) is assigned once all notes are known. */
   fine?: FinePitch;
 }
@@ -1984,7 +2134,8 @@ function arrangeSamples(doc: ParsedSidSource, timing: Arrangement, voices: Arran
     // This prevents its frame-zero start from retuning another SID's old loop.
     emit(Math.min(...triggers.map(({ chip }) => chip)), totalFrames, 0, undefined, wrapping);
   }
-  return { rate, defs, commands, ...(schedule.oscillator ? { oscillator: { ...schedule.oscillator } } : {}), ...(schedule.fast ? { fast: true } : {}) };
+  return { rate, defs: schedule.oscillator ? joinSegments(defs, new Set(scheduled.map(({ name }) => name))) : defs, commands,
+    ...(schedule.oscillator ? { oscillator: { ...schedule.oscillator } } : {}), ...(schedule.fast ? { fast: true } : {}) };
 }
 
 function arrangeDoubles(
@@ -2238,6 +2389,7 @@ function arrangeChip(
   // `set`: the instrument field builders for the variants that a SET selects.
   const setContext = (midi: number, cents = 0): SetContext => ({
     instruments, instIndex,
+    get routed() { return namesRoute(doc); },
     vibrato: (vibrato, path) => vibratoFields(vibrato, fps, doc.speed, path),
     linear: (kind, ref, path) => linearizeReference(doc, kind, ref, path),
     wavetable: (table) => scaleWaveTable(table.steps as Array<Record<string, any>>, table.loop, doc.speed, midi, cents),
@@ -2574,7 +2726,7 @@ function arrangeChip(
         const sustain = Math.round((srcInst.sr >> 4) * reverb.depth);
         const echo: Instrument = { ...srcInst, sr: (sustain << 4) | (srcInst.sr & 0x0f) };
         // An echo replays the attack only; the source note's `set` changes stay with the source.
-        notes[tgt - 1]!.push({ ...n, start, end, inst: instIndex(echo), ...(n.sets ? { sets: undefined } : {}) });
+        notes[tgt - 1]!.push({ ...n, start, end, inst: instIndex(echo), ...(n.sets ? { sets: undefined, setFields: undefined } : {}) });
       }
       if (fading.includes(src)) fadeWindows[tgt - 1]!.push({ start: sf, end: ef });
     }
@@ -2920,6 +3072,23 @@ const ORDER = { gate: 0, filterReset: 1, inst: 2, note: 3, set: 3.5, sustain: 4,
 /** Time in which the counter of the envelope surely comes round once: 32768 cycles. */
 const RELEASE_SETTLE_SECONDS = 0.034;
 
+/**
+ * How far a free slide has moved the voice when `note` ends: `fso` register units at its start, plus the calls of the note.
+ * As the player counts them: a wrapping slide goes round, any other stops growing once the pitch is past the register.
+ */
+function slideOn(fso: number, note: ArrangedNote, until: number, pitch: number, instruments: Instrument[]): { fso: number; wrap: boolean } {
+  const changes = (note.sets ?? []).filter((set) => set.inst !== undefined);
+  let from = note.start, inst = instruments[note.inst]!;
+  for (let i = 0; i <= changes.length; i += 1) {
+    const to = Math.min(changes[i]?.frame ?? until, until), add = inst.slideAdd ?? 0, calls = Math.max(0, to - from);
+    if (add && inst.slideWrap) fso = (((fso + add * calls) % 65536) + 65536) % 65536;
+    else if (add) fso += add * Math.min(calls, Math.max(0, Math.floor((add > 0 ? 65535 - pitch - fso : pitch + fso) / Math.abs(add)) + 1));
+    from = to;
+    if (changes[i]) inst = instruments[changes[i]!.inst!]!;
+  }
+  return { fso, wrap: !!inst.slideWrap };
+}
+
 /** Calls from the start of a note to the first step of its wavetable that switches the gate off. */
 function gateStep({ wavetable }: Instrument): number | undefined {
   const step = wavetable?.findIndex(({ gate }) => gate === false) ?? -1;
@@ -2929,9 +3098,13 @@ function gateStep({ wavetable }: Instrument): number | undefined {
 function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false, fps = 50): StreamEvent[] {
   const events: StreamEvent[] = [];
   const wrap = (f: number) => (f >= total && gateFrame === undefined ? f - total + (loopFrame ?? 0) : f);
+  // Whether a free slide moves this voice anywhere. The offset is the voice's own.
+  const slides = notes.some((note) => noteInstruments(note).some((inst) => !!instruments[inst]!.slideAdd));
+  // The distance of that slide at the start of the note, for each clock. A new note ends it.
+  const slid = { PAL: { fso: 0, wrap: false }, NTSC: { fso: 0, wrap: false } };
   let currentInst = -1;
-  const numbers = records ? playerInstruments(instruments).numbers : undefined;
-  const number = (inst: number): number => numbers?.[inst] ?? inst;
+  // With records (1.8) the player numbers its instruments only once no step changes them any more, so a command that
+  // names one keeps the arranged instrument in `select`, and numberInstruments writes its bytes.
   for (let i = 0; i < notes.length; i += 1) {
     const n = notes[i]!;
     const nextNote = notes[i + 1];
@@ -2982,8 +3155,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
     if (n.inst !== currentInst || (loopFrame !== undefined && (i === 0 || notes[i - 1]!.start < loopFrame) && n.start >= loopFrame)) {
-      events.push({ frame: n.start, order: ORDER.inst, bytes: number(n.inst) < 64 ? [OP.INST + number(n.inst)]
-        : records && number(n.inst) >= DIRECT_INSTRUMENTS ? [OP.INSTF, number(n.inst) - DIRECT_INSTRUMENTS] : [OP.INSTX, number(n.inst)] });
+      events.push({ frame: n.start, order: ORDER.inst, bytes: instrumentBytes(n.inst), ...(records ? { select: { part: "select", instrument: n.inst } } : {}) });
       currentInst = n.inst;
     }
     const note = n.midi - 12;
@@ -2993,8 +3165,12 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const origin = n.glideFrom ?? previous?.midi;
     const originCents = cents + (n.glideFrom === undefined ? previous?.cents ?? 0 : n.glideFromCents ?? 0) + (classes?.[(origin ?? 0) % 12] ?? 0);
     const noteCents = cents + (n.cents ?? 0) + (classes?.[n.midi % 12] ?? 0);
+    if (bytes[0] !== OP.LEGATO) slid.PAL = slid.NTSC = { fso: 0, wrap: false };
+    // `slide_from` and `bend` name the pitch that they start at. Behind a free slide the player drops the distance there
+    // (bit 2 of the direction); a `portamento` starts where the voice sounds.
+    const named = slides && bytes[0] === OP.LEGATO && n.glideFrom !== undefined ? 4 : 0;
     if (n.portamento && origin !== undefined) {
-      bytes.push(OP.PORTAMENTO, n.portamento, Number(origin + originCents / 100 > n.midi + noteCents / 100));
+      bytes.push(OP.PORTAMENTO, n.portamento, Number(origin + originCents / 100 > n.midi + noteCents / 100) | named);
       for (const system of ["PAL", "NTSC"] as const) {
         const magnitude = Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system));
         const step = Math.floor((magnitude * 256) / n.portamento);
@@ -3003,22 +3179,43 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     } else if (n.portamentoAdd && origin !== undefined) {
       // `portamento: { add }`: the PORTAMENTO command with a step of exactly `add` units per call. The
       // offset clamps at zero, so the glide ends exactly on the note; the count covers the longer of the two clocks.
-      const magnitudes = (["PAL", "NTSC"] as const).map((system) => Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system)));
+      const systems = ["PAL", "NTSC"] as const;
+      const pitches = systems.map((system) => [hzToSidFrequency(midiToHz(origin + originCents / 100), system), hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system)] as const);
+      const magnitudes = pitches.map(([from, to]) => Math.abs(from - to));
       const calls = Math.max(...magnitudes.map((magnitude) => Math.ceil(magnitude / n.portamentoAdd!)));
-      if (calls > 255) throw new SidSourceValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${calls} calls to reach the note; the player counts at most 255`);
+      // Behind a free slide the glide starts where the voice sounds, which can be further from the note.
+      const needed = named ? calls : Math.max(calls, ...systems.map((system, k) => {
+        const [from, to] = pitches[k]!, { fso, wrap } = slid[system];
+        const heard = wrap ? (((from + fso) % 65536) + 65536) % 65536 : Math.min(65535, Math.max(0, from + fso));
+        return Math.ceil(Math.abs(heard - to) / n.portamentoAdd!);
+      }));
+      if (needed > 255) throw new SidSourceValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${needed} calls to reach the note; the player counts at most 255`);
       const step = n.portamentoAdd * 256;
-      bytes.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100));
+      // Behind a free slide the player goes on until the note is reached; bit 1 of the direction says so.
+      const rate = bytes[0] === OP.LEGATO && slides ? 2 : 0;
+      bytes.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100) | rate | named);
       for (const magnitude of magnitudes) bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
     }
-    events.push({ frame: n.start, order: ORDER.note, bytes, ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}) });
+    events.push({ frame: n.start, order: ORDER.note, bytes, ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}),
+      ...(slides && bytes[0] === OP.LEGATO && bytes.length > 2 ? { foldsSlide: true } : {}) });
+    if (slides) {
+      const until = nextNote?.start ?? total;
+      for (const system of ["PAL", "NTSC"] as const) {
+        // A glide ends the distance it starts from.
+        const fso = bytes.length > 2 && bytes[0] === OP.LEGATO ? 0 : slid[system].fso;
+        slid[system] = slideOn(fso, n, until, hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system), instruments);
+      }
+    }
     for (const set of n.sets ?? []) {
       if (set.envelope && set.frame >= gateOff) {
         throw new SidSourceValidationError(set.path!, `set.adsr and set.gate need a sounding call: the entry starts on call ${set.frame}, where the note's ${gateOff < hr ? "gate-off" : "hard restart"} (call ${gateOff}) has begun; lengthen the entry or the note`);
       }
-      const record = records && set.inst !== undefined && number(set.inst) >= DIRECT_INSTRUMENTS;
-      if (record) events.push({ frame: wrap(set.frame), order: ORDER.set, bytes: [OP.INSTF, number(set.inst!) - DIRECT_INSTRUMENTS] });
-      const bytes = record ? setWithoutInstrument(set.bytes) : set.inst === undefined ? set.bytes : setWithInstrument(set.bytes, number(set.inst));
-      if (bytes) events.push({ frame: wrap(set.frame), order: ORDER.set, bytes });
+      const at = { frame: wrap(set.frame), order: ORDER.set };
+      if (set.inst === undefined) events.push({ ...at, bytes: set.bytes });
+      else if (!records) events.push({ ...at, bytes: setWithInstrument(set.bytes, set.inst) });
+      // An instrument behind the direct ones takes an INSTF before its SET. Which of the two stays is known with the number.
+      else events.push({ ...at, bytes: [], omitted: true, select: { part: "record", instrument: set.inst } },
+        { ...at, bytes: set.bytes, select: { part: "set", instrument: set.inst, set: set.bytes } });
       if (set.inst !== undefined) currentInst = set.inst;
     }
     // reSID envelope.h EnvelopeGenerator::clock: decay steps until sustain equality,
@@ -3059,7 +3256,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
 
 /** The voice's commands as tokens (waits and events); an empty token marks the loop target. */
 function encodeVoiceTokens(events: StreamEvent[], total: number, loopFrame?: number): number[][] {
-  const sorted = [...events, ...(loopFrame === undefined ? [] : [{ frame: loopFrame, order: -1, bytes: [] }])].sort((a, b) => a.frame - b.frame || a.order - b.order);
+  const sorted = [...events.filter(({ omitted }) => !omitted), ...(loopFrame === undefined ? [] : [{ frame: loopFrame, order: -1, bytes: [] }])].sort((a, b) => a.frame - b.frame || a.order - b.order);
   const out: number[][] = [];
   const pushWait = (frames: number) => {
     let left = frames;
@@ -3236,6 +3433,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     pulsetable: layOutTables(arr.instruments.map((inst) => inst.pulsetable?.steps ?? [])).rows.length > TABLE_PAGE_STEPS,
     filtertable: layOutTables(arr.instruments.map((inst) => inst.filtertable?.steps ?? [])).rows.length > TABLE_PAGE_STEPS,
   };
+  const routeSet = arr.voices.some(({ events }) => events.some(({ bytes }) => setsRoute(bytes)));
+  const lastingFilter = (routeSet || filterStepExtensions(arr.instruments.map((inst) => inst.filtertable)).route) && filterRelease(arr).release === "ft_release";
   let bursts = new Map<number, number>();
   let voicePeaks = 0;
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
@@ -3285,7 +3484,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     if (used.some((inst) => inst.filtertable?.steps.some((step) => step.cadence))) regular += 25;
     // filter-table route and voice3_off: the step load and the $D417/$D418 merge (spec cost table).
     const filterSteps = filterStepExtensions(used.map((inst) => inst.filtertable));
-    regular += (filterSteps.route ? 32 : 0) + (filterSteps.voice3Off ? 28 : 0);
+    const routed = filterSteps.route || (routeSet && used.some((inst) => inst.filtertable));
+    regular += (routed ? 32 : 0) + (filterSteps.voice3Off ? 28 : 0);
     if (arr.samples) regular += 16;
     // The legacy player still runs its full register/effects path for all
     // three channels, even when their streams contain only waits.
@@ -3313,7 +3513,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     const wrapFrame = (arr.perVoiceLoops ? own!.frame : arr.clock?.loopFrame) ?? 0;
     if (loop) add(wrapFrame, 149 + (slot % 3 === 0 && (!chip || chip.filter.used) ? 78 : 0));
     let currentInst = 0;
-    for (const { frame: eventFrame, bytes: [op, ...args] } of [...events].sort((a, b) => a.frame - b.frame || a.order - b.order)) {
+    for (const { frame: eventFrame, bytes: [op, ...args], foldsSlide } of events.filter(({ omitted }) => !omitted).sort((a, b) => a.frame - b.frame || a.order - b.order)) {
       const frame = loop && eventFrame === loopTotal ? wrapFrame : eventFrame;
       if (op! >= OP.INST && op! < OP.WAIT) {
         currentInst = op! - OP.INST;
@@ -3330,7 +3530,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
         if (op !== OP.LEGATO) {
           if (hasWave) cycles += 42;
           if (hasPulse) cycles += 47;
-          if (hasFilter) cycles += 160;
+          if (hasFilter) cycles += 160 + (lastingFilter ? LASTING_FILTER_CYCLES : 0);
           // Two 16x8 multiplications (four mul8 calls), plus both rounded
           // shifts. Allow the carry/sign branches and indexed page crossings.
           if (inst.vibRate) cycles += 655 + 33 * (inst.vibUp[1] + inst.vibDown[1]);
@@ -3339,6 +3539,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
           if (arr.tuning && (inst.vibRate || inst.slideSemis)) cycles += 96;
         }
         if (args.length > (op === OP.LEGATO || op === OP.NOTEX ? 1 : 0)) cycles += 240; // portamento command and operands
+        if (foldsSlide) cycles += PORT_FOLD_CYCLES;
         add(frame, cycles);
       } else if (op === OP.RESTART || op === OP.SAMPLE) {
         const stopChips = op === OP.SAMPLE ? arr.samples?.commands[args[0]!]?.stopChips?.length ?? 0 : 0;
@@ -3393,6 +3594,7 @@ function multiplexSids(
     ...(hasMod ? ["g_mofflo", "g_moffmd", "g_moffhi", "g_mstlo", "g_mstmd", "g_msthi", "g_mcntlo", "g_mcnthi"] : []),
     ...(hasFilterTable ? ["g_ftactive"] : []),
     ...(owners && hasFilterTable ? ["g_fthold"] : []),
+    ...(hasFilterTable && filterRelease({ filter: chips[0]!.filter, chips }).release === "ft_release" ? ["g_ftalone"] : []),
     ...(offsets ? ["g_so0", "g_so1", "g_so2", "g_sres"] : []),
   ];
   const constants = ["fenv_init", "fenv_init+1", "fenv_init+2", "res_route", "fmode",
@@ -3785,7 +3987,7 @@ ft_off_done:
 ${ramp}`;
   const next = /ft_globals:\n[\s\S]*?ft_next_voice:\n  dex\n  bpl ft_voice\n  rts\n/;
   if (!next.test(code)) throw new Error("SIDSOURCE player code changed: the filter owner patch point was not found");
-  return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  beq ft_stop\n  lda vbit,x\n  ora g_ftactive", "  beq ft_stop\n  lda #1\n  sta g_fthold\n  lda vbit,x\n  ora g_ftactive")
+  return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  lda i_ftlen,y\n  beq ft_stop\n", "  lda i_ftlen,y\n  beq ft_stop\n  lda #1\n  sta g_fthold\n")
     .replace("globals:\n  lda g_ftactive\n  beq gl_regular", "globals:\n  lda g_fthold\n  beq gl_regular");
 }
 
@@ -3924,7 +4126,7 @@ function stockPlayerBudget(system: SystemMode, speed: number): number {
 
 /** PAL standalone playback. Keep the CIA fallback when the PRG is started on NTSC. */
 function addRasterInstall(code: string, line: number): string {
-  return code.replace("det_pal:\n  lda cia_lo,x", `det_pal:
+  let patched = code.replace("det_pal:\n  lda cia_lo,x", `det_pal:
   stx raster_clock
   lda cia_lo,x`).replace("  lda #>irq\n  sta $0315\n  cli", `  lda #>irq
   sta $0315
@@ -3955,6 +4157,23 @@ raster_play:
 raster_kernal:
   jmp $EA31
 raster_clock: .res 1`);
+  if (patched.includes("finish_song:\n")) {
+    const anchor = "  sta $DC05\nfinish_done:";
+    if (!patched.includes(anchor)) throw new Error("SIDSOURCE player code changed: raster IRQ cleanup point was not found");
+    patched = patched.replace(anchor, `  sta $DC05
+  lda raster_clock
+  bne finish_done
+  lda $D01A
+  and #$FE
+  sta $D01A
+  lda #1
+  sta $D019
+  lda $DC0D
+  lda #$81
+  sta $DC0D
+finish_done:`);
+  }
+  return patched;
 }
 
 function addTurboInit(code: string, speed: number, turboOnly: number, measured = false): string {
@@ -4341,11 +4560,55 @@ export function restartWaveName(bits: number): string {
   return WAVE_PARTS.filter(([, bit]) => bits & bit).map(([name]) => name).join("+");
 }
 
-function customRestartCode(wave: boolean, pulse: boolean, filter: boolean, silent: boolean, given: boolean): string {
+/**
+ * What a release and a hard restart do to the filter table of their voice. The filter belongs to the SID, so it goes on
+ * through a restart, and after a release unless a sounding voice or a filter_env takes it over. With `filter.owner` the
+ * filter holds its value while the owner is silent, so that table stops in both cases.
+ */
+interface FilterRelease { release: "ft_stop" | "ft_release"; restart?: "ft_stop" | "ft_restart"; code: string }
+
+function filterRelease(arr: Pick<Arrangement, "filter" | "chips">): FilterRelease {
+  const chips = arr.chips ?? [];
+  const owned = chips.some((chip) => chip.owner !== undefined);
+  if (owned && !chips.some((chip) => chip.owner === undefined && (chip.playsFilterTable ?? chip.hasFilterTable))) return { release: "ft_stop", restart: "ft_stop", code: "" };
+  const owner = owned ? "  ldy chip_index\n  lda chip_owner,y\n  cmp #$FF\n  bne ft_stop\n" : "";
+  const envelope = [arr.filter, ...chips.map(({ filter }) => filter)].some(({ used }) => used) ? "  lda fmode\n  bne ft_stop\n" : "";
+  return {
+    release: "ft_release", ...(owned ? { restart: "ft_restart" as const } : {}),
+    code: `${owned ? `ft_restart:\n${owner}  rts\n` : ""}
+; Back to filter_env, or to a sounding voice whose table started before. Without them the table goes on until the next one starts.
+ft_release:
+${owner}${envelope}  lda vbit,x
+  eor #$FF
+  and g_ftactive
+  bne ft_stop
+  lda g_ftactive
+  sta g_ftalone
+  rts
+`,
+  };
+}
+
+const routeNames = new WeakMap<object, boolean>();
+/** Whether a filter table or a `set` of the score names channels in `route`. */
+function namesRoute(doc: ParsedSidSource): boolean {
+  const known = routeNames.get(doc.voices);
+  if (known !== undefined) return known;
+  const has = (value: unknown): boolean => typeof value === "object" && value !== null && !ArrayBuffer.isView(value)
+    && (Array.isArray(value) ? value.some(has) : Object.entries(value).some(([key, item]) => (key === "route" && Array.isArray(item) && item.length > 0) || has(item)));
+  const result = has(doc.instruments) || has(doc.tables?.filtertable) || has(doc.voices);
+  routeNames.set(doc.voices, result);
+  return result;
+}
+
+/** The start of a filter table ends the table of a released voice. */
+const FILTER_ALONE = "  lda g_ftalone\n  beq ft_join\n  lda #0\n  sta g_ftalone\n  sta g_ftactive\nft_join:\n";
+
+function customRestartCode(wave: boolean, pulse: boolean, filter: string | undefined, silent: boolean, given: boolean): string {
   return `
 c_restart:
 ${pulse ? "  jsr pt_stop" : ""}
-${filter ? "  jsr ft_stop" : ""}
+${filter ? `  jsr ${filter}` : ""}
 ${wave ? "  lda #0\n  sta v_wtleft,x" : ""}
   jsr fetch
   sta v_ad,x
@@ -4788,6 +5051,8 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const hasWavetable = insts.some((i) => i.wavetable?.length);
   const hasPulseTable = insts.some((i) => i.pulsetable?.steps?.length);
   const hasFilterTable = insts.some((i) => i.filtertable?.steps?.length);
+  const filterEnd = hasFilterTable ? filterRelease(arr) : undefined;
+  const filterAlone = filterEnd?.release === "ft_release";
   const channels = arr.voices.length;
   const hasFade = insts.some((i) => i.vibFade);
   const use16 = playerFeatureUse(insts, arr.voices, Boolean(hasWavetable));
@@ -4801,14 +5066,19 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const pulseContinue = insts.some((i) => i.pulsetable?.continue);
   const filterReset = insts.some((i) => i.filtertable?.reset === false);
   const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(pulseCadence ? ["ptclock"] : []), ...(pulseFraction ? ["ptfrac"] : []), ...(pulseReset ? ["ptinst"] : [])] : [];
-  const filterSteps = filterStepExtensions(insts.map((i) => i.filtertable));
-  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps)] : [];
+  const filterTableSteps = filterStepExtensions(insts.map((i) => i.filtertable));
+  const filterSteps = {
+    route: filterTableSteps.route || !!(use16.setFilterMask & SET_FILTER_BIT.route),
+    voice3Off: filterTableSteps.voice3Off || !!(use16.setFilterMask & SET_FILTER_BIT.voice3Off),
+  };
+  const lastingFilter = Boolean(filterAlone) && filterSteps.route;
+  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : [])] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
   const hasInstf = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTF));
   const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX || bytes[0] === OP.RELATE));
   const hasNotex = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.NOTEX));
   const stateBytes = channels * (voiceVars.length + pulseVars.length + filterVars.length) + GLOBAL_VARS.length + Number(hasFilterTable)
-    + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
+    + Number(filterAlone) + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
   const clockIndex = arr.system === "NTSC" ? 1 : 0;
   // The PRG's CIA timer reproduces the song's video frame rate on whichever clock the machine has.
   const ciaLatch = (clock: number) => Math.round(clock / (arr.fps * tickShare(arr.callSpacing))) - 1;
@@ -4890,9 +5160,10 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   }
   if (hasFilterTable) {
     addNoteHook("ft_start");
-    addReleaseHook("ft_stop");
+    playerCode = playerCode.replace("c_gateoff:\n", `c_gateoff:\n  jsr ${filterEnd!.release}\n`);
+    if (filterEnd!.restart) playerCode = playerCode.replace("c_hr:\n", `c_hr:\n  jsr ${filterEnd!.restart}\n`);
     playerCode = playerCode.replace("globals:\n", "globals:\n  lda g_ftactive\n  beq gl_regular\n  jmp ft_globals\ngl_regular:\n");
-    playerCode += FILTER_TABLE_CODE + registerTableCode("ft", "cut", 0, 2047, filterCadence);
+    playerCode += filterEnd!.code + (filterAlone ? FILTER_TABLE_CODE.replace("  lda vbit,x\n  ora g_ftactive\n", `${FILTER_ALONE}  lda vbit,x\n  ora g_ftactive\n`) : FILTER_TABLE_CODE) + registerTableCode("ft", "cut", 0, 2047, filterCadence);
   }
   if (pulseContinue) {
     const setsWidth = "  lda i_pwlo,y\n  sta v_pwlo,x\n  lda i_pwhi,y\n  sta v_pwhi,x\n";
@@ -4970,7 +5241,7 @@ vr_wt_integer:
   if (hasRestart) {
     const restarts = arr.voices.flatMap(({ events }) => events.filter(({ bytes }) => bytes[0] === OP.RESTART).map(({ bytes }) => bytes[3]! as number));
     const givenWave = restarts.some((bits) => bits & RESTART_WAVE);
-    playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), Boolean(hasFilterTable),
+    playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), filterEnd?.restart,
       restarts.some((bits) => !(bits & RESTART_WAVE) && bits & RESTART_SILENT), givenWave);
     if (hasWavetable) {
       // A gate-off keeps the TEST bit of the row that is due; the control register can still hold the bit of the row before.
@@ -5000,7 +5271,8 @@ vr_wt_integer:
   }
   if (hasPortamento) {
     playerCode = playerCode.replace("init_core:\n", "init_core:\n  sta port_clock\n");
-    playerCode += PORTAMENTO_CODE;
+    const foldsSlide = arr.voices.some(({ events }) => events.some((event) => event.foldsSlide));
+    playerCode += foldsSlide ? PORTAMENTO_CODE.replace("port_done:\n", "port_done:\n  jsr port_fold\n") + PORT_FOLD_CODE : PORTAMENTO_CODE;
   }
   if (select) {
     // init takes the song index in A (the PSID host passes the song number minus one); song_select reads it from song_sel.
@@ -5137,8 +5409,8 @@ c_ret:
     // A text badline can stall the two instructions around the CIA deadline. Use the border-only display while playing.
     playerCode = playerCode.replace(/(init_core:\n[\s\S]*?  sta \$01\n)/, (anchor) => `${anchor}  lda $D011
   and #$10
-  sta short_display
   beq short_screen_ready
+  sta short_display
   lda $D011
   and #$6F
   sta $D011
@@ -5151,6 +5423,8 @@ short_screen_ready:
   and #$6F
   ora short_display
   sta $D011
+  lda #0
+  sta short_display
 short_screen_restored:
 `).replace("vr_after_write:\n", "vr_after_write:\n  jsr short_step\n") + shortStepCode(shortSteps) + "\nshort_display: .res 1\n";
   }
@@ -5173,11 +5447,6 @@ pt_alternate:
       .replace("  sta $0315\n  cli", "  sta $0315\n  lda #$11\n  sta $DC0E\n  lda $DC0D\n  cli");
   }
   if (arr.rasterLine !== undefined) {
-    const lines = (48 - arr.rasterLine + 312) % 312;
-    // Include the KERNAL IRQ entry, ACK and player prologue before the first SID store.
-    if (steadyWritesCycles(arr.chips!.length, arr.writeGap) + 150 > lines * 63) {
-      throw new SidSourceValidationError("$.player.raster_line", "the SID writes do not fit before the next badline; choose an earlier border line or shorten write_gap");
-    }
     playerCode = addRasterInstall(playerCode, arr.rasterLine);
   }
   if (arr.initWrites) playerCode = addInitWrites(playerCode, arr.initWrites, arr.chips![0]!.address);
@@ -5206,6 +5475,7 @@ pt_alternate:
   if (game) playerCode = toGamePlayer(playerCode, arr, loop, !!songs);
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);
   if (hasFilterTable) playerCode = addFilterStepExtensions(playerCode, filterSteps);
+  if (lastingFilter) playerCode = addLastingFilterTables(playerCode, filterEnd!.restart !== undefined);
   if (hasInstx) playerCode += INSTX_CODE;
   if (hasNotex) playerCode += NOTEX_CODE;
   if (arr.finePitches) playerCode = extendPitchTable(playerCode, SEMITONES + arr.finePitches.length);
@@ -5552,6 +5822,7 @@ pt_alternate:
     for (const name of filterVars) R.push(`v_${name}: .res ${channels}`);
     R.push("g_ftactive: .res 1");
     if (arr.chips?.some((chip) => chip.owner !== undefined)) R.push("g_fthold: .res 1");
+    if (filterAlone) R.push("g_ftalone: .res 1");
   }
   if (arr.chips?.some((chip) => chip.hasOffset)) for (const name of ["g_so0", "g_so1", "g_so2", "g_sres"]) R.push(`${name}: .res 1`);
   if (arr.startSteps) R.push("st_i: .res 1");
@@ -5588,21 +5859,24 @@ pt_alternate:
   const finish = (asm: string) => {
     const steps = pulses ? pulseDictionaryCode(asm) : asm;
     const read = dictionary ? waveDictionaryCode(timedWaves ? timedDictionaryCode(steps, timedWaves.pages.length > 1) : steps, dictionary.pages.length > 1, oneStandard) : steps;
-    const complete = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
+    const selected = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
+    const complete = lastingFilter ? readLastingFilterTables(selected) : selected;
     const gated = hasRegate ? addRegate(complete, channels, arr.steadyWrites ? arr.chips!.map((chip) => chip.address) : undefined) : complete;
     return arr.compactColumns ? compactInstrumentColumns(gated) : gated;
   };
+  /** The write order of `player.steady_writes` and `player.gate_first`, the same in a PRG and a game build. */
+  const ordered = (code: string): string => arr.steadyWrites ? steadyWrites(flattenVoices(skipStillVoices(code, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), channels), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst, arr.gateLast, arr.writeOrder, arr.fps > HURRIED_CALLS, arr.writeGap) : arr.gateFirst && !(arr.softVolume && arr.chips) ? gateFirst(code) : code;
   if (game) {
     L.push(`game_image_end:`, ...R, `game_ram_end:`);
     if (split) L.push(`* = $${game.dataOrigin!.toString(16).toUpperCase().padStart(4, "0")}`, `game_data:`, ...T, `game_data_end:`);
-    return finish(L.join("\n"));
+    return ordered(finish(L.join("\n")));
   }
   if (ua) L.push(ua.bank);
   L.push(`prg_end:`);
   const code = finish(L.join("\n"));
   // Scores before 1.8 keep their bytes.
   const timed = catchesUp(arr) ? withCatchUp(code, arr.callSpacing) : code;
-  return arr.steadyWrites ? steadyWrites(flattenVoices(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), channels), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst, arr.gateLast, arr.writeOrder, arr.fps > HURRIED_CALLS, arr.writeGap) : arr.gateFirst ? gateFirst(timed) : timed;
+  return ordered(timed);
 }
 
 /** Above this many calls per second a single slow call can last longer than the time between two calls. */
@@ -6944,6 +7218,146 @@ port_skip:
 port_skip_done:
   rts
 port_clock: .byte 0
+`;
+
+/** Cycles of `port_fold`: the pitch of the slide and the 24-bit division of the new step. */
+const PORT_FOLD_CYCLES = 1_500;
+
+// A glide of a legato note ends on the pitch of its note. The distance that a free slide has covered becomes part of the
+// glide, which therefore starts where the voice sounds, and the slide's offset is cleared.
+const PORT_FOLD_CODE = String.raw`
+port_fold:
+  lda #0
+  sta v_fslong,x
+  lda v_sdir,x
+  sta pf_flags
+  and #1
+  sta v_sdir,x
+  lda v_fso0,x
+  ora v_fso1,x
+  ora v_fso2,x
+  bne pf_on
+  rts
+pf_on:
+  lda pf_flags
+  and #4
+  beq pf_heard
+  ; slide_from and bend start at the pitch they name: only the slide's distance goes
+  lda #0
+  sta v_fso0,x
+  sta v_fso1,x
+  sta v_fso2,x
+  rts
+pf_heard:
+  ldy v_note,x
+  lda v_sdir,x
+  beq pf_below
+  clc
+  lda ftlo,y
+  adc v_soffmd,x
+  sta pf_lo
+  lda fthi,y
+  adc v_soffhi,x
+  sta pf_hi
+  jmp pf_slid
+pf_below:
+  sec
+  lda ftlo,y
+  sbc v_soffmd,x
+  sta pf_lo
+  lda fthi,y
+  sbc v_soffhi,x
+  sta pf_hi
+pf_slid:
+  clc
+  lda pf_lo
+  adc v_fso0,x
+  sta pf_lo
+  lda pf_hi
+  adc v_fso1,x
+  sta pf_hi
+  lda v_fso2,x
+  adc #0
+  beq pf_pitch
+  ; past 0 or 65535: a wrapping slide goes round, any other stays at the end
+  sta pf_over
+  ldy v_inst,x
+  lda i_fswr,y
+  bne pf_pitch
+  lda #$FF
+  ldy pf_over
+  bpl pf_limit
+  lda #0
+pf_limit:
+  sta pf_lo
+  sta pf_hi
+pf_pitch:
+  ; the new offset is the distance from the note
+  ldy v_note,x
+  lda #1
+  sta v_sdir,x
+  sec
+  lda pf_lo
+  sbc ftlo,y
+  sta v_soffmd,x
+  lda pf_hi
+  sbc fthi,y
+  sta v_soffhi,x
+  bcs pf_clear
+  lda #0
+  sta v_sdir,x
+  sec
+  sbc v_soffmd,x
+  sta v_soffmd,x
+  lda #0
+  sbc v_soffhi,x
+  sta v_soffhi,x
+pf_clear:
+  lda #0
+  sta v_sofflo,x
+  sta v_fso0,x
+  sta v_fso1,x
+  sta v_fso2,x
+  lda pf_flags
+  and #2
+  beq pf_step
+  ; fixed step: va_slide counts on until the note is reached
+  lda #1
+  sta v_fslong,x
+  lda v_scnt,x
+  bne pf_rate_done
+  inc v_scnt,x
+pf_rate_done:
+  rts
+pf_step:
+  ; step = offset * 256 / count
+  lda #0
+  sta v_sstlo,x
+  lda v_soffmd,x
+  sta v_sstmd,x
+  lda v_soffhi,x
+  sta v_ssthi,x
+  lda #0
+  ldy #24
+pf_bit:
+  asl v_sstlo,x
+  rol v_sstmd,x
+  rol v_ssthi,x
+  rol
+  bcs pf_take
+  cmp v_scnt,x
+  bcc pf_next
+pf_take:
+  sbc v_scnt,x
+  inc v_sstlo,x
+pf_next:
+  dey
+  bne pf_bit
+  rts
+pf_flags: .res 1
+pf_over: .res 1
+pf_lo: .res 1
+pf_hi: .res 1
 `;
 
 const PULSE_TABLE_CODE = String.raw`

@@ -6,6 +6,7 @@
 // sf2driver11_05.prg from the SID Factory II distribution. The output embeds that driver, so the driver's licence (GPL-2.0)
 // applies to the file, as for every song the editor saves.
 
+import { sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
@@ -14,7 +15,7 @@ import { firstFrameProgram, restartEnvelope, filterTable, perCall, programOf as 
 import { barStartFrames, gridFromFrames, gridKeepsTempo, planRowGrid } from "./rowGrid.js";
 import { REST_ROWS, packOrders, silentOrder, voiceOrder, type VoiceOrder } from "./trackOrder.js";
 import type { FilterStep, InstrumentProgram, PulseStep } from "./program/model.js";
-import { SF2, Sf2Error, orderListAddress, packSequence, parseSf2, requireDriver11Layout, sequenceAddress, setCell, tableOf, writeSf2, type Sf2Event } from "./sf2.js";
+import { SF2, Sf2Error, orderListAddress, packSequence, parseSf2, requireDriver11Layout, sequenceAddress, setCell, tableOf, writeSf2, writeSf2Hardware, type Sf2Event } from "./sf2.js";
 import { SEMITONE_STEP, driver11Tables } from "./sf2Import.js";
 
 export interface Sf2ExportOptions extends EventExportOptions {
@@ -168,7 +169,7 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
   const t = driver11Tables(song) as { [K in keyof ReturnType<typeof driver11Tables>]: NonNullable<ReturnType<typeof driver11Tables>[K]> };
   if (song.music.tracks < 3) throw new Sf2Error("the driver has fewer than three tracks");
   const score = exportEvents(doc, options);
-  const losses: ExportLoss[] = [...score.losses];
+  const losses: ExportLoss[] = [...trackerLosses(score.losses), ...unheldLosses(doc, "sf2", score)];
   const warnings: string[] = [];
   const im = song.image;
 
@@ -220,7 +221,7 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
   const totalRows = grid.totalRows;
   // A score with `tracks` has an order list per voice; the voices of any other score share one length and one cut.
   const frameAt = (row: number): number => grid.starts?.[row] ?? row * chain[0]!;
-  const orderOf = new Map(voices.map((v) => [slotOf(v), voiceOrder(doc, v, { song: options.song, rowOf, frameAt, frameRate })] as const));
+  const orderOf = new Map(voices.map((v) => [slotOf(v), voiceOrder(doc, v, { song: options.song, rowOf, frameAt, frameRate, loop: score.loop && { time: score.loop.time, duration: score.durationSeconds } })] as const));
   const ownOrders = [...orderOf.values()].some(Boolean) ? Array.from({ length: song.music.tracks }, (_, slot) => orderOf.get(slot) ?? silentOrder()) : undefined;
   const rowsIn = (slot: number): number => ownOrders?.[slot]!.rows ?? totalRows;
 
@@ -411,7 +412,7 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
   const maxMidi = 12 + 0x6f;
   interface Row { note: number; instrument: number; command?: number }
   let grids: Row[][] = [];
-  let shifted = 0, glides = 0, dropped = 0, vibratoRegister = 0;
+  let gateLost = 0, shifted = 0, glides = 0, dropped = 0, vibratoRegister = 0;
   /** `lists` holds the bytes of each order list; the loop position follows the end marker. */
   let chosen: { chunk: number; sequences: Uint8Array[]; lists: number[][] } | undefined;
   let effects = true;
@@ -419,7 +420,7 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
   // holds (128). The second attempt leaves the effect commands out.
   for (effects of [true, false]) {
   grids = Array.from({ length: song.music.tracks });
-  shifted = 0; glides = 0; dropped = 0; commandsDropped = 0; vibratoRegister = 0;
+  gateLost = 0; shifted = 0; glides = 0; dropped = 0; commandsDropped = 0; vibratoRegister = 0;
   if (!effects) {
     // Local ADSR variants are separate instruments of the score and break the repeats: fold them into the most used ADSR of their instrument.
     plan(false); instMap.clear(); waveStarts.clear(); wlen = 0; plen = 0;
@@ -461,9 +462,11 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
       }
       rows[row] = { note: pitch - 12, instrument, ...(command === undefined ? {} : { command }) };
       const next = notes[ni + 1];
-      const offRow = Math.max(row + 1, rowOf(frameOf(note.off.time)));
+      const offRow = Math.max(row + 1, rowOf(frameOf((note.release ?? note.off).time)));
       const nextRow = next ? rowOf(frameOf(next.on.time)) : voiceRows;
       if (offRow < nextRow && offRow < voiceRows && rows[offRow]!.note === 0x7f) rows[offRow] = { note: 0, instrument: -1 };
+      // A gate_off that rounds to the row of the note end, or past the next note, is not in the file.
+      if (note.release && (offRow >= nextRow || offRow === Math.max(row + 1, rowOf(frameOf(note.off.time))))) gateLost++;
     }
     grids[slotOf(voice)] = rows;
   }
@@ -477,6 +480,7 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
     }
   }
   if (dropped) warnings.push(`${dropped} note(s) fall on a row that already holds a note and are dropped.`);
+  if (gateLost) losses.push(loss(LossCode.GATE_OFF_DROPPED, "lost", `The gate_off of ${gateLost} note(s) does not fall on a row of its own and is not written.`, { count: gateLost }));
   if (shifted) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${shifted} notes are outside the SID Factory II range C#0 to B7 and were moved by octaves.`, { count: shifted }));
   if (glides) losses.push(loss(LossCode.GLIDE_DROPPED, "lost", `${glides} glides and portamento notes are exported as plain notes.`, { count: glides }));
   if (usedFilter) losses.push(loss(LossCode.FILTER_DROPPED, "lost", "Filter routing of instruments without a filter table is not exported.", { count: usedFilter }));
@@ -493,7 +497,8 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
   if (lowered) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${lowered} instrument(s) have wavetable steps below the note, which the driver's wave table cannot hold; those steps play the note itself.`, { count: lowered }));
   if (stepsApproximated) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${stepsApproximated} pulse or filter step(s) are rounded: an add per call is a whole number (pulse) or half the 12-bit step (filter), and a cadence is averaged.`, { count: stepsApproximated }));
   if (jumpsDropped) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${jumpsDropped} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: jumpsDropped }));
-  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."));
+  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", `Hard restart settings other than the envelope and the TEST first frame${doc.song.title || doc.song.author ? " and the title and author" : ""} are not exported; every instrument uses the two-frame hard restart of the driver.`));
+  if (writesLevels(doc)) losses.push(loss(LossCode.VOLUME_DROPPED, "lost", "Level, accent and chip volume changes of the score are not exported."));
   if (restartDropped) losses.push(loss(LossCode.HARD_RESTART_APPROXIMATED, "approx", `${restartDropped} instrument(s) restart with the envelope of another one: the hard restart table of the driver holds ${Math.min(8, t.hr!.rows)} envelopes.`, { count: restartDropped }));
   losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
   const offGrid = ownOrders?.filter((order) => order.error > 0) ?? [];
@@ -585,6 +590,15 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
   }
   // The editor's own data (comments, preferences) is not written: clear the pointer so the editor does not read stale data.
   if (song.loadAddress <= 0x0ffb && end > 0x0ffc) { im[0x0ffb] = 0; im[0x0ffc] = 0; }
+  // The hardware preferences are written when the score names a chip model or NTSC; without them the editor takes both from
+  // its own configuration. The driver has one model for all SIDs.
+  const model = doc.sids.find((sid) => sid.model !== undefined)?.model;
+  if (model !== undefined || score.mode === "NTSC") {
+    if (song.loadAddress > 0x0ffb || end <= 0x0ffc) throw new Sf2Error("the driver has no pointer to the editor's data at $0FFB, so the chip model and the clock cannot be stored");
+    end = writeSf2Hardware(song, end, model ?? "8580", score.mode);
+    if (model === undefined) losses.push(sidModelAdded("sf2", "8580"));
+  }
+  losses.push(...sidModelLosses(doc, "sf2", () => model));
   song.end = end;
   return {
     bytes: writeSf2(song), driver: `${song.driver.major}.${String(song.driver.minor).padStart(2, "0")}.${String(song.driver.revision).padStart(2, "0")}`, framesPerRow: rowFrames, maxTimingErrorFrames: best, rows: totalRows, sequences: chosen.sequences.length,

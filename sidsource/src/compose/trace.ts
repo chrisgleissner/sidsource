@@ -89,6 +89,11 @@ function makeCpu(mem: Uint8Array, onWrite: (offset: number, value: number) => vo
         case 1: ea = -1; break;
         default: break;
       }
+      // `short_step` starts CIA 2 timer A once and polls its start bit: the first read takes the time of the latch.
+      if (ea === 0xdd0e && id === Op.LDA && mem[ea]! & 1) {
+        cycles += mem[0xdd04]! | (mem[0xdd05]! << 8);
+        mem[ea] = mem[ea]! & 0xfe;
+      }
       let m = 0;
       switch (id) {
         case Op.LDA: m = ea === 0xd012 ? (raster = (raster + 1) % 312) & 0xff : mem[ea]!; a = m; z = m === 0 ? 1 : 0; n = m >> 7; break;

@@ -8,7 +8,8 @@ import { extname, resolve } from "node:path";
 import { SidSourceOperationError } from "./cliCore.js";
 import { createLibsidplayfpEngine } from "./engine/libsidplayfp.js";
 import type { SidClock, SidEmulation, SidEngine, SystemRoms } from "./engine/types.js";
-import { md5ForSonglengths, parseSidFile, songSpeed, subtunes, type SidV5Header } from "./sidFile.js";
+import { DEFAULT_FM_CHIP, analyzeFm, compareFm, fmDifferenceDetail, fmLoss, fmSummary, type FmChip, type FmComparison, type FmLoss, type FmSummary } from "./sidFm.js";
+import { fmHint, md5ForSonglengths, parseSidFile, songSpeed, subtunes, type SidV5Header } from "./sidFile.js";
 import { lookupSonglength, parseSonglengths, type SonglengthsDb } from "./songlengths.js";
 import { parseSidSource } from "./sidsource.js";
 import { compileSidSourceBytes, confinedReadOptions, type CompileSummary } from "./sidSourceOps.js";
@@ -65,6 +66,8 @@ export interface LoadedSampler {
 }
 
 export interface LoadOptions {
+  /** The score text to compile in place of the file's content, when the file was imported (interchange/scoreInput.ts). */
+  text?: string;
   cwd: string;
   allowDirs?: readonly string[];
   maxBytes?: number;
@@ -92,11 +95,11 @@ const isPsid = (bytes: Uint8Array) => bytes.length >= 4 && ["PSID", "RSID"].incl
 export function loadTune(file: string, options: LoadOptions): LoadedTune {
   const bytes = readInput(file, options);
   const extension = extname(file).toLowerCase();
-  if (extension === ".sid" || extension === ".psid" || isPsid(bytes)) {
+  if (options.text === undefined && (extension === ".sid" || extension === ".psid" || isPsid(bytes))) {
     parseSidFile(bytes);
     return { source: file, kind: "sid", bytes, md5: md5ForSonglengths(bytes) };
   }
-  const doc = parseSidSource(Buffer.from(bytes).toString("utf8"), confinedReadOptions(options.cwd, options.allowDirs));
+  const doc = parseSidSource(options.text ?? Buffer.from(bytes).toString("utf8"), confinedReadOptions(options.cwd, options.allowDirs));
   const compiled = compileSidSourceBytes(doc, { format: "sid", ...(doc.sampler ? { sampler: "off" as const } : {}) });
   const sid = new Uint8Array(compiled.bytes);
   const tune: LoadedTune = { source: file, kind: "score", bytes: sid, md5: md5ForSonglengths(sid), durationSeconds: compiled.summary.durationSeconds, compiled: compiled.summary };
@@ -148,6 +151,11 @@ export interface SidInfo {
   warnings: string[];
   /** Lengths in seconds from the songlengths database, one per song, where the database has the file. */
   songlengths?: Array<number | null>;
+  /**
+   * "flag": the header asks for the FM chip. "stores": the tune may use it, because its data holds the bytes of a store to
+   * $DF50. This function does not run the tune; "analyze" counts its writes and notes.
+   */
+  fm?: "flag" | "stores";
 }
 
 export function readSonglengths(file: string, options: { cwd: string; maxBytes?: number }): SonglengthsDb {
@@ -166,6 +174,8 @@ export function sidInfo(bytes: Uint8Array, options: { songlengths?: SonglengthsD
     speeds: subtunes(file).map((song) => songSpeed(file, song)),
     sizeBytes: bytes.length, payloadBytes: file.payload.length, md5: md5ForSonglengths(bytes), warnings: file.warnings,
   };
+  const fm = fmHint(file);
+  if (fm) info.fm = fm;
   if (options.songlengths) {
     info.songlengths = subtunes(file).map((song) => {
       const ms = lookupSonglength(options.songlengths!, bytes, song);
@@ -235,6 +245,8 @@ export interface RenderTuneOptions extends RunControl {
   roms?: SystemRoms;
   /** Output channels. Default 1, and 2 for a score with the Ultimate Audio sampler. */
   channels?: 1 | 2;
+  /** FM chip of a tune that uses an SFX Sound Expander or FM-YAM. Default "YM3812". */
+  fmChip?: FmChip;
   /** SIDSource 1.7: the sampler's firmware mixer settings and its gain against the SID; `off: true` renders the SID alone. */
   sampler?: SamplerMixerSettings & { off?: boolean };
 }
@@ -248,6 +260,8 @@ export interface RenderTuneSummary {
   engine: { id: string; version: string; emulation: SidEmulation };
   md5: string;
   sha256: string;
+  /** Present for a .sid with a part on the FM chip, which the WAV holds. */
+  fm?: FmSummary & { chip: FmChip };
   /**
    * SIDSource 1.7, a render with the Ultimate Audio sampler. `calibration` names the calibration that set the level of
    * the sampler against the SID (data/sampler/calibration.json), its evidence and provenance, and whether it was
@@ -289,10 +303,16 @@ export async function renderTune(tune: LoadedTune, options: RenderTuneOptions): 
   const estimated = 44 + Math.ceil(options.seconds * sampleRate) * 2 * channels;
   if (options.maxBytes !== undefined && estimated > options.maxBytes) throw limitError("the WAV output", estimated, options.maxBytes);
   const engine = engineFor(options, emulation);
+  // The engine plays the FM part; the summary names it.
+  const fm = tune.kind === "sid"
+    ? await analyzeFm(tune.bytes, { engine: engineFor(options, "sidlite"), seconds: options.seconds, ...(options.song === undefined ? {} : { song: options.song }), ...(options.clock ? { clock: options.clock } : {}), ...(options.roms ? { roms: options.roms } : {}), ...(options.signal ? { signal: options.signal } : {}) })
+    : undefined;
+  const fmInfo = fm ? { fm: { ...fmSummary(fm), chip: options.fmChip ?? DEFAULT_FM_CHIP } } : {};
   const result = await engine.render({
     sid: tune.bytes, seconds: options.seconds, sampleRate, channels: 1,
     ...(options.song === undefined ? {} : { song: options.song }),
     ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}),
+    ...(options.fmChip ? { oplModel: options.fmChip } : {}), ...(fm && !fm.flagged ? { forceOpl: true } : {}),
     ...(options.roms ? { roms: options.roms } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.maxSeconds === undefined ? {} : { maxSeconds: options.maxSeconds }),
@@ -305,7 +325,7 @@ export async function renderTune(tune: LoadedTune, options: RenderTuneOptions): 
       summary: {
         seconds: result.seconds, sampleRate: result.sampleRate, channels: 1, samples: result.samples.length, wavBytes: wav.length,
         engine: { id: result.engine.id, version: result.engine.version, emulation: result.engine.emulation },
-        md5: result.md5, sha256: createHash("sha256").update(wav).digest("hex"),
+        md5: result.md5, sha256: createHash("sha256").update(wav).digest("hex"), ...fmInfo,
       },
     };
   }
@@ -341,7 +361,7 @@ export async function renderTune(tune: LoadedTune, options: RenderTuneOptions): 
     summary: {
       seconds: result.seconds, sampleRate: result.sampleRate, channels, samples: n, wavBytes: wav.length,
       engine: { id: result.engine.id, version: result.engine.version, emulation: result.engine.emulation },
-      md5: result.md5, sha256: createHash("sha256").update(wav).digest("hex"),
+      md5: result.md5, sha256: createHash("sha256").update(wav).digest("hex"), ...fmInfo,
       ...(ua ? { sampler: { calibration: ua.calibration, gainDb: settings.gainDb ?? 0, ...ua.mixer, sidModel, clipped, saturated: ua.saturated } } : {}),
     },
   };
@@ -371,6 +391,8 @@ export interface TraceTuneSummary {
   outputBytes: number;
   /** SIDSource 1.7: Ultimate Audio sampler writes in the trace (rows with sid "ua"). */
   samplerWrites?: number;
+  /** Present for a .sid with a part on the FM chip: the trace holds the writes to the SIDs only. */
+  losses?: FmLoss[];
 }
 
 /** A sampler register write for the trace: address as an offset from $DF20 (voice n at 32n), cycle of the start of its player call. */
@@ -430,13 +452,16 @@ export async function traceTune(tune: LoadedTune, options: TraceTuneOptions): Pr
   if (options.maxRecords !== undefined && result.count + rows.length > options.maxRecords) {
     throw new SidSourceOperationError("limit_exceeded", `the trace holds ${result.count + rows.length} writes; the limit is ${options.maxRecords}`, { records: result.count + rows.length, max: options.maxRecords });
   }
+  const fm = tune.kind === "sid"
+    ? await analyzeFm(tune.bytes, { engine, seconds: options.seconds, ...(options.song === undefined ? {} : { song: options.song }), ...(options.clock ? { clock: options.clock } : {}), ...(options.roms ? { roms: options.roms } : {}), ...(options.signal ? { signal: options.signal } : {}) })
+    : undefined;
   const text = formatTrace(result.records, format, rows);
   if (options.maxBytes !== undefined && text.length > options.maxBytes) throw limitError("the trace output", text.length, options.maxBytes);
   return {
     text,
     summary: {
       format, records: result.count + rows.length, clock: result.clock, originCycle: result.originCycle, horizonCycles: result.horizonCycles,
-      seconds: result.seconds, outputBytes: Buffer.byteLength(text), ...(sampler ? { samplerWrites: rows.length } : {}),
+      seconds: result.seconds, outputBytes: Buffer.byteLength(text), ...(sampler ? { samplerWrites: rows.length } : {}), ...(fm ? { losses: [fmLoss(fm, "the trace")] } : {}),
     },
   };
 }
@@ -476,6 +501,11 @@ export interface VerifyReport {
    * compared over the horizon. "different" fails the verification whatever level the SID comparison reached.
    */
   sampler?: SamplerComparison;
+  /**
+   * Present when either input has a part on the FM chip. The ladder compares SID registers only, so "different" fails the
+   * verification whatever level it reached.
+   */
+  fm?: FmComparison & { detail: string };
 }
 
 export interface SamplerComparison {
@@ -529,7 +559,12 @@ export async function verifyTunes(reference: LoadedTune, candidate: LoadedTune, 
   const sampler = reference.sampler || candidate.sampler
     ? compareSamplerWrites(samplerSong(reference, options.song), samplerSong(candidate, options.song), result.horizon.calls)
     : undefined;
-  const verdict = reached >= 0 && reached <= rank && sampler?.status !== "different" ? "pass" : "fail";
+  const fm = await compareFm(
+    { bytes: reference.bytes, ...(options.song === undefined ? {} : { song: options.song }) },
+    { bytes: candidate.bytes, ...(options.song === undefined ? {} : { song: options.song }) },
+    { engine: traceEngine, seconds: options.seconds, ...(options.clock ? { clock: options.clock } : {}), ...(options.signal ? { signal: options.signal } : {}) },
+  );
+  const verdict = reached >= 0 && reached <= rank && sampler?.status !== "different" && fm?.equal !== false ? "pass" : "fail";
   return {
     verdict, requestedLevel: requested, level: result.level, levels: result.levels, horizon: result.horizon,
     ...(result.firstDifference ? { firstDifference: result.firstDifference } : {}),
@@ -538,6 +573,7 @@ export async function verifyTunes(reference: LoadedTune, candidate: LoadedTune, 
     reference: { source: reference.source, kind: reference.kind, md5: reference.md5 },
     candidate: { source: candidate.source, kind: candidate.kind, md5: candidate.md5 },
     ...(sampler ? { sampler } : {}),
+    ...(fm ? { fm: { ...fm, detail: fm.equal ? "FM chip: the FM register writes are equal." : fmDifferenceDetail(fm, "the reference", "the candidate") } } : {}),
   };
 }
 

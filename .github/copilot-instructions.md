@@ -1,0 +1,1 @@
+Read and follow [AGENTS.md](../AGENTS.md). Before you propose, write or review a change, read every [architecture decision record](../doc/adr/README.md). If a task conflicts with a record, stop, name the record and ask the maintainer.

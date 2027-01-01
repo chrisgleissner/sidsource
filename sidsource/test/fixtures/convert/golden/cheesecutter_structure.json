@@ -29,6 +29,13 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    }
   ]
  },
@@ -41,6 +48,13 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    }
   ]
  },
@@ -76,6 +90,13 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
     "stage": "plan",
     "code": "bend.dropped",
     "severity": "lost",
@@ -108,7 +129,52 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program."
+   },
+   {
+    "stage": "write",
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 2,
+    "message": "The legato of 2 note(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "notes.drums",
+    "severity": "lost",
+    "count": 1,
+    "message": "Which instrument (a drum kit hit or a note inst) plays each note of 1 voice(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 5,
+    "where": "i00_c0, i00, i02_v2, i02, i01",
+    "message": "The hard restart settings (hard_restart) of 5 instrument(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 5,
+    "where": "i00_c0, i00, i02_v2, i02, i01",
+    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, loop, pulse_width, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.resonance, pulsetable.type, pulsetable.value, vibrato, vibrato.depth, vibrato.rate, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note, wavetable.wave are not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "lost",
+    "count": 1,
+    "where": "v1",
+    "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in a MIDI file."
    }
   ]
  },
@@ -144,6 +210,13 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
     "stage": "plan",
     "code": "bend.dropped",
     "severity": "lost",
@@ -169,7 +242,7 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program in the part list."
    },
    {
     "stage": "write",
@@ -184,6 +257,51 @@
     "severity": "info",
     "count": 1,
     "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 2,
+    "message": "The legato of 2 note(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "notes.drums",
+    "severity": "lost",
+    "count": 1,
+    "message": "Which instrument (a drum kit hit or a note inst) plays each note of 1 voice(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 5,
+    "where": "i00_c0, i00, i02_v2, i02, i01",
+    "message": "The hard restart settings (hard_restart) of 5 instrument(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 5,
+    "where": "i00_c0, i00, i02_v2, i02, i01",
+    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, loop, pulse_width, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.resonance, pulsetable.type, pulsetable.value, vibrato, vibrato.depth, vibrato.rate, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note, wavetable.wave are not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "lost",
+    "count": 1,
+    "where": "v1",
+    "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in MusicXML."
    }
   ]
  },
@@ -219,18 +337,33 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in a GoatTracker song."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "lost",
+    "count": 1,
+    "where": "v1",
+    "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in a GoatTracker song."
+   },
+   {
     "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "info",
     "count": 1,
     "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
-   },
-   {
-    "stage": "write",
-    "code": "volume.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
   ]
  },
@@ -266,18 +399,27 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
-    "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 5,
+    "where": "i00_c0, i00, i02_v2, i02, i01",
+    "message": "The hard restart settings (hard_restart) of 5 instrument(s): not stored in a Furnace module."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "lost",
     "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "where": "v1",
+    "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in a Furnace module."
    },
    {
     "stage": "write",
@@ -298,7 +440,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Level and chip volume changes and the hard restart settings are not exported."
+    "message": "The hard restart settings are not exported; Furnace applies its own."
    },
    {
     "stage": "write",
@@ -320,6 +462,13 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
     "stage": "plan",
     "code": "metadata.dropped",
     "severity": "info",
@@ -339,11 +488,11 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
     "count": 1,
-    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    },
    {
     "stage": "write",
@@ -358,6 +507,13 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in the event list."
    }
   ]
  },
@@ -370,6 +526,13 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    },
    {
     "stage": "plan",
@@ -405,6 +568,44 @@
     "severity": "approx",
     "count": 2,
     "message": "2 events are too dense for BASIC V2 and are delayed by more than 25 ms, at most 39 ms (predicted). --voices 2 or 1 writes fewer registers."
+   },
+   {
+    "stage": "write",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The title and the author: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 5,
+    "where": "i00_c0, i00, i02_v2, i02, i01",
+    "message": "The hard restart settings (hard_restart) of 5 instrument(s): not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "lost",
+    "count": 1,
+    "where": "i00_c0",
+    "message": "The instrument settings loop are not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "lost",
+    "count": 1,
+    "where": "v1",
+    "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in the BASIC program."
    }
   ]
  },
@@ -465,11 +666,11 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
     "count": 1,
-    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    },
    {
     "stage": "plan",
@@ -480,17 +681,18 @@
    },
    {
     "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 2,
+    "message": "The legato of 2 note(s): not stored in a SID Factory II song."
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 5,
+    "where": "i00_c0, i00, i02_v2, i02, i01",
+    "message": "The hard restart settings (hard_restart) of 5 instrument(s): not stored in a SID Factory II song."
    },
    {
     "stage": "write",
@@ -504,7 +706,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "message": "Hard restart settings other than the envelope and the TEST first frame and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -547,11 +749,34 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
-    "stage": "plan",
-    "code": "bend.dropped",
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in an SWM module."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 5,
+    "where": "i00_c0, i00, i02_v2, i02, i01",
+    "message": "The hard restart settings (hard_restart) of 5 instrument(s): not stored in an SWM module."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
     "severity": "lost",
     "count": 1,
-    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+    "where": "v1",
+    "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in an SWM module."
    },
    {
     "stage": "write",
@@ -572,7 +797,7 @@
     "code": "glide.dropped",
     "severity": "lost",
     "count": 2,
-    "message": "2 notes carry bends, chord arpeggios, legato or an early gate-off that SID-Wizard rows of this export do not express."
+    "message": "2 notes carry bends, chord arpeggios or legato that SID-Wizard rows of this export do not express."
    },
    {
     "stage": "write",

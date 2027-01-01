@@ -6,7 +6,75 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Added
 
+- The language specification says in which player call notes, tables, vibrato, slides, releases, hard restarts and tempo changes take effect ([When things happen](data/sound/sidsource.md#when-things-happen)).
+- `convert --method decode` and `import` read the song data of a `.sid` or `.prg` that GoatTracker 2.65 to 2.77 packed, check it against the image and import one song of it into a score. `info` says whether a tune can be read. `convert` without `--method decode` traces as before. Settings that the output cannot store (speed, hard restart ADSR, clock, pitch, `-O0`, `-R0`, player variant) are `approx` losses.
+- `convert --method decode` and `import` also read a `.sid` or `.prg` that SID-Maker saved (SID-Wizard 1.6 to 1.9, one to three SIDs), check the decoded module against the data of the image, and write every output from the score it imports as.
+- `convert --method decode` and `import` also read a `.sid` or `.prg` that SID Factory II packed (drivers 11 to 16, the builds listed in `data/sidfactory2-drivers.json`), check it by packing the decoded song again, and write every output from the score it imports as.
+- The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
+- SID files that use the FM chip of an SFX Sound Expander or FM-YAM: `analyze` lists the FM notes and instruments, and `render` and `play` take `--fm-chip YM3812|YM3526` (default YM3812).
+- Commands that take a score also take any file that `convert` reads: `validate`, `compile`, `lint`, `check`, `render`, `trace`, `analyze`, `compare`, `replica`, `extract-instruments`, `export`, `transform`, `complete`, `retarget`, `diff`, `watch` and `live`. The file is imported into SIDSource text, one line on standard error names the losses, and `--json` lists all of them. `verify` and other commands that cannot take a file name the command that does and exit 3. See `doc/command-line.md`.
+- `sidsource info` names the player of a SID file when SIDSource recognises it, or with `--sidid`.
+- The package root exports `loadScore`, which gives the SIDSource text of any readable file.
+
+### Changed
+
+- The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
+
+### Fixed
+
+- A score with a `short_step` instrument can be traced: `convert --to basic`, `compare`, `complete`, `live` and the metrics of `convert` ended with `did not return`. The BASIC program holds the ordinary values of the notes, and the loss names `short_step`.
+- The `detune` of a voice takes effect in a score with `tracks`. It was ignored, except as the start pitch of a glide. Such scores compile to other bytes than before; no shipped example uses both.
+- `live --rate 8000`, and other low rates, no longer ends with `Invalid typed array length: 65536`.
+- A glide or `portamento` of a legato note ends on the pitch of its note after a `slide: { add }`. It kept the distance of the slide. The glide starts where the voice sounds; `slide_from` and `bend` start at the pitch that they name, where they started the distance above it. A `portamento: { add }` that needs more than 255 calls from where the voice sounds is an error. The player of a score in which a voice has a slide and a legato glide compiles to other bytes. Such a glide takes about 1,100 cycles more in its call for each voice, so a score with many of them in one call, for example on three SIDs at 1 MHz, can now be refused as too slow.
+- A note sounds with its own instrument when two instruments differ only in `hard_restart` and a note on one of them glides, is slurred over a wavetable with `cents`, or has vibrato. The player stored both and gave every later instrument the number of another one. Such scores compile to other bytes than before; the shipped examples do not change.
+- Export writes the SID model and `mode` of a score to SID Factory II, CheeseCutter and Furnace files (Furnace import reads both back), names the model as an approximate loss only where a file cannot hold it, because every note stays and only the sound can differ, names a model that it adds as `info`, and names NTSC as lost for SWM.
+- Every PAL export to Furnace changes: the module now names the PAL clock. Without the setting Furnace played it at the NTSC clock, with other frequency register values.
+- Furnace import reads the clock of format 240 and later modules, and reports an `approx` loss for a module without one, which is read as PAL.
+- SF2 import joins equal pulse and filter table steps and writes no table that changes nothing (an empty pulse program was written as about 80 `add: 0` steps).
+- A filter table goes on through hard restarts, releases and rests until something else takes the filter over: another note with a filter table, an older note that is still held, a `filter_env`, or a note without a filter table on the same voice. The player switched the filter off for all voices of the SID when the voice with the table restarted or rested, so a held note on another voice was unfiltered for the two frames of each restart, and so was the release of the filtered note. This changes scores with a `filtertable` on a SID without `filter.owner`, among the shipped examples `wall_of_sid` and `ultisid_orchestra`; only cutoff, resonance, routing and filter mode change. Scores without a filter table and without a `set` of filter fields, and scores in which every voice with one is the `filter.owner` of its SID, compile to the same bytes.
+- A filter table that names channels in `route` goes on when its voice starts a note without a filter table. It ended there, and the other routed voices lost the filter. A table without `route` ends as before.
+- `set` with `route` or `voice3_off` on a note whose filter table runs changes only these values. It replaced the table by one that held cutoff 1024 and resonance 8 without a filter mode, so that the routed voices fell silent.
+- A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` works in a score with `tracks` in which no instrument has a filter table. It had no effect.
+- `set` of `cutoff` or `resonance` alone on a note without a filter table no longer silences its voice. The voice was routed through a filter without a mode.
+- A score for several SIDs with `player.steady_writes` and more than 255 different pulse steps plays its own steps. When the pages of the pulse tables were not 2, 4, 8 or 16, a voice could play the steps of another voice's table. Such scores compile to other bytes than before, also those with 2, 4, 8 or 16 pages, which played correctly.
+- `player.raster_line` runs the assembled player in the bundled emulator and rejects a score when the last SID write of a call comes after the border. It was accepted before with `regate` gaps that add up under a descending `write_order`, with waits, page crossings or the last call of a song that plays once. The error names the field that costs the time.
+- A score with `tracks` follows `player.raster_line`, `write_gap`, `write_order`, `gate_last` and `fast_irq`. It ignored them.
+- The parts of a cut oscillator recording (`start_ms`, `end_ms`, `slice`) keep the zero level of the whole recording, so `segments` join without a step.
+- Oscillator `segments` no longer fade to rest between two segments or at the loop of a chain.
+- A second `init` of a play-once score with `short_step` no longer leaves the screen blanked.
+- The warning for a player accepted by measurement reports the worst call, the late calls and the longest delay.
+- SID export refuses `player.fast_irq`, which had no effect in a SID file.
+- `player.gate_first: true` with `soft_start` (the default) no longer fails with an internal error.
+- `samples.method: oscillator` works at 2000 to 3500 Hz; these rates failed in the assembler.
+- A game build follows `player.steady_writes` and `player.gate_first`. It ignored them, and `steady_writes` with `regate` failed in the assembler.
+- `convert --verify-native`: `project` no longer passes when an element that a player selects by number (such as GoatTracker instrument 1 or 63, or instrument 0 of CheeseCutter and SID Factory II) moved or changed.
+- A GoatTracker subtune with an empty voice at the end of a file is no longer left out of `musical`, `register` and `audio`.
+- Different SID addresses fail `musical`, `register` and `audio`, unless a file does not store them; the report then lists them in `assumptions`.
+- Two Furnace modules of which one stops and that end at different calls fail with a `length` divergence.
+- `audio` is `FAIL`, not `INCONCLUSIVE`, when clock or call rate differ.
+- `project` runs the probes of V15 within one format: an element that the song never reaches can be `EQUIVALENT` when a copy that plays it sounds the same in both players.
+- `live` no longer stops advancing when the message that drops old versions reaches the compiling thread after it compiled the whole score.
+- `live` no longer keeps only the two sections of the quick compile when a broken save follows a good one at once. A score that is invalid from the start now plays nothing, and the report says so.
+- Under Bun, `live` and `watch` see a save that writes into a file after an earlier save replaced it by renaming.
+- `live --port` opens the page also where `paplay` is installed.
+- `replica --abx` leaves out excerpts in which the two sounds are all but equal, and excerpts that overlap by more than half. `scripts/prepare-abx.mjs` names the listening pages `listening-a.html` to `listening-d.html`, so that a name does not give the change away.
+- Web page: an export keeps the name of the file it came from when another file is opened meanwhile, the page does not open files above 16 MiB, and a compiler call is ended after 60 seconds.
+- Documentation: corrected statements about CI, the Furnace export, SID Factory II note agreement, the first npm release, per-note velocity and the number of bundled examples; the command line page lists `check` and `replica`.
+- Tunes with an FM part are no longer read as if they had none. `reconstruct`, `convert`, `preserve`, `extract-instruments`, `isolate` and `trace` report the FM part as lost (`convert` names each FM voice); `compare`, `verify` and `replica` compare the FM register writes; `sid info`, `sid edit` and `play` name the chip. A tune that writes to the chip without the header flag is detected; `render` plays it with the chip, and local `play` does when the data holds a store to $DF50 and a run shows a write.
+- GTUltra songs can be verified when `TMPDIR` is a long path. The relocator was given absolute paths, which overflowed a buffer in it.
+- `play` of an imported file names the losses instead of only their number.
+- GoatTracker and GTUltra import: the GTUltra clock, chip model, hard-restart ADSR and speed multiplier settings are read; commands on key-off, key-on and rest rows are imported; instruments that never open the gate stay silent; vibrato delay 0 means no vibrato; a gate timer with bit 7 keeps its early gate off; a stored speed multiplier that the player cannot run is reported and the song is imported at 1.
+- SID-Wizard import: the gate-off positions of the wave, pulse and filter tables, wave table loops above offset $40, commands on gate-off and rest rows, the table reset and multispeed bits of an instrument, and the low-pass plus band-pass filter type are imported.
+- CheeseCutter import: the note "gate on" no longer cuts a sounding note; envelope, waveform and volume commands on rows without a new note are imported; the chip model is written to the score.
+- SID Factory II import: a pulse program at row 0 of the pulse table is imported; the chip model, clock, song name and "no pulse reset" flag are read; the low-pass plus band-pass filter type is kept.
+- These four imports now report what they cannot write, instead of leaving it out without a notice.
+- SWM export reports the losses of the event export (sound effects, samples).
+- Furnace export: the instrument now loads its pulse width.
+- MIDI, MusicXML, event list and BASIC conversions report the subtunes they drop.
+- Exports report what they leave out of a score with a specific code and count, and no longer report losses for features that the score does not use.
+- A song end, a loop point, levels, accents and chip volume changes that a target does not store are now `lost` instead of `approx`, so `convert --strict` refuses such a conversion.
+- `play` and `watch` name a file that they cannot use before they look for an audio program.
 
 ## 0.18.1 - 2026-12-29
 

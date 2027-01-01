@@ -12,6 +12,7 @@ import { parseFurnace, writeFurnace, FurnaceError, MAX_FUR_INFLATED } from "../s
 import { importFurnace } from "../src/interchange/furnaceImport.js";
 import { exportFurnace } from "../src/interchange/furnaceExport.js";
 import { runCli } from "../src/cli.js";
+import { convert } from "../src/interchange/convert.js";
 import { fur228, fur240 } from "./helpers/furFixtures.mjs";
 
 const pitches = (text) => exportEvents(parseSidSource(text)).voices.map((v) => v.notes.map((n) => n.pitch)).filter((p) => p.length);
@@ -38,6 +39,28 @@ test("hand-built Furnace modules (INFO version 228, INF2 version 240, compressed
   // Two module ticks per step at 60 ticks per second are 5 calls of a 50 Hz player for three steps.
   assert.deepEqual(inst.wavetable.map((s) => s.calls), [2, 1, 2]);
   assert.ok(detail.report.losses.some((l) => /macro steps are rounded from module ticks/.test(l.message ?? l)));
+});
+
+test("Furnace conversion selects the timing and patterns of the requested subsong", async () => {
+  for (const make of [fur228, fur240]) {
+    const bytes = make({ second: true });
+    const first = await convert(bytes, { from: "furnace", to: "sidsource" });
+    assert.deepEqual(pitches(first.score), [[60, 64, 67]]);
+    const second = await convert(bytes, { from: "furnace", to: "sidsource", song: 2, verify: true });
+    assert.deepEqual(pitches(second.score), [[62]]);
+    assert.deepEqual(second.metrics.subtunes, { source: 2, output: 1, sourceCount: 2 });
+    assert.deepEqual(second.losses.filter((loss) => loss.code === "songs.dropped").map((loss) => [loss.severity, loss.count]), [["lost", 1]]);
+    assert.equal(parseFurnace(bytes, 2).tickRate, 50);
+    if (make === fur228) {
+      const oldTimeBase = Buffer.from(bytes);
+      oldTimeBase[oldTimeBase.indexOf(Buffer.from("SONG")) + 8] = 1;
+      oldTimeBase[40] = 1; // INFO time base of the first subsong
+      assert.equal(importFurnace(oldTimeBase).report.ticksPerRow, 12);
+      const timed = importFurnace(oldTimeBase, { song: 2 });
+      assert.equal(timed.report.ticksPerRow, 8);
+    }
+    await assert.rejects(convert(bytes, { from: "furnace", to: "sidsource", song: 3 }), /outside 1 to 2/);
+  }
 });
 
 test("Furnace input is bounded and unsupported modules are refused", () => {
@@ -144,6 +167,13 @@ test("sidwave import and export handle Furnace modules on the command line", asy
     const exported = await run("export", "a.yaml", "-o", "b.fur", "--json");
     assert.equal(exported.code, 0, exported.err);
     assert.equal(parseFurnace(fs.readFileSync(path.join(dir, "b.fur"))).chips[0], 0x47);
+    fs.writeFileSync(path.join(dir, "two.fur"), fur228({ second: true }));
+    const selected = await run("import", "two.fur", "--song", "2", "-o", "two.yaml", "--json");
+    assert.equal(selected.code, 0, selected.err);
+    assert.deepEqual(pitches(fs.readFileSync(path.join(dir, "two.yaml"), "utf8")), [[62]]);
+    const strict = await run("convert", "two.fur", "strict.yaml", "--song", "2", "--strict");
+    assert.notEqual(strict.code, 0);
+    assert.equal(fs.existsSync(path.join(dir, "strict.yaml")), false);
     fs.writeFileSync(path.join(dir, "bad.fur"), "junk");
     assert.equal((await run("import", "bad.fur", "--json")).code, 3);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

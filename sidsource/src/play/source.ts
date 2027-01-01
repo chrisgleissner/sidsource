@@ -7,7 +7,9 @@
 import { extname } from "node:path";
 import { SidSourceOperationError, UsageError, withFile } from "../cliCore.js";
 import type { SidClock, SidEmulation, SidEngine } from "../engine/types.js";
-import { parseSidFile } from "../sidFile.js";
+import { importLine } from "../interchange/lazyScore.js";
+import type { ImportRecord } from "../interchange/scoreInput.js";
+import { fmHint, parseSidFile } from "../sidFile.js";
 import { parseSidSource, SidSourceValidationError, type ParsedSidSource } from "../sidsource.js";
 import { compileSidSourceToPrg, compileSidSourceToSid, planSidSourceSidExport, type CompileResult } from "../sidSourceCompiler.js";
 import type { SidSourceReadOptions } from "../sidSourcePcm.js";
@@ -16,7 +18,7 @@ import type { PlayTarget } from "./types.js";
 
 export type PlaySource =
   /** `songChosen`: the importer already took the song asked for, so the score holds that song only. */
-  | { kind: "score"; format: string; doc: ParsedSidSource; notes: string[]; songChosen?: boolean }
+  | { kind: "score"; format: string; doc: ParsedSidSource; notes: string[]; songChosen?: boolean; imported?: ImportRecord }
   | { kind: "sid"; format: "sid"; bytes: Uint8Array; notes: string[] };
 
 export interface SourceOptions {
@@ -45,29 +47,24 @@ export async function readPlaySource(bytes: Uint8Array, options: SourceOptions):
     parseSidFile(bytes);
     return { kind: "sid", format: "sid", bytes, notes: [] };
   }
-  if (from === undefined && SCORE_EXTENSIONS.has(extname(options.name).toLowerCase())) {
+  if (from === undefined && SCORE_EXTENSIONS.has(extname(options.name).toLowerCase()) && !bytes.includes(0)) {
     return { kind: "score", format: "sidsource", doc: parse(text()), notes: [] };
   }
   // The importers are loaded only for inputs that need them.
-  const { inputFormat } = await import("../interchange/convert.js");
+  const [{ inputFormat }, { loadScore }] = await Promise.all([import("../interchange/convert.js"), import("../interchange/scoreInput.js")]);
   const { format } = inputFormat(bytes, { inputName: options.name, ...(from === undefined ? {} : { from }) });
   if (format.id === "sidsource") return { kind: "score", format: "sidsource", doc: parse(text()), notes: [] };
   if (format.id === "sid") {
     parseSidFile(bytes);
     return { kind: "sid", format: "sid", bytes, notes: [] };
   }
-  if (!format.read) throw new SidSourceOperationError("input", `${options.name} is ${format.id}, which cannot be read; "sidsource formats" lists the formats that can be played`);
   const { song } = options;
-  if (song !== undefined && song > 1 && !format.songs) throw new SidSourceOperationError("input", `--song ${song}: a ${format.name} file holds one song (1 is the first)`);
-  const notes: string[] = [];
-  const read = await format.read(bytes, {
-    name: options.name, ...(song === undefined ? {} : { song }), notice: (message) => options.notice?.(message),
-    ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}),
+  const loaded = await loadScore(bytes, options.name, {
+    from: format.id, approximate: true, ...(song === undefined ? {} : { song }),
+    context: { notice: (message) => options.notice?.(message), ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}) },
   });
-  const lost = read.losses.reduce((sum, loss) => sum + (loss.severity === "info" ? 0 : 1), 0);
-  if (lost) notes.push(`imported from ${format.id} with ${lost} kind${lost === 1 ? "" : "s"} of loss ("sidsource convert" lists them)`);
-  else notes.push(`imported from ${format.id}`);
-  return { kind: "score", format: format.id, doc: parse(read.yaml), notes, ...(song === undefined ? {} : { songChosen: true }) };
+  const record = loaded.record!;
+  return { kind: "score", format: record.format, doc: parse(loaded.text), notes: [importLine(record).slice("note: ".length)], imported: record, ...(song === undefined ? {} : { songChosen: true }) };
 }
 
 /** A compiled tune, ready for a target. */
@@ -124,6 +121,12 @@ export function buildPlayTune(source: PlaySource, options: TuneOptions): PlayTun
     if (options.song !== undefined && options.song > file.songs) throw new SidSourceOperationError("input", `--song ${options.song}: the file has ${file.songs} song${file.songs === 1 ? "" : "s"} (1 is the first)`);
     const notes = [...source.notes];
     if (file.magic === "RSID" && options.target === "local") notes.push("an RSID tune may need C64 ROMs, which the local engine does not have; if it stays silent, use --target vice");
+    const fm = fmHint(file);
+    if (fm) {
+      const uses = `the tune ${fm === "flag" ? "uses" : "may use"} the FM chip of an SFX Sound Expander or FM-YAM at $DF00`;
+      notes.push(options.target !== "local" ? `${uses}; without that hardware only the SID part sounds`
+        : fm === "flag" ? `${uses}, which the local engine plays` : `${uses}; the local engine adds the chip when a run shows a write to it`);
+    }
     return {
       title: file.name, sid: source.bytes, ...(options.song === undefined ? {} : { song: options.song }), skipSeconds: 0, startBar: 1, loop: true,
       ...(file.clock === "PAL" || file.clock === "NTSC" ? { clock: file.clock as SidClock } : {}),

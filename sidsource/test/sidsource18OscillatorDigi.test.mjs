@@ -370,3 +370,15 @@ test("samples that the envelope of their voice turns down are recovered with tha
   assert.equal(slow, full);
   assert.ok(Math.abs(faint / full - 3 / 15) < 0.02, `${faint} of ${full}`);
 });
+
+test("the whole range of rates assembles and runs equally long for every sample, also below 3500 Hz", async () => {
+  for (const rate of [2000, 2500, 3000]) {
+    for (const bits of [4, 8]) assert.doesNotThrow(() => sid(score({ rate, bits })), `${rate} Hz, ${bits} bits`);
+    const period = Math.round(985_248 / rate);
+    const lengths = await runs(score({ rate }));
+    // The tone lasts 0.4 s.
+    assert.ok(Math.abs(lengths.length - 0.4 * rate) < 0.05 * rate, `${rate} Hz: ${lengths.length} samples`);
+    const steady = lengths.filter((n) => Math.abs(n - (period - 22)) <= 1).length;
+    assert.ok(steady / lengths.length > 0.995, `period ${period}: ${steady} of ${lengths.length}`);
+  }
+});

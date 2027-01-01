@@ -45,6 +45,8 @@ export interface ReadOutput {
   report?: unknown;
   /** True when the score is a recovered approximation of the source (reconstruct). */
   approximate?: boolean;
+  /** Number of selectable source subtunes when the reader returns only one. */
+  subtuneCount?: number;
   /** Number of calls that differ between the source and its recompiled score, when it was measured. */
   fdiff?: { equal: boolean; differingCalls: number; comparedCalls: number };
 }

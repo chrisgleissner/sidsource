@@ -364,7 +364,7 @@ export async function verifyOutput(input: VerifyInput): Promise<ConvertMetrics> 
   const outputDoc = input.parse(read.yaml);
   // A target that keeps every song of a multi-song score (SIDSource) is read back with the same songs: compare the selected one. A single-song target has song 0.
   const song = input.song ?? 0;
-  const outputSong = input.referenceDoc?.songs && outputDoc.songs?.length === input.referenceDoc.songs.length ? song : 0;
+  const outputSong = target.id === "sidsource" && outputDoc.songs ? song : 0;
   const again = exportEvents(outputDoc, { song: outputSong });
   const ref = hitsOf(reference), out = hitsOf(again);
   const rowSeconds = (input.writeReport as { rowSeconds?: number } | undefined)?.rowSeconds;

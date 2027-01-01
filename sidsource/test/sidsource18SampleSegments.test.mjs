@@ -87,3 +87,47 @@ test("recovery pools exact repeated pieces when it saves more memory than the tr
     assert.ok(compileSidSourceToPrg(doc).sampleBytes < 1800);
   }
 });
+
+for (const loop of [false, true]) {
+  test(`oscillator segments of a ${loop ? "looping" : "one-shot"} chain fade out only where a sound ends`, () => {
+    // A square wave of 100 samples, cut into halves of 50. The cuts share the loudness of the recording.
+    const source = { synth: { osc: "square", freq: 500, ms: 25 } };
+    const chain = { segments: ["a", "b"], ...(loop ? { loop } : {}) };
+    const project = { sidsource: "1.8", title: "Seams", tempo: 120, voices: [], timeline: [{ bars: 4 }],
+      samples: { method: "oscillator", rate: RATE, defs: { whole: source, a: { ...source, start_ms: 0, end_ms: 12.5 }, b: { ...source, start_ms: 12.5, end_ms: 25 }, chain },
+        triggers: [{ sample: "chain", bar: 1, ...(loop ? { length_beats: 1 } : {}) }, { sample: "whole", bar: 2 }] } };
+    const values = (defs) => {
+      const compiled = compileSidSourceToPrg(parseSidSource(YAML.stringify({ ...project, samples: { ...project.samples, ...defs } })));
+      return compiled.sampleBytes;
+    };
+    const parsed = parseSidSource(YAML.stringify(project));
+    // Without the unsplit sample, which is stored whether or not it is triggered and would hide what the parts store.
+    const { whole: _whole, ...defs } = project.samples.defs;
+    const { prg } = compileSidSourceToPrg(parseSidSource(YAML.stringify({ ...project, samples: { ...project.samples, defs, triggers: project.samples.triggers.slice(0, 1) } })));
+    const data = (name) => parsed.samples.defs.get(name).data.subarray(0, -1);
+    const stored = (part) => Buffer.from(prg).includes(Buffer.from(part));
+    // In the unsplit sample only the last 32 values fade, so its first 50 are what the first part has to play.
+    const seam = [...data("whole").subarray(0, 50)];
+    assert.ok(stored(seam), "the first part is stored without a fade");
+    assert.ok(!stored(data("a")), "and its faded values are not needed");
+    assert.equal(stored(data("b")), !loop, "the last part fades only when the chain ends there");
+    // Playing a part on its own needs both: the faded values, and those that go on into the next part.
+    const alone = values({ triggers: [...project.samples.triggers, { sample: "a", bar: 3 }] });
+    assert.equal(alone, values({}) + 51);
+  });
+}
+
+test("the parts of a cut oscillator recording keep the zero level of the whole", () => {
+  // 25 ms of a 50 Hz sine are one and a quarter waves, so the mean of each part is far from that of the recording.
+  const source = { synth: { osc: "sine", freq: 50, ms: 100 } };
+  const cuts = [0, 1, 2, 3].map((i) => [`p${i}`, { ...source, start_ms: 25 * i, end_ms: 25 * (i + 1) }]);
+  const { samples } = parseSidSource(YAML.stringify({ sidsource: "1.8", title: "Offset parts", tempo: 120, voices: [], timeline: [{ bars: 4 }],
+    samples: { method: "oscillator", rate: RATE, defs: { whole: source, ...Object.fromEntries(cuts) }, triggers: [{ sample: "whole", bar: 1 }] } }));
+  const values = (data) => [...data.subarray(0, -1)];
+  const whole = values(samples.defs.get("whole").data);
+  // Only the last part ends where the recording does, and fades with it.
+  cuts.forEach(([name], i) => {
+    const part = samples.defs.get(name);
+    assert.deepEqual(values(i < 3 ? part.unfaded : part.data), whole.slice(100 * i, i < 3 ? 100 * (i + 1) : whole.length), name);
+  });
+});

@@ -25,6 +25,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -35,6 +42,13 @@
  "furnace:hand-authored -> sid": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -70,6 +84,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -84,17 +105,25 @@
    },
    {
     "stage": "write",
-    "code": "bend.not-written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
-   },
-   {
-    "stage": "write",
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "where": "f00_lead",
+    "message": "The instrument settings adsr, pulse_width, waveform, wavetable, wavetable.calls, wavetable.frames, wavetable.gate, wavetable.note are not stored in a MIDI file."
    }
   ]
  },
@@ -124,6 +153,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -141,14 +177,7 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
-   },
-   {
-    "stage": "write",
-    "code": "bend.not-written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitch bend, glides, slides and vibrato are not written."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program in the part list."
    },
    {
     "stage": "write",
@@ -156,6 +185,21 @@
     "severity": "info",
     "count": 1,
     "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "where": "f00_lead",
+    "message": "The instrument settings adsr, pulse_width, waveform, wavetable, wavetable.calls, wavetable.frames, wavetable.gate, wavetable.note are not stored in MusicXML."
    }
   ]
  },
@@ -185,10 +229,24 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
     "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in a GoatTracker song."
    },
    {
     "stage": "write",
@@ -200,9 +258,9 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+    "message": "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
   ]
  },
@@ -232,6 +290,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -239,17 +304,17 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Level and chip volume changes and the hard restart settings are not exported."
+    "message": "The hard restart settings are not exported; Furnace applies its own."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -272,6 +337,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -291,6 +363,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -302,12 +381,26 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in the event list."
    }
   ]
  },
  "furnace:hand-authored -> basic": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -342,6 +435,20 @@
     "severity": "approx",
     "count": 4,
     "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 5 ms mean, 7 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 2 gate-offs shortly before the next note of a voice are written together with that note."
+   },
+   {
+    "stage": "write",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The title and the author: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in the BASIC program."
    }
   ]
  },
@@ -371,6 +478,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -378,17 +492,17 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -425,6 +539,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -439,17 +560,17 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "message": "Hard restart settings other than the envelope and the TEST first frame and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -486,6 +607,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -493,10 +621,24 @@
    },
    {
     "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in an SWM module."
+   },
+   {
+    "stage": "write",
     "code": "expression.dropped",
     "severity": "approx",
     "count": 1,
     "message": "Note velocities (2 distinct values) are not exported; the module plays at full volume."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level and chip volume changes (volume, accent) of the score are not exported."
    }
   ]
  }

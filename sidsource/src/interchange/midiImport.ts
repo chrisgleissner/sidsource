@@ -5,7 +5,7 @@
 
 import { upgradeScoreVersion } from "../scoreVersion.js";
 import yaml, { isMap, isScalar, isSeq } from "yaml";
-import { SIDSOURCE_VERSION, SidSourceValidationError, midiToNoteName, parseSidSource } from "../sidsource.js";
+import { SIDSOURCE_LATEST_VERSION, SIDSOURCE_VERSION, SidSourceValidationError, midiToNoteName, parseSidSource } from "../sidsource.js";
 import { compileSidSourceToPrg, maxSidSourceMidi, sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { IMPORT_DRUMS, instrumentForProgram, type ImportInstrument } from "./gm.js";
 import { benefitsFromTwoVoices, countUnknownHits, selectDrumHits, sidList, type DrumGroup, type DrumHit } from "./drumVoices.js";
@@ -85,10 +85,10 @@ interface Part {
 function normaliseSignature(numerator: number, denominator: number): { text: string; sidsource: string; beats: number } {
   const text = `${numerator}/${denominator}`;
   const beats = numerator * 4 / denominator;
-  if (SUPPORTED.has(text)) return { text, sidsource: text, beats };
+  if (numerator >= 1 && numerator <= 32 && [2, 4, 8, 16].includes(denominator)) return { text, sidsource: text, beats };
   const equal = SIGNATURES_BY_BEATS[String(beats)];
   if (equal) return { text, sidsource: equal, beats };
-  throw new MidiImportError(`the time signature ${text} (${beats} quarter notes per bar) has no SIDSource equivalent; supported: ${[...SUPPORTED].join(", ")}`);
+  throw new MidiImportError(`the time signature ${text} (${beats} quarter notes per bar) has no SIDSource equivalent; use 1 to 32 over 2, 4, 8 or 16`);
 }
 
 /** Index of the last element with `tick <= t` in an array sorted by tick, or -1. */
@@ -455,7 +455,8 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
     });
   }
   const doc: Record<string, unknown> = {
-    sidsource: SIDSOURCE_VERSION, title: title.slice(0, 80), tempo: firstTempo, mode, ...(songSig === "4/4" ? {} : { meter: songSig === "3/4" ? 3 : songSig }),
+    sidsource: bars.some(({ sig }) => !SUPPORTED.has(sig.sidsource)) ? SIDSOURCE_LATEST_VERSION : SIDSOURCE_VERSION,
+    title: title.slice(0, 80), tempo: firstTempo, mode, ...(songSig === "4/4" ? {} : { meter: songSig === "3/4" ? 3 : songSig }),
     ...(instruments.size ? { instruments: Object.fromEntries([...instruments.values()].map(({ name, ...rest }) => [name, rest])) } : {}),
     ...(sidCount > 1 ? { sids: sidList(slots.length) } : {}),
     voices: voiceDefs, timeline,

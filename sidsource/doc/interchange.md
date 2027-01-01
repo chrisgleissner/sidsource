@@ -67,7 +67,7 @@ Losses (always listed in the command's `losses`): ADSR, waveform, pulse width an
 
 `sidsource import tune.mid -o tune.yaml [--grid 0.25] [--voices 3] [--sids 1-10] [--no-drums] [--no-bend]`
 
-The result is a SIDSource 1.7 score for one SID (at most 3 voices), validated by compiling it. The report lists everything below that happened to this file.
+The result defaults to a SIDSource 1.7 score for one SID (at most 3 voices), validated by compiling it. Meters that require 1.8 select that version. The report lists everything below that happened to this file.
 
 * **Tracks to voices.** A part is the notes of one channel in one track. The percussion channel (10) is a drum part. Parts are ranked by importance, `notes x (1 + pitch range in octaves)`, the highest first. One drum voice is allocated first (it is always the last voice, or the last two), then melodic parts by rank until `--voices` voices exist (default 3 per SID; `--sids n` gives 3 n voices, filled three at a time on SIDs at $D400, $D420, ...). Remaining parts are listed in `droppedParts` with the reason.
 * **Monophony.** A SID voice plays one note at a time. When notes of a part overlap, the highest note wins, except in a part whose median pitch is below C3 (MIDI 48): that part is a bass and the lowest note wins. A held note stays unless a winning note starts; an equal pitch retriggers. `droppedPolyphony` and `truncated` count the effects.
@@ -77,7 +77,7 @@ The result is a SIDSource 1.7 score for one SID (at most 3 voices), validated by
 * **Quantisation.** Onsets and note ends are rounded to the grid (`--grid`, in quarter notes, default 0.25 = a sixteenth in 4/4; it must divide every bar). `quantisation` reports the largest and mean onset error in ticks and the largest in milliseconds, the number of notes that moved, and the largest note-end error. Note lengths are whole cells, so staccato and legato articulation is not preserved; gaps up to the next onset are rests.
 * **Velocity.** Velocity maps to the SIDSource `level` of a note (`round(15 x velocity/127)`, 1 to 15). The most common level of a voice is the voice level; a note carries its own level only when it differs. A level scales the sustain of an instrument, so it has no effect on instruments with sustain 0.
 * **Tempo map.** The tempo at the start of each bar is the tempo of that bar. A tempo change inside a bar takes effect at the next bar line (`tempoChanges.movedToBarLine`). Tempos are clamped to 30-220 BPM (`clamped`). Sections break at every change of tempo or metre and after 4 bars.
-* **Time signatures.** 2/4, 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8 map to the same SIDSource metre. A signature with another number of beats per bar maps to the SIDSource metre with the same bar length when there is one (for example 6/4 to 12/8); otherwise the import fails. A signature that is not on a bar line starts at the next bar line.
+* **Time signatures.** 2/4, 3/4, 4/4, 5/4, 6/8, 7/8, 9/8 and 12/8 map to the same SIDSource metre. SIDSource 1.8 keeps other signatures with numerators from 1 to 32 over 2, 4, 8 or 16. Signatures outside that range use an equivalent bar length when one of the common meters fits. Imports reject signatures with no equivalent. A signature that is not on a bar line starts at the next bar line.
 * **Pitch bend.** With the bend range of RPN 0 (default 2 semitones), a bend at the start of a note shifts its written pitch to the nearest semitone. A bend inside a note that ends at least one semitone away from the start becomes a SIDSource `bend` (`to` in semitones, `frames` from the last bend event). Bend that returns to its start pitch (vibrato) and other bends are not imported (`bendsLost`).
 * **Not imported:** controllers other than the bend range, aftertouch, SysEx, text other than track names, the note release velocity, drum velocity, polyphony, more than three voices, SMPTE time division. File size (8 MiB), tracks (256), events (2,000,000), ticks (2^31), bars (2048) and grid cells (400,000) are bounded, and the parser reports malformed files as errors.
 
@@ -230,22 +230,103 @@ What the results support: on simple songs the gate (rhythm) agrees closely and t
 
 The 14 example songs of GoatTracker 2.77 (all `GTS5`) import without error (not committed; the test reads them from the local tool directory when present).
 
+GTUltra stores the clock, the chip model, the hard-restart ADSR and the speed multiplier in the song; the import uses
+them, and an option overrides them. A command on a key-off, key-on or rest row becomes a `set` on the tie, and on a voice
+without a note a silent note carries filter and volume commands. A tone portamento on a row without a note, and state
+that the player carries across the loop of an order list (transposition, instrument, tempo), are reported as losses.
+
+## Packed tunes (`.sid` and `.prg`)
+
+A tune that GoatTracker 2 packed (`gt2reloc` or the packer of the editor) holds its song data, and SIDSource can read it. `auto` (the default) does not use this: it traces a `.sid`, as before. `--method decode` reads the song data. It gives a shorter score with the song's own patterns and instruments, which is easier to edit, and it usually sounds less like the tune than the traced score.
+
+```
+sidsource convert tune.sid tune.sng                        # traced
+sidsource convert tune.sid tune.yaml --method decode       # the start song, from its song data
+sidsource convert tune.prg tune.sng --method decode        # a relocated PRG: it cannot be traced
+sidsource import tune.sid                                  # always reads the song data
+sidsource info tune.sid                                    # player, build options, whether it decodes
+```
+
+The decoded song is only read: every output is written from the SIDSource score that the GoatTracker importer makes of it, which holds one song (`--song`, default the start song of the file). The byte comparison below proves the decoding, not the score or the output. `--method decode` fails with a reason when the tune cannot be decoded or its song cannot become a score. `--seconds` does not shorten a decoded song.
+
+Decoding is limited to 100 million emulated CPU cycles and 30 million steps of matching the player, so the same file gives the same result on every machine.
+
+How it works:
+
+1. The player is found by its code, at any address. The player sources of GoatTracker 2.65 to 2.77 (`data/goattracker-player/`) are matched against the image instruction by instruction; the match yields the build options, the parameters and the address of every table.
+2. The arrays behind the player are read: frequency table, order lists, patterns, instruments, and the wave, pulse, filter and speed tables. The packer's transformations are reversed.
+3. Self-check: the image is built again from the decoded song and compared with the file byte for byte, from the first byte of the player to the last pattern. The data arrays and their pointer tables are built from the song. The player code is assembled with the build options of the image, the addresses of the rebuilt data, and the values that the packer derives from the song (instrument counts per hard restart kind, fixed instrument parameters, start tempo), computed from the decoded song. A file with a byte that is not reproduced is not decoded, and the message names the byte. The check uses no external tool.
+
+   The check proves that packing the decoded song with the reported settings gives these bytes. It does not cover: the build options and the hard restart ADSR (read from the code and reported), a custom frequency table (copied), the player's channel variables (step 5), the author's name in a player built with author info, operands that the player stores into itself (step 5), the timer code in front of a multispeed tune, and bytes before the player or after the last pattern. It does not show that the file's player behaves as the current GoatTracker player does.
+4. A PSID whose init and play addresses do not enter the player directly is run next to the player's own entry points for 3000 calls of each song. The speed flag of the header decides how often the tune is played: without the flag once per frame, with it from the CIA timer. When the two write different values to the SID, when the tune installs its own interrupt, or when a PAL tune has the flag and no timer code (60 calls a second, which no speed multiplier gives), only the song data is verified and the report has an `approx` loss `unpack.entry`.
+
+5. Channel variables and operands that the player stores into itself can hold values left by an earlier run. When one differs from the player's source, the file and a copy with the source values are played for 1000 calls of each song. When they write different SID values, the report has an `approx` loss `unpack.leftovers` that names the register.
+
+The player options `-O` and `-R` are read from the file and reported. With the defaults `-O1` and `-R1` the GoatTracker player leaves out the pulse table on one call of each row, and slides, vibrato and portamento on the first. A score does not have these rests, and the report has an `approx` loss `unpack.player-optimization` that names them.
+
+What a song file does not hold:
+
+* instrument names, unused patterns, instruments and table rows, the original numbering, and equal table parts that the packer stored once (information);
+* bytes of the file that are neither player nor song data (information);
+* the settings below. Each is an `approx` loss in the text and JSON output when the target cannot store it.
+
+| Setting | SIDSource score | `.sng` and other tracker formats |
+|---|---|---|
+| Speed multiplier 1 to 4 (`-S`) | stored (`speed`) | loss with the option |
+| Speed multiplier 0 or above 4 | converted as 1 or 4, loss | loss with the option |
+| Hard restart ADSR (`-A`) | stored (instruments) | loss with the option |
+| NTSC | stored (`mode`, `tuning.registers`) | loss (`goattrk2 -N`) |
+| Another pitch of A-4 (`-G`) or own frequency table | stored (`tuning.registers`) | loss (also for MIDI and MusicXML) |
+| `-O0` (pulse on every call), `-R0` (effects on every call) | translated by the importer, `approx` loss | loss with the option |
+| AD written before SR (`-A` of `F000` and above), buffered writes (`-B1`), write order of players before 2.73 | loss | loss |
+
+A PRG holds no speed multiplier: it is taken from the start tempo and the player, else 1, and reported as `unpack.speed-unknown`.
+
+Not decoded: tunes packed by GoatTracker 1.x or by 2.x releases before 2.65, stereo (two SID) tunes, players that were changed after packing, and data that was compressed or moved.
+
+### SID-Wizard
+
+A tune that SID-Maker (the exporter of SID-Wizard) saved as `.sid` or `.prg` can be read in the same way, on request (`--method decode`; `import` always reads it): the data behind the player is read into an SWM module, and every output is written from the score that the SID-Wizard importer makes of that module. The module itself is never written out. `auto` traces, as for GoatTracker. How close the decoded score sounds to the tune has not been measured.
+
+1. The player is found by its code, at any page. Known are the players of releases 1.6 to 1.9 (all player types, one to three SIDs), the variant that reports 1.5 and the 1.9 builds of the 1.8 player that differ from the release in two bytes (`data/sidwizard-player/players.json`, hashes and offsets only, no player code). Releases 1.2 and 1.4, 4SID players and builds with no published source are not recognised.
+2. The data is read: order lists, patterns, instruments, chord and tempo tables and subtunes.
+3. Self-check: the data area is built again from the written module and compared with the file byte for byte, together with the address slots of the player, the frame speed and the SID addresses; the header's speed flag must fit the timer code. A tune that differs is not decoded, and the message names the difference. Player variables that were saved after the tune had played are an `approx` loss (`unpack.player-variables`); they are not part of the song, and that the player sets all of them when it starts is not checked.
+
+The module is read as SID-Wizard 1.8 and 1.9 play it; a tune with an older player has an `approx` loss `unpack.older-player`, because what is heard can differ. A tune with the `medium`, `light`, `extra`, `bare` or `demo` player has an `approx` loss `unpack.player-type` for the same reason: the importer follows the normal player and takes no player type.
+
+The frame speed of the tune is the speed of the score. A file with a timer whose header lacks the speed bit is called once per frame, and is converted at that speed; a single-speed file with the speed bit runs at the timer's default rate, which the score cannot state. Both are an `approx` loss `unpack.timing`, and `import` refuses such a file.
+
+A packed tune holds no instrument names, instrument sizes or unused parts. The player's own note table gives the pitches (`tuning.registers` in the score when they differ from the standard).
+
+### SID Factory II
+
+A tune that SID Factory II packed can be read in the same way, on request (`--method decode`; `import` always reads it): the driver and the song data are turned back into an `.sf2` song, and every output is written from the score that the SID Factory II importer makes of it. The `.sf2` song itself is never written out. `auto` traces. How close the decoded score sounds to the tune has not been measured.
+
+1. A packed tune is the driver of the song followed by its data without gaps. The driver is found by a hash of its code among the builds listed in `data/sidfactory2-drivers.json`: drivers 11 to 16 of the SID Factory II distribution, its example songs and the history of `Chordian/sidfactory2`. The addresses that the packer moves and the player's variables are left out of the hash; immediate values and I/O addresses are part of it. The file holds addresses, sizes and hashes, and no driver code; `scripts/make-sf2-driver-layouts.mjs` writes it.
+2. The `.sf2` song is built from the driver code of the tune, moved back to `$1000`, header blocks made from the list, and the data put back where the editor keeps it.
+3. Self-check: that song is packed again by the rules of the editor's packer (`packer.cpp`), including the relocation of code and pointers, the zero page and the song selection code of a file with several songs. A tune is decoded only when the result equals the file byte for byte, its init and play addresses are the driver's, and a PAL tune is not called from the CIA timer.
+4. The packer keeps each table only up to its last used row, and a tune that reads behind it gets the data that follows. The tune and the `.sf2` song are played for 1500 calls each (up to 8 songs); when the SID writes differ, the report has an `approx` loss `unpack.plays-differently`.
+
+Other `approx` losses: `unpack.early-packer` (the file was made by the first packer, and step 4 is not run), `unpack.pitch` (NTSC: the driver plays the same register values as on PAL, the score has the standard pitches) and `unpack.start-song` (the tune starts with another song than the first, which is the one read).
+
+A packed tune holds no names of instruments and songs and no table rows after the last used one. Not decoded: driver builds that are not in the list, among them builds with a jump table of three entries in front of the player.
+
 ## Furnace
 
-`.fur` modules (C64 chip only: 6581, chip id 0x47, and 8580, 0x07). Import reads zlib-compressed and uncompressed files of format version 157 (Furnace 0.6pre6) and later: the `INFO` header (versions 157 to 239) and the `INF2` header (240 and later). Older versions, other chips (and modules with more than one chip) are errors that say what to change. Export writes format version 228 (Furnace 0.6.8.1), uncompressed; newer Furnace versions load older formats. The layout is taken from `papers/format.md` and `papers/newIns.md` of the Furnace repository.
+`.fur` modules (C64 chip only: 6581, chip id 0x47, and 8580, 0x07). Import reads zlib-compressed and uncompressed files of format version 157 (Furnace 0.6pre6) and later: the `INFO` header (versions 157 to 239) and the `INF2` header (240 and later). Older versions, other chips (and modules with more than one chip) are errors that say what to change. Export writes format version 228 (Furnace 0.6.8.1), uncompressed, with the chip id of the score's SID model (the 6581 when it has none) and the clock of its `mode` in the chip settings; import reads both back. A module that names neither C64 clock is imported as PAL with an `approx` loss (Furnace plays it at the NTSC clock). Newer Furnace versions load older formats. The layout is taken from `papers/format.md` and `papers/newIns.md` of the Furnace repository.
 
 Input bounds: 16 MiB file, 32 MiB after decompression (`zlib` with `maxOutputLength`; a compression bomb is an error), 256 instruments, 65,536 patterns, 256 rows by 256 order positions, at most 100,000 rows.
 
-Verification status: the reader and writer are tested against modules built byte by byte from the specification in `test/helpers/furFixtures.mjs` (versions 228 and 240, compressed and uncompressed) and by writing and reading back. No Furnace program or command-line converter is installed on this machine, so no module written by SIDSource has been loaded by Furnace itself. The order table is channels-outer (all positions of channel 1, then channel 2, as `fur.cpp` reads and `song.cpp` writes it), and a pattern row's effect bytes follow one combined effect mask in bit order; both were checked by a review against the Furnace source. The macro header length of 8 rests on the specification text alone. Treat the export as untested against Furnace until a module has been opened in it.
+Tests use hand-built Furnace modules for the 228 and 240 layouts, including compressed input. The native test loads an exported module with pinned Furnace, checks its notes and compares two renders byte for byte.
 
 ### Import
 
-`sidsource import tune.fur -o tune.yaml`
+`sidsource import tune.fur -o tune.yaml [--song n]`
 
 | Furnace | SIDSource |
 | --- | --- |
 | Song name, author | Title, author. |
-| Channels 1 to 3 | Voices 1 to 3 (first subsong only; the count is reported). |
+| Channels 1 to 3 | Voices 1 to 3 of the selected subsong. The first subsong is the default. |
 | Orders, patterns | One grid cell per row. Jumps and other flow effects are not followed. |
 | Speed (ticks per row) and tick rate | The mean of the speed pattern gives the row length in seconds; 4 rows per beat (2, 8 or 1 when the tempo would leave 30 to 220 BPM). |
 | Note, note off, release | Note (MIDI = note - 48, so 108 is C-4), tie, rest. |
@@ -253,7 +334,7 @@ Verification status: the reader and writer are tested against modules built byte
 | C64 instrument | ADSR, waveform bits, pulse width (duty), arpeggio and waveform macros as a wavetable (the macro speed as frames per step, the loop), duty macro as a pulse table; cutoff, resonance, filter mode and their macros (8, 6 and 5, absolute or relative) as a filter table. |
 | Effect `04xy` | Vibrato on the note: depth `y`/16 semitone, rate `x` · ticks per second / 64 Hz; `x` = 0 is no vibrato. |
 
-Lost (in `losses`): all other effect commands (counted), subsongs after the first, ring modulation and sync flags, a filter without a cutoff of the instrument (a pattern effect sets it), the filter switch macro (7), other macros, panning, wavetables, samples, the patchbay, and instruments that are not C64 instruments (a plain pulse instrument is used). Macro steps count Furnace ticks and SIDSource steps count player calls. When the rates differ, each step is rounded so that the program keeps its total length.
+Lost (in `losses`): all other effect commands (counted), unselected subsongs, ring modulation and sync flags, a filter without a cutoff of the instrument (a pattern effect sets it), the filter switch macro (7), other macros, panning, wavetables, samples, the patchbay, and instruments that are not C64 instruments (a plain pulse instrument is used). Macro steps count Furnace ticks and SIDSource steps count player calls. When the rates differ, each step is rounded so that the program keeps its total length.
 
 ### Export
 
@@ -404,6 +485,9 @@ Both importers hand the song to `trackerSongToScore` (`src/interchange/trackerSc
 - **`--max-version`.** Removed in sidsource 0.13.0. Every imported score is SIDSource 1.7 and always uses `tracks`, the frame grid and `hold`; `sidsource convert --max-version` is a usage error. Use sidsource 0.12.1 to write scores in an older version.
 - **Not mapped (still approximated).** Pitch and ADSR commands on held notes are still instrument variants, not mid-note `set` changes, and the wave, pulse and filter tables are still converted to one program per instrument variant, not to shared `tables`. These changes need the builder to take instrument programs; the importers write SIDSource instrument definitions directly (`rawInstruments`).
 
+The chip model, the clock, the name of the current song and the "no pulse reset" instrument flag come from the file.
+Table texts (names of instruments and commands) and the SID panning are reported as losses.
+
 ## WAV and stems
 
 `sidsource render` renders the mix through the libsidplayfp engine (the optional `libsidplayfp-wasm` package) as a 16-bit mono WAV. `--engine sidlite` selects the fast SIDLite model (default `residfp`; `--emulation` is an alias), `--model` forces the SID model, `--seconds` and `--rate` set the length and rate (default 48000 Hz; `--sample-rate` is an alias). `--song` is 1-based like the other run commands.
@@ -458,7 +542,7 @@ SID-Wizard (Hermit Software) is a C64 tracker. A module has three tracks, an ord
 | Instrument ADSR | `adsr` | exact |
 | Waveform table: waveform and gate/test/ring/sync bits per row, row speed, repeat rows, absolute notes, relative pitch steps | `wavetable` (`wave`, `gate`, `ring`, `sync`, `test`, `note`, `calls`, `loop`) | approximate; pitch steps that leave the playable range for the highest note played with the instrument are dropped, then the table (reported per instrument) |
 | Pulse table: set rows, add rows, jump | `pulse_width`, `pulsetable` | approximate (add amount is read as a signed byte per call) |
-| Filter table: set (band, resonance, cutoff high byte), add rows, jump | `filtertable` (cutoff = high byte x 8) | approximate; type 3 (low and band pass) is played as low pass; the filter switch is not imported |
+| Filter table: set (band, resonance, cutoff high byte), add rows, jump | `filtertable` (cutoff = high byte x 8) | approximate; the filter switch is not imported |
 | Hard restart (timer, restart ADSR, test bit) | `hard_restart` | approximate |
 
 Lost (always listed in `report.losses` when present in the file): default chord and chord effects, detune, pulse and filter keyboard tracking, note-column vibrato, portamento, sync and ring note effects, small effects in the instrument and effect column (volume, sustain, release, waveform, ADSR and filter settings), track and note delay (`$1D`, `$1E`), orderlist volume changes, tuning types other than 440 Hz (432 Hz and just intonation are played in equal temperament), subtune jumps (treated as the end of the track), the loop position. `.sws` imports all six tracks as voices 1 to 6 on two SIDs at `$D400` and `$D420`. `.swi` imports one instrument and a score that plays it once at C4.
@@ -500,6 +584,17 @@ The steps of an instrument with a wave program of its own carry the slide too: t
 
 Slides and vibratos are checked by the importers of the same formats. The vibrato depth and the tempo changes of SID-Wizard are also checked against its own player.
 
+### The SID model and the clock
+
+| Format | SID model | `mode` |
+|---|---|---|
+| SID Factory II | One for all SIDs, in the editor's hardware preferences. Written when the score names a model or NTSC; an NTSC score without a model gets the editor's default, the 8580. | Hardware preferences |
+| CheeseCutter | One per song, one per SID in the stereo editor. A SID without a model keeps the driver's value. | Clock byte |
+| Furnace | Chip id of the one chip; the 6581 when the score names no model. | Chip setting `clockSel` |
+| GoatTracker (`GTS5`), SWM | Not stored | Not stored |
+
+A model that the file cannot hold (also two different models in a format with one) is an `approx` loss: every note is in the file, and only the sound can differ. So `--strict` accepts it. A model that the export writes although the score names none is reported as `info` (`sid-model.added`). GTUltra stores both in its own settings block, which the GoatTracker export does not write.
+
 ## Two SIDs in tracker files
 
 The GoatTracker, SID-Wizard and CheeseCutter importers and exporters handle songs with six channels: channels 1 to 3 are voices 1 to 3 of the first SID, channels 4 to 6 those of the second. The importers write a score with two SIDs at `$D400` and `$D420`; none of the three files stores the address of the second SID as part of the song.
@@ -537,7 +632,7 @@ A score that exceeds a fixed capacity of the target format (patterns, instrument
 ```
 sidsource convert song.sng song.mid          # GoatTracker song to MIDI
 sidsource convert tune.mid tune.sid          # MIDI to a playable SID file
-sidsource convert tune.sid tune.sng          # SID to GoatTracker (traces the tune: slower, approximate)
+sidsource convert tune.sid tune.sng          # SID to GoatTracker: decoded when GoatTracker packed the tune, else traced
 sidsource convert song.fur song.sng --dry-run --json
 sidsource convert tune.mod tune.yaml --sids 2   # MOD, MIDI and MusicXML input: 1 to 10 SIDs, three voices each
 sidsource convert song.sf2 song.mid          # SID Factory II (drivers 11 to 16) to MIDI
@@ -546,6 +641,11 @@ sidsource convert song.sng out.sf2 --driver other.sf2   # a CheeseCutter or SID 
 sidsource formats                            # the format table below, from the registry
 sidsource info unknown.bin                   # detect and describe any supported file
 ```
+
+Most other commands also take a file in one of these formats and import it into SIDSource text first; see
+[Tracker files as input](command-line.md#tracker-files-as-input). `info` on a SID file names the player when another
+registry entry claims the content (a JCH NewPlayer editor image), or when a signature of the SIDId file given with
+`--sidid` or `SIDID_CFG` matches. SIDSource ships no signature file.
 
 ### Formats
 
@@ -568,11 +668,11 @@ sidsource info unknown.bin                   # detect and describe any supported
 | `mod` | yes | no | `.mod` | signature at offset 1080; a 15-sample module needs the extension `.mod` |
 | `jch` | yes | no | none | load address `$0F00` and a version mark at `$0FEE` (only `20.G` is read) |
 | `mus` | yes | no | `.mus` `.str` | three voice streams that each end with the halt command `01 4F` |
-| `prg` | no | yes | `.prg` | extension only |
+| `prg` | packed GoatTracker and SID-Wizard tunes only | yes | `.prg` | extension only |
 | `events` | no | yes (lossy JSON view) | `.json` | JSON key `schema: sidsource.events/1` |
 
 `sidsource formats` prints the same table with a loss summary per format. Reading events JSON, WAV and PRG is not
-supported by design or not yet: events are a lossy view, a PRG has no score, and audio transcription is planned.
+supported by design or not yet: events are a lossy view, a PRG has no score (only a tune packed by GoatTracker 2 or saved by SID-Maker is read, see [Packed tunes](#packed-tunes-sid-and-prg)), and audio transcription is planned.
 
 ### Native verification (`--verify-native`, `--require`, `--lossless`, `--explain`)
 
@@ -725,6 +825,23 @@ Each stage returns losses `{ stage, code, severity, count, where?, message }`. T
 Severity `info`: nothing musical is lost. `approx`: the result is close, not equal. `lost`: content is missing in the
 output. `--strict` exits 1 and writes nothing when any loss is `lost`. The sentences that importers and exporters
 report are mapped to codes by `interchange/loss.ts`; a sentence with no rule gets the code `note` and severity `approx`, and a test fails on every `note` code.
+
+### What an export keeps and reports
+
+Every export of a score reports what the score uses and the target does not hold. A score that does not use a feature gets no loss for it. `test/exportLossGuard.test.mjs` exports every field of the score schema that changes the compiled output, with and without the field, and fails when a target writes the same file both ways and no loss names the field.
+
+| Feature | Kept by | Elsewhere |
+| --- | --- | --- |
+| Tuning, `detune`, note `cents` | Event list (`cents`), MIDI (pitch bend), MusicXML (fractional `alter`), Furnace (E5xx, at most one semitone), BASIC (frequency registers) | `tuning.dropped` |
+| `gate_off` | Event list (`release`), MIDI, MusicXML and the trackers as an earlier note end | `gate-off.dropped` when it falls on the row of the next note |
+| `set` on a tie | Event list (`sets`), Furnace effects, GoatTracker commands (not every field) | `set.dropped` per field |
+| `legato` | Furnace (EAxx), GoatTracker (tie note), CheeseCutter (tied note) | `effects.legato` |
+| `loop_to` | CheeseCutter, SID Factory II, SID-Wizard and GoatTracker order lists, Furnace (0Bxx) when the loop point is on a pattern | `loop.restart` |
+| `reverb_sim` | The echo is an extra voice named `reverb` when a channel of the first SID is free | - |
+| Title and author | Up to the length and character set of the target | `metadata.truncated` |
+| Further songs | Event list | `songs.dropped` |
+| `player`, `cpu`, `call_spacing`, SID pan and address, `sampler` | None | `player.dropped`, `samples.digi` |
+| SID model | CheeseCutter, SID Factory II, Furnace | `player.dropped` |
 
 ### Quality measure (`--verify`)
 

@@ -5,9 +5,9 @@
 
 import { EXIT_OK, SidSourceOperationError, UsageError, envelope, type CliIo } from "./cliCore.js";
 import { last, parseFlags, parseInteger, plainMessage, splitList } from "./cliAuthoring.js";
-import { checkValues, clock, oneOf, report, stopSignal } from "./cliPlay.js";
+import { checkValues, clock, oneOf, report, stopSignal, watchedFormat } from "./cliPlay.js";
+import { importLine } from "./interchange/lazyScore.js";
 import { isAdvice } from "./sidSourceLint.js";
-import { readInput } from "./sidSourceTools.js";
 import { findAudioPlayer, findOnPath } from "./play/local.js";
 import { playLive, type LiveEvent } from "./play/live/live.js";
 import { openProgramOutput, type LiveOutput } from "./play/live/output.js";
@@ -16,7 +16,11 @@ import { openBrowser, openPageOutput, type PageOutput } from "./play/live/page.j
 export const LIVE_HELP = `sidsource live: play a score and hear every save at once, at the same bar and beat
 
 Usage:
-  sidsource live <score> [options]
+  sidsource live <score|tracker file> [options]
+
+A tracker file, or any other file that "sidsource convert" reads except a SID file, is imported into SIDSource text at
+every save, and what sounds is SIDSource's playback of that text. Each import is reported on standard error with its
+losses. A file that cannot be read at the start ends the command.
 
 The score plays in a loop. When you save it, the new version takes over within a fraction of a second, at the bar and
 beat that is playing, also after a change of the tempo. The sound does not stop in between, and a held note sounds on.
@@ -28,7 +32,7 @@ Sound:
   default browser; click "Start the sound" once and keep the page open. It is served by this command on 127.0.0.1 only.
       --browser              Use the page also where paplay is installed.
       --no-open              Print the address of the page, but do not open it.
-      --port <n>             Port of the page (default: a free one).
+      --port <n>             Port of the page (default: a free one). Uses the page, as --browser does.
       --player <name|path>   Use this player instead (or SIDSOURCE_PLAYER): paplay, pw-play, aplay, ffplay, mpv or play.
                              Only paplay reports how far it has played; the others may react later.
       --model 6581|8580          Force the SID model.
@@ -60,7 +64,7 @@ Examples:
 Exit codes: 0 stopped with Ctrl-C; 2 usage; 3 the score cannot be read; 4 no sound output or no sound engine.
 `;
 
-function lines(file: string, event: LiveEvent): string {
+function lines(file: string, event: Exclude<LiveEvent, { type: "imported" }>): string {
   const place = (line?: number, column?: number) => (line === undefined ? file : `${file}:${line}:${column}`);
   switch (event.type) {
     case "playing": return [
@@ -93,7 +97,7 @@ export function runLiveCli(args: string[], io: CliIo): Promise<number> {
     const file = p.positional[0]!;
     const list = (flag: string) => (p.values.get(flag) ?? []).flatMap(splitList);
     const number = (flag: string) => (p.values.has(flag) ? parseInteger(flag, last(p, flag)!, 1) : undefined);
-    for (const [one, other] of [["--solo", "--mute"], ["--from-bar", "--loop-section"], ["--loop-section", "--no-loop"], ["--player", "--browser"]] as const) {
+    for (const [one, other] of [["--solo", "--mute"], ["--from-bar", "--loop-section"], ["--loop-section", "--no-loop"], ["--player", "--browser"], ["--player", "--port"]] as const) {
       const given = (flag: string) => p.values.has(flag) || p.flags.has(flag);
       if (given(one) && given(other)) throw new UsageError(`use ${one} or ${other}, not both`);
     }
@@ -103,8 +107,7 @@ export function runLiveCli(args: string[], io: CliIo): Promise<number> {
     const emulation = p.values.has("--engine") ? oneOf("--engine", last(p, "--engine")!, ["residfp", "sidlite"] as const) : undefined;
     const rate = p.values.has("--rate") ? parseInteger("--rate", last(p, "--rate")!, 8000, 96_000) : 44_100;
     const port = p.values.has("--port") ? parseInteger("--port", last(p, "--port")!, 1, 65_535) : 0;
-    const head = Buffer.from(readInput(file, { cwd: io.cwd }).subarray(0, 4)).toString("latin1");
-    if (head === "PSID" || head === "RSID" || head === "MThd") throw new SidSourceOperationError("input", `live needs a SIDSource score; ${file} is not one (use "sidsource play", or import it with "sidsource convert")`, { file });
+    const format = await watchedFormat(io, "live", file, song);
 
     const say = (event: object, text: string) => (p.json ? io.out(`${JSON.stringify(event)}\n`) : io.err(`${text}\n`));
     const page = async (): Promise<PageOutput> => {
@@ -113,8 +116,10 @@ export function runLiveCli(args: string[], io: CliIo): Promise<number> {
       if (!p.flags.has("--no-open")) openBrowser(output.url);
       return output;
     };
-    const wanted = last(p, "--player") ?? (p.flags.has("--browser") ? undefined : process.env.SIDSOURCE_PLAYER || process.env.SIDWAVE_PLAYER || undefined);
-    const own = wanted === undefined && !p.flags.has("--browser") && process.platform === "linux" && findOnPath("paplay") !== undefined;
+    // Only the page has a port, so --port asks for the page.
+    const browser = p.flags.has("--browser") || p.values.has("--port");
+    const wanted = last(p, "--player") ?? (browser ? undefined : process.env.SIDSOURCE_PLAYER || process.env.SIDWAVE_PLAYER || undefined);
+    const own = wanted === undefined && !browser && process.platform === "linux" && findOnPath("paplay") !== undefined;
     const program = (name: string): LiveOutput => {
       const output = openProgramOutput(findAudioPlayer(name, { cwd: io.cwd }), rate);
       say({ type: "listening", output: output.detail }, `playing ${file} through ${output.detail}. Save the score to hear a change; Ctrl-C stops.`);
@@ -124,12 +129,13 @@ export function runLiveCli(args: string[], io: CliIo): Promise<number> {
     const run = async (output: LiveOutput) => {
       try {
         return await playLive({
-          file, cwd: io.cwd, allowDirs: p.values.get("--allow-dir") ?? [], output, signal: stop.signal, loop: !p.flags.has("--no-loop"),
+          file, ...(format ? { from: format } : {}), cwd: io.cwd, allowDirs: p.values.get("--allow-dir") ?? [], output, signal: stop.signal, loop: !p.flags.has("--no-loop"),
           ...(song === undefined ? {} : { song }), ...(fromBar === undefined ? {} : { fromBar }), ...(loopSection === undefined ? {} : { loopSection }),
           ...(p.values.has("--solo") ? { solo: list("--solo") } : {}), ...(p.values.has("--mute") ? { mute: list("--mute") } : {}),
           ...(model ? { model } : {}), ...(emulation ? { emulation } : {}),
           onEvent: (event) => {
-            const text = p.json ? JSON.stringify(event) : lines(file, event);
+            if (event.type === "imported") io.err(`${importLine(event.record)}\n`);
+            const text = p.json ? JSON.stringify(event) : event.type === "imported" ? "" : lines(file, event);
             if (text) io.out(`${text}\n`);
           },
         });

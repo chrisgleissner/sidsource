@@ -4,6 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.ts";
 import { Cpu6502 } from "../src/sidSourceEmulator.ts";
@@ -126,6 +127,24 @@ test("registers that both versions hold are not written, and a control register 
   assert.deepEqual(changes.filter((_, i) => i % 2).map((entry) => entry >>> 8), [0xd400, 0xd406, 0xd404]);
 });
 
+// At 8000 Hz a sample takes 123 cycles of a PAL machine, more than the shortest step of the pump.
+for (const emulation of ["sidlite", "residfp"]) test(`the endless engine renders at 8000 Hz: ${emulation}`, async () => {
+  const tune = tuneOf(readExampleScore("arp_ballad"));
+  const pump = new SidPump(await loadEngine(emulation), { sid: tune.sid, clock: tune.clock, sampleRate: 8000 });
+  try {
+    const trace = new PlayerTrace(tune.sid, tune.clock);
+    const log = new VersionLog(0, trace.state());
+    let turn = registerChanges(pump.registers, log.registers);
+    log.add(trace.log(200));
+    let samples = 0;
+    for (let i = 0; i < 20; i++) samples += pump.render(0.05, () => { const events = [...turn, ...log.next()]; turn = []; return events; }).length;
+    // 20 renders of 0.05 s are at most 8000 samples; the engine runs a little less than the cycles asked for.
+    assert.ok(samples > 7200 && samples <= 8000, `${samples} samples`);
+  } finally {
+    pump.dispose();
+  }
+});
+
 for (const name of ["arp_ballad", "title_fanfare"]) test(`the endless engine sounds like the SID file: ${name}`, async () => {
   const tune = tuneOf(readExampleScore(name));
   const pump = new SidPump(await loadEngine("sidlite"), { sid: tune.sid, clock: tune.clock, sampleRate: RATE });
@@ -219,6 +238,54 @@ test("a save is heard quickly at the same bar and beat, and the sound never stop
   assert.equal(summary.versions, 4);
 });
 
+test("a change to an imported instrument library is watched and a broken library keeps the valid tune playing", async () => {
+  const box = sandbox("sidsource-live-library-test-");
+  const library = box.write("kit.yaml", [
+    "sidsource: 1.8", "library: { name: test-kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: test, source: original, created: 2026-12-31 } }",
+    "instruments:", "  tone: { waveform: pulse, pulse_width: 0.35, adsr: [0, 5, 10, 2] }", "",
+  ].join("\n"));
+  const file = box.write("song.yaml", [
+    "sidsource: 1.8", "title: Imported instrument live test", "tempo: 120", "imports: [{ as: kit, from: ./kit.yaml }]",
+    "voices:", "  - id: 1", "    instrument: kit.tone", "    patterns: { A: { groove: 'C4 E4 G4 E4', length: 1 } }",
+    "sections:", "  a: { bars: 4, layers: { v1: A } }", "  b: { bars: 4, layers: { v1: A } }",
+    "  c: { bars: 4, layers: { v1: A } }", "timeline: [a, b, c]", "",
+  ].join("\n"));
+  const events = eventQueue();
+  const stop = new AbortController();
+  const output = clockOutput();
+  const done = playLive({ file, cwd: box.dir, output, signal: stop.signal, onEvent: (event) => events.push(event) });
+  done.catch(() => {});
+  const next = (type) => events.next((event) => event.type === type, `a ${type} event`);
+  try {
+    await next("playing");
+    await next("checked");
+    await sleep(300);
+    const before = output.written;
+    fs.writeFileSync(library, [
+      "sidsource: 1.8", "library: { name: test-kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: test, source: original, created: 2026-12-31 } }",
+      "instruments:", "  tone: { waveform: saw, pulse_width: 0.35, adsr: [0, 5, 10, 2] }", "",
+    ].join("\n"));
+    const changed = await next("playing");
+    assert.ok(changed.latencyMs < LATENCY_BOUND_MS, `${changed.latencyMs} ms`);
+    await next("checked");
+    await sleep(300);
+    assert.ok(output.written > before + RATE / 10);
+    assert.ok(loud(output.parts.slice(-8)), "the imported instrument continues to produce sound");
+
+    fs.writeFileSync(library, "sidsource: [\n");
+    const error = await next("error");
+    assert.equal(error.keptPlaying, true);
+    assert.match(error.message, /kit\.yaml|YAML|parse/i);
+    const held = output.written;
+    await sleep(300);
+    assert.ok(output.written > held + RATE / 10, "the last valid version keeps playing");
+  } finally {
+    stop.abort();
+    await within(done.catch(() => {}), "the end of live");
+    box.done();
+  }
+});
+
 test("an invalid save is reported with its place and the last version plays on", async () => {
   await living(scoreOf(120), {}, async ({ output, next, save }) => {
     await next("playing");
@@ -266,6 +333,243 @@ test("a score that became shorter goes on from its start, and one with an end fi
     // A new start takes --from-bar again, as far as the score has that bar.
     assert.equal((await next("playing")).bar, 4);
   });
+});
+
+/** Lets `deliver` decide when the messages of the compiling thread arrive. Returns the undo. */
+function interceptWorker(deliver) {
+  const emit = Worker.prototype.emit;
+  Worker.prototype.emit = function (name, ...args) {
+    if (name !== "message") return emit.call(this, name, ...args);
+    deliver(args[0], (message) => emit.call(this, name, message));
+    return true;
+  };
+  return () => { Worker.prototype.emit = emit; };
+}
+
+test("a part that arrives after the whole score was compiled does not take the whole away", async () => {
+  let part;
+  // The order in which the message that drops old versions reaches the thread after it posted the whole score.
+  const undo = interceptWorker((message, arrive) => {
+    if (message.type === "version" && message.stage === "part") { part = message; return; }
+    if (message.type === "version" && part) { const held = part; part = undefined; arrive(held); }
+    arrive(message);
+  });
+  try {
+    await living(scoreOf(240), {}, async ({ output, next }) => {
+      let shown;
+      const reached = new Promise((resolve) => { shown = resolve; });
+      output.show = ({ bar }) => { if (bar >= 9) shown(); };
+      await next("checked");
+      // The first calls that are sent cover six bars; more arrive only for a version that is still there.
+      await within(reached, "bar 9", 30_000);
+    });
+  } finally {
+    undo();
+  }
+});
+
+test("a broken save that is read before the whole compile of the good one does not cancel it", async () => {
+  const box = sandbox("sidsource-live-worker-test-");
+  const file = box.write("song.yaml", scoreOf(120));
+  const bootstrap = `import("tsx/esm/api").then(({ register }) => { register(); return import(${JSON.stringify(new URL("../src/play/live/worker.ts", import.meta.url).href)}); });`;
+  const worker = new Worker(process.versions.bun ? new URL("../src/play/live/worker.ts", import.meta.url) : bootstrap, {
+    ...(process.versions.bun ? {} : { eval: true }),
+    workerData: { path: file, cwd: box.dir, allowDirs: [], selection: {}, loop: true },
+  });
+  const events = eventQueue();
+  let onFiles;
+  worker.on("message", (message) => {
+    if (message.type === "files") onFiles?.();
+    else events.push(message);
+  });
+  const answer = (id, type) => events.next((m) => m.id === id && m.type === type, `${type} ${id}`);
+  try {
+    worker.postMessage({ type: "build", id: 1 });
+    await answer(1, "version");
+    fs.writeFileSync(file, scoreOf(140));
+    // "files" is sent before the part is compiled, so the next request waits when that compile ends.
+    onFiles = () => {
+      onFiles = undefined;
+      fs.writeFileSync(file, scoreOf(140, "[C4, H9]"));
+      worker.postMessage({ type: "build", id: 3 });
+    };
+    worker.postMessage({ type: "build", id: 2 });
+    await answer(3, "error");
+    const stages = events.all.filter((m) => m.type === "version" || m.type === "error").map((m) => `${m.id} ${m.stage ?? "error"}`);
+    assert.deepEqual(stages.filter((s) => !s.startsWith("1 ")), ["2 part", "2 whole", "3 error"]);
+  } finally {
+    await worker.terminate();
+    box.done();
+  }
+});
+
+test("a broken save over a part whose whole score has a mistake brings the last whole version back", async () => {
+  const text = readExampleScore("chiptune_drive");
+  let save, broke = false;
+  // The mistake of the whole compile is dropped here, as it is when the next answer follows at once.
+  const undo = interceptWorker((message, arrive) => {
+    if (message.type === "error" && !broke) { broke = true; save("sidsource: [\n"); return; }
+    arrive(message);
+  });
+  const postMessage = Worker.prototype.postMessage;
+  const asked = [];
+  let onAsk;
+  Worker.prototype.postMessage = function (message, ...rest) {
+    if (message.type === "more") { asked.push(message.key); onAsk?.(); }
+    return postMessage.call(this, message, ...rest);
+  };
+  try {
+    await living(text, {}, async (live) => {
+      save = live.save;
+      await live.next("playing");
+      await live.next("checked");
+      // At this tempo a slide in the fourth section does not reach its target.
+      live.save(text.replace(/^tempo: .*$/m, "tempo: 150"));
+      // The part plays unless its calls are over when it arrives, on a slow computer; either way the first version returns.
+      const error = await live.next("error");
+      assert.equal(error.keptPlaying, true);
+      asked.length = 0;
+      // More calls are asked for of the version that plays: the first one, not the part that does not repeat.
+      await within(new Promise((resolve) => { onAsk = resolve; }), "a request for more calls", 30_000);
+      assert.equal(asked[0], "1whole", asked.join(" "));
+      assert.ok(loud(live.output.parts.slice(-8)));
+    });
+  } finally {
+    Worker.prototype.postMessage = postMessage;
+    undo();
+  }
+});
+
+test("a score that is invalid from the start stops instead of playing its first sections only", async () => {
+  const text = readExampleScore("chiptune_drive").replace(/^tempo: .*$/m, "tempo: 150");
+  await living(text, {}, async ({ output, next }) => {
+    let status;
+    output.show = (shown) => { status = shown; };
+    const error = await next("error");
+    assert.equal(error.keptPlaying, false);
+    // The page says that the last valid version plays on only where one does.
+    assert.equal(status.keptPlaying, false);
+    const written = output.written;
+    await sleep(300);
+    assert.equal(output.written, written);
+  });
+});
+
+const titled = (title, tempo = 120) => scoreOf(tempo).replace("title: Live", `title: ${title}`);
+const playing = async (next, title) => { for (;;) { const event = await next("playing"); if (event.title === title) return event; } };
+
+test("the ways in which editors save are followed", async () => {
+  await living(titled("first"), {}, async ({ box, file, output, next }) => {
+    const sounds = async () => {
+      const before = output.written;
+      await sleep(400);
+      assert.ok(output.written > before + RATE / 10 && loud(output.parts.slice(-8)));
+    };
+    await playing(next, "first");
+    // A new file renamed over the old one, twice: the second time the file that was watched is gone.
+    for (const title of ["renamed", "renamed-again"]) {
+      fs.writeFileSync(`${file}.tmp`, titled(title));
+      fs.renameSync(`${file}.tmp`, file);
+      await playing(next, title);
+    }
+    // The old file renamed away as a backup, then a new one written.
+    fs.renameSync(file, `${file}~`);
+    await sleep(20);
+    fs.writeFileSync(file, titled("backup"));
+    await playing(next, "backup");
+    // Emptied, then written in two parts.
+    const text = titled("parts");
+    const half = text.indexOf("sections:");
+    const descriptor = fs.openSync(file, "w");
+    await sleep(20);
+    fs.writeSync(descriptor, text.slice(0, half));
+    await sleep(20);
+    fs.writeSync(descriptor, text.slice(half));
+    fs.closeSync(descriptor);
+    await playing(next, "parts");
+    // Two saves in a row: the second one is what plays in the end.
+    fs.writeFileSync(file, titled("quick-one"));
+    fs.writeFileSync(file, titled("quick-two"));
+    await playing(next, "quick-two");
+    await sounds();
+  });
+});
+
+test("an import that is added while playing is watched, also before its file exists, and a removed one is not", async () => {
+  const kit = (waveform) => [
+    "sidsource: 1.8", "library: { name: test-kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: test, source: original, created: 2026-12-31 } }",
+    "instruments:", `  tone: { waveform: ${waveform}, pulse_width: 0.35, adsr: [0, 5, 10, 2] }`, "",
+  ].join("\n");
+  const plain = titled("plain").replace("sidsource: 1.7", "sidsource: 1.8");
+  const imported = titled("imported").replace("sidsource: 1.7", "sidsource: 1.8")
+    .replace("voices:", "imports: [{ as: kit, from: ./lib/kit.yaml }]\nvoices:").replace("  - id: 1", "  - id: 1\n    instrument: kit.tone");
+  await living(plain, {}, async ({ box, next, save }) => {
+    await playing(next, "plain");
+    await next("checked");
+    save(imported);
+    const error = await next("error");
+    assert.equal(error.keptPlaying, true);
+    // Neither the library nor its directory was there when the score was saved.
+    fs.mkdirSync(path.join(box.dir, "lib"));
+    box.write("lib/kit.yaml", kit("pulse"));
+    await playing(next, "imported");
+    await next("checked");
+    box.write("lib/kit.yaml", kit("saw"));
+    await playing(next, "imported");
+    await next("checked");
+    save(plain);
+    await playing(next, "plain");
+    await next("checked");
+    box.write("lib/kit.yaml", "sidsource: [\n");
+    await sleep(600);
+    save(titled("end").replace("sidsource: 1.7", "sidsource: 1.8"));
+    // The next event is that of the save: the broken library, which nothing imports now, caused none.
+    for (;;) {
+      const event = await within(Promise.race([next("playing"), next("error")]), "the save");
+      assert.equal(event.type, "playing", event.message);
+      if (event.title === "end") break;
+    }
+  });
+});
+
+test("the page that was opened last has the sound", async () => {
+  const output = await openPageOutput(RATE);
+  const sockets = [];
+  try {
+    const { origin, pathname } = new URL(output.url);
+    const open = async () => {
+      const socket = new WebSocket(`${origin.replace("http", "ws")}${pathname}sound`, { headers: { origin } });
+      socket.binaryType = "arraybuffer";
+      const messages = eventQueue();
+      socket.onmessage = ({ data }) => messages.push(typeof data === "string" ? JSON.parse(data) : { type: "sound", samples: data.byteLength / 2 });
+      sockets.push(socket);
+      await within(new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; }), "the socket");
+      return { socket, messages, next: (type) => messages.next((message) => message.type === type, type) };
+    };
+    const started = async (client) => {
+      client.socket.send(JSON.stringify({ type: "start" }));
+      for (let turn = 0; output.pending() === undefined; turn++) { assert.ok(turn < 500, "the start was not taken"); await sleep(10); }
+    };
+    const first = await open();
+    await started(first);
+    output.write(new Int16Array(441));
+    assert.equal((await first.next("sound")).samples, 441);
+    const second = await open();
+    await first.next("replaced");
+    // The new page has not asked for sound yet, and the old one is no longer heard.
+    assert.equal(output.pending(), undefined);
+    await started(second);
+    output.write(new Int16Array(882));
+    assert.equal((await second.next("sound")).samples, 882);
+    assert.equal(first.messages.all.filter((message) => message.type === "sound").length, 1);
+    // The first page may close late; that does not take the sound from the second.
+    first.socket.close();
+    await sleep(100);
+    assert.notEqual(output.pending(), undefined);
+  } finally {
+    for (const socket of sockets) socket.close();
+    await output.close();
+  }
 });
 
 /** The status of a request for `target`, with exactly these headers. */
@@ -349,8 +653,32 @@ test("the command sends a save to the page, from the installed program to the sa
   }
 });
 
+test("--port asks for the page also where paplay is installed", { skip: process.platform !== "linux" }, async () => {
+  const box = sandbox("sidsource-live-port-");
+  box.write("song.yaml", scoreOf(120));
+  // A stand-in that takes the samples; it is the only program on PATH, so the paplay of this computer cannot start.
+  fs.writeFileSync(path.join(box.dir, "paplay"), "#!/bin/sh\nexec /bin/cat >/dev/null\n", { mode: 0o755 });
+  const free = await new Promise((resolve) => {
+    const server = http.createServer().listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => resolve(port)); });
+  });
+  const bin = fileURLToPath(new URL("../src/bin.ts", import.meta.url));
+  const loader = process.versions.bun ? [] : ["--import", "tsx/esm"];
+  const child = spawn(process.execPath, [...loader, bin, "live", path.join(box.dir, "song.yaml"), "--port", String(free), "--no-open", "--json"],
+    { cwd: fileURLToPath(new URL("..", import.meta.url)), env: { PATH: box.dir }, stdio: ["ignore", "pipe", "inherit"] });
+  try {
+    const first = await within(new Promise((resolve) => child.stdout.once("data", resolve)), "the first event");
+    const event = JSON.parse(String(first).split("\n")[0]);
+    assert.equal(event.output, "browser");
+    assert.ok(event.url.startsWith(`http://127.0.0.1:${free}/`), event.url);
+  } finally {
+    child.kill("SIGINT");
+    await within(new Promise((resolve) => { if (child.exitCode !== null || child.signalCode) resolve(); else child.once("exit", resolve); }), "the end of the command");
+    box.done();
+  }
+});
+
 test("wrong arguments of live are usage errors", async () => {
-  for (const args of [[], ["a.yaml", "b.yaml"], ["a.yaml", "--solo", "1", "--mute", "2"], ["a.yaml", "--loop-section", "x", "--no-loop"], ["a.yaml", "--port", "0"], ["a.yaml", "--player", "aplay", "--browser"]]) {
+  for (const args of [[], ["a.yaml", "b.yaml"], ["a.yaml", "--solo", "1", "--mute", "2"], ["a.yaml", "--loop-section", "x", "--no-loop"], ["a.yaml", "--port", "0"], ["a.yaml", "--player", "aplay", "--browser"], ["a.yaml", "--player", "aplay", "--port", "8000"]]) {
     let err = "";
     assert.equal(await runLiveCli(args, { cwd: process.cwd(), out() {}, err: (text) => { err += text; } }), 2, args.join(" "));
     assert.match(err, /sidsource/);

@@ -7,7 +7,7 @@
 // write would normalise (text after the zero terminator of a string, reserved flag bits, ignored header bytes).
 // The result is validated with the parser; a field combination that the specification forbids is an error.
 
-import { SidFileError, encodeSidHeaderString, encodeSidV5Texts, isValidSidAddressByte, md5ForSonglengths, parseSidFile, songSpeed, type Clock, type ParseOptions, type SidFile, type SidFileModel, type SongSpeed } from "./sidFile.js";
+import { SidFileError, encodeSidHeaderString, encodeSidV5Texts, isValidSidAddressByte, md5ForSonglengths, parseSidFile, songSpeed, fmHint, type Clock, type ParseOptions, type SidFile, type SidFileModel, type SongSpeed } from "./sidFile.js";
 import { HvscError } from "./hvsc.js";
 import { legacyMd5ForSonglengths } from "./songlengths.js";
 
@@ -400,6 +400,8 @@ export function editSidHeader(bytes: Uint8Array, fields: SidEditFields, options:
     if (error instanceof SidFileError) throw new SidFileError(error.code, `the edit would produce an invalid file: ${error.message}${hintFor(error)}`);
     throw error;
   }
+  const fm = fmHint(after);
+  if (fm) warnings.push(`the tune ${fm === "flag" ? "uses" : "may use"} the FM chip of an SFX Sound Expander or FM-YAM; the edit keeps its data and, in version 5, its header flag`);
   const known = new Set(before.warnings);
   const fresh = after.warnings.filter((w) => !known.has(w));
   if (options.strict && fresh.length > 0) throw new SidFileError("bad_field", `the edit would produce a file that deviates from the specification (--strict): ${fresh.join("; ")}`);

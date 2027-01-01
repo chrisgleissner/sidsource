@@ -134,6 +134,7 @@ Your editor can use the [JSON schema](sidsource/data/sound/sidsource.schema.json
 | [Import and export](sidsource/doc/interchange.md) | MIDI, MusicXML and tracker formats. |
 | [Analysis](sidsource/doc/analysis.md) | Examine and reconstruct SID files. |
 | [TypeScript library](sidsource/doc/library.md) | Use the compiler from your code. |
+| [Decisions](doc/adr/README.md) | What SIDSource is, and the rules for every extension. |
 | [Limitations](sidsource/doc/limitations.md) | What is not supported yet. Before 1.0.0, a minor release may break things. |
 
 ## Related projects

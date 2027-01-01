@@ -6,6 +6,7 @@
 // its song data is cleared) or the raw player binary of CheeseCutter (a PRG with load address $0E00). The output embeds that
 // driver, so it is the driver file's licence (GPL-2.0) that applies to the .ct file, as for any song saved by CheeseCutter.
 
+import { sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedWaveStep } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
@@ -297,7 +298,7 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   if (!options.driver || options.driver.length === 0) throw new RangeError("a CheeseCutter driver is required: pass a .ct file or the player binary (--driver <file>)");
   const { song, kind } = driverTemplate(options.driver);
   const score = exportEvents(doc, options);
-  const losses: ExportLoss[] = [...score.losses];
+  const losses: ExportLoss[] = [...trackerLosses(score.losses), ...unheldLosses(doc, "cheesecutter", score)];
   const warnings: string[] = [];
   const O = CT.OFS, im = song.image, p = song.pointers;
   clearSongData(song);
@@ -327,7 +328,7 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   const rowOf = (frame: number): number => grid.rowOf(frame);
   // A score with `tracks` has an order list per voice; the voices of any other score share one length and one cut.
   const frameAt = (row: number): number => grid.starts?.[row] ?? row * grid.chain[0]!;
-  const tracked = new Map(voices.map((voice, v) => [slotOf(v), voiceOrder(doc, voice, { song: options.song, rowOf, frameAt, frameRate })] as const));
+  const tracked = new Map(voices.map((voice, v) => [slotOf(v), voiceOrder(doc, voice, { song: options.song, rowOf, frameAt, frameRate, loop: score.loop && { time: score.loop.time, duration: score.durationSeconds } })] as const));
   const ownOrders = [...tracked.values()].some(Boolean) ? Array.from({ length: channels }, (_, slot) => tracked.get(slot) ?? silentOrder()) : undefined;
 
   // Instruments: one CheeseCutter instrument per score instrument (and drum kit entry).
@@ -474,7 +475,7 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   const maxMidi = 12 + 0x5e;
   interface Row { note: number; instrument: number; tied?: boolean; command?: number }
   const grids: Row[][] = [];
-  let shifted = 0, glides = 0, dropped = 0, vibratoDelayed = 0, vibratoUnwritten = 0, vibratoRegister = 0, slidesWritten = 0;
+  let gateLost = 0, shifted = 0, glides = 0, dropped = 0, vibratoDelayed = 0, vibratoUnwritten = 0, vibratoRegister = 0, slidesWritten = 0;
   for (const [index, voice] of voices.entries()) {
     const v = slotOf(index);
     const voiceRows = ownOrders?.[v]!.rows ?? totalRows0;
@@ -496,9 +497,11 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
       rows[row] = { note: pitch - 12, instrument, ...(note.effects?.legato && previous >= 0 && previous !== pitch - 12 ? { tied: true } : {}) };
       previous = pitch - 12;
       const next = notes[ni + 1];
-      const offRow = Math.max(row + 1, rowOf(frameOf(note.off.time)));
+      const offRow = Math.max(row + 1, rowOf(frameOf((note.release ?? note.off).time)));
       const nextRow = next ? rowOf(frameOf(next.on.time)) : voiceRows;
       if (offRow < nextRow && offRow < voiceRows && rows[offRow]!.note === 0) rows[offRow] = { note: 1, instrument: -1 };
+      // A gate_off that rounds to the row of the note end, or past the next note, is not in the file.
+      if (note.release && (offRow >= nextRow || offRow === Math.max(row + 1, rowOf(frameOf(note.off.time))))) gateLost++;
       // Vibrato: a command on the note's row. A command on a later row would make the importer read a second, legato note, so the
       // start delay of the vibrato is not kept.
       const source = exported.get(note.instrument);
@@ -523,6 +526,7 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   }
   for (let v = 0; v < channels; v++) grids[v] ??= Array.from({ length: ownOrders?.[v]!.rows ?? totalRows0 }, () => ({ note: 0, instrument: -1 }));
   if (dropped) warnings.push(`${dropped} note(s) fall on a row that already holds a note and are dropped.`);
+  if (gateLost) losses.push(loss(LossCode.GATE_OFF_DROPPED, "lost", `The gate_off of ${gateLost} note(s) does not fall on a row of its own and is not written.`, { count: gateLost }));
   if (shifted) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${shifted} notes are outside the CheeseCutter range D#0 to A#7 and were moved by octaves.`, { count: shifted }));
   if (glides) losses.push(loss(LossCode.GLIDE_DROPPED, "lost", `${glides} glides and portamento notes are exported as plain notes.`, { count: glides }));
   if (usedFilter) losses.push(loss(LossCode.FILTER_DROPPED, "lost", "Filter routing of instruments without a filter table is not exported.", { count: usedFilter }));
@@ -549,7 +553,8 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
     if (ad === songAd) continue;
     if (ad === own) instTable[2 * CT.INSTRUMENTS + id]! |= 0x20; else restartDropped++;
   }
-  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."));
+  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", `Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart.`));
+  if (writesLevels(doc)) losses.push(loss(LossCode.VOLUME_DROPPED, "lost", "Level, accent and chip volume changes of the score are not exported."));
   if (restartDropped) losses.push(loss(LossCode.HARD_RESTART_APPROXIMATED, "approx", `${restartDropped} instrument(s) restart with another attack and decay: CheeseCutter has one for the whole song.`, { count: restartDropped }));
   losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
   const offGrid = ownOrders?.filter((order) => order.error > 0) ?? [];
@@ -631,6 +636,18 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   song.speeds.fill(speed, 0, channels / 3);
   song.multiplier = multiplier;
   song.clock = score.mode === "PAL" ? 0 : 1;
+  // 0 is the 6581, 1 the 8580. A SID without a model keeps the value of the driver. The stereo editor has one per SID; the
+  // mono editor has one for the SID that its voices play.
+  const chips = doc.sids;
+  const first = stereo ? 0 : voices[0]!.sid;
+  const modelByte = (model: "6581" | "8580"): number => (model === "6581" ? 0 : 1);
+  if (chips[first]?.model) song.sidModel = modelByte(chips[first]!.model!);
+  if (stereo && chips[1]?.model) song.second!.sidModel = modelByte(chips[1]!.model!);
+  const stored = (byte: number): "6581" | "8580" => (byte === 0 ? "6581" : "8580");
+  for (const [chip, byte] of stereo ? [[0, song.sidModel], [1, song.second!.sidModel]] : [[first, song.sidModel]]) {
+    if (!chips[chip!]?.model) losses.push(sidModelAdded("cheesecutter", stored(byte!)));
+  }
+  losses.push(...sidModelLosses(doc, "cheesecutter", (i) => stored(stereo && i === 1 ? song.second!.sidModel : song.sidModel)));
   song.title = score.title.slice(0, 32);
   song.author = (score.author ?? "").slice(0, 32);
   song.release = "";

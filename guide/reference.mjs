@@ -40,7 +40,9 @@ function wrap(line, width = 78) {
 
 /** Read the overview for the command names and each command's help for its usage. */
 export function commands() {
-  const listing = HELP.slice(HELP.indexOf("\nWrite "), HELP.indexOf("\nOptions:"));
+  // The list of commands ends at the first empty line; the sentences after it are not commands.
+  const from = HELP.indexOf("\nWrite ");
+  const listing = HELP.slice(from, HELP.indexOf("\n\n", from));
   const names = listing.trim().split("\n").flatMap((line) =>
     line.replace(/^[A-Z][A-Za-z]+\s{2,}/, "").trim().split(/ {2,}/).filter(Boolean).map((item) => item.split(" ")[0]));
   const start = HELP.split("\n").filter((line) => /^  sidsource /.test(line)).map((line) => line.trim().split(" ")[1]);

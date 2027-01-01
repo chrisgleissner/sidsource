@@ -6,6 +6,7 @@
 // tempo of the score (a row length in player calls, and tempo-change effects). Everything else is listed in the result's
 // `losses`. Mapping: doc/interchange.md.
 
+import { trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { InterchangeLimitError } from "./errors.js";
 import { exportEvents, type ExportedInstrument, type ExportedScore, type ExportedWaveStep } from "./events.js";
@@ -307,7 +308,7 @@ function segmentGrid(tempos: Array<{ startCall: number; beatCalls: number }>, ti
 
 export function exportSwm(doc: ParsedSidSource, options: SwmExportOptions = {}): SwmExportResult {
   const ev = exportEvents(doc, { ...(options.song === undefined ? {} : { song: options.song }), ...(options.voiceIds ? { voiceIds: options.voiceIds } : {}), ...(options.source ? { source: options.source } : {}) });
-  const losses: ExportLoss[] = [];
+  const losses: ExportLoss[] = [...trackerLosses(ev.losses), ...unheldLosses(doc, "sidwizard", ev)];
   const frameRate = ev.mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095;
   const speed = Math.round(ev.callRate / frameRate);
   if (speed < 1 || speed > 8 || Math.abs(ev.callRate - speed * frameRate) > 1e-6 * frameRate) throw new SwmError(`the score's player speed (${ev.callRate.toFixed(3)} calls per second) is not a whole number of calls per frame from 1 to 8`);
@@ -400,35 +401,36 @@ export function exportSwm(doc: ParsedSidSource, options: SwmExportOptions = {}):
   // Rows per track.
   const trackRows: SwmRow[][] = Array.from({ length: channels }, () => Array.from({ length: rowCount }, () => ({ note: 0 })));
   const trackReport: SwmExportResult["report"]["tracks"] = [];
-  let folded = 0, effectsLost = 0, collided = 0;
+  let folded = 0, effectsLost = 0, collided = 0, gateLost = 0;
   voices.forEach((v, t) => {
     const rows = trackRows[slots[t]!]!;
     const sorted = [...v.notes].sort((a, b) => a.on.time - b.on.time);
     sorted.forEach((n, k) => {
-      const on = rowOf(calls(n.on.time)), off = rowOf(calls(n.off.time));
+      const on = rowOf(calls(n.on.time)), off = rowOf(calls((n.release ?? n.off).time));
       let pitch = n.pitch;
       while (pitch < 12) { pitch += 12; folded++; }
       while (pitch > 106) { pitch -= 12; folded++; }
-      if (n.effects && (n.effects.bend || n.effects.chord || n.effects.legato || n.effects.gateOffSeconds !== undefined)) effectsLost++;
+      if (n.effects && (n.effects.bend || n.effects.chord || n.effects.legato)) effectsLost++;
       if (on < rowCount) {
         if (rows[on]!.note !== 0) { collided++; return; }
         rows[on] = { note: pitch - 11, inst: instrumentIndex.get(n.instrument)! };
       }
       const next = sorted[k + 1] ? rowOf(calls(sorted[k + 1]!.on.time)) : Infinity;
       if (off < next && off < rowCount && off > on && rows[off]!.note === 0) rows[off] = { note: SWM_NOTEFX.gateOff };
+      if (n.release && (off >= next || off === rowOf(calls(n.off.time)))) gateLost++;
     });
     trackReport.push({ voice: v.index + 1, id: v.id, notes: v.notes.length });
   });
   // A tempo program: the effect "use tempo program" ($12) with program 1 on the first row of the first track sets it for every track.
   if (grid.chain) { const row = trackRows[0]![0]!; trackRows[0]![0] = { note: row.note, inst: row.inst ?? 0, fx: 0x12, value: 1 }; }
+  if (gateLost) losses.push(loss(LossCode.GATE_OFF_DROPPED, "lost", `The gate_off of ${gateLost} note(s) does not fall on a row of its own and is not written.`, { count: gateLost }));
   if (collided) losses.push(loss(LossCode.NOTES_POLYPHONY, "lost", `${collided} notes dropped because they sound together on one row of a track.`, { count: collided }));
   if (folded) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${folded} notes lie outside the SID-Wizard range C-0 to A#7 (MIDI 12 to 106) and were moved by octaves.`, { count: folded }));
-  if (effectsLost) losses.push(loss(LossCode.GLIDE_DROPPED, "lost", `${effectsLost} notes carry bends, chord arpeggios, legato or an early gate-off that SID-Wizard rows of this export do not express.`, { count: effectsLost }));
+  if (effectsLost) losses.push(loss(LossCode.GLIDE_DROPPED, "lost", `${effectsLost} notes carry bends, chord arpeggios or legato that SID-Wizard rows of this export do not express.`, { count: effectsLost }));
   // Each part of what the module cannot hold is reported only when the score uses it.
   const velocities = new Set(voices.flatMap((v) => v.notes.map((n) => n.velocity))).size;
   if (velocities > 1) losses.push(loss(LossCode.EXPRESSION_DROPPED, "approx", `Note velocities (${velocities} distinct values) are not exported; the module plays at full volume.`));
-  const copies = doc.voices.filter((v) => (v as { echo?: unknown; unison?: unknown; follow?: unknown }).echo || (v as { unison?: unknown }).unison || (v as { follow?: unknown }).follow).length;
-  if (copies) losses.push(loss(LossCode.VOICES_COPIES, "lost", `${copies} voices are echo, unison or follow copies of another voice; the copies are not exported.`, { count: copies }));
+  if (writesLevels(doc)) losses.push(loss(LossCode.VOLUME_DROPPED, "lost", "Level and chip volume changes (volume, accent) of the score are not exported."));
   if (doc.swing) losses.push(loss(LossCode.SWING_DROPPED, "approx", "Swing is not exported."));
   if (doc.sids.some((sid) => sid.filter) || doc.song.global_fx.filter_env || doc.globalTable) losses.push(loss(LossCode.FILTER_DROPPED, "lost", "The SID filter settings of the score are not exported."));
 
@@ -438,11 +440,13 @@ export function exportSwm(doc: ParsedSidSource, options: SwmExportOptions = {}):
   // A tempo change stands in the orderlist before a pattern, so a pattern starts at every tempo change. The patterns of a score with one
   // tempo have one length.
   const changes = grid.segments.length > 1 ? grid.segments : [];
+  const loopRow = ev.loop ? rowOf(calls(ev.loop.time)) : 0;
   const cutsOf = (chained: number): number[] => {
     const all: Array<{ startRow: number; chain?: number[] }> = changes.length ? changes : [{ startRow: 0 }];
     return all.flatMap((segment, i) => {
       const end = all[i + 1]?.startRow ?? rowCount, step = segment.chain ? Math.min(P, chained) : P;
-      return Array.from({ length: Math.max(0, Math.ceil((end - segment.startRow) / step)) }, (_, k) => segment.startRow + k * step);
+      const cuts = Array.from({ length: Math.max(0, Math.ceil((end - segment.startRow) / step)) }, (_, k) => segment.startRow + k * step);
+      return loopRow > segment.startRow && loopRow < end && !cuts.includes(loopRow) ? [...cuts, loopRow].sort((a, b) => a - b) : cuts;
     });
   };
   // A SIDSource section holds up to 16 row lengths, so the patterns under a tempo program have 16 rows if the orderlist holds them.
@@ -463,10 +467,12 @@ export function exportSwm(doc: ParsedSidSource, options: SwmExportOptions = {}):
   // then plays whatever lies in memory, including tempo effects that change every track.
   for (let t = 0; t < channels; t++) {
     const order: number[] = [];
+    let loopEntry = 0;
     for (let c = 0; c < chunks; c++) {
-      const from = cuts[c]!, to = changes.length ? cuts[c + 1] ?? rowCount : Math.min(from + P, rowCount);
+      const from = cuts[c]!, to = cuts[c + 1] ?? rowCount;
       const rows = trackRows[t]!.slice(from, to);
       while (rows.length < to - from) rows.push({ note: 0 });
+      if (from === loopRow) loopEntry = order.length;
       const change = changes.find((segment) => segment.startRow === from);
       if (change?.chain) rows[0] = { note: rows[0]!.note, inst: rows[0]!.inst ?? 0, fx: TRACK_TEMPO_PROGRAM, value: programNumber(change.chain) };
       else if (change) order.push(ORDER_TEMPO + change.callsPerRow);
@@ -480,7 +486,7 @@ export function exportSwm(doc: ParsedSidSource, options: SwmExportOptions = {}):
       }
       order.push(n);
     }
-    order.push(0xff, 0x00);
+    order.push(0xff, loopEntry);
     sequences.push(Uint8Array.from(order));
   }
   const header = doc.song.title ? `${(ev.author ?? "").slice(0, 16)}:${ev.title.slice(0, 22)}` : ev.author ?? "";

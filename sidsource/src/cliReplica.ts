@@ -12,11 +12,13 @@ import { EXIT_FAILED, EXIT_OK, SidSourceOperationError, UsageError, envelope, ty
 import { modelOfScore } from "./analyze/music.js";
 import { sha256 } from "./analyze/common.js";
 import { createLibsidplayfpEngine } from "./engine/libsidplayfp.js";
-import { abxPage } from "./replica/abx.js";
+import { abxPage, chooseExcerpts } from "./replica/abx.js";
 import { HEARING_RATE } from "./replica/hearing.js";
 import { formatReplica, judgeReplica, type ReplicaInput, type ReplicaReport } from "./replica/replica.js";
 import { DEFAULT_HORIZON_SECONDS } from "./reconstruct/reconstruct.js";
 import { parseSidSource } from "./sidsource.js";
+import { COMPARES_IMPORT } from "./interchange/scoreInput.js";
+import { tuneInput } from "./cliTuneInput.js";
 import { compileSidSourceBytes, confinedReadOptions } from "./sidSourceOps.js";
 import { defaultHorizon, loadTune, readInput } from "./sidSourceTools.js";
 
@@ -24,11 +26,12 @@ export interface ReplicaFlags { abx?: string; corpus?: string; ledger?: string; 
 
 interface Options { positional: string[]; json: boolean; force: boolean; allowDirs: string[]; run: { song?: number; seconds?: number }; analyze: ReplicaFlags }
 
-function read(io: CliIo, options: Options, file: string, song?: number): ReplicaInput {
+async function read(io: CliIo, options: Options, file: string, song?: number): Promise<ReplicaInput & { text?: string; imported: boolean }> {
   const bytes = readInput(file, { cwd: io.cwd });
-  if (/^[PR]SID/.test(Buffer.from(bytes.subarray(0, 4)).toString("latin1"))) return { bytes, ...(song === undefined ? {} : { song }) };
-  const doc = parseSidSource(Buffer.from(bytes).toString("utf8"), confinedReadOptions(io.cwd, options.allowDirs, resolve(io.cwd, file)));
-  return { bytes: new Uint8Array(compileSidSourceBytes(doc, { format: "sid" }).bytes), model: modelOfScore(doc) };
+  const input = await tuneInput(io, bytes, file, song);
+  if (input.text === undefined) return { bytes, ...(song === undefined ? {} : { song }), imported: false };
+  const doc = parseSidSource(input.text, confinedReadOptions(io.cwd, options.allowDirs, resolve(io.cwd, file)));
+  return { bytes: new Uint8Array(compileSidSourceBytes(doc, { format: "sid" }).bytes), model: modelOfScore(doc), text: input.text, imported: input.imported };
 }
 
 export async function replicaCommand(io: CliIo, options: Options): Promise<number> {
@@ -39,17 +42,18 @@ export async function replicaCommand(io: CliIo, options: Options): Promise<numbe
   if (options.positional.length !== 2) throw new UsageError("replica needs the original SID file and the score");
   const [originalFile, scoreFile] = options.positional as [string, string];
   if (abx !== undefined && existsSync(resolve(io.cwd, abx)) && !options.force) throw new SidSourceOperationError("input", `${abx} exists; use --force to replace it`);
-  const original = read(io, options, originalFile, options.run.song);
-  const replica = read(io, options, scoreFile);
-  const seconds = options.run.seconds ?? defaultHorizon(loadTune(scoreFile, { cwd: io.cwd, allowDirs: options.allowDirs }), undefined, undefined);
+  const original = await read(io, options, originalFile, options.run.song);
+  const replica = await read(io, options, scoreFile);
+  if (original.imported || replica.imported) io.err(COMPARES_IMPORT);
+  const seconds = options.run.seconds ?? defaultHorizon(loadTune(scoreFile, { cwd: io.cwd, allowDirs: options.allowDirs, ...(replica.text === undefined ? {} : { text: replica.text }) }), undefined, undefined);
   const { report, original: pcmA, replica: pcmB } = await judgeReplica(original, replica, {
     seconds, engine: createLibsidplayfpEngine({ emulation: "sidlite" }), audioEngine: createLibsidplayfpEngine({ emulation: "residfp" }), ...(io.signal ? { signal: io.signal } : {}),
     ...(options.analyze.registersOnly ? { registersOnly: true } : {}),
   });
   if (abx !== undefined) {
-    const moments = report.worst.length ? report.worst.slice(0, 4) : [0.1, 0.4, 0.7].map((share) => ({ start: share * seconds, end: share * seconds + 2 }));
+    const starts = chooseExcerpts(pcmA, pcmB, HEARING_RATE, report.worst.map((moment) => moment.start - 1));
     const cut = (pcm: Int16Array, at: number) => pcm.slice(Math.round(at * HEARING_RATE), Math.round((at + 4) * HEARING_RATE));
-    writeFileSync(resolve(io.cwd, abx), abxPage(moments.map(({ start }) => { const at = Math.max(0, Math.min(seconds - 4, start - 1)); return { label: `${at.toFixed(1)} s`, original: cut(pcmA, at), replica: cut(pcmB, at) }; }), HEARING_RATE));
+    writeFileSync(resolve(io.cwd, abx), abxPage(starts.map((at) => ({ label: `${at.toFixed(1)} s`, original: cut(pcmA, at), replica: cut(pcmB, at) })), HEARING_RATE));
   }
   const ok = report.verdict !== "audible";
   if (options.json) io.out(`${JSON.stringify(envelope("replica", ok, { result: { original: originalFile, score: scoreFile, report } }), null, 2)}\n`);

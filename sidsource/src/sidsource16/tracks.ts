@@ -3,6 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // SIDSource 1.6 compile: per-voice order lists (spec §3.6).
 
+import { noteInstruments } from "./player.js";
 import { SidSourceValidationError, patternBeats, sectionBarBeats, type FilterModSpec, type ParsedSidSource, type SidSource16Feature, type SidSourceTimelineSection, type SidSourceTrack, type SidSourceVoice } from "../sidsource.js";
 import { globalTablesOf } from "../sidsource18/packedGlobalTable.js";
 import type { Arrangement, InstrumentPool } from "../sidSourceCompiler.js";
@@ -150,7 +151,7 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
       address: sid.address,
       volume: sid.volume,
       filter: { ...base.filter, used, mode: used ? base.filter.mode : 0 },
-      hasFilterTable: slots.some((slot) => voices[slot]!.notes.some(({ inst }) => !!pool.instruments[inst]!.filtertable)),
+      hasFilterTable: slots.some((slot) => voices[slot]!.notes.some((note) => noteInstruments(note).some((inst) => !!pool.instruments[inst]!.filtertable))),
       hasFilterMod: events.some(({ bytes }) => bytes[0] === context.filterModOp),
       hasOffset: false,
       ...(sid.filter?.owner === undefined ? {} : {
@@ -159,8 +160,12 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
       }),
     };
   });
+  // The player's table of each voice's detune, by slot. Copies of voices, which add to it, are refused above.
+  const tuning = voices.map(() => 0);
+  for (const voice of doc.voices) tuning[doc.voiceSlots.get(voice.id)!] = voice.detune ?? 0;
   const result: Arrangement = {
     ...longest.part,
+    ...(tuning.some(Boolean) ? { tuning } : {}),
     voices,
     clock: { ...longest.clock, loopFrame: 0 },
     findings: context.findings,
@@ -176,6 +181,11 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
     ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
     ...(doc.player?.gateFirst ? { gateFirst: doc.player.gateFirst } : {}),
+    ...(doc.player?.gateLast ? { gateLast: true } : {}),
+    ...(doc.player?.writeGap ? { writeGap: doc.player.writeGap } : {}),
+    ...(doc.player?.writeOrder ? { writeOrder: doc.player.writeOrder } : {}),
+    ...(doc.player?.fastIrq ? { fastIrq: true } : {}),
+    ...(doc.player?.rasterLine === undefined ? {} : { rasterLine: doc.player.rasterLine }),
     ...(doc.version === "1.8" ? { compactColumns: true } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...globalTablesOf(doc),

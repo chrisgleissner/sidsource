@@ -14,6 +14,8 @@ import { compileSidSourceToPrg } from "../sidSourceCompiler.js";
 import { songDoc } from "../sidSourceSongs.js";
 import { traceDocument, type DocTrace } from "../compose/trace.js";
 import { InterchangeLimitError } from "./errors.js";
+import { unheldLosses } from "./unheld.js";
+import { lossesFromText } from "./loss.js";
 import { exportEvents, type ExportedNote, type ExportedVoice } from "./events.js";
 import type { WriteContext } from "./formatTypes.js";
 import type { Loss } from "./loss.js";
@@ -383,7 +385,7 @@ export function writeBasic(ctx: WriteContext): { bytes: string; losses: Loss[]; 
 
   return {
     bytes: program.text,
-    losses,
+    losses: [...losses, ...lossesFromText("write", [...score.losses.filter((l) => /sound effects|silent notes/i.test(l)), ...unheldLosses(ctx.doc, "basic", score)])],
     report: {
       events: plan.records.length,
       writes: plan.records.reduce((n, r) => n + r.writes.length, 0),

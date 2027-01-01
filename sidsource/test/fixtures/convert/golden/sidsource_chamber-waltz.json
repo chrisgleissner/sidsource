@@ -115,7 +115,36 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program."
+   },
+   {
+    "stage": "write",
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 94,
+    "message": "The legato of 94 note(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "notes.drums",
+    "severity": "lost",
+    "count": 3,
+    "message": "Which instrument (a drum kit hit or a note inst) plays each note of 3 voice(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 10,
+    "where": "soprano, M3, m3, tt, p4, cello, M6, soprano_end, M3end, cello_end",
+    "message": "The instrument settings adsr, loop, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.reset, pulsetable.resonance, pulsetable.type, pulsetable.value, vibrato, vibrato.delay, vibrato.depth, vibrato.rate, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note are not stored in a MIDI file."
    }
   ]
  },
@@ -183,7 +212,7 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program in the part list."
    },
    {
     "stage": "write",
@@ -198,6 +227,35 @@
     "severity": "info",
     "count": 1,
     "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 94,
+    "message": "The legato of 94 note(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "notes.drums",
+    "severity": "lost",
+    "count": 3,
+    "message": "Which instrument (a drum kit hit or a note inst) plays each note of 3 voice(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 10,
+    "where": "soprano, M3, m3, tt, p4, cello, M6, soprano_end, M3end, cello_end",
+    "message": "The instrument settings adsr, loop, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.reset, pulsetable.resonance, pulsetable.type, pulsetable.value, vibrato, vibrato.delay, vibrato.depth, vibrato.rate, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note are not stored in MusicXML."
    },
    {
     "stage": "write",
@@ -255,6 +313,20 @@
    },
    {
     "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in a GoatTracker song."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "lost",
+    "count": 1,
+    "message": "The end of the score (end) is not stored in a GoatTracker song; the song repeats."
+   },
+   {
+    "stage": "write",
     "code": "timing.row-grid",
     "severity": "approx",
     "count": 1,
@@ -284,9 +356,9 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+    "message": "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
   ]
  },
@@ -337,17 +409,11 @@
    },
    {
     "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "instrument.simplified",
+    "severity": "lost",
+    "count": 3,
+    "where": "soprano, soprano_end",
+    "message": "The instrument settings pulsetable.reset are not stored in a Furnace module. | The hard restart settings are not exported; Furnace applies its own."
    },
    {
     "stage": "write",
@@ -358,10 +424,10 @@
    },
    {
     "stage": "write",
-    "code": "instrument.simplified",
-    "severity": "approx",
+    "code": "volume.dropped",
+    "severity": "lost",
     "count": 1,
-    "message": "Level and chip volume changes and the hard restart settings are not exported."
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -402,13 +468,6 @@
     "message": "Tempo ramps are written as steps of constant tempo."
    },
    {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 2,
-    "message": "0 glides and 2 instruments with vibrato or slides are written as plain notes."
-   },
-   {
     "stage": "write",
     "code": "tempo.ramp",
     "severity": "approx",
@@ -428,6 +487,13 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in the event list."
    }
   ]
  },
@@ -468,6 +534,28 @@
     "severity": "approx",
     "count": 396,
     "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 8 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 532 gate-offs shortly before the next note of a voice are written together with that note."
+   },
+   {
+    "stage": "write",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The title: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "The SID model: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "lost",
+    "count": 8,
+    "where": "soprano, M3, m3, tt, p4, M6, soprano_end, M3end",
+    "message": "The instrument settings loop, vibrato.delay are not stored in the BASIC program."
    }
   ]
  },
@@ -510,13 +598,6 @@
     "message": "Tempo ramps cannot be stored; the notes keep their times but not the tempo curve."
    },
    {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 2,
-    "message": "0 glides and 2 instruments with vibrato or slides are written as plain notes."
-   },
-   {
     "stage": "write",
     "code": "tempo.ramp",
     "severity": "approx",
@@ -525,17 +606,18 @@
    },
    {
     "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
+    "code": "instrument.simplified",
+    "severity": "lost",
+    "count": 3,
+    "where": "soprano, soprano_end",
+    "message": "The instrument settings pulsetable.reset are not stored in a CheeseCutter song. | Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
+    "code": "loop.restart",
+    "severity": "lost",
     "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "message": "The end of the score (end) is not stored in a CheeseCutter song; the song repeats."
    },
    {
     "stage": "write",
@@ -546,10 +628,10 @@
    },
    {
     "stage": "write",
-    "code": "instrument.simplified",
-    "severity": "approx",
+    "code": "volume.dropped",
+    "severity": "lost",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -600,13 +682,6 @@
    },
    {
     "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 2,
-    "message": "0 glides and 2 instruments with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "plan",
     "code": "metadata.dropped",
     "severity": "info",
     "count": 1,
@@ -621,24 +696,32 @@
    },
    {
     "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 94,
+    "message": "The legato of 94 note(s): not stored in a SID Factory II song."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
-    "severity": "approx",
+    "severity": "lost",
+    "count": 3,
+    "where": "soprano, soprano_end",
+    "message": "The instrument settings pulsetable.reset, vibrato.delay are not stored in a SID Factory II song. | Hard restart settings other than the envelope and the TEST first frame and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "lost",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "message": "The end of the score (end) is not stored in a SID Factory II song; the song repeats."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",

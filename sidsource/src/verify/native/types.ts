@@ -104,6 +104,8 @@ export type SubtunePair = {
   reason?: InconclusiveReason;
   /** Calls by which the candidate starts later than the reference (V33). */
   alignment: number;
+  /** Set when a file of either side does not store its SID addresses, so that the report lists them as assumed (V24). */
+  sidAddressesAssumed?: boolean;
 };
 
 export type SubtuneSummary = { index: number; alignment: number; horizon?: Horizon; silent?: boolean };

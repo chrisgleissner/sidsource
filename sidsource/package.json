@@ -142,6 +142,7 @@
     "doc/authoring.md",
     "doc/tracker-diff-and-check.md",
     "doc/hvsc.md",
+    "doc/hvsc-players.md",
     "doc/performance.md",
     "doc/standalone.md",
     "doc/interchange.md",
@@ -160,8 +161,8 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --import tsx/esm --test test/*.test.mjs test/repo/*.test.mjs",
-    "test:bun": "bun test test/*.test.mjs test/repo/*.test.mjs",
+    "test": "node --import tsx/esm --test \"test/**/*.test.mjs\"",
+    "test:bun": "bun test ./test/",
     "examples:game": "node examples/game/build.mjs",
     "coverage": "node ../scripts/run-package-coverage.mjs ."
   },

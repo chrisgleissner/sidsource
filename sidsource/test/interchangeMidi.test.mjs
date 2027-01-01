@@ -74,7 +74,11 @@ test("exported MIDI is accepted by an independent parser and matches the event e
   assert.deepEqual([...new Set(notesOf(drumTrack).map((e) => e.noteNumber))].sort((a, b) => a - b), [36, 38, 42]);
   assert.ok(midi.tracks[1].some((e) => e.type === "programChange"));
   assert.ok(!midi.tracks.some((t) => t.some((e) => e.type === "pitchBend")), "no bend unless requested");
-  assert.ok(result.losses.some((l) => /bend/i.test(l)));
+  // The score has no glide, slide or vibrato, so no pitch bend loss is listed.
+  assert.ok(!result.losses.some((l) => /bend/i.test(l)));
+  const moving = structuredClone(SCORE);
+  moving.instruments.lead.vibrato = { depth: 0.5, rate: 6 };
+  assert.ok(exportMidi(parse(moving)).losses.some((l) => /bend/i.test(l)));
 });
 
 test("tempo ramps, time signatures and bends are written", () => {
@@ -142,6 +146,18 @@ test("import: independent writer's file with channel parts, tempo map and time s
   assert.deepEqual(events.timeSignatures.map((s) => `${s.numerator}/${s.denominator}`), ["3/4", "4/4"]);
   assert.deepEqual(events.voices[0].notes.map((n) => n.pitch), [60, 62, 64, 65, 67, 69]);
   assert.deepEqual(events.voices[1].notes.map((n) => n.pitch), [36, 38]);
+});
+
+test("MIDI preserves a meter that requires SIDSource 1.8", () => {
+  const bytes = writeSmf({ format: 0, division: 96, tracks: [[
+    { tick: 0, type: "timeSignature", numerator: 6, denominator: 4 },
+    { tick: 0, type: "noteOn", channel: 0, note: 60, velocity: 64 },
+    { tick: 96, type: "noteOff", channel: 0, note: 60, velocity: 0 },
+  ]] });
+  const result = importMidi(bytes);
+  assert.deepEqual(result.report.timeSignatures.map(({ sidsource }) => sidsource), ["6/4"]);
+  const signature = parseSmf(exportMidi(parseSidSource(result.yaml)).bytes).tracks[0].find((event) => event.type === "timeSignature");
+  assert.deepEqual([signature.numerator, signature.denominator], [6, 4]);
 });
 
 test("round trip: score to MIDI to score keeps notes, ticks and voices", () => {
@@ -238,7 +254,7 @@ test("SMF reader rejects malformed and oversized input and never reads out of bo
     try { parseSmf(flipped); } catch (error) { assert.ok(error instanceof MidiError, `${i}: ${error}`); }
   }
   assert.throws(() => importMidi(new Uint8Array([0, 1, 2])), MidiImportError);
-  const sig = writeSmf({ format: 0, division: 96, tracks: [[{ tick: 0, type: "timeSignature", numerator: 5, denominator: 16 }, { tick: 0, type: "noteOn", channel: 0, note: 60, velocity: 64 }, { tick: 20, type: "noteOff", channel: 0, note: 60, velocity: 0 }]] });
+  const sig = writeSmf({ format: 0, division: 96, tracks: [[{ tick: 0, type: "timeSignature", numerator: 5, denominator: 32 }, { tick: 0, type: "noteOn", channel: 0, note: 60, velocity: 64 }, { tick: 20, type: "noteOff", channel: 0, note: 60, velocity: 0 }]] });
   assert.throws(() => importMidi(sig), /no SIDSource equivalent/);
 });
 

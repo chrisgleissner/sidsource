@@ -2,7 +2,7 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 
-import { midiToHz, type ParsedSidSource, type SidSourceVoice } from "../sidsource.js";
+import { midiToHz, type ParsedSidSource, type SidSourceRegisterTable, type SidSourceVoice } from "../sidsource.js";
 import { arrangeSidSource, OP, type Arrangement, type ArrangedNote } from "../sidSourceCompiler.js";
 import { RELEASE_MS } from "../sidSourceLint.js";
 import { digiSpans } from "../sidSourceDigi.js";
@@ -97,7 +97,7 @@ export function expectedSchedule(doc: ParsedSidSource, options: ScheduleOptions 
     for (const { frame, bytes: [op] } of voice.events) {
       if (op !== undefined && (op === OP.SAMPLE || op >= OP.GATEOFF)) changes.add(frame / arr.fps);
     }
-    scheduleTableChanges(voice.notes, arr, changes);
+    scheduleTableChanges(voice.notes, arr, changes, arr.chips?.[sid]?.owner !== undefined || (arr.chips?.[sid]?.filter ?? arr.filter).used);
     for (const n of voice.notes) {
       const inst = arr.instruments[n.inst]!;
       const start = n.start / arr.fps;
@@ -137,9 +137,11 @@ export function expectedSchedule(doc: ParsedSidSource, options: ScheduleOptions 
 
 interface TableCursor { step: number; wait: number }
 
-function scheduleTableChanges(notes: ArrangedNote[], arr: Arrangement, changes: Set<number>): void {
+/** `stops`: the filter table does not run on after a release, because the SID has `filter.owner` or a `filter_env`. */
+function scheduleTableChanges(notes: ArrangedNote[], arr: Arrangement, changes: Set<number>, stops: boolean): void {
   let lastInst = -1;
   let pulse: TableCursor | undefined, filter: TableCursor | undefined;
+  let lasting: SidSourceRegisterTable | undefined;
   const report = (frame: number) => changes.add(frame / arr.fps);
   for (let i = 0; i < notes.length;) {
     const first = notes[i++]!;
@@ -152,14 +154,16 @@ function scheduleTableChanges(notes: ArrangedNote[], arr: Arrangement, changes: 
     const keepPulse = pt?.reset === false;
     const keepFilter = ft?.reset === false;
     const same = lastInst === first.inst;
-    // A persistent pulse table ticks through a release. The filter remains
-    // at its last value while the gate is down and resumes on the next attack.
+    // A persistent pulse table ticks through a release, and so does a filter table unless it `stops`.
     pulse = pt && addTableChanges(pt.steps, pt.loop, first.start,
       keepPulse ? notes[i]?.start ?? arr.totalFrames : gate, report, (step) => !step.add,
       keepPulse && same ? pulse : undefined);
-    filter = ft && addTableChanges(ft.steps, ft.loop, first.start, gate, report,
+    // A filter table that names channels in `route` also goes on through the notes of its voice without a filter table.
+    const table = ft ?? lasting;
+    filter = table && addTableChanges(table.steps, table.loop, first.start, stops ? gate : notes[i]?.start ?? arr.totalFrames, report,
       (step) => !step.add || step.resonance !== undefined || step.type !== undefined,
-      keepFilter && same ? filter : undefined);
+      !ft || (keepFilter && same) ? filter : undefined);
+    lasting = !stops && table?.steps.some((step) => step.route?.length) ? table : undefined;
     lastInst = first.inst;
   }
 }

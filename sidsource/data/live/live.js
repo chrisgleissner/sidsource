@@ -32,7 +32,7 @@ socket.onmessage = ({ data }) => {
     if (data.title) element("title").textContent = data.title;
     if (data.bar) element("bar").textContent = `${data.bar}.${data.beat}`;
     element("error").hidden = !data.error;
-    element("error").textContent = data.error ? `${data.error}\nThe last valid version keeps playing.` : "";
+    element("error").textContent = data.error ? `${data.error}${data.keptPlaying ? "\nThe last valid version keeps playing." : ""}` : "";
   } else if (data.type === "replaced") ended("The sound moved to another tab. Reload this page to bring it back.");
   else ended("The command has ended.");
 };

@@ -17,7 +17,7 @@ export const CHEESECUTTER: FormatDefinition = {
   id: "cheesecutter", name: "CheeseCutter 2.x song", extensions: [".ct"], aliases: ["ct"], songs: true,
   magic: (bytes) => (bytes.length > 3 && bytes[0] === 0x43 && bytes[1] === 0x43 && bytes[2] === 0x32 ? 1 : 0),
   detection: "the magic CC2 followed by a zlib stream",
-  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "none", drumHits: false, loop: true, metadata: true },
+  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", drumHits: false, loop: true, metadata: true },
   lossSummary: "write needs --driver (a .ct file or the player binary) unless the source is a .ct file, which keeps its player and whole project; otherwise up to three voices, or six with a driver of the stereo editor (2.9-2SID); no drums or glides",
   driverVoices: (driver) => {
     // The writer reports a driver that is not usable.
@@ -31,7 +31,7 @@ export const CHEESECUTTER: FormatDefinition = {
       if (error instanceof RangeError) throw new InterchangeUsageError(error.message);
       throw error;
     }
-    return { yaml: result.yaml, report: result.report, losses: [...lossesFromText("read", result.report.losses), ...warningLosses("read", result.report.warnings)] };
+    return { yaml: result.yaml, report: result.report, subtuneCount: result.report.songs, losses: [...lossesFromText("read", result.report.losses), ...warningLosses("read", result.report.warnings)] };
   },
   write: ({ doc, plan, driver }) => {
     if (!driver) throw new InterchangeUsageError("writing CheeseCutter needs a driver: pass --driver <file> (a .ct file or the CheeseCutter player binary; SIDSource does not ship the player)");

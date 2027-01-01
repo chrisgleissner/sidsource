@@ -10,6 +10,8 @@ import { parse as parseYaml } from "yaml";
 import { SidSourceOperationError } from "../cliCore.js";
 import { libraryClosure, readImportEntries } from "../sidSourceLibs.js";
 
+const BUN_POLL_MS = 100;
+
 const signatureOf = (path: string): string => {
   try {
     const s = statSync(path);
@@ -126,6 +128,9 @@ export function watchFiles(path: string, onChange: () => void, onFail: (error: u
     if (changed()) onChange();
   };
 
+  // Bun 1.3 reports no write to a file after another one was renamed over it, so there the files are looked at as well.
+  const poll = process.versions.bun ? setInterval(check, BUN_POLL_MS) : undefined;
+
   return {
     check,
     follow(files) {
@@ -134,6 +139,7 @@ export function watchFiles(path: string, onChange: () => void, onFail: (error: u
     },
     close() {
       closed = true;
+      clearInterval(poll);
       for (const { watcher } of watchers.values()) watcher.close();
     },
   };
