@@ -191,6 +191,8 @@ export function filterStepVariables(used: { route: boolean; voice3Off: boolean }
 
 /** The state of a filter table that goes on while its voice plays another instrument: length, loop, start and page of the table. */
 export const LASTING_FILTER_VARIABLES = ["ftlen", "ftlp", "ftst", "ftpg"] as const;
+/** The channels that a filter table has named since its start, in a score that also routes none. */
+export const NAMED_ROUTE_VARIABLE = "ftnamed";
 /** Cycles that the start of a note needs more for a table that can go on. */
 export const LASTING_FILTER_CYCLES = 75;
 
@@ -199,17 +201,19 @@ export const LASTING_FILTER_CYCLES = 75;
  * note without a filter table. `ft_take` therefore copies what the player needs of the instrument, because the voice
  * plays another one then. With `mixed` some SIDs have a `filter.owner`, whose table ends as before.
  */
-export function addLastingFilterTables(code: string, mixed: boolean): string {
+export function addLastingFilterTables(code: string, mixed: boolean, cleared = false): string {
+  // Without an empty `route` the current route says whether the table has named channels.
+  if (cleared) {
+    code = patch(code, "  lda #$FF\n  sta v_ftroute,x\n", "  lda #0\n  sta v_ftnamed,x\n  lda #$FF\n  sta v_ftroute,x\n");
+    for (const names of ["  beq ft_keep_route\n  sta v_ftroute,x\n", "  jsr fetch\n  sta v_ftroute,x\n"]) if (code.includes(names)) code = patch(code, names, `${names}  ora v_ftnamed,x\n  sta v_ftnamed,x\n`);
+  }
   code = patch(code, "  lda i_ftlen,y\n  beq ft_stop\n", "  lda i_ftlen,y\n  beq ft_dry\n  jsr ft_take\n");
   if (code.includes("set_ft_running:\n")) code = patch(code, "set_ft_running:\n", "set_ft_running:\n  jsr ft_take\n");
   return patch(code, "ft_stop:\n  lda vbit,x\n  eor #$FF\n  and g_ftactive\n  sta g_ftactive\n  rts\n", `ft_dry:
 ${mixed ? "  ldy chip_index\n  lda chip_owner,y\n  cmp #$FF\n  bne ft_stop\n" : ""}  lda vbit,x
   and g_ftactive
   beq ft_dry_done
-  lda v_ftroute,x
-  beq ft_stop
-  bmi ft_stop
-  ; The voice sounds again, so its table can take the filter back from a newer one.
+${cleared ? "  lda v_ftnamed,x\n  beq ft_stop\n" : "  lda v_ftroute,x\n  beq ft_stop\n  bmi ft_stop\n"}  ; The voice sounds again, so its table can take the filter back from a newer one.
   lda #0
   sta g_ftalone
 ft_dry_done:
