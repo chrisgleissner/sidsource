@@ -215,7 +215,7 @@ async function decodedResult(song: PackedSong, request: Request, done: Done): Pr
     ...request, bytes: song.bytes, source: format, options: { ...options, mode }, textOnly: true,
     // A score holds one song: the start song of the file.
     songNumber: request.songNumber,
-    readSettings: { speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, pulseOptimization: settings.pulseOptimization, realtimeOptimization: settings.realtimeOptimization, packed: settings },
+    readSettings: { speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, packed: settings },
   };
   if (inner.songNumber === undefined) {
     const start = packedStartSong(request.bytes, source);
@@ -287,7 +287,7 @@ interface Request {
   /** Write from the score only, never from a tracker project of the input. */
   textOnly?: boolean;
   /** Player settings of a decoded song, which its file does not hold. */
-  readSettings?: { speed: number; hardRestartAdsr: number; pulseOptimization: boolean; realtimeOptimization: boolean; packed: PackedSettings };
+  readSettings?: { speed: number; hardRestartAdsr: number; packed: PackedSettings };
 }
 interface Done { detection: Detection; viaFrom: boolean; detectMs: number; t0: number; notices: string[] }
 

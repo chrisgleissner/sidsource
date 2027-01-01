@@ -334,14 +334,14 @@ for (const kind of ["sid", "prg"] as const) {
     if (mode !== "PAL" && mode !== "NTSC") throw new UsageError("--mode must be PAL or NTSC");
     try {
       const result = importGoatTracker(attempt.song.bytes, {
-        speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, pulseOptimization: settings.pulseOptimization, realtimeOptimization: settings.realtimeOptimization, mode, validate: !a.flags.has("--no-validate"),
+        speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, mode, validate: !a.flags.has("--no-validate"),
         ...(song === undefined ? {} : { song }), ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}),
       });
       const clamped = speedNote(settings);
       // Each note keeps its code, so the text output shows every one of them.
       const said: PackedNote[] = [
         ...(clamped ? [clamped] : []), ...settingNotes(settings, { id: "sidsource", kind: "score" }), ...notes,
-        { severity: "approx", code: "unpack.sound", message: "Decoded song data: the score usually sounds less like the tune than a traced one." },
+        { severity: "approx", code: "unpack.sound", message: "Decoded song data: the score usually sounds less like the tune than a traced one. \"sidsource convert\" traces it." },
       ];
       result.report.warnings.push(...said.map((note) => loss(note.code as LossCode, note.severity, note.message) as unknown as string));
       return { ...result, yaml: tunedScore(result.yaml, settings, mode) };
