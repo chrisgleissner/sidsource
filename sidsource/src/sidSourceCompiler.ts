@@ -3522,6 +3522,8 @@ export function compressVoiceTokens(tokens: number[][], voice: number, setLoopOf
 // paths are charged only when the corresponding feature is in the score.
 /** Per-voice cycles per call, measured on the bundled emulator (see the cost table of the specification). */
 const PLAYER16_CYCLES = { regVibrato: 150, slideAdd: 120, hold: 40, ctrlOverride: 75 } as const;
+// `ft_offset` (five shifts of three bytes and the clamp), the section resonance and `ft_ramp`.
+const FILTER_OFFSET_CYCLES = 300;
 
 interface VoiceCycleCost { slot: number; cycles: number; tables: string[] }
 
@@ -3563,6 +3565,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
       if (hasSweep || !arr.chips) regular += arr.chips ? 165 : 85; // sweep and chip state copy
       if (chip.hasFilterTable) regular += 135; // ownership and winning chip's four filter writes
       if (("owner" in chip && chip.owner !== undefined) && chip.hasFilterTable) regular += 190; // owner offset sum, shift and clamp, ramp
+      else if (chip.hasFilterTable && "hasOffset" in chip && (chip.hasFilterMod || chip.hasOffset)) regular += FILTER_OFFSET_CYCLES;
       if ("hasOffset" in chip && chip.hasOffset) regular += 80; // section offset added to the cutoff and the resonance override
     }
   }
@@ -3731,6 +3734,9 @@ function multiplexSids(
     .replace("  dey\n  bpl ft_mark_newer", "  cpy chip_first\n  beq ft_mark_done\n  dey\n  bpl ft_mark_newer\nft_mark_done:")
     .replace("  ldy #2\nset_ft_newer:", "  ldy chip_last\nset_ft_newer:")
     .replace("  dey\n  bpl set_ft_newer", "  cpy chip_first\n  beq set_ft_newest\n  dey\n  bpl set_ft_newer\nset_ft_newest:");
+  // A score whose owners are the only chips with tables has no newest-voice routine to change.
+  const newest = !owners || code.includes("\nft_shared:\n");
+  if (hasFilterTable && (hasMod || offsets) && newest) code = addFilterOffsets(code, hasMod, offsets, owners);
   if (owners) {
     // Static routing: an owner chip writes its route bits from a constant instead of the sounding instruments.
     code = code.replace("  lda #0\n  sta tmp\n  ldx chip_last\ngl_route:", `  ldy chip_index
@@ -3985,17 +3991,16 @@ ${filterState.map((name) => `chip_${name}: .res ${count}`).join("\n")}
 }
 
 /**
- * filter.owner: only the owner's table runs, and while the owner is silent the filter keeps the last table
- * value. The section offset (g_so, cutoff x 32) and the filter_mod offset are added to the table value.
+ * `ft_offset` puts the cutoff of the table of voice X, plus the filter_mod offset and the section offset, into t_lo and
+ * t_hi. `ft_ramp` moves the filter_mod offset on by one call.
  */
-function ownerFilterCode(code: string, hasMod: boolean, offsets: boolean, unownedTables: boolean): string {
-  const sum = (hasMod: boolean) => [0, 1, 2].map((i) => {
+function filterOffsetCode(hasMod: boolean, offsets: boolean): { offset: string; ramp: string } {
+  const sum = [0, 1, 2].map((i) => {
     const reg = ["t_lo", "t_hi", "t_xx"][i]!;
     const mod = ["g_mofflo", "g_moffmd", "g_moffhi"][i]!;
     const so = offsets ? `g_so${i}` : "";
-    const first = i === 0;
     if (!hasMod && !so) return `  lda #0\n  sta ${reg}`;
-    return (first ? "  clc\n" : "") + `  lda ${hasMod ? mod : so}\n${hasMod && so ? `  adc ${so}\n` : ""}  sta ${reg}`;
+    return (i === 0 ? "  clc\n" : "") + `  lda ${hasMod ? mod : so}\n${hasMod && so ? `  adc ${so}\n` : ""}  sta ${reg}`;
   }).join("\n");
   const ramp = hasMod ? `ft_ramp:
   lda g_mcntlo
@@ -4019,6 +4024,75 @@ ft_ramp_dec:
 ft_ramp_done:
   rts
 ` : "";
+  const offset = `; t = clamp(v_cut + ((filter_mod offset + section offset) >> 5), 0, 2047)
+ft_offset:
+${sum}
+  ldy #5
+ft_off_shift:
+  lda t_xx
+  cmp #$80
+  ror t_xx
+  ror t_hi
+  ror t_lo
+  dey
+  bne ft_off_shift
+  clc
+  lda t_lo
+  adc v_cutlo,x
+  sta t_lo
+  lda t_hi
+  adc v_cuthi,x
+  sta t_hi
+  bmi ft_off_neg
+  cmp #8
+  bcc ft_off_done
+  lda #$FF
+  sta t_lo
+  lda #7
+  sta t_hi
+  rts
+ft_off_neg:
+  lda #0
+  sta t_lo
+  sta t_hi
+ft_off_done:
+  rts
+`;
+  return { offset, ramp };
+}
+
+/**
+ * Adds the filter_mod and section offsets to what the newest-voice filter routine writes, and moves the filter_mod ramp
+ * on in the calls in which a filter table drives the filter.
+ */
+function addFilterOffsets(code: string, hasMod: boolean, offsets: boolean, shared: boolean): string {
+  const patch = (find: string, replace: string): void => {
+    if (!code.includes(find)) throw new Error("SIDSOURCE player code changed: the filter offset patch point was not found");
+    code = code.replace(find, () => replace);
+  };
+  patch("  lda v_cutlo,x\n  and #7\n  sta $D415\n  lda v_cutlo,x\n  sta t_lo\n  lda v_cuthi,x\n",
+    "  jsr ft_offset\n  lda t_lo\n  and #7\n  sta $D415\n  lda t_hi\n");
+  // A section resonance replaces that of the table.
+  if (offsets) {
+    patch("  ora g_ftactive\n  sta $D417\n",
+      "  ora g_ftactive\n  ldy g_sres\n  beq ft_res_own\n  and #$0F\n  ora ft_res_section-1,y\nft_res_own:\n  sta $D417\n");
+    code += `\nft_res_section: .byte ${Array.from({ length: 16 }, (_, r) => r * 16).join(", ")}\n`;
+  }
+  if (hasMod) patch("ft_voice_done:\n  rts\n", "ft_voice_done:\n  jmp ft_ramp\n");
+  // With an owner the two routines are there already.
+  if (!shared) {
+    const { offset, ramp } = filterOffsetCode(hasMod, offsets);
+    code += `\n${offset}${ramp}`;
+  }
+  return code;
+}
+
+/**
+ * filter.owner: only the owner's table runs, and while the owner is silent the filter keeps the last table
+ * value. The section offset (g_so, cutoff x 32) and the filter_mod offset are added to the table value.
+ */
+function ownerFilterCode(code: string, hasMod: boolean, offsets: boolean, unownedTables: boolean): string {
+  const { offset, ramp } = filterOffsetCode(hasMod, offsets);
   // Only a score with a filter table on a chip without an owner needs the shared routine; other scores keep their bytes.
   // A chip without filter.owner (for example the SID of a unison or echo follower) keeps the newest-voice routine.
   const sharedGuard = unownedTables ? [
@@ -4064,40 +4138,7 @@ ft_res_set:
   ora g_vol
   sta $D418
 ${hasMod ? "  jmp ft_ramp" : "  rts"}
-; t = clamp(v_cut + ((filter_mod offset + section offset) >> 5), 0, 2047)
-ft_offset:
-${sum(hasMod)}
-  ldy #5
-ft_off_shift:
-  lda t_xx
-  cmp #$80
-  ror t_xx
-  ror t_hi
-  ror t_lo
-  dey
-  bne ft_off_shift
-  clc
-  lda t_lo
-  adc v_cutlo,x
-  sta t_lo
-  lda t_hi
-  adc v_cuthi,x
-  sta t_hi
-  bmi ft_off_neg
-  cmp #8
-  bcc ft_off_done
-  lda #$FF
-  sta t_lo
-  lda #7
-  sta t_hi
-  rts
-ft_off_neg:
-  lda #0
-  sta t_lo
-  sta t_hi
-ft_off_done:
-  rts
-${ramp}`;
+${offset}${ramp}`;
   const next = /ft_globals:\n[\s\S]*?ft_next_voice:\n  dex\n  bpl ft_voice\n  rts\n/;
   if (!next.test(code)) throw new Error("SIDSOURCE player code changed: the filter owner patch point was not found");
   return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  lda i_ftlen,y\n  beq ft_stop\n", "  lda i_ftlen,y\n  beq ft_stop\n  lda #1\n  sta g_fthold\n")
