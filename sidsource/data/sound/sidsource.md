@@ -55,8 +55,9 @@ timeline:
 - This release reads `sidsource: 1.7` and `sidsource: 1.8`. Versions 1.0 to 1.6 are retired; to compile a score written for them, use
   the last package that reads them: `npm i sidwave@0.12.1`.
 - A 1.2 to 1.6 score compiles to the same PRG, PSID and game bytes after its header is changed to `sidsource: 1.7`.
-  The only exception is a 1.2, 1.3 or 1.4 score that those versions rejected because the static cycle estimate
-  exceeded the 1 MHz budget: 1.7 measures the player on the bundled 6502 emulator before it rejects a score (see
+  There are two exceptions. Where the player of an earlier package did not do what this specification says and the
+  defect was corrected, the bytes differ; the changelog says which scores a correction changes. The other exception
+  is a 1.2, 1.3 or 1.4 score that those versions rejected because the static cycle estimate exceeded the 1 MHz budget: 1.7 measures the player on the bundled 6502 emulator before it rejects a score (see
   [CPU budget](#cpu-budget)), so such a score can compile under 1.7.
 - 1.0 and 1.1 scores used different time units and token rules and are not covered by this rule.
 - Each addition is marked "since 1.x" or stands in a section of its version. Version 1.8 only adds to 1.7.
