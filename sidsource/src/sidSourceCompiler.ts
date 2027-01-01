@@ -23,7 +23,7 @@ import { AssemblyError } from "6502-toolkit/assembler";
 import { planSidV5, SID_PAN_LAYOUTS, SID_PAN_MODES, SID_V5_PRIMARY, type SidExportNote, type SidExportOptions, type SidV5Plan } from "./sidV5.js";
 import { sectionBarBeats, tickShare, type GlobalTable, type SidSourceSetFields } from "./sidsource.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidsource16/index.js";
-import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, readLastingFilterTables } from "./sidsource16/tables.js";
+import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, NAMED_ROUTE_VARIABLE, readLastingFilterTables } from "./sidsource16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidsource18/finePitch.js";
 import { compactInstrumentColumns } from "./sidsource18/compactColumns.js";
 import { flattenVoices } from "./sidsource18/flatVoices.js";
@@ -34,7 +34,7 @@ import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAG
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidsource16/instruments.js";
 import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles, regateWaitCycles, REGATEX_BURST_CYCLES, REGATE_LOOP_CYCLES } from "./sidsource18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidsource18/instrumentRecords.js";
-import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
+import { addPlayerFeatureCode, addSetCommand, applySet, clearsRoute, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
 import { Cpu6502 } from "./sidSourceEmulator.js";
 import { SIDSOURCE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidSourceEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidSourceSongs.js";
@@ -3431,7 +3431,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     // filter-table route and voice3_off: the step load and the $D417/$D418 merge (spec cost table).
     const filterSteps = filterStepExtensions(used.map((inst) => inst.filtertable));
     const routed = filterSteps.route || (routeSet && used.some((inst) => inst.filtertable));
-    regular += (routed ? 32 : 0) + (filterSteps.voice3Off ? 28 : 0);
+    regular += (routed ? 32 + (lastingFilter && clearsARoute(arr) ? 10 : 0) : 0) + (filterSteps.voice3Off ? 28 : 0);
     if (arr.samples) regular += 16;
     // The legacy player still runs its full register/effects path for all
     // three channels, even when their streams contain only waits.
@@ -4546,6 +4546,11 @@ function namesRoute(doc: ParsedSidSource): boolean {
   return result;
 }
 
+/** Whether a step or a `set` routes no channel. A table that has named one before still outlasts its note then. */
+function clearsARoute(arr: Pick<Arrangement, "instruments" | "voices">): boolean {
+  return arr.instruments.some((inst) => inst.filtertable?.steps.some((step) => step.route?.length === 0)) || arr.voices.some(({ events }) => events.some(({ bytes }) => clearsRoute(bytes)));
+}
+
 /** The start of a filter table ends the table of a released voice. */
 const FILTER_ALONE = "  lda g_ftalone\n  beq ft_join\n  lda #0\n  sta g_ftalone\n  sta g_ftactive\nft_join:\n";
 
@@ -5017,7 +5022,8 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
     voice3Off: filterTableSteps.voice3Off || !!(use16.setFilterMask & SET_FILTER_BIT.voice3Off),
   };
   const lastingFilter = Boolean(filterAlone) && filterSteps.route;
-  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : [])] : [];
+  const clearedRoute = lastingFilter && clearsARoute(arr);
+  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : []), ...(clearedRoute ? [NAMED_ROUTE_VARIABLE] : [])] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
   const hasInstf = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTF));
   const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX || bytes[0] === OP.RELATE));
@@ -5419,7 +5425,7 @@ pt_alternate:
   if (game) playerCode = toGamePlayer(playerCode, arr, loop, !!songs);
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);
   if (hasFilterTable) playerCode = addFilterStepExtensions(playerCode, filterSteps);
-  if (lastingFilter) playerCode = addLastingFilterTables(playerCode, filterEnd!.restart !== undefined);
+  if (lastingFilter) playerCode = addLastingFilterTables(playerCode, filterEnd!.restart !== undefined, clearedRoute);
   if (hasInstx) playerCode += INSTX_CODE;
   if (hasNotex) playerCode += NOTEX_CODE;
   if (arr.finePitches) playerCode = extendPitchTable(playerCode, SEMITONES + arr.finePitches.length);

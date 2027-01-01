@@ -138,6 +138,16 @@ test("a route from set makes the table go on as well", () => {
   assert.deepEqual([r.cutoff, r.route], [ramp(32, 400, 8), [...times(8, 1), ...times(24, 5)]]);
 });
 
+test("a table that has named a channel goes on after an empty route, and one that has named none ends", () => {
+  // The set comes in call 8 and the next note in call 16. The sweep of 8 for each call never stops: 400 to 648.
+  const r = play(score({ instruments: { a: ROUTED, dry: PLAIN }, voices: ['"C3", { note: "~", set: { route: [] } }, "E3@dry", { note: "~", set: { route: [2] } }'] }), 32);
+  assert.deepEqual([r.cutoff, r.route, r.mode], [ramp(32, 400, 8), [...times(8, 1), ...times(16, 0), ...times(8, 2)], times(32, 1)]);
+  // The same with a step of the table, and a table whose only route is empty.
+  const step = (route) => play(score({ instruments: { a: `${PLAIN}, filtertable: [{ cutoff: 400, type: lowpass, route: ${route}, frames: 4 }, { cutoff: 600, route: [] }]`, dry: PLAIN }, voices: ['"C3", "E3@dry", "~"'] }), 24);
+  assert.deepEqual([step("[1]").cutoff, step("[1]").route, step("[1]").mode], [[...times(4, 400), ...times(20, 600)], [...times(4, 1), ...times(20, 0)], times(24, 1)]);
+  assert.deepEqual(step("[]").mode, [...times(8, 1), ...times(16, 0)]);
+});
+
 test("a set on a note without a filter table changes only its fields while the earlier table of the voice goes on", () => {
   const r = play(score({ instruments: { a: ROUTED, dry: PLAIN }, voices: ['"C3", "E3@dry", { note: "~", set: { resonance: 3 } }, { note: "~", set: { cutoff: 1200 } }'] }), 32);
   assert.deepEqual(r.cutoff, [...ramp(24, 400, 8), ...ramp(8, 1208, 8)]);

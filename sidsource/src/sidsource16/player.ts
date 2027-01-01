@@ -256,6 +256,13 @@ export function setsRoute(bytes: readonly number[]): boolean {
   return bytes[0] === SET_OPCODE && !!(bytes[1]! & SET_BIT.filter) && !!(filterMaskOf(bytes) & SET_FILTER_BIT.route);
 }
 
+/** Whether a SET routes no channel, so that a later note has to know whether its table has named one before. */
+export function clearsRoute(bytes: readonly number[]): boolean {
+  if (!setsRoute(bytes)) return false;
+  // The route is the last operand of the filter, which is the last field of a SET, but for voice3_off.
+  return !bytes[bytes.length - (filterMaskOf(bytes) & SET_FILTER_BIT.voice3Off ? 2 : 1)];
+}
+
 export function setCycles(bytes: readonly number[]): number {
   const mask = bytes[1] ?? 0;
   // Dispatch, mask fetch, mask shifts, the return to v_read and the read of the following wait command.
