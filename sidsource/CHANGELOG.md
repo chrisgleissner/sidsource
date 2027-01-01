@@ -24,8 +24,9 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 ### Fixed
 
 - A tie at the loop target holds the last note of the round in every later round, also after a rest before the target and for a loop of ties only. The note ends with the tie and releases with its own `gate_off`. Its gate closed at the end of the round in some of these scores, and the voice was silent up to the next note.
-- `LOOP-TIE` also names each loop that one stream of events cannot play as written: another release of the note before the target and of the last note, a legato note behind the tie that is a rest in only some rounds, and a glide behind the tie from another note.
+- `LOOP-TIE` also names each loop that one stream of events cannot play as written: another release of the note before the target and of the last note, a legato note behind the tie that is a rest in only some rounds or takes an instrument that differs between the rounds, and a glide behind the tie from another note.
 - A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` changes a filter-table step that holds. The step wrote its own values again in the next call. Scores that set one of these fields and have a filter table with a step of more than one call get other player code, about 75 bytes longer, with up to 30 cycles more per call for each voice with a filter table.
+- A score with `reset: false` in a pulse table compiles with `player.steady_writes: true`. The compiler stopped with `Duplicate label "pt_keep"`.
 - A legato note after a tie at the loop target no longer closes the gate of the voice. The voice was silent from there on.
 - A filter table that has named channels in `route` goes on with the next notes of its voice also after a step or a `set` with `route: []`, as the specification says. It ended there, and its cutoff and mode were lost.
 - A `legato` note follows `gate_off` of the instrument that it goes on with. Without an instrument of its own it took that of the voice, and the gate stayed open until the following rest.

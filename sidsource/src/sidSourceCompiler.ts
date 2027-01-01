@@ -5281,9 +5281,9 @@ ${identity}
 pt_maybe_stop:
   ldy v_inst,x
   lda i_ptreset,y
-  beq pt_keep
+  beq pt_goes_on
   jmp pt_stop
-pt_keep:
+pt_goes_on:
   rts
 `;
   }
