@@ -4,7 +4,7 @@ These records state what SIDSource is and which rules every change follows. A ch
 
 ## Records
 
-The topics go from the core of the product to the work on the project. Start with Product.
+The topics go from the core of the product to the work on the project. Start with Product. A superseded record no longer applies; it stays for its history.
 
 ### Product
 
@@ -19,13 +19,15 @@ The topics go from the core of the product to the work on the project. Start wit
 
 | No. | Decision | Date | Status |
 | --- | --- | --- | --- |
-| [0005](0005-language-extensions.md) | The language is extended only as a last resort. | 2026-12-31 | Accepted |
+| [0005](0005-language-extensions.md) | The language is extended only as a last resort. | 2026-12-31 | Superseded by 0022 |
 | [0006](0006-no-register-lists.md) | A song is written as music, not as a list of register writes. | 2026-12-31 | Accepted |
-| [0007](0007-existing-scores.md) | Existing scores keep their output. | 2026-12-31 | Accepted |
-| [0008](0008-language-versions.md) | Every score names its language version; a new version only adds. | 2026-12-31 | Accepted |
+| [0007](0007-existing-scores.md) | Existing scores keep their output. | 2026-12-31 | Superseded by 0021 |
+| [0008](0008-language-versions.md) | Every score names its language version; a new version only adds. | 2026-12-31 | Superseded by 0021 |
 | [0009](0009-strict-validation.md) | An invalid score is refused with its place; nothing is guessed. | 2026-12-31 | Accepted |
 | [0019](0019-tables-until-the-next-attack.md) | The tables of an instrument can go on until the next attack. | 2027-01-01 | Proposed |
 | [0020](0020-pitch-rests-on-the-row.md) | The pitch can rest in the first call of each row. | 2027-01-01 | Proposed |
+| [0021](0021-changes-before-version-1.md) | The version of the language follows semantic versioning. Before version 1.0.0 of the package, breaking changes are welcome when the language becomes simpler. | 2027-01-01 | Accepted |
+| [0022](0022-reasons-for-an-extension.md) | The language is extended for precision or for a clearly more readable text. | 2027-01-01 | Accepted |
 
 ### Player
 
@@ -64,8 +66,8 @@ Answer these questions in the pull request when a change touches the language, a
 2. Does the converter use only the text? (0002)
 3. What is the match on real songs, in SIDSource's player and in the target's player? Is every loss shown? (0003)
 4. How long are the texts, and can a person edit them? (0004)
-5. Does the change add to the language? Which record accepts it? (0005)
-6. Do existing scores compile to the same bytes? (0007)
+5. Does the change add to the language? For which reason, and which record accepts it? (0022)
+6. Do existing scores play the same? If not, which form changed, what does the language gain, and how is an old score converted? (0021)
 7. Who reviewed it, and what did the reviewer measure? (0016)
 8. Does the change conflict with one of the other records? Name it.
 

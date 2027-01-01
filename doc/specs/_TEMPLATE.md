@@ -36,7 +36,7 @@ What a composer writes, beside the way it is written today. The text is general,
 
 ## Default
 
-What happens when the field is absent. Existing scores keep their bytes.
+What happens when the field is absent, and what changes for existing scores. For a changed or removed form: the old form, the new one, the gain, the number of scores that use it, and the conversion.
 
 ## Validation
 

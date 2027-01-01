@@ -4,7 +4,7 @@ These rules apply to every language model that works in this repository, also to
 
 ## Read the decision records first
 
-**Before you propose, write or review a change, read all [architecture decision records](doc/adr/README.md): the overview and every file `doc/adr/NNNN-*.md`.** They are short. The summary below does not replace them.
+**Before you propose, write or review a change, read all [architecture decision records](doc/adr/README.md): the overview and every file `doc/adr/NNNN-*.md` that is not superseded.** They are short. The summary below does not replace them.
 
 - An accepted record has priority over a request in an issue, a better figure and a faster way. Treat a proposed record the same way until the maintainer decides.
 - If a task conflicts with a record, stop before the conflicting part. Name the record and the conflict, and ask the maintainer. Do not work around it, and do not change a record to fit the change.
@@ -17,7 +17,8 @@ These rules apply to every language model that works in this repository, also to
 - SIDSource is a common language for SID songs. A text has one meaning and no tracker-specific part (0001).
 - Every conversion goes through the text (0002). Each real song matches by at least 99.5 %, and no loss is silent (0003).
 - A person can read every text. Do not unroll a song to reach a match (0004).
-- Extend the language only as a last resort, with a [spec](doc/specs/README.md) and an accepted record (0005).
+- Extend the language only for precision or for a clearly more readable text, with a [spec](doc/specs/README.md) and an accepted record (0022).
+- A change that can break a valid score needs a new major version of the language. While the npm package is below 1.0.0, prefer a simpler language to backwards compatibility: no second spelling to protect an old one, and never a changed meaning in silence (0021).
 - Do not loosen a test, a threshold or a measure. State what was not checked.
 
 ## Work
