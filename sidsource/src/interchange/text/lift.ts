@@ -19,6 +19,8 @@ const TOP = 94;
 const MIDI_C0 = 12;
 /** More steps than this spell a sweep out; then it gets its mean speed. */
 const SPELLED_STEPS = 8;
+/** Or so many for a note that ends within a sweep which would take more. */
+const CUT_STEPS = 32;
 /** Steps of a loop of sweeps that is written out until its cycle fits the rows. */
 const LOOP_STEPS = 16;
 
@@ -50,6 +52,7 @@ function stepOf(fx: Movement, p: Phase): number {
 
 /** The wave table that a note has started, and how. */
 interface RunningTable { from: number; control: number; open: boolean; waited?: number }
+interface PulsePart { set?: number; add: number; calls: number }
 interface PulsePlace { at: number; left: number; }
 /** What a pulse table has done while that of SIDSource stood still: the width that it has set, and what it has added then. */
 interface PulseMoved { set?: number; add: number }
@@ -61,7 +64,10 @@ const controlStep = (control: number): Record<string, unknown> => ({
 });
 
 /** What a row changes about the instrument of its note. */
-interface Override { adsr?: Adsr; control?: number; wave?: number | null; pulse?: number | null; filter?: number | null; vibrato?: Vibrato | false; /** Where the pulse table of the note before goes on. */ pulseOn?: PulsePlace; /** What that table has done while the one of SIDSource stood still. */ width?: PulseMoved; /** Calls of the first wait of the wave table that the note before has already counted. */ waited?: number; /** The note is so long that its vibrato needs the exact period. */ long?: boolean; chip?: FilterStart }
+interface Override { adsr?: Adsr; control?: number; wave?: number | null; pulse?: number | null; filter?: number | null; vibrato?: Vibrato | false; /** Where the pulse table of the note before goes on. */ pulseOn?: PulsePlace; /** What that table has done while the one of SIDSource stood still. */ width?: PulseMoved; /** Calls of the first wait of the wave table that the note before has already counted. */ waited?: number; /** The note is so long that its vibrato needs the exact period. */ long?: boolean; /** How far a note follows a pulse table that stands still in each row. */ reach?: PulseReach; chip?: FilterStart }
+
+/** The call in which the last sweep of a pulse table that a note hears would end, and the call of an extra rest before it. */
+interface PulseReach { until: number; extra?: number }
 
 class Lift {
   readonly losses: Loss[] = [];
@@ -166,12 +172,9 @@ class Lift {
     return { ...(ending === undefined ? {} : { ending }), steps, ...(loop === undefined ? {} : { loop }) };
   }
 
-  /**
-   * A pulse table from a position on, in calls after the attack. With rests, `row` is the length of a row and `rest` the
-   * call of the row that stands still: the ends of the sweeps keep their calls and their values, and the speed between them is even.
-   */
-  private pulseSteps(from: number, row: number, rest: number, place: string, late = this.rules.starts.pulse, part = 0): Steps<RegisterStep> & { wrap?: boolean; sets: boolean } {
-    const parts: { set?: number; add: number; calls: number }[] = [], seen = new Map<number, number>();
+  /** The entries of a pulse table from a position on; the first one can have some calls left. */
+  private pulseParts(from: number, part: number): { parts: PulsePart[]; loop?: number } {
+    const parts: PulsePart[] = [], seen = new Map<number, number>();
     let at = this.follow("pulse", from), loop: number | undefined;
     const exact = (width: number): number => this.widthByte ? width + width / 256 : width;
     if (part && at !== null) { parts.push({ add: exact((this.entries.pulse[at] as PulseEntry).add ?? 0), calls: part }); at = this.follow("pulse", at + 1); }
@@ -184,6 +187,31 @@ class Lift {
       else parts.push({ add: exact(e.add ?? 0), calls: e.calls || 256 });
       at = this.follow("pulse", at + 1);
     }
+    return { parts, ...(loop === undefined ? {} : { loop }) };
+  }
+
+  /** How far a note of so many calls follows a pulse table whose rests take too many steps to be said to the end. */
+  pulseReach(at: PulsePlace, row: number, rest: number, calls: number, extra: number | undefined): PulseReach | undefined {
+    const { parts, loop } = this.pulseParts(at.at, at.left);
+    if (!parts.some((x) => x.add)) return undefined;
+    const second = extra !== undefined && extra > 0 && extra < calls ? extra : undefined;
+    if (second === undefined && this.spelledSweep(parts, loop, row, rest)) return undefined;
+    for (let call = 1, k = 0, left = parts[0]!.calls; ; call++) {
+      if ((call % row !== rest % row && call !== second) && !--left) {
+        if (call >= calls) return { until: call, ...(second === undefined ? {} : { extra: second }) };
+        if (++k === parts.length) { if (loop === undefined) return { until: Infinity, ...(second === undefined ? {} : { extra: second }) }; k = loop; }
+        left = parts[k]!.calls;
+      }
+    }
+  }
+
+  /**
+   * A pulse table from a position on, in calls after the attack. With rests, `row` is the length of a row and `rest` the
+   * call of the row that stands still: the ends of the sweeps keep their calls and their values, and the speed between them is even.
+   */
+  private pulseSteps(from: number, row: number, rest: number, place: string, late = this.rules.starts.pulse, part = 0, reach?: PulseReach): Steps<RegisterStep> & { wrap?: boolean; sets: boolean } {
+    const { parts, loop: round } = this.pulseParts(from, part);
+    let loop = round;
     // A loop that does not return to its first width passes the end of the range some time.
     const drifts = loop !== undefined && !parts.slice(loop).some((x) => x.set !== undefined) && parts.slice(loop).reduce((n, x) => n + x.add * x.calls, 0) !== 0;
     const still = loop !== undefined && parts.slice(loop).every((x) => x.set === undefined && !x.add);
@@ -193,10 +221,10 @@ class Lift {
     const cycle = loop === undefined ? [] : parts.slice(loop);
     const length = cycle.reduce((n, x) => n + x.calls, 0);
     // The cycle repeats with the rows after `rounds` rounds.
-    let rounds = 1;
+    let rounds = 1, unfit = false;
     if (resting && loop !== undefined && cycle.some((x) => x.add)) {
       rounds = (row - 1) / gcd(length, row - 1);
-      if (rounds * cycle.length > LOOP_STEPS) { this.lost(place, "pulse loop whose cycle does not fit the rows"); rounds = 1; }
+      if (rounds * cycle.length > LOOP_STEPS) { unfit = true; rounds = 1; }
     }
     const head = loop === undefined ? parts : parts.slice(0, loop);
     const all = [...head, ...Array.from({ length: rounds }, () => cycle).flat()];
@@ -218,8 +246,9 @@ class Lift {
     }
     // A short sweep can say its rests: some calls of movement, one call without.
     if (resting) {
-      const spelled = this.spelledSweep(all, loop === undefined ? undefined : head.length, row, rest);
+      const spelled = this.spelledSweep(parts, loop, row, rest, reach);
       if (spelled) return { ...this.late(spelled.steps, late, spelled.loop), ...(wrap ? { wrap } : {}), sets };
+      if (unfit) this.lost(place, "pulse loop whose cycle does not fit the rows");
       this.lost(place, "pulse sweep without the rest of each row");
     }
     const start = loop === undefined ? undefined : begins[head.length]!;
@@ -294,24 +323,35 @@ class Lift {
   }
 
   /** The sweeps with every rest, when that takes few steps. */
-  private spelledSweep(parts: { set?: number; add: number; calls: number }[], loopPart: number | undefined, row: number, rest: number): Steps<RegisterStep> | undefined {
+  private spelledSweep(parts: PulsePart[], loopPart: number | undefined, row: number, rest: number, reach?: PulseReach): Steps<RegisterStep> | undefined {
     const steps: RegisterStep[] = [], seen = new Map<string, number>();
     const endless = loopPart !== undefined && loopPart === parts.length - 1 && parts[loopPart]!.set === undefined;
-    let i = 0, left = parts[0]!.calls, loop: number | undefined;
+    const limit = reach ? CUT_STEPS : SPELLED_STEPS;
+    const rests = (call: number): boolean => call % row === rest % row || call === reach?.extra;
+    // The sweep in which the note ends goes on for ever.
+    const lasts = (from: number): boolean => {
+      if (!reach || parts[i]!.set !== undefined) return false;
+      let call = from;
+      for (let moves = left; ; call++) if (!rests(call) && !--moves) return call >= reach.until;
+    };
+    let i = 0, left = parts[0]!.calls, loop: number | undefined, open = lasts(1);
     for (let call = 1; i < parts.length; call++) {
-      const part = parts[i]!, stands = call % row === rest % row, before = last(steps);
+      const part = parts[i]!, stands = rests(call), before = last(steps);
       const value = stands ? 0 : part.set ?? part.add, add = stands || part.set === undefined;
       const extends_ = before !== undefined && before.add && add && before.value === value && before.frames < 255;
       if (!extends_) {
-        const state = `${i}:${endless && i === loopPart ? "" : left}:${call % row}`;
+        const state = `${i}:${(endless && i === loopPart) || open ? "" : left}:${call <= (reach?.extra ?? 0) ? `at ${call}` : call % row}`;
         if (seen.has(state)) { loop = seen.get(state)!; break; }
         seen.set(state, steps.length);
-        if (steps.length === SPELLED_STEPS) return undefined;
+        if (steps.length === limit) return undefined;
         steps.push({ value, add, frames: 1 });
       } else before.frames++;
-      if (stands || --left) continue;
+      if (stands || open || --left) continue;
+      if (reach && call >= reach.until) break;
       if (++i === parts.length && loopPart !== undefined) i = loopPart;
-      left = parts[i]?.calls ?? 0;
+      if (i === parts.length) break;
+      left = parts[i]!.calls;
+      open = lasts(call + 1);
     }
     return { steps, ...(loop === undefined ? {} : { loop }) };
   }
@@ -772,7 +812,7 @@ class Lift {
     // pulse
     const pulseAt = over.pulse === undefined ? i.tables.pulse?.position : over.pulse;
     const on = pulseAt === undefined ? over.pulseOn : undefined;
-    const pulse = on ? this.pulseSteps(on.at, row, row - i.gateLead, place, undefined, on.left) : pulseAt === undefined || pulseAt === null ? undefined : this.pulseSteps(pulseAt, row, row - i.gateLead, place);
+    const pulse = on ? this.pulseSteps(on.at, row, row - i.gateLead, place, undefined, on.left, over.reach) : pulseAt === undefined || pulseAt === null ? undefined : this.pulseSteps(pulseAt, row, row - i.gateLead, place, undefined, undefined, over.reach);
     // vibrato and slide
     if (over.vibrato) sound.vibrato = over.vibrato;
     else if (over.vibrato === undefined && i.vibrato.shape && i.vibrato.delay !== null) {
@@ -1003,6 +1043,19 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
   const row = base, resting = l.rules.rests.pitch !== "none";
   const flat = played.flatMap((play, n) => play.rows.map((r, k) => ({ r, n, k })));
   let index = 0, loopTo: number | undefined;
+  const callsOf = (k: number): number => played[flat[k]!.n]!.calls[flat[k]!.k]!;
+  /** The rests of the pulse table before each call: in the call that reads the next row and in the first one of the last row of a pattern. */
+  const pulseRests: number[] = [0];
+  if (l.rules.rests.pulse !== "none") {
+    let instrument = 1;
+    flat.forEach(({ r, n, k }, at) => {
+      instrument = r.instrument ?? instrument;
+      const length = callsOf(at), reads = length - (l.instrument(instrument)?.gateLead ?? 0);
+      for (let call = 0; call < length; call++) pulseRests.push(last(pulseRests)! + (call === reads || (!call && k === played[n]!.rows.length - 1) ? 1 : 0));
+    });
+  }
+  const opening = played[0]?.start ?? 0;
+  const pulseMoves = (from: number, to: number): number => to <= from ? 0 : to - from - (pulseRests[to - opening] ?? last(pulseRests)!) + (pulseRests[from - opening] ?? last(pulseRests)!);
   /** Does a row change the voice before its next note? Then it has to stay open after a release. */
   const changesLater = (from: number): boolean => {
     for (let k = from; k < flat.length; k++) {
@@ -1160,23 +1213,29 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
         }
         // The pulse table of the note before goes on, after one call without a step.
         {
-          const calls = now - s.pulsed, own = over.pulse === undefined ? i!.tables.pulse?.position : over.pulse, exact = l.rules.rests.pulse === "none";
-          if (exact) {
-            // The table of SIDSource stands still in the restart, in which the gate is closed for one call at least, and in a rest.
-            const stands = s.rested ? now - s.restedAt : s.sounding && !legatoStart ? Math.max(1, previousLead(l, flat, index, i!)) : 0;
-            const ran = s.pulseRuns ? Math.min(calls, Math.max(0, calls - stands)) : 0, moved = l.pulseMoved(l.pulseAfter(s.pulse, ran), calls - ran);
-            s.width = moved.set === undefined ? { ...s.width, add: s.width.add + moved.add } : moved;
-          }
-          s.pulse = own === undefined ? l.pulseAfter(s.pulse, calls) : own === null ? undefined : { at: own, left: 0 };
+          const calls = now - s.pulsed, own = over.pulse === undefined ? i!.tables.pulse?.position : over.pulse;
+          // The table of SIDSource stands still in the restart, in which the gate is closed for one call at least, and in a rest.
+          const stands = s.rested ? now - s.restedAt : s.sounding && !legatoStart ? Math.max(1, previousLead(l, flat, index, i!)) : 0;
+          const ran = s.pulseRuns ? Math.min(calls, Math.max(0, calls - stands)) : 0, runs = pulseMoves(s.pulsed, s.pulsed + ran);
+          const moved = l.pulseMoved(l.pulseAfter(s.pulse, runs), pulseMoves(s.pulsed + ran, now));
+          s.width = moved.set === undefined ? { ...s.width, add: s.width.add + moved.add } : moved;
+          s.pulse = own === undefined ? l.pulseAfter(s.pulse, pulseMoves(s.pulsed, now)) : own === null ? undefined : { at: own, left: 0 };
           let next = index + 1;
           while (flat[next] && !(flat[next]!.r.note.kind === "on")) next++;
           if (l.leaves(i!, flat.slice(index, next).reduce((sum, at) => sum + played[at.n]!.calls[at.k]!, 0))) over.long = true;
           // A note without a pulse keeps the width; the next pulse gets what the table has done by then.
-          s.pulseRuns = !exact || (own !== undefined && own !== null) || l.hearsPulse(i!, over, s.control, flat.slice(index + 1, next).map(({ r }) => r));
+          s.pulseRuns = (own !== undefined && own !== null) || l.hearsPulse(i!, over, s.control, flat.slice(index + 1, next).map(({ r }) => r));
           if (s.pulseRuns) {
             if (s.pulse && own === undefined) over.pulseOn = s.pulse;
             if ((s.width.add || s.width.set !== undefined) && !l.setsWidth(own)) over.width = s.width;
             s.width = { add: 0 };
+            if (s.pulse && l.rules.rests.pulse !== "none") {
+              let end = index + 1, length = callsOf(index);
+              for (; flat[end]; end++) { const { note } = flat[end]!.r; if (note.kind === "on" && note.restart) break; length += callsOf(end); }
+              const second = flat.slice(index + 1, end).findIndex((at) => at.k === played[at.n]!.rows.length - 1);
+              const reach = l.pulseReach(s.pulse, row, row - i!.gateLead, length, second < 0 ? undefined : flat.slice(index, index + 1 + second).reduce((sum, _, k) => sum + callsOf(index + k), 0));
+              if (reach) over.reach = reach;
+            }
           }
         }
         s.pulsed = now + 1;
@@ -1355,7 +1414,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           case "table":
             if (c.table === "filter") break;
             if (c.table !== "wave" && c.table !== "pulse") { l.lost(place, `${c.table} table command`); break; }
-            set[`${c.table}table` as "wavetable"] = { use: l.rowTable(c.table, waveAt(c), s.control, highest(sounds(), index), row, row - (i?.gateLead ?? 0), place, s.last)!, step: 0 };
+            set[`${c.table}table` as "wavetable"] = { use: l.rowTable(c.table, waveAt(c), s.control, highest(sounds(), index), row, row - (i?.gateLead ?? 0) + 1, place, s.last)!, step: 0 };
             if (c.table === "wave") {
               const over: Override = { wave: waveAt(c) }, end = l.settles(i!, over).wave;
               s.settle.wave = now - s.attack + end - 1;

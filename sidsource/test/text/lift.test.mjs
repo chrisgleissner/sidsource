@@ -138,14 +138,35 @@ describe("lift: pulse", () => {
     assert.deepEqual(song.column("width", 19, 22), [1510, 1542, 1574]);
     assert.equal(/voice_2_2/.test(song.text), false, song.text);
   });
-  it("gives a sweep that rests in each row its mean speed, so that it ends in the same call", () => {
+  const standing = (call) => call % 6 === 4, moves = (to) => Array.from({ length: to - 1 }, (_, k) => k + 2).filter((call) => !standing(call)).length;
+  it("lets a sweep stand still in the call of each row in which the player reads the next one", () => {
     const song = played({ rows, instruments: [swept], tables: sweep }, GOATTRACKER_RULES);
-    // The rows are read in calls 4, 10, 16 ... and the sweep stands there: 40 steps from call 2 on end in call 49.
-    // 2304 is $900, which the player writes as $909. The speed of the text is rounded to 1/256 of a unit.
-    assert.equal(Math.abs(song.calls[49].width - 0x909) <= 1, true);
-    assert.equal(song.calls[48].width < 1024 + 40 * 32, true);
-    assert.equal(song.calls.slice(2, 49).every(({ width }, n) => { const moved = Array.from({ length: n + 1 }, (_, k) => k + 2).filter((c) => c % 6 !== 4).length; return Math.abs(width - (1024 + 32 * moved) * 257 / 256) <= 33; }), true);
+    // The rows are read in calls 4, 10, 16 ...: 40 steps from call 2 on end in call 49. The width goes to both bytes: $900 is $909.
+    song.calls.slice(2, 54).forEach(({ width }, n) => assert.equal(Math.abs(width - (1024 + 32 * Math.min(40, moves(n + 2))) * 257 / 256) <= 1, true, `call ${n + 2}`));
+    assert.deepEqual(codes(song.losses), []);
+  });
+  it("gives a sweep with more rests than a table should say its mean speed, so that it ends in the same call", () => {
+    const long = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 16, calls: 120 }, { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 29 }, () => held())]], instruments: [swept], tables: long }, GOATTRACKER_RULES);
+    // 120 steps from call 2 on end in call 145 at 1024 + 120 x 16 = $B80, which the player writes as $B8B. The speed of the text is rounded to 1/256 of a unit.
+    assert.equal(Math.abs(song.calls[145].width - 0xb8b) <= 1, true);
+    assert.equal(song.calls[144].width < 0xb80, true);
+    assert.equal(song.calls.slice(2, 145).every(({ width }, n) => Math.abs(width - (1024 + 16 * moves(n + 2)) * 257 / 256) <= 17), true);
     assert.deepEqual(codes(song.losses), ["pulse sweep without the rest of each row"]);
+  });
+  it("lets a sweep that is longer than its note stand still in each row", () => {
+    // A note of 4 rows and then one of 2: both end within the sweep, so they share one table, whose loop is a row.
+    const long = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 16, calls: 120 }, { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), held(), held(), held(), on(48, 1), held(), on(48, 1)]], instruments: [swept], tables: long }, GOATTRACKER_RULES);
+    for (const [start, calls] of [[0, 22], [24, 10]]) song.calls.slice(start + 2, start + calls).forEach(({ width }, n) => assert.equal(Math.abs(width - (1024 + 16 * moves(n + 2)) * 257 / 256) <= 1, true, `call ${start + n + 2}`));
+    assert.equal(song.text.match(/pulsetable:/g).length, 1, song.text);
+    assert.deepEqual(codes(song.losses).filter((code) => /rest of each row/.test(code)), []);
+  });
+  it("rests once more in the first call of the last row of a pattern", () => {
+    const long = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 16, calls: 120 }, { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), held(), held()]], instruments: [swept], tables: long }, GOATTRACKER_RULES);
+    // The last row begins in call 12. Rests: calls 4, 10 and 12, so 1024 + 7 x 16 = 1136 in call 11 and 12, and one step more in call 13.
+    [1136, 1136, 1152, 1152, 1168, 1184].forEach((width, n) => assert.equal(Math.abs(song.calls[9 + n].width - width * 257 / 256) <= 1, true, `call ${9 + n}`));
   });
   it("names a table that still moves when the next hard restart begins", () => {
     // The sweep lasts 41 calls and the restart of the second note begins in call 10; a short sweep has ended by then.
