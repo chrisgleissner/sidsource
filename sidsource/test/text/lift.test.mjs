@@ -582,6 +582,102 @@ describe("lift: rows in the waits of a wave table", () => {
     const song = played({ rows: [[on(48, 1), held(slides(register(100))), held(), held()]], tables: short });
     assert.deepEqual(song.column("freq", 6, 14), [4555, 4655, 4755, 4455, 4555, 4655, 4655, 4655]);
   });
+  // In the row of the note the movement begins in call 2, one call behind the first pitch: calls 2 to 5 make four moves.
+  const trill = { kind: "vibrato", shape: { depth: register(64), callsPerDirection: 4, firstCalls: 2 }, lasts: "row" }, go = (units) => ({ kind: "portamento", rate: register(units), lasts: "row" });
+  it("slides in the row of the note itself", () => {
+    const song = played({ rows: [[on(48, 1, slides(register(100))), held(), held(), held()]], tables });
+    assert.deepEqual(song.column("freq", 1, 18), [4455, 4555, 4655, 4755, 4855, 4855, 4855, 4855, 4855, 4855, 4855, 4855, 4855, 4855, 4855, 4455, 4455]);
+    assert.deepEqual(codes(song.losses), []);
+  });
+  it("swings in the row of the note itself", () => {
+    const song = played({ rows: [[on(48, 1, trill), held(), held(), held()]], tables });
+    assert.deepEqual(song.column("freq", 1, 18), [4455, 4519, 4583, 4519, 4455, 4455, 4455, 4455, 4455, 4455, 4455, 4455, 4455, 4455, 4455, 4455, 4455]);
+    assert.deepEqual(codes(song.losses), []);
+  });
+  it("names a movement in the row of the note that no table can hold", () => {
+    const slow = { kind: "vibrato", shape: { depth: register(64), callsPerDirection: 97, firstCalls: 2 }, lasts: "row" };
+    const song = played({ rows: [[on(48, 1, slow), held(), held(), held()]], tables, tempo: [7] }, GOATTRACKER_RULES);
+    assert.equal(codes(song.losses).includes("movement in the wait of a wavetable"), true);
+  });
+  it("gives the next pitch of the table to the note of a portamento that has not arrived", () => {
+    // Six moves of 100 towards G-4 (6675), which the table sets in call 16.
+    const song = played({ rows: [[on(48, 1), glide(55, go(100)), held(), held()]], tables });
+    assert.deepEqual(song.column("freq", 6, 18), [4555, 4655, 4755, 4855, 4955, 5055, 5055, 5055, 5055, 5055, 6675, 6675]);
+    assert.deepEqual(codes(song.losses), []);
+  });
+  it("lets a portamento arrive there, and one at once too", () => {
+    // C-4 to D-4 is 546: five moves of 100 and the rest.
+    const slowly = played({ rows: [[on(48, 1), glide(50, go(100)), held(), held()]], tables }), once = played({ rows: [[on(48, 1), glide(50, at), held(), held()]], tables });
+    assert.deepEqual(slowly.column("freq", 6, 18), [4555, 4655, 4755, 4855, 4955, 5001, 5001, 5001, 5001, 5001, 5001, 5001]);
+    assert.deepEqual(once.column("freq", 5, 8), [4455, 5001, 5001]);
+  });
+  it("starts a portamento from the pitch that the table has set last", () => {
+    // The table stands at C-5 (8910) until call 16 and then sets the new note.
+    const song = played({ rows: [[on(48, 1), glide(50, go(100)), held(), held()]], tables: { wave: [wave(0x41, { rel: 12 }), wave(0x41, { rel: 0 }, 14), { kind: "end" }] } });
+    assert.deepEqual(song.column("freq", 5, 18), [8910, 8810, 8710, 8610, 8510, 8410, 8310, 8310, 8310, 8310, 8310, 5001, 5001]);
+  });
+  it("moves the pitch in the waits of the table of a command", () => {
+    // The command in call 6 waits for 14 calls and sets the note in call 20. The slide stands in the row of calls 12 to 17.
+    const command = { kind: "table", table: "wave", ref: { table: 0, position: 2 } }, two = { wave: [wave(0x41), { kind: "end" }, wave(0x41, "hold", 13), wave(0x41, { rel: 0 }), { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), held(command), held(slides(register(100))), held(), held()]], tables: two });
+    assert.deepEqual(song.column("freq", 11, 21), [4455, 4555, 4655, 4755, 4855, 4955, 5055, 5055, 5055, 4455]);
+    const rests = played({ rows: [[on(48, 1), held(command), held(slides(register(100))), held(), held()]], tables: two }, GOATTRACKER_RULES);
+    assert.deepEqual(rests.column("freq", 12, 20), [4455, 4555, 4655, 4755, 4855, 4955, 4955, 4955]);
+  });
+  it("moves the pitch on both sides of a pitch that waveforms follow", () => {
+    // The pitch comes in call 9 and the last waveform in call 14. The slide of calls 6 to 11 is heard before and behind the pitch.
+    const mixed = { wave: [wave(0x41), wave(0x41, { rel: 0 }, 7), wave(0x21, "hold", 4), { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), held(slides(register(100))), held(), held()]], tables: mixed });
+    assert.deepEqual(song.column("freq", 6, 16), [4555, 4655, 4755, 4455, 4555, 4655, 4655, 4655, 4655, 4655]);
+  });
+  it("changes the waveform of a table that a slide is in", () => {
+    const silent = { wave: [wave(0x41), wave(null, "hold", 13), wave(null), { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), held(slides(register(100))), held({ kind: "waveform", value: 0x21 }), held()]], tables: silent });
+    assert.deepEqual([11, 13, 17].map((n) => song.calls[n].control), [0x41, 0x21, 0x21]);
+  });
+  it("names a portamento from a pitch that the table has set without the note", () => {
+    const song = played({ rows: [[on(48, 1), glide(50, go(100)), held(), held()]], tables: { wave: [wave(0x41, { abs: 55 }), wave(0x41, { rel: 0 }, 14), { kind: "end" }] } });
+    assert.equal(codes(song.losses).includes("portamento between the pitches of a wavetable"), true);
+  });
+  it("gives the note of a portamento to a pitch that waveforms follow", () => {
+    const mixed = { wave: [wave(0x41), wave(0x41, { rel: 0 }, 14), wave(0x21, "hold", 4), { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), glide(55, go(100)), held(), held()]], tables: mixed });
+    assert.deepEqual(song.column("freq", 10, 18), [4955, 5055, 5055, 5055, 5055, 5055, 6675, 6675]);
+  });
+  it("gives the note of a portamento that has not arrived to the table of a later command", () => {
+    const command = { kind: "table", table: "wave", ref: { table: 0, position: 2 } };
+    const song = played({ rows: [[on(48, 1), glide(55, go(100)), held(command), held()]], tables: { wave: [wave(0x41), { kind: "end" }, wave(0x41), { kind: "end" }] } });
+    assert.deepEqual(song.column("freq", 10, 15), [4955, 5055, 6675, 6675, 6675]);
+  });
+  it("starts a portamento behind a slide from what the last pitch of the table has left of it", () => {
+    // The table sets the note in calls 9 and 24. The slide reaches 4655 in call 11, and D-4 (5001) is 346 above it: four moves.
+    const twice = { wave: [wave(0x41), wave(0x41, { rel: 0 }, 7), wave(0x41, { rel: 0 }, 14), { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), held(slides(register(100))), glide(50, go(100)), held(), held()]], tables: twice });
+    assert.deepEqual(song.column("freq", 6, 19), [4555, 4655, 4755, 4455, 4555, 4655, 4755, 4855, 4955, 5001, 5001, 5001, 5001]);
+  });
+  it("names what it leaves out in the waits of a table", () => {
+    const lost = (rows, wave, more = {}, rules = NO_RESTS) => played({ rows: [rows], tables: { wave: [...wave, { kind: "end" }] }, ...more }, rules).losses;
+    const calls = (losses, code) => losses.filter((x) => x.code === code).reduce((sum, x) => sum + x.calls, 0), wait = "movement in the wait of a wavetable";
+    const turns = [wave(0x41), wave(0x41, { rel: 0 }, 200), { kind: "jump", jump: 1 }], slow = { kind: "vibrato", shape: { depth: register(64), callsPerDirection: 97, firstCalls: 2 }, lasts: "row" };
+    // A slow vibrato with rests in a loop of 201 calls repeats after 1407 calls: each of its rows is named.
+    const one = lost([on(48, 1, slow), held(), held()], turns, { tempo: [7] }, GOATTRACKER_RULES), two = lost([on(48, 1, slow), held(slow), held()], turns, { tempo: [7] }, GOATTRACKER_RULES);
+    assert.equal(calls(one, wait) > 0, true);
+    assert.equal(calls(two, wait), 2 * calls(one, wait));
+    // The vibrato of the instrument itself.
+    const own = instrument(1, { vibrato: { delay: 0, shape: slow.shape } });
+    assert.equal(codes(lost([on(48, 1), held(), held(), held()], [wave(0x41), wave(0x41, { rel: 0 }, 14)], { tempo: [7], instruments: [own] }, GOATTRACKER_RULES)).includes(wait), true);
+    // A portamento between the pitches of a loop.
+    assert.equal(codes(lost([on(48, 1), glide(55, go(100)), held()], turns)).includes("portamento between the pitches of a wavetable"), true);
+    // A command for the waveform while the table names its own ones.
+    assert.equal(codes(lost([on(48, 1), held(slides(register(100))), held({ kind: "waveform", value: 0x21 }), held(), held()], [wave(0x41), wave(0x21, { rel: 0 }, 15)])).includes("waveform under a running wavetable"), true);
+    // A player whose tables begin in the first call.
+    assert.equal(codes(lost([on(48, 1), glide(50, go(100)), held(), held()], [wave(0x41), wave(0x41, { rel: 0 }, 14)], {}, { ...NO_RESTS, starts: { ...NO_RESTS.starts, wave: 0 } })).includes(wait), true);
+  });
+  it("names no movement where the table sets the pitch in every call", () => {
+    const command = { kind: "table", table: "wave", ref: { table: 0, position: 3 } };
+    const song = played({ rows: [[on(48, 1, slides(register(100))), held(command), held()]], tables: { wave: [wave(0x41), wave(0x41, { rel: 12 }), { kind: "jump", jump: 0 }, wave(0x41), { kind: "end" }] } });
+    assert.deepEqual(codes(song.losses), []);
+  });
   it("names a movement there that no table can hold", () => {
     // A swing of 4 x 97 calls that rests in each seventh call repeats after 2716 calls of waiting, which no table can say.
     const slow = { kind: "vibrato", shape: { depth: register(64), callsPerDirection: 97, firstCalls: 2 }, lasts: "row" };
@@ -591,9 +687,9 @@ describe("lift: rows in the waits of a wave table", () => {
 });
 
 describe("lift: rules that stand in for a movement with rests", () => {
-  // A portamento while the table still has a pitch to set (call 8) takes the movement of the note out of its tables.
-  const tables = { wave: [wave(0x41), wave(0x41, { rel: 0 }, 6), { kind: "end" }] };
-  const rows = (...list) => ({ rows: [[on(48, 1), glide(50, at), ...list]], tables });
+  // A portamento from a pitch that the table has set without the note takes the movements of the note out of its tables.
+  const tables = { wave: [wave(0x41, { abs: 55 }), wave(0x41, { rel: 0 }, 6), { kind: "end" }] };
+  const rows = (...list) => ({ rows: [[on(48, 1), glide(50, { kind: "portamento", rate: register(600), lasts: "row" }), ...list]], tables });
   it("lets a portamento arrive in the call in which the one with rests does", () => {
     const go = { kind: "portamento", rate: register(100), lasts: "row" }, song = played(rows(glide(52, go), held(go), held(), held()), GOATTRACKER_RULES);
     // D-4 (5001) to E-4 (5613) in steps of 100 is 7 moves: 5 in calls 13 to 17, none in call 18, and the last one in call 20.
