@@ -660,6 +660,10 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: ChipFilter, channel: 
           default: l.lost(place, `${c!.kind} command on a note`);
         }
         const lead = previousLead(l, flat, index, i!);
+        // The tables of the tracker go on until the attack; those of SIDSource stand from the restart on.
+        if (s.sounding && !legatoStart && lead) for (const kind of ["wave", "pulse"] as const) {
+          if (s.attack + s.settle[kind] > play.start + at - lead) l.lost(place, `${kind} table that stands in the hard restart`, lead);
+        }
         const name = l.sound(s.instrument, over, row, highest(sounds(), index), lead, s.control);
         s.control = l.lastControl(i!, over, over.control ?? l.firstControl(i!, s.control));
         s.attack = play.start + at;

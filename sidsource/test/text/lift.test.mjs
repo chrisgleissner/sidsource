@@ -121,6 +121,13 @@ describe("lift: pulse", () => {
     assert.equal(song.calls.slice(2, 49).every(({ width }, n) => { const moved = Array.from({ length: n + 1 }, (_, k) => k + 2).filter((c) => c % 6 !== 4).length; return Math.abs(width - 1024 - 32 * moved) <= 32; }), true);
     assert.deepEqual(codes(song.losses), ["pulse sweep without the rest of each row"]);
   });
+  it("names a table that still moves when the next hard restart begins", () => {
+    // The sweep lasts 41 calls and the restart of the second note begins in call 10; a short sweep has ended by then.
+    const again = [[on(48, 1), held(), on(48, 1), ...Array.from({ length: 9 }, () => held())]];
+    assert.deepEqual(codes(played({ rows: again, instruments: [swept], tables: sweep }).losses), ["pulse table that stands in the hard restart"]);
+    const short = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 32, calls: 4 }, { kind: "end" }] };
+    assert.deepEqual(codes(played({ rows: again, instruments: [swept], tables: short }).losses), []);
+  });
   it("writes the rests of a short sweep", () => {
     const short = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 32, calls: 4 }, { kind: "end" }] };
     const song = played({ rows, instruments: [swept], tables: short }, GOATTRACKER_RULES);
