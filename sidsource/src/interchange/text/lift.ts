@@ -61,7 +61,7 @@ const controlStep = (control: number): Record<string, unknown> => ({
 });
 
 /** What a row changes about the instrument of its note. */
-interface Override { adsr?: Adsr; control?: number; wave?: number | null; pulse?: number | null; filter?: number | null; vibrato?: Vibrato | false; /** Where the pulse table of the note before goes on. */ pulseOn?: PulsePlace; /** What that table has done while the one of SIDSource stood still. */ width?: PulseMoved; /** Calls of the first wait of the wave table that the note before has already counted. */ waited?: number; chip?: FilterStart }
+interface Override { adsr?: Adsr; control?: number; wave?: number | null; pulse?: number | null; filter?: number | null; vibrato?: Vibrato | false; /** Where the pulse table of the note before goes on. */ pulseOn?: PulsePlace; /** What that table has done while the one of SIDSource stood still. */ width?: PulseMoved; /** Calls of the first wait of the wave table that the note before has already counted. */ waited?: number; /** The note is so long that its vibrato needs the exact period. */ long?: boolean; chip?: FilterStart }
 
 class Lift {
   readonly losses: Loss[] = [];
@@ -542,7 +542,7 @@ class Lift {
 
   // ---------------------------------------------------------------- instruments
 
-  vibrato(shape: VibratoShape, delay: number, note: number, row: number, place: string): Vibrato | undefined {
+  vibrato(shape: VibratoShape, delay: number, note: number, row: number, place: string, long = false): Vibrato | undefined {
     const calls = shape.callsPerDirection;
     if (!calls) { this.lost(place, "vibrato that never turns"); return undefined; }
     // With a rest in each row a swing takes longer.
@@ -554,9 +554,19 @@ class Lift {
     if (shape.depth.unit === "register" && calls % 2) this.lost(place, "vibrato whose period is no multiple of four calls");
     if (slower !== 1) this.lost(place, "vibrato without the rest of each row");
     return {
-      ...(shape.depth.unit === "semitone" ? { depth: Math.round(calls / 2 / 2 ** shape.depth.shift * 1000) / 1000 } : { depth_reg: depth }),
+      ...(shape.depth.unit === "semitone" && !long ? { depth: Math.round(calls / 2 / 2 ** shape.depth.shift * 1000) / 1000 } : { depth_reg: depth }),
       rate, ...(delay > 0 ? { delay: Math.round(delay / this.p.callsPerFrame) } : {}),
     };
+  }
+
+  /**
+   * Does a vibrato in semitones leave the one of the player by more than 4 cents in so many calls? SIDSource counts 256 steps
+   * in a period and a whole number of them in a call; a vibrato in register units counts calls, for periods of four of them.
+   */
+  leaves({ vibrato: { shape, delay } }: TrackerInstrument, calls: number): boolean {
+    if (!shape || delay === null || shape.depth.unit !== "semitone" || !shape.callsPerDirection || shape.callsPerDirection % 2) return false;
+    const period = 2 * shape.callsPerDirection, late = Math.abs(1 - period * Math.round(256 / period) / 256);
+    return (calls - delay) * late * 100 / 2 ** shape.depth.shift > 4;
   }
 
   /** Does a note of the instrument open the gate? A hard restart has closed it. */
@@ -772,7 +782,7 @@ class Lift {
       // The first move comes `delay` moves after the first call behind the table; the calls that stand still do not count.
       const moves = Math.max(0, i.vibrato.delay - end.idle) + end.calls;
       const wait = this.rules.rests.pitch === "none" ? moves : moves + Math.floor(moves / (row - 1));
-      const v = end.calls === Infinity || end.fixed ? undefined : this.vibrato(i.vibrato.shape, wait, Math.min(high, 60), row, place);
+      const v = end.calls === Infinity || end.fixed ? undefined : this.vibrato(i.vibrato.shape, wait, over.long ? note : Math.min(high, 60), row, place, over.long);
       if (v) sound.vibrato = v;
     }
     let name = base;
@@ -1160,6 +1170,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           s.pulse = own === undefined ? l.pulseAfter(s.pulse, calls) : own === null ? undefined : { at: own, left: 0 };
           let next = index + 1;
           while (flat[next] && !(flat[next]!.r.note.kind === "on")) next++;
+          if (l.leaves(i!, flat.slice(index, next).reduce((sum, at) => sum + played[at.n]!.calls[at.k]!, 0))) over.long = true;
           // A note without a pulse keeps the width; the next pulse gets what the table has done by then.
           s.pulseRuns = !exact || (own !== undefined && own !== null) || l.hearsPulse(i!, over, s.control, flat.slice(index + 1, next).map(({ r }) => r));
           if (s.pulseRuns) {

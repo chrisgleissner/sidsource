@@ -275,6 +275,13 @@ describe("lift: movement of the pitch", () => {
     // One step of the table and three calls of delay: the first move comes in call 5.
     assert.deepEqual(song.column("freq", 4, 12), [4455, 4475, 4495, 4475, 4455, 4435, 4415, 4435]);
   });
+  it("keeps the period of a vibrato in semitones through a long note", () => {
+    // An eighth of the way from C-4 (4455) to C#4 (4720) in each call: 33 units, turning every 6 calls around the note.
+    const shape = { depth: { unit: "semitone", shift: 3 }, callsPerDirection: 6, firstCalls: 3 };
+    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 19 }, () => held())]], instruments: [instrument(1, { vibrato: { shape, delay: 0 } })] });
+    const swing = [1, 2, 3, 2, 1, 0, -1, -2, -3, -2, -1, 0].map((n) => 4455 + 33 * n);
+    assert.deepEqual(song.column("freq", 2, 119), Array.from({ length: 117 }, (_, n) => swing[n % 12]));
+  });
   it("moves a slide on a note from the call behind its wave table on", () => {
     const song = played({ rows: [[on(48, 1, slide(60)), held(), held()]] });
     assert.deepEqual(song.column("freq", 1, 8), [4455, 4515, 4575, 4635, 4695, 4695, 4695]);
