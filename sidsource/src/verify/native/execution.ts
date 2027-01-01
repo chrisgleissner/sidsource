@@ -32,8 +32,8 @@ export type CaptureOptions = {
   maxCalls?: number;
   /** `Date.now()` value after which the run ends with `timeout`. */
   deadline?: number;
-  /** Asked every 256 calls; the run ends with `timeout` when it says so. */
-  expired?: () => boolean;
+  /** Told the CPU cycles of the init routine and of each call; the run ends with `timeout` when it returns true. */
+  spend?: (cycles: number) => boolean;
   /** Cycles the init routine may take. */
   initBudget?: number;
 };
@@ -235,7 +235,11 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
     cpu.a = image.a ?? 0;
     cpu.x = image.x ?? 0;
     cpu.y = image.y ?? 0;
-    const initCycles = run(image.initAddress, options.initBudget ?? INIT_BUDGET);
+    const spend = (cycles: number): number => {
+      if (options.spend?.(cycles)) throw new Stop("timeout", "the cycle limit was reached");
+      return cycles;
+    };
+    const initCycles = spend(run(image.initAddress, options.initBudget ?? INIT_BUDGET));
     inInit = false;
     if (timerSet && latch + 1 !== period) {
       throw new Stop("unsupported-runtime", `the init routine sets CIA 1 timer A to ${latch + 1} cycles, and the image declares ${period} cycles between calls`);
@@ -263,11 +267,11 @@ export function captureExecution(image: MachineImage, options: CaptureOptions = 
       journalAt.push(cells.length);
       registersAt.push(now);
       running = boundary + 1;
-      if ((boundary & 0xff) === 0 && ((options.deadline !== undefined && Date.now() > options.deadline) || options.expired?.())) {
+      if (options.deadline !== undefined && (boundary & 0xff) === 0 && Date.now() > options.deadline) {
         throw new Stop("timeout", "the time limit was reached");
       }
       entry = (firstSlot + boundary) * period;
-      peak = Math.max(peak, run(image.playAddress, period));
+      peak = Math.max(peak, spend(run(image.playAddress, period)));
       calls = running;
       first.push(sid.length);
     }

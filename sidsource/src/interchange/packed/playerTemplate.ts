@@ -428,8 +428,11 @@ class Matcher {
  * Matches the template against `memory` (a 64 KiB image) with its first byte at `start` and its last before `end`. `accept`
  * sees every way the image can be read with this source, until it returns true.
  */
-export function matchPlayer(template: PlayerTemplate, memory: Uint8Array, start: number, end: number, accept: (match: PlayerMatch) => boolean): boolean {
-  return new Matcher(template.nodes, memory, start, end, accept).run(0, start);
+export function matchPlayer(template: PlayerTemplate, memory: Uint8Array, start: number, end: number, accept: (match: PlayerMatch) => boolean, spent?: (steps: number) => void): boolean {
+  const matcher = new Matcher(template.nodes, memory, start, end, accept);
+  const matched = matcher.run(0, start);
+  spent?.(matcher.steps);
+  return matched;
 }
 
 /**

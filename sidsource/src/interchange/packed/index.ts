@@ -5,7 +5,7 @@
 
 import { parseSidFile, songSpeed } from "../../sidFile.js";
 import { GOATTRACKER_PACKED } from "./goattracker.js";
-import { cpuBudget, PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedSong } from "./types.js";
+import { workBudget, PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedSong } from "./types.js";
 
 export { PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedNote, type PackedSettings, type PackedSong } from "./types.js";
 
@@ -32,7 +32,7 @@ export interface Recognised {
 }
 
 /** The format whose player the image holds. */
-export function recognisePacked(image: PackedImage, budget = cpuBudget()): Recognised | undefined {
+export function recognisePacked(image: PackedImage, budget = workBudget()): Recognised | undefined {
   // The players drive one SID.
   for (const format of PACKED_FORMATS) {
     const match = format.recognise(image, budget);

@@ -23,6 +23,9 @@ export interface ReadContext {
   speed?: number;
   /** GoatTracker: the hard-restart ADSR the file is played with (`-A`, default 0x0F00). */
   hardRestartAdsr?: number;
+  /** GoatTracker -O and -R of the player a decoded song was packed for. */
+  pulseOptimization?: boolean;
+  realtimeOptimization?: boolean;
   /** GoatTracker: the pattern rows per beat the song was written with (the file does not store it). */
   rowsPerBeat?: number;
   /** False when the target has no drum concept: a tracker source then reads its drum instruments as pitched notes. */

@@ -19,7 +19,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Added
 
-- `convert`, `import` and `info` decode a `.sid` or `.prg` that GoatTracker 2.65 to 2.77 packed, check the decoded song against the data of the image, and import one of its songs into a score; every output is written from that score. `convert --method auto|decode|trace` chooses; the JSON report has `method`. Settings that the output cannot store (speed, hard restart ADSR, clock, pitch, player variant) are `approx` losses. Other tunes are traced as before.
+- `convert --method decode` and `import` read the song data of a `.sid` or `.prg` that GoatTracker 2.65 to 2.77 packed, check it against the image and import one song of it into a score. `info` says whether a tune can be read. `convert` without `--method decode` traces as before. Settings that the output cannot store (speed, hard restart ADSR, clock, pitch, `-O0`, `-R0`, player variant) are `approx` losses.
 - The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
 
