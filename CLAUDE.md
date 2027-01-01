@@ -28,3 +28,4 @@
 @doc/adr/0026-key-tracking.md
 @doc/adr/0027-tempo-of-a-pattern.md
 @doc/adr/0028-fm-voices.md
+@doc/adr/0029-pause-of-a-pulse-table.md

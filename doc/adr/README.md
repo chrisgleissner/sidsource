@@ -34,6 +34,7 @@ The topics go from the core of the product to the work on the project. Start wit
 | [0026](0026-key-tracking.md) | A pulse width or a cutoff can depend on the pitch of the note. | 2027-01-01 | Proposed |
 | [0027](0027-tempo-of-a-pattern.md) | A pattern can have a tempo of its own. | 2027-01-01 | Proposed |
 | [0028](0028-fm-voices.md) | A score can play the FM chip of a sound expander. | 2027-01-01 | Proposed |
+| [0029](0029-pause-of-a-pulse-table.md) | A pulse table can pause for one call in each row, or at a place in the notes. | 2027-01-01 | Proposed |
 
 ### Player
 
