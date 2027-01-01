@@ -23,7 +23,7 @@ import { AssemblyError } from "6502-toolkit/assembler";
 import { planSidV5, SID_PAN_LAYOUTS, SID_PAN_MODES, SID_V5_PRIMARY, type SidExportNote, type SidExportOptions, type SidV5Plan } from "./sidV5.js";
 import { sectionBarBeats, tickShare, type GlobalTable, type SidSourceSetFields } from "./sidsource.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidsource16/index.js";
-import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, NAMED_ROUTE_VARIABLE, readLastingFilterTables } from "./sidsource16/tables.js";
+import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, holdSetFilterValues, holdsFilterSteps, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, NAMED_ROUTE_VARIABLE, readLastingFilterTables, SET_HOLD_CYCLES, SET_HOLD_VARIABLE, SET_VALUE_BITS } from "./sidsource16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidsource18/finePitch.js";
 import { compactInstrumentColumns } from "./sidsource18/compactColumns.js";
 import { flattenVoices } from "./sidsource18/flatVoices.js";
@@ -34,7 +34,7 @@ import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAG
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidsource16/instruments.js";
 import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles, regateWaitCycles, REGATEX_BURST_CYCLES, REGATE_LOOP_CYCLES } from "./sidsource18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, numberInstruments, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, tableIdentities, type InstrumentSelection } from "./sidsource18/instrumentRecords.js";
-import { addPlayerFeatureCode, addSetCommand, applySet, clearsRoute, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
+import { addPlayerFeatureCode, addSetCommand, applySet, clearsRoute, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, filterMaskOf, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
 import { Cpu6502 } from "./sidSourceEmulator.js";
 import { SIDSOURCE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidSourceEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidSourceSongs.js";
@@ -1674,6 +1674,12 @@ export interface ArrangedNote {
   instrumentGateOff?: number;
   gateOff?: number;
   releaseFrame?: number;
+  /** A legato note directly behind a tie that is a rest in the first round. */
+  legatoBehindRestTie?: boolean;
+  /** A legato note without an instrument of its own: it takes the one that sounds. */
+  inheritsInstrument?: boolean;
+  /** Why the rounds of the loop cannot be played as written (`LOOP-TIE`). */
+  loopTie?: string;
   sustain?: number;
   /** Silent note that only drives a sync or ring source oscillator (source_note). */
   hidden?: boolean;
@@ -2380,6 +2386,8 @@ function arrangeChip(
     ? [...(idByChannel ?? [])].find(([, voiceId]) => voiceId === sid.filter!.owner)?.[0] : undefined;
   const ownerRoute = ownerChannel === undefined ? undefined : (sid!.filter!.route ?? [ownerChannel]).map((slot) => slot);
   const notes: ArrangedNote[][] = [[], [], []];
+  // Where a voice has a rest before the loop target and a tie on it: the last call of that tie, by voice.
+  const restTies: Array<number | undefined> = [];
   // Length checks of notes whose own entry is too short; ties may still extend them, so they run after arranging.
   const lengthChecks = new Map<ArrangedNote, LengthCheck>();
   const globals: GlobalEvent[] = [];
@@ -2485,7 +2493,7 @@ function arrangeChip(
               if (entry.set) applySet(last, f0, entry.set, setContext(last.midi, last.cents), `${patPath}.groove[${k}]`);
             } else if (entry.set) {
               throw new SidSourceValidationError(`${patPath}.groove[${k}]`, "set on a tie after a rest: there is no sounding note");
-            }
+            } else if (f0 === (clock?.loopFrame ?? 0) || f0 === restTies[id - 1]) restTies[id - 1] = f1;
             continue;
           }
           if (entry.late || entry.late_beats !== undefined) {
@@ -2670,6 +2678,8 @@ function arrangeChip(
             start: f0, end: f1, midi,
             inst: legato ? effectiveInstrument(previous!) : instIndex(inst, instrumentName),
             legato,
+            ...(legato && entry.instrument === undefined ? { inheritsInstrument: true } : {}),
+            ...(!legato && (entry.legato ?? namedInstrument?.legato) && f0 === restTies[id - 1] ? { legatoBehindRestTie: true } : {}),
             percussion,
             portamento, glideFrom, gateOff, ...(instrumentGateOff === undefined ? {} : { instrumentGateOff }),
             ...(cents ? { cents } : {}),
@@ -2801,7 +2811,7 @@ function arrangeChip(
   }
   const voices = notes.map((list, v) => ({
     notes: list,
-    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes, doc.version === "1.8", fps),
+    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes, doc.version === "1.8", fps, restTies[v]),
   }));
 
   if (fenv && typeof fenv.cutoff_base === "string" && !sid?.model) {
@@ -3107,7 +3117,31 @@ function gateStep({ wavetable }: Instrument): number | undefined {
   return step < 1 ? undefined : wavetable!.slice(0, step).reduce((calls, { frames }) => calls + Number(frames ?? 1), 0);
 }
 
-function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false, fps = 50): StreamEvent[] {
+/**
+ * Whether a legato note sounds otherwise with the instrument `first` than with `later`: what the player reads from the
+ * instrument while a note runs. The waveform and the envelope are those of the note's attack.
+ */
+function legatoSoundsOtherwise(first: Instrument, later: Instrument, gateOffs: boolean): boolean {
+  const moving = ({ vibRate, vibUp, vibDown, vibDelay, vibFade, vibRegDepth, arp, slideAdd, slideSemis, pwStep }: Instrument) =>
+    JSON.stringify([vibRate, vibUp, vibDown, vibDelay, vibFade, vibRegDepth, arp, slideAdd, slideSemis, pwStep]);
+  const other = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+  return gateOffs || moving(first) !== moving(later) || (!!first.wavetable?.length && other(first.wavetable, later.wavetable))
+    || (!!first.pulsetable && !!later.pulsetable && other(first.pulsetable, later.pulsetable));
+}
+
+/**
+ * Whether the legato notes from `from` on close their gate otherwise with the gate_off `later` than with `first`. The
+ * hard restart of the note behind them closes it no later than that restart begins.
+ */
+function legatoGateOffDiffers(notes: ArrangedNote[], from: number, instruments: Instrument[], first = 0, later = 0): boolean {
+  let end = from;
+  while (notes[end + 1]?.inheritsInstrument && notes[end + 1]!.start === notes[end]!.end) end += 1;
+  const after = notes[end + 1];
+  const restart = after ? instruments[after.inst]!.restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES : 0;
+  return (notes[end]!.gateOff ?? 0) === first && Math.max(restart, first) !== Math.max(restart, later);
+}
+
+function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false, fps = 50, restTie?: number): StreamEvent[] {
   const events: StreamEvent[] = [];
   const wrap = (f: number) => (f >= total && gateFrame === undefined ? f - total + (loopFrame ?? 0) : f);
   // Whether a free slide moves this voice anywhere. The offset is the voice's own.
@@ -3121,17 +3155,44 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const n = notes[i]!;
     const nextNote = notes[i + 1];
     const target = loopFrame === undefined ? notes[0] : notes.find((note) => note.start >= loopFrame);
+    // Behind the last note of a round that loops, a tie at the loop target holds that note, up to `tieEnd` of the next
+    // round. The note that spans the target in the first round is held by the same tie; with a rest there, the
+    // arranger names the end of the tie.
+    const last = !nextNote && gateFrame === undefined, lf = loopFrame ?? 0;
+    const spanning = last ? notes.find((note) => note.start < lf && note.end > lf) : undefined;
+    const tieEnd = last && n.end === total ? spanning?.end ?? restTie : undefined;
+    const end = tieEnd === undefined ? n.end : total + tieEnd - lf;
     // With a tie at the loop target and then a legato note, no note attacks behind the last one.
-    const tied = !nextNote && gateFrame === undefined && !!target?.legato, loopNote = tied ? undefined : target;
-    // A tie at the loop target holds the last note as well; the gate then closes where it does for the note before the target.
-    const held = !nextNote && gateFrame === undefined && loopFrame !== undefined && notes.some((note) => note !== n && note.start < loopFrame && note.end > loopFrame && note.releaseFrame! >= loopFrame);
-    const next = nextNote?.start ?? (gateFrame === undefined && loopNote ? loopNote.start + total - (loopFrame ?? 0) : total + 256);
+    const tied = last && !!target?.legato, loopNote = tied ? undefined : target;
+    const next = nextNote?.start ?? (gateFrame === undefined && loopNote ? loopNote.start + total - lf : Math.max(total, end) + 256);
     const restart = instruments[(nextNote ?? loopNote ?? n).inst]!.restart;
     const restartFrames = restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES;
     const hr = Math.max(n.start + 1, next - (restart?.regate ? 0 : Math.max(1, restartFrames)));
-    const continues = tied || held ? n.end === total : nextNote?.legato && nextNote.start === n.end;
-    const gateOff = continues ? n.end : Math.max(n.start + 1, Math.min(n.end - (n.gateOff ?? 0), hr));
-    n.releaseFrame = gateOff;
+    // A tie that lasts the whole loop never ends.
+    const continues = tied ? n.end === total : (tieEnd === total && !target) || (nextNote?.legato && nextNote.start === n.end);
+    const gateOff = continues ? end : Math.max(n.start + 1, Math.min(end - (n.gateOff ?? 0), hr));
+    n.releaseFrame = Math.min(gateOff, total);
+    // Behind `total` lies the next round; its calls are those behind the loop target. A gate-off on `total` itself runs
+    // before the stream goes back, and not in the first round.
+    const at = (f: number) => (tieEnd !== undefined && f === total ? f : wrap(f));
+    if (last) {
+      // The note that spans the target writes its own gate-off or restart behind it, in every round.
+      const first = !spanning || spanning === n ? undefined : spanning.releaseFrame!;
+      const behind = target && notes[notes.indexOf(target) - 1];
+      if (tieEnd !== undefined && first !== undefined && first >= lf && !continues && gateOff > total && at(gateOff) !== first) {
+        n.loopTie = "the note before the loop target and the note before the end release their gate at different places of the tie";
+      } else if (target && restTie !== undefined && !spanning && n.end === total && target.legatoBehindRestTie) {
+        target.loopTie = "the legato note behind the tie attacks in the first round and follows a held note later";
+      } else if (tieEnd === undefined && spanning && target?.legato && target.start === spanning.end) {
+        n.loopTie = "the legato note behind the tie follows a held note in the first round and a rest later, where it stays silent";
+      } else if (tieEnd !== undefined && tied && spanning && spanning !== n && target.inheritsInstrument
+        && legatoSoundsOtherwise(instruments[spanning.inst]!, instruments[n.inst]!,
+          legatoGateOffDiffers(notes, notes.indexOf(target), instruments, spanning.instrumentGateOff, n.instrumentGateOff))) {
+        target.loopTie = "the legato note behind the tie takes the instrument of the note before the loop target in the first round and of the last note later";
+      } else if (tieEnd !== undefined && target?.start !== undefined && (target.portamento || target.portamentoAdd) && target.glideFrom === undefined && behind?.midi !== n.midi) {
+        target.loopTie = "the glide behind the tie starts from another note in the first round than later";
+      }
+    }
     const inst = instruments[n.inst]!, attack = n.legato ? undefined : inst.restart;
     if (attack?.late) {
       // Before the gate goes on, the counter of the envelope runs at the slowest release until it is past the 9 cycles at
@@ -3150,7 +3211,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       if (inTable || (!continues && (nextNote || gateFrame !== undefined || loopNote) && !(restarts && restart?.regate))) {
         const release = restarts && restart?.frames ? restart.sr & 15 : inst.sr & 15, decay = inst.ad & 15, settle = Math.ceil(RELEASE_SETTLE_SECONDS * fps);
         if (inst.releaseStart === "late") {
-          if (release <= LATE_RELEASE_RATES) events.push({ frame: wrap(off), order: ORDER.gate - 0.5, bytes: [OP.RELATE, releaseTurns(release)] });
+          if (release <= LATE_RELEASE_RATES) events.push({ frame: at(off), order: ORDER.gate - 0.5, bytes: [OP.RELATE, releaseTurns(release)] });
         } else if (decay > release && !n.sets?.some(({ envelope }) => envelope) && off - settle > n.start + Math.ceil(sustainAfter(inst.ad, inst.sr) / 985_248 * fps)) {
           // The level stays at the sustain, whatever the decay is. With a decay as fast as the release, the counter is never
           // past the period of the release when the gate goes off.
@@ -3163,12 +3224,16 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
         throw new SidSourceValidationError("$.timeline", `note on call ${next % total} needs ${restartFrames} hard restart calls after the preceding note`
           + (n.path ? `: ${midiToNoteName(n.midi)} in ${n.path} lasts ${next - n.start} player call${next - n.start === 1 ? "" : "s"}. Lengthen it, slur it to the next note, or give the next note an instrument with a shorter hard_restart` : ""));
       }
-      if (gateOff < hr) events.push({ frame: wrap(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
+      // A held note releases in the next round only where the first round has no gate that this would close early.
+      const closesEarly = gateOff > total && tieEnd !== undefined && !!spanning && spanning !== n && spanning.releaseFrame! >= lf;
+      if (gateOff < hr && !closesEarly) events.push({ frame: at(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
       const bytes = !restart ? [OP.HARDRESTART] : !restart.frames
         ? [OP.GATEOFF] : [OP.RESTART, restart.ad, restart.sr, (restart.test ? 8 : 0) | (restart.silent ? RESTART_SILENT : restart.wave ? RESTART_WAVE | restart.wave : 0)];
-      if (!restart?.regate) events.push({ frame: wrap(hr), order: ORDER.gate, bytes });
+      // Behind the loop target the note before the next one writes the same restart.
+      const written = hr > total && tieEnd !== undefined && !!target && notes[0] !== target;
+      if (!restart?.regate && !written) events.push({ frame: at(hr), order: ORDER.gate, bytes });
     } else if (!continues) {
-      events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
+      events.push({ frame: at(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
     if (n.inst !== currentInst || (loopFrame !== undefined && (i === 0 || notes[i - 1]!.start < loopFrame) && n.start >= loopFrame)) {
       events.push({ frame: n.start, order: ORDER.inst, bytes: instrumentBytes(n.inst), ...(records ? { select: { part: "select", instrument: n.inst } } : {}) });
@@ -3451,6 +3516,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
   };
   const routeSet = arr.voices.some(({ events }) => events.some(({ bytes }) => setsRoute(bytes)));
   const lastingFilter = (routeSet || filterStepExtensions(arr.instruments.map((inst) => inst.filtertable)).route) && filterRelease(arr).release === "ft_release";
+  const holdSetValues = holdsFilterSteps(arr.instruments.map((inst) => inst.filtertable)) && arr.voices.some(({ events }) => events.some(({ bytes }) =>
+    bytes[0] === SET_OPCODE && !!(bytes[1]! & SET_BIT.filter) && !!(filterMaskOf(bytes) & SET_VALUE_BITS)));
   let bursts = new Map<number, number>();
   let voicePeaks = 0;
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
@@ -3510,6 +3577,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     if (pulseAlternate) regular += 39;
     if (hasPulse) regular += used.some((inst) => inst.pulsetable) ? 145 : 25;
     if (hasFilter) regular += used.some((inst) => inst.filtertable) ? 190 : 25;
+    if (holdSetValues && used.some((inst) => inst.filtertable)) regular += SET_HOLD_CYCLES;
     for (const [has, name] of [[hasWave, "wavetable"], [hasPulse, "pulsetable"], [hasFilter, "filtertable"]] as const) {
       if (has && pagedKinds[name]) regular += PAGED_TABLE_CYCLES;
       // The dictionary of a large wavetable kind can have pages of its own.
@@ -5096,7 +5164,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   };
   const lastingFilter = Boolean(filterAlone) && filterSteps.route;
   const clearedRoute = lastingFilter && clearsARoute(arr);
-  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : []), ...(clearedRoute ? [NAMED_ROUTE_VARIABLE] : [])] : [];
+  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : []), ...(clearedRoute ? [NAMED_ROUTE_VARIABLE] : []), ...(use16.holdSetValues ? [SET_HOLD_VARIABLE] : [])] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
   const hasInstf = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTF));
   const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX || bytes[0] === OP.RELATE));
@@ -5500,6 +5568,7 @@ pt_alternate:
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);
   if (hasFilterTable) playerCode = addFilterStepExtensions(playerCode, filterSteps);
   if (lastingFilter) playerCode = addLastingFilterTables(playerCode, filterEnd!.restart !== undefined, clearedRoute);
+  if (use16.holdSetValues) playerCode = holdSetFilterValues(playerCode, filterSteps.voice3Off);
   if (hasInstx) playerCode += INSTX_CODE;
   if (hasNotex) playerCode += NOTEX_CODE;
   if (arr.finePitches) playerCode = extendPitchTable(playerCode, SEMITONES + arr.finePitches.length);

@@ -633,7 +633,8 @@ no voice is routed and no mode is on.
 Without `route`, every voice whose filter table runs is filtered, also when the table of another voice drives the filter.
 
 A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` changes these values of the table that runs on its voice,
-and the table goes on from them. Without such a table it counts as the start of one that holds these values. Without
+and the table goes on from them: a step that holds does not write its own values again, and the next step and the next
+attack do. Without such a table it counts as the start of one that holds these values. Without
 a `type` there and without a `filter_env` no mode is on, and the voice is then not routed unless `route` names it.
 
 With `filter.owner` the table stops at the release and at the hard restart, and the filter holds its last value
@@ -730,8 +731,24 @@ level and in sections, songs and tracks. It costs no player bytes.
 ### End and loop
 
 A song without `end` loops to its start, or to `loop_to` (a section name or a 1-based entry number). The loop target
-restores the levels, volume and filter offset of its entry. `LOOP-TIE` reports a tie at the target whose preceding
-note differs between the first pass and the loop.
+restores the levels, volume and filter offset of its entry.
+
+A tie at the loop target is a tie like any other. In the first round it holds what sounds before the target, and after a
+rest it is a rest. In every later round it does the same with the end of the round: it holds the last note, which then
+ends with the tie and releases with its own `gate_off`, or it is a rest.
+
+`LOOP-TIE` reports such a tie when the note that it holds in the first round has another pitch or instrument than the
+last note of the round. It also reports the loops that the player cannot play as written, because one stream of events
+serves every round:
+
+- The note before the target and the last note release at different places of the tie, such as with another `gate_off`.
+  The later rounds release where the first round does.
+- A legato note follows the tie, and only the first round has a rest there. The note attacks in every round.
+- A legato note follows the tie, and only the later rounds have a rest there. The note stays silent in these rounds.
+- A legato note without an instrument of its own follows the tie, and the instruments of the note before the target and
+  of the last note differ in `gate_off`, vibrato or a table. Every round plays it with the former.
+- A glide on the note behind the tie, where the first round has a rest and the note before that rest has another pitch
+  than the last note of the round. Every round glides as the first one does.
 
 `end: { hold_beats: 0..64, release: true }` plays the timeline once (`end: true` is `{ hold_beats: 0, release: true }`).
 Notes sounding at the last bar line are held for `hold_beats`, then released. With `release: true` the player keeps
@@ -1732,7 +1749,7 @@ warnings. A lint finding never stops compilation.
 | `CLASH` | Minor second or minor ninth held for an eighth note or longer, starting on a beat. |
 | `FILTER-SHARED` | Several voices with filter tables sound together without an owner. |
 | `FILTER-IGNORED` | A filter table on a voice that is not the SID's filter owner. |
-| `LOOP-TIE` | A tie at the loop target with different preceding notes. |
+| `LOOP-TIE` | A tie at the loop target whose rounds differ or cannot be played as written ([end and loop](#end-and-loop)). |
 | `SEQ-CUT` | A sequence item cut by the end of its entry. |
 | `MOD-DEAD` | Vibrato, slide or portamento on an instrument whose wavetable ends on a fixed pitch (since 1.8). |
 | `VOL-STEP` | A volume ramp with more steps than beats. |

@@ -7,6 +7,7 @@
 import { SidSourceValidationError, type ParsedSidSource, type SidSource16Feature, type SidSourceRegisterTable, type SidSourceSetFields, type SidSourceTableKind, type SidSourceTableRef } from "../sidsource.js";
 import type { ArrangedNote, Instrument } from "../sidSourceCompiler.js";
 import type { LinearTable } from "./tables.js";
+import { holdsFilterSteps, SET_VALUE_BITS } from "./tables.js";
 
 /** The 1.6 constructs that the player code compiles. */
 export const PLAYER_FEATURES: readonly SidSource16Feature[] = ["set", "depthReg", "portamentoAdd", "slideAdd", "noteHold"];
@@ -246,7 +247,7 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
 
 /** Play-call cycles of one SET, measured on the bundled emulator (worst case per field, see the spec cost table). */
 /** The filter mask of a SET with SET_BIT.filter. */
-function filterMaskOf(bytes: readonly number[]): number {
+export function filterMaskOf(bytes: readonly number[]): number {
   const mask = bytes[1]!;
   return bytes[2 + (mask & SET_BIT.inst ? 1 : 0) + (mask & SET_BIT.adsr ? 2 : 0) + (mask & SET_BIT.ctrl ? 2 : 0) + (mask & SET_BIT.pw ? 2 : 0)]!;
 }
@@ -321,6 +322,8 @@ export interface PlayerFeatureUse {
   /** Union of the SET masks of all streams (0 without SET). */
   setMask: number;
   setFilterMask: number;
+  /** A SET writes a filter value while a filter table can hold a step that would write it again. */
+  holdSetValues: boolean;
   /** A SET changes the control register and an instrument has a wavetable, which rewrites it every call. */
   ctrlOverride: boolean;
 }
@@ -342,6 +345,7 @@ export function playerFeatureUse(instruments: Instrument[], streams: ReadonlyArr
     pitchAdd: instruments.some((inst) => inst.wavetable?.some((step) => step.add)),
     hold: instruments.some((inst) => inst.wavetable?.some((step) => step.note === "hold" || step.add)),
     setMask, setFilterMask,
+    holdSetValues: !!(setFilterMask & SET_VALUE_BITS) && holdsFilterSteps(instruments.map((inst) => inst.filtertable)),
     ctrlOverride: hasWavetable && !!(setMask & SET_BIT.ctrl),
   };
 }
@@ -636,7 +640,11 @@ function setCode(use: PlayerFeatureUse, has: { vibrato: boolean; fade: boolean }
   }
   if (use.setMask & SET_BIT.filter) {
     const f = use.setFilterMask;
-    code += "set_filter:\n  jsr fetch\n  sta set_mask\n" + (f & SET_FILTER_BIT.startIfIdle ? SET_FILTER_START : "") + "  lsr set_mask\n" + (f & SET_FILTER_BIT.cutoff ? SET_FILTER_CUTOFF : "") +
+    // A value that is set stays until the step of the table that runs ends (`holdSetFilterValues`).
+    const keep = !use.holdSetValues ? "" : "  lda set_mask\n  and #$37\n  beq set_fk_done\n" + (f & SET_FILTER_BIT.voice3Off
+      ? "  and #$20\n  beq set_fk_voice\n  lda #$80\nset_fk_voice:\n  ora #1\n  ora v_ftkeep,x\n" : "  lda #1\n") +
+      "  sta v_ftkeep,x\nset_fk_done:\n";
+    code += "set_filter:\n  jsr fetch\n  sta set_mask\n" + (f & SET_FILTER_BIT.startIfIdle ? SET_FILTER_START : "") + keep + "  lsr set_mask\n" + (f & SET_FILTER_BIT.cutoff ? SET_FILTER_CUTOFF : "") +
       "  lsr set_mask\n" + (f & SET_FILTER_BIT.resonance ? SET_FILTER_RESONANCE : "") +
       "  lsr set_mask\n" + (f & SET_FILTER_BIT.type ? SET_FILTER_TYPE : "") +
       "  lsr set_mask\n" + (f & SET_FILTER_BIT.filtertable ? SET_FILTER_TABLE : "") +
