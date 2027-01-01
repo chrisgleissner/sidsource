@@ -3,9 +3,10 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 
 import { EXIT_FAILED, EXIT_OK, UsageError, type CliIo } from "./cliCore.js";
-import { brief, emit, guard, last, readText, runAuthoring, writeOutput } from "./cliAuthoring.js";
+import { brief, emit, guard, last, readRaw, readText, runAuthoring, writeOutput } from "./cliAuthoring.js";
 import { mergeSidSource, type Conflict } from "./format/sidSourceFormat.js";
 import { confinedReadOptions } from "./sidSourceOps.js";
+import { chain, requireScoreFile } from "./interchange/lazyScore.js";
 
 export const MERGE_HELP = `sidsource merge: three-way merge of SIDSource scores
 
@@ -61,10 +62,12 @@ function conflictReport(conflicts: Conflict[]): string {
 }
 
 /** `sidsource merge`. `args` excludes the command name. */
-export function runMergeCli(args: string[], io: CliIo): number {
-  return runAuthoring("merge", MERGE_HELP, { value: ["-o", "--allow-dir"], bool: ["--force"] }, args, io, (p, { json }) => {
+export function runMergeCli(args: string[], io: CliIo): number | Promise<number> {
+  return runAuthoring("merge", MERGE_HELP, { value: ["-o", "--allow-dir"], bool: ["--force"] }, args, io, (p, { json }): number | Promise<number> => {
     if (p.positional.length !== 3) throw new UsageError("merge needs three score files: sidsource merge <base> <ours> <theirs>");
     const [base, ours, theirs] = p.positional as [string, string, string];
+    const refused = [base, ours, theirs].map((file) => requireScoreFile(readRaw(io, file).bytes, file, "merge", `make a score first: sidsource convert ${file} score.yaml`)).filter((r) => r !== undefined);
+    return chain(refused.length ? Promise.all(refused) : undefined, () => {
     const B = readText(io, base), O = readText(io, ours), T = readText(io, theirs);
     const output = last(p, "-o");
     const read = confinedReadOptions(io.cwd, p.values.get("--allow-dir") ?? [], O.path);
@@ -83,5 +86,6 @@ export function runMergeCli(args: string[], io: CliIo): number {
     const path = writeOutput(io, output, result.merged, { force: p.flags.has("--force"), inputs: [B.path, O.path, T.path] });
     emit(io, json, "merge", { base, ours, theirs, merged: true, conflicts: [], output: path, preserved: result.preserved ?? true, warnings }, `${path}: merged without conflicts`);
     return EXIT_OK;
+    });
   });
 }

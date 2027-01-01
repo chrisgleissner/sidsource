@@ -241,7 +241,7 @@ export function sidInfoCommand(io: CliIo, args: string[], commandName = "sid inf
   const bytes = readBounded(target, maxBytesOf(flags), file);
   let record: SidInfoRecord;
   try { record = describeFile(bytes, context, target, one(flags, "--hvsc-path")); } catch (error) {
-    if (error instanceof SidFileError) throw new SidSourceOperationError("input", `${file}: ${error.message}; is it a PSID or RSID file?`, { file, code: error.code });
+    if (error instanceof SidFileError) throw new SidSourceOperationError("input", `${file}: ${error.message}; is it a PSID or RSID file? "sidsource info" describes any other file`, { file, code: error.code });
     throw error;
   }
   emitResult(io, json, commandName, { file, ...record }, infoText(file, record, stilBlock(record.stil)));
@@ -358,7 +358,7 @@ export function sidEditCommand(io: CliIo, args: string[]): number {
   const bytes = readBounded(input, maxBytesOf(flags), file);
   let parsedSongs: number;
   try { parsedSongs = parseSidFile(bytes).songs; } catch (error) {
-    if (error instanceof SidFileError) throw new SidSourceOperationError("input", `${file}: ${error.message}; is it a PSID or RSID file?`, { file, code: error.code });
+    if (error instanceof SidFileError) throw new SidSourceOperationError("input", `${file}: ${error.message}; is it a PSID or RSID file? "sidsource info" describes any other file`, { file, code: error.code });
     throw error;
   }
   const fields = fieldsOf(flags, parsedSongs);
@@ -449,7 +449,7 @@ export function sidPlayerCommand(io: CliIo, args: string[]): number {
   const bytes = readBounded(target, maxBytesOf(flags), file);
   let matches: SidIdMatch[];
   try { matches = identify(bytes); } catch (error) {
-    if (error instanceof SidFileError) throw new SidSourceOperationError("input", `${file}: ${error.message}; is it a PSID or RSID file?`, { file, code: error.code });
+    if (error instanceof SidFileError) throw new SidSourceOperationError("input", `${file}: ${error.message}; is it a PSID or RSID file? "sidsource info" describes any other file`, { file, code: error.code });
     throw error;
   }
   const text = matches.length === 0 ? `${file}: no player identified (${db.players.length} players, ${db.signatures} signatures tried)`

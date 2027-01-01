@@ -4,6 +4,7 @@
 // `sidsource retarget`: the command line of the retargeting library.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chain, loadScore, noteImport } from "./interchange/scoreInput.js";
 import { resolve } from "node:path";
 import { EXIT_FAILED, EXIT_OK, SidSourceOperationError, UsageError, envelope, withFile, type CliIo } from "./cliCore.js";
 import { confinedReadOptions, isExampleName, readExampleScore } from "./sidSourceOps.js";
@@ -112,7 +113,7 @@ export function describeRetarget(report: RetargetReport): string {
 }
 
 /** Runs `sidsource retarget`. `args` excludes the command name. Usage errors throw; everything else returns an exit code. */
-export function runRetarget(io: CliIo, args: string[]): number {
+export function runRetarget(io: CliIo, args: string[]): number | Promise<number> {
   const options = parse(args);
   if (options.help) { io.out(RETARGET_HELP); return EXIT_OK; }
   if (!options.file) throw new UsageError("retarget needs exactly one score file");
@@ -120,17 +121,25 @@ export function runRetarget(io: CliIo, args: string[]): number {
     throw new UsageError("retarget needs at least one of --clock, --model, --sids, --budget-cycles or --budget-bytes");
   }
   if (options.allowChanges && options.budgetCycles === undefined && options.budgetBytes === undefined) throw new UsageError("--allow-changes applies to --budget-cycles and --budget-bytes");
-  let text: string;
-  if (isExampleName(options.file) && !existsSync(resolve(io.cwd, options.file))) text = readExampleScore(options.file);
-  else {
-    try { text = readFileSync(resolve(io.cwd, options.file), "utf8"); } catch (error) {
-      throw new SidSourceOperationError("input", `cannot read ${options.file}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`, { file: options.file });
-    }
+  const file = options.file;
+  if (isExampleName(file) && !existsSync(resolve(io.cwd, file))) return write(io, options, file, readExampleScore(file), false);
+  let bytes: Buffer;
+  try { bytes = readFileSync(resolve(io.cwd, file)); } catch (error) {
+    throw new SidSourceOperationError("input", `cannot read ${file}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`, { file });
   }
+  return chain(loadScore(bytes, file, { recording: '"sidsource reconstruct" recovers an approximate score from a SID file' }), ({ text, record }) => {
+    noteImport(io, record);
+    return write(io, options, file, text, record !== undefined);
+  });
+}
+
+function write(io: CliIo, options: Parsed, file: string, text: string, imported: boolean): number {
   const target = options.output !== undefined && options.output !== "-" ? resolve(io.cwd, options.output) : undefined;
   if (target && existsSync(target) && !options.force) throw new UsageError(`${options.output} exists; use --force to overwrite it`);
 
-  const result = withFile(options.file, () => retargetSidSource(text, {
+  if (imported && target === resolve(io.cwd, file)) throw new UsageError("the output file is the imported file; a score would replace it");
+
+  const result = withFile(file, () => retargetSidSource(text, {
     ...(options.clock ? { clock: options.clock as "pal" | "ntsc" } : {}), ...(options.model ? { model: options.model as "6581" | "8580" } : {}),
     ...(options.sids !== undefined ? { sids: options.sids } : {}), ...(options.budgetCycles !== undefined ? { budgetCycles: options.budgetCycles } : {}),
     ...(options.budgetBytes !== undefined ? { budgetBytes: options.budgetBytes } : {}), allowChanges: options.allowChanges,

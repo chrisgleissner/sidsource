@@ -28,3 +28,4 @@ export * from "./audio/sidSourceQuality.js";
 export * from "./sidSourceTools.js";
 export { classifyError, SidSourceOperationError, EXIT_CODES, type ErrorCategory, type ErrorReport } from "./cliCore.js";
 export { convert, detectFormat, listFormats, type ConvertOptions, type ConvertResult, type Detection, type FormatInfo, type Loss } from "./interchange/index.js";
+export { loadScore, type ImportRecord, type LoadedScore, type ScoreInputOptions } from "./interchange/scoreInput.js";

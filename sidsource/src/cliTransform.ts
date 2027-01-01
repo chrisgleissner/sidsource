@@ -4,8 +4,10 @@
 
 import { EXIT_OK, SidSourceOperationError, UsageError, type CliIo } from "./cliCore.js";
 import {
-  emit, last, parseInteger, parseNumber, readText, runAuthoring, splitList, writeOutput, type ParsedFlags,
+  emit, last, parseInteger, parseNumber, readScore, runAuthoring, sameFile, splitList, writeOutput, type ParsedFlags,
 } from "./cliAuthoring.js";
+import { chain } from "./interchange/lazyScore.js";
+import { resolve } from "node:path";
 import { confinedReadOptions } from "./sidSourceOps.js";
 import {
   SidSourceTransformError, humanise, quantise, restructure, scaleTempo, setTempo, substituteInstrument, transpose,
@@ -139,7 +141,7 @@ function hintFor(steps: readonly Step[], step: Step | undefined, error: SidSourc
 }
 
 /** `sidsource transform`. `args` excludes the command name. */
-export function runTransformCli(args: string[], io: CliIo): number {
+export function runTransformCli(args: string[], io: CliIo): number | Promise<number> {
   const value = ["-o", "--allow-dir", "--validate", "--transpose", "--voice", "--section", "--tempo", "--tempo-factor", "--swap-instrument", "--quantise", "--quantize", "--humanise", "--humanize", "--seed", "--order"];
   const alias = { "--quantize": "--quantise", "--humanize": "--humanise" };
   return runAuthoring("transform", TRANSFORM_HELP, { value, bool: ["--force"], alias }, args, io, (p, { json }) => {
@@ -155,7 +157,8 @@ export function runTransformCli(args: string[], io: CliIo): number {
     const levelText = last(p, "--validate") ?? "arrange";
     if (levelText !== "arrange" && levelText !== "compile" && levelText !== "parse") throw new UsageError(`--validate must be arrange, compile or parse, not "${levelText}"`);
     const level: TransformValidation = levelText;
-    const { text: input, path } = readText(io, file);
+    return chain(readScore(io, file, { recording: '"sidsource reconstruct" recovers an approximate score from a SID file' }), ({ text: input, path, record }) => {
+    if (record && output !== undefined && output !== "-" && sameFile(resolve(io.cwd, output), path)) throw new UsageError("the output file is the imported file; a score would replace it");
     const read = confinedReadOptions(io.cwd, p.values.get("--allow-dir") ?? [], path);
 
     let text = input;
@@ -191,5 +194,6 @@ export function runTransformCli(args: string[], io: CliIo): number {
       io.err(`${textOut}\n`);
     } else emit(io, json, "transform", result, `${outPath}: ${textOut}`);
     return EXIT_OK;
+    });
   });
 }

@@ -4,6 +4,7 @@
 
 import { plainMessage, fileMessage } from "./cliAuthoring.js";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chain, loadScore, noteImport } from "./interchange/scoreInput.js";
 import { basename, dirname, extname, resolve } from "node:path";
 import YAML from "yaml";
 import { EXIT_OK, SidSourceOperationError, UsageError, classifyError, envelope, EXIT_CODES, type CliIo } from "./cliCore.js";
@@ -57,7 +58,7 @@ function int(flag: string, text: string, min: number): number {
 }
 
 /** `sidsource complete`. Everything after the command name is in `args`. */
-export function runCompleteCli(args: string[], io: CliIo): number {
+export function runCompleteCli(args: string[], io: CliIo): number | Promise<number> {
   const json = args.includes("--json");
   try {
     const values: Record<string, string> = {};
@@ -101,10 +102,13 @@ export function runCompleteCli(args: string[], io: CliIo): number {
     }
     const file = positional[0]!;
     const path = resolve(io.cwd, file);
-    let text: string;
-    try { text = readFileSync(path, "utf8"); } catch (error) {
+    let bytes: Buffer;
+    try { bytes = readFileSync(path); } catch (error) {
       throw new SidSourceOperationError("input", `cannot read ${file}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`, { file });
     }
+    const loaded = loadScore(bytes, file, { recording: '"sidsource reconstruct" recovers an approximate score from a SID file' });
+    const run = chain(loaded, ({ text, record }): number => {
+    noteImport(io, record);
     let result;
     try { result = completeScore(text, op as CompleteOp, options); } catch (error) {
       const report = classifyError(error);
@@ -133,7 +137,13 @@ export function runCompleteCli(args: string[], io: CliIo): number {
     const message = json ? `${JSON.stringify(envelope("complete", true, { result: summary }), null, 2)}\n` : `${line}\n`;
     if (toStdout) io.err(message); else io.out(message);
     return EXIT_OK;
+    });
+    return run instanceof Promise ? run.catch(failed) : run;
   } catch (error) {
+    return failed(error);
+  }
+
+  function failed(error: unknown): number {
     const report = classifyError(error);
     if (json) io.out(`${JSON.stringify(envelope("complete", false, { error: report }), null, 2)}\n`);
     else if (report.category === "usage") io.err(`sidsource: ${report.message}\nRun "sidsource complete --help" for usage.\n`);

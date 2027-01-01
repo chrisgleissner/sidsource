@@ -65,6 +65,8 @@ export interface LoadedSampler {
 }
 
 export interface LoadOptions {
+  /** The score text to compile in place of the file's content, when the file was imported (interchange/scoreInput.ts). */
+  text?: string;
   cwd: string;
   allowDirs?: readonly string[];
   maxBytes?: number;
@@ -92,11 +94,11 @@ const isPsid = (bytes: Uint8Array) => bytes.length >= 4 && ["PSID", "RSID"].incl
 export function loadTune(file: string, options: LoadOptions): LoadedTune {
   const bytes = readInput(file, options);
   const extension = extname(file).toLowerCase();
-  if (extension === ".sid" || extension === ".psid" || isPsid(bytes)) {
+  if (options.text === undefined && (extension === ".sid" || extension === ".psid" || isPsid(bytes))) {
     parseSidFile(bytes);
     return { source: file, kind: "sid", bytes, md5: md5ForSonglengths(bytes) };
   }
-  const doc = parseSidSource(Buffer.from(bytes).toString("utf8"), confinedReadOptions(options.cwd, options.allowDirs));
+  const doc = parseSidSource(options.text ?? Buffer.from(bytes).toString("utf8"), confinedReadOptions(options.cwd, options.allowDirs));
   const compiled = compileSidSourceBytes(doc, { format: "sid", ...(doc.sampler ? { sampler: "off" as const } : {}) });
   const sid = new Uint8Array(compiled.bytes);
   const tune: LoadedTune = { source: file, kind: "score", bytes: sid, md5: md5ForSonglengths(sid), durationSeconds: compiled.summary.durationSeconds, compiled: compiled.summary };
