@@ -28,13 +28,6 @@ export interface GoatTrackerImportOptions {
   speed?: number;
   /** The hard-restart ADSR the song is played with (GoatTracker `-A`), as `$ADSR`. Default 0x0F00. */
   hardRestartAdsr?: number;
-  /**
-   * The song is played by a player packed with GoatTracker `-O1`: pulse tables do not run on the call of a row that reads
-   * the next one. Modulation steps are spread over the longer time. A song file does not store it.
-   */
-  pulseOptimization?: boolean;
-  /** `-R1`: slides, vibrato and portamento do not run on the first call of a row. */
-  realtimeOptimization?: boolean;
   /** Read instruments that look like the exported library drums as drum hits (default true). */
   drumHits?: boolean;
   /**
@@ -377,7 +370,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
       if (!variant) {
         const built = buildRows({ song, pattern, length: unit.length, trans: bake ? unit.trans : 0, bake, maxMidi, state, fps, speed, noteVibrato, setAdsr, names: instrumentNames,
           tempoOf: (k) => (k > 0 && regimes[unit.start + k] !== regimes[unit.start + k - 1] ? tempoAt(unit.start + k) : undefined),
-          ticksOf: (k) => rowTicks[unit.start + k]!, ...(options.realtimeOptimization ? { realtimeOptimization: true } : {}) });
+          ticksOf: (k) => rowTicks[unit.start + k]! });
         const n = (variantCount.get(`${unit.number}:${unit.offset}`) ?? 0) + 1;
         variantCount.set(`${unit.number}:${unit.offset}`, n);
         const name = `p${unit.number.toString(16).padStart(2, "0")}${unit.offset ? `_b${unit.offset / barRows}` : ""}${n > 1 ? `_${n}` : ""}`;
@@ -450,7 +443,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const defs: Record<string, Record<string, unknown>> = {};
   const instReports: GoatTrackerImportReport["instruments"] = [];
   for (const [number, uses] of [...usedInstr].sort((a, b) => a[0] - b[0])) {
-    const converted = convertInstrument(song, number, { fps, speed, hrAdsr, ...(options.pulseOptimization && initialTicks > 1 ? { pulseTicks: initialTicks } : {}) }, pitchRange.get(number)!, maxMidi);
+    const converted = convertInstrument(song, number, { fps, speed, hrAdsr }, pitchRange.get(number)!, maxMidi);
     const name = instrumentNames.get(number)!;
     defs[name] = converted.def;
     instReports.push({ number, name: song.instruments[number]!.name, sidsource: name, notes: uses, approximations: converted.notes });
@@ -616,7 +609,6 @@ interface BuildContext {
   /** The tempo that starts at row k when it differs from the row before. */
   tempoOf(k: number): TrackerTempo | undefined;
   ticksOf(k: number): number;
-  realtimeOptimization?: boolean;
 }
 
 /**
@@ -677,8 +669,7 @@ function buildRows(ctx: BuildContext): Omit<Variant, "name" | "baked"> {
       // A glide of at least two calls is a legato note with a portamento. An instant change (speed 0 or a short glide)
       // stays a new note: the compiled legato note and the GoatTracker tone portamento differ on the first frames.
       const portaSpeed = cmd === GT.CMD_TONEPORTA ? tableSpeed(song, data, st.lastPitch) : 0;
-      const stretch = ctx.realtimeOptimization && ctx.ticksOf(k) > 1 ? ctx.ticksOf(k) / (ctx.ticksOf(k) - 1) : 1;
-      const glideCalls = portaSpeed > 0 && st.lastPitch !== undefined ? clampTo(Math.ceil((Math.abs(pitchFreq(pitch) - pitchFreq(st.lastPitch)) / portaSpeed) * stretch), 1, 255 * ctx.speed) : 0;
+      const glideCalls = portaSpeed > 0 && st.lastPitch !== undefined ? clampTo(Math.ceil(Math.abs(pitchFreq(pitch) - pitchFreq(st.lastPitch)) / portaSpeed), 1, 255 * ctx.speed) : 0;
       const glide = cmd === GT.CMD_TONEPORTA && st.sounding && glideCalls >= 2 && !hasPitchSteps(song, st.inst);
       if (cmd === GT.CMD_TONEPORTA && !glide) retriggered++;
       Object.assign(row, { kind: "note", pitch, level: 15, inst: instrumentName(song, st.inst, ctx.names) });
@@ -700,7 +691,7 @@ function buildRows(ctx: BuildContext): Omit<Variant, "name" | "baked"> {
         // The bend has to end inside the note, which loses its last calls to the hard restart before the next note.
         let held = ctx.ticksOf(k);
         for (let j = k + 1; j < ctx.length && (noteOf(pattern, j) === GT.REST || noteOf(pattern, j) === GT.KEYON); j++) held += ctx.ticksOf(j);
-        const calls = Math.max(1, Math.min(ctx.ticksOf(k) - (ctx.realtimeOptimization && ctx.ticksOf(k) > 1 ? 1 : 0), held - 3));
+        const calls = Math.max(1, Math.min(ctx.ticksOf(k), held - 3));
         const target = pitchFreq(pitch) + per * calls;
         if (per !== 0 && target > 0 && hasPitchSteps(song, st.inst)) {
           ev("loss:The portamento commands (1xx, 2xx, {n} uses) on a note of an instrument whose wavetable changes the pitch are not imported; SIDSource does not combine a bend with wavetable pitch steps.");
@@ -727,9 +718,7 @@ function buildRows(ctx: BuildContext): Omit<Variant, "name" | "baked"> {
       if (own) Object.assign(change, own);
       if (slides) {
         const per = tableSpeed(song, data, st.lastPitch) * (cmd === GT.CMD_PORTAUP ? 1 : -1);
-        // -R1: the slide does not run on the first call of a row.
-        const share = ctx.realtimeOptimization && ctx.ticksOf(k) > 1 ? (ctx.ticksOf(k) - 1) / ctx.ticksOf(k) : 1;
-        change.slide = per === 0 ? false : { kind: "register", add: Math.round(per * share) || per, wrap: false };
+        change.slide = per === 0 ? false : { kind: "register", add: per, wrap: false };
       } else if (st.slide) change.slide = false;
       if (cmd === GT.CMD_VIBRATO && ctx.noteVibrato) {
         const v = speedTableVibrato(song, data, ctx.fps);
@@ -799,7 +788,7 @@ function semitonesPerRegister(): number {
   return 261.6256 * (2 ** (1 / 12) - 1) * 16777216 / 985248;
 }
 
-function convertInstrument(song: GtSong, number: number, player: { fps: number; speed: number; hrAdsr: number; pulseTicks?: number }, range: { low: number; high: number }, maxMidi: number): { def: Record<string, unknown>; notes: string[] } {
+function convertInstrument(song: GtSong, number: number, player: { fps: number; speed: number; hrAdsr: number }, range: { low: number; high: number }, maxMidi: number): { def: Record<string, unknown>; notes: string[] } {
   const { fps, speed, hrAdsr } = player;
   const inst: GtInstrument = song.instruments[number]!;
   const notes: string[] = [];
@@ -906,16 +895,6 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
         steps.push({ set: Math.max(1, Math.min(4094, value)) });
         calls.push(1);
       } else if (pl[k]! > 0) { steps.push({ add: signed8(pr[k]!) }); calls.push(pl[k]!); }
-    }
-    if (player.pulseTicks) {
-      // The player skips one call of each row, so a step takes longer; the change per step stays the same.
-      const share = (player.pulseTicks - 1) / player.pulseTicks;
-      steps.forEach((step, i) => {
-        if (typeof step.add !== "number") return;
-        const add = step.add, slower = add === 0 ? 0 : Math.round(add * share) || add;
-        calls[i] = Math.max(1, Math.round(add === 0 ? calls[i]! / share : (calls[i]! * add) / slower));
-        step.add = slower;
-      });
     }
     steps.forEach((step, i) => Object.assign(step, dur(step, lastHolds(steps, i, seg.hasJump && pr[seg.end]) ? speed : calls[i]!)));
     if (steps.length) {

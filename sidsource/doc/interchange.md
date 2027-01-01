@@ -257,7 +257,7 @@ How it works:
 
 5. Channel variables and operands that the player stores into itself can hold values left by an earlier run. When one differs from the player's source, the file and a copy with the source values are played for 1000 calls of each song. When they write different SID values, the report has an `approx` loss `unpack.leftovers` that names the register.
 
-The importer also translates the defaults `-O1` and `-R1`, which leave out the pulse table on one call of each row and slides, vibrato and portamento on the first: pulse sweeps and slides are slowed to match. A `.sng` file imported by itself is read as before. The effect of this translation on the sound match has not been measured.
+The player options `-O` and `-R` are read from the file and reported. With the defaults `-O1` and `-R1` the GoatTracker player leaves out the pulse table on one call of each row, and slides, vibrato and portamento on the first. A score does not have these rests, and the report has an `approx` loss `unpack.player-optimization` that names them.
 
 What a song file does not hold:
 

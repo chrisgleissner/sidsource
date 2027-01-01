@@ -175,7 +175,7 @@ test("the start song of the header is the song of a score", async () => {
 });
 
 // timing.sid and timing-o0r0.sid pack one song with a portamento and a pulse sweep, the second with -O0 -R0.
-test("the packer options -O and -R are reported and change how the song is translated", async () => {
+test("the packer options -O and -R are reported, and the rests that a score does not have", async () => {
   const packed = decodePacked(fixture("timing.sid"), "sid").song, every = decodePacked(fixture("timing-o0r0.sid"), "sid").song;
   assert.deepEqual([packed.settings.pulseOptimization, packed.settings.realtimeOptimization], [true, true]);
   assert.deepEqual([every.settings.pulseOptimization, every.settings.realtimeOptimization], [false, false]);
@@ -184,14 +184,15 @@ test("the packer options -O and -R are reported and change how the song is trans
   const loss = sng.result.losses.find((l) => l.code === "unpack.player-optimization");
   assert.equal(loss?.severity, "approx", sng.codes.join());
   assert.match(loss.message, /-O0 -R0/);
-  // The same song data: only the player differs, and with it the score.
+  // The same song data gives the same score; the report names the rests that the score does not have.
   assert.deepEqual(Buffer.from(packed.bytes), Buffer.from(every.bytes));
-  const skipping = parse((await converted(fixture("timing.sid"), "tune.yaml")).text);
-  const running = parse((await converted(fixture("timing-o0r0.sid"), "tune.yaml")).text);
-  assert.notDeepEqual(skipping.instruments.i01.pulsetable, running.instruments.i01.pulsetable);
-  // The portamento of 256 units a call runs on five of the six calls of a row with -R1.
-  const slide = (score) => Number(JSON.stringify(score.voices).match(/"slide":\{"add":(-?\d+)/)[1]);
-  assert.deepEqual([slide(skipping), slide(running)], [213, 256]);
+  const resting = await converted(fixture("timing.sid"), "tune.yaml"), running = await converted(fixture("timing-o0r0.sid"), "tune.yaml");
+  assert.deepEqual(parse(resting.text).instruments, parse(running.text).instruments);
+  assert.deepEqual(parse(resting.text).voices, parse(running.text).voices);
+  const rests = (score) => score.result.losses.find((l) => l.code === "unpack.player-optimization");
+  assert.equal(rests(resting)?.severity, "approx");
+  assert.match(rests(resting).message, /pulse sweeps \(-O1\), slides and vibrato \(-R1\)/);
+  assert.equal(rests(running), undefined);
 });
 
 test("decoding a crafted file stops at its limit of emulated cycles", { timeout: 120_000 }, () => {
