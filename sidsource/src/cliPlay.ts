@@ -216,7 +216,6 @@ export function runPlayCli(args: string[], io: CliIo): Promise<number> {
     const seconds = p.values.has("--seconds") ? parseNumber("--seconds", last(p, "--seconds")!) : undefined;
     if (seconds !== undefined && seconds <= 0) throw new UsageError("--seconds needs a number above 0");
     if (p.flags.has("--detach") && seconds !== undefined) throw new UsageError("--detach leaves the machine playing; --seconds does not apply");
-    const target = openPlayTarget(options.target(), io.cwd);
     const bytes = readInput(file, { cwd: io.cwd });
     const stop = stopSignal(io);
     try {
@@ -227,6 +226,8 @@ export function runPlayCli(args: string[], io: CliIo): Promise<number> {
       });
       // The note about the import is one of the notes of the tune, printed below.
       if (source.kind === "score" && source.imported) io.imports?.push(source.imported);
+      // After the file is read, so that a wrong file is named also without an audio program; before the score is compiled.
+      const target = openPlayTarget(options.target(), io.cwd);
       const tune = buildPlayTune(source, { ...options.tune, loop: p.flags.has("--loop"), file });
       for (const note of tune.notes) io.err(`note: ${note}\n`);
       if (stop.signal.aborted) return EXIT_OK;
@@ -316,8 +317,8 @@ export function runWatchCli(args: string[], io: CliIo): Promise<number> {
     const noPlay = p.flags.has("--no-play");
     const debounceMs = p.values.has("--debounce") ? parseInteger("--debounce", last(p, "--debounce")!, 0, 60_000) : undefined;
     let player: PlayTargetHandle | undefined;
-    if (!noPlay) player = openPlayTarget(options.target(), io.cwd);
     const format = await watchedFormat(io, "watch", file, options.tune.song);
+    if (!noPlay) player = openPlayTarget(options.target(), io.cwd);
     const stop = stopSignal(io);
     try {
       if (!p.json) io.err(`watching ${file}${noPlay ? " (checking only)" : ""}; Ctrl-C stops\n`);

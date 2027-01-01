@@ -149,6 +149,27 @@ test("files that cannot be read and unreadable bytes end with the input code and
   });
 });
 
+test("play and watch name a wrong file also on a machine without an audio program", async () => {
+  await within_box(async (box) => {
+    box.write("sound.wav", Buffer.from("RIFF\x24\0\0\0WAVEfmt \x10\0\0\0", "latin1"));
+    box.write("tune.sid", await psid());
+    const { PATH, SIDSOURCE_PLAYER, SIDWAVE_PLAYER } = process.env;
+    try {
+      process.env.PATH = "";
+      delete process.env.SIDSOURCE_PLAYER;
+      delete process.env.SIDWAVE_PLAYER;
+      for (const [args, names] of [[["play", "sound.wav"], /cannot (be )?read/], [["watch", "sound.wav"], /cannot (be )?read/], [["watch", "tune.sid"], /sidsource play/]]) {
+        const result = await run(box, ...args);
+        assert.equal(result.code, EXIT_INPUT, `${args.join(" ")}: ${result.code} ${result.err}`);
+        assert.match(result.err, names, args.join(" "));
+      }
+      assert.match((await run(box, "play", "tune.sid")).err, /no audio program found/);
+    } finally {
+      for (const [name, value] of Object.entries({ PATH, SIDSOURCE_PLAYER, SIDWAVE_PLAYER })) if (value !== undefined) process.env[name] = value;
+    }
+  });
+});
+
 test("a command that rewrites or packs a score file leaves a tracker file alone", async () => {
   await within_box(async (box) => {
     const song = Buffer.from(gts());

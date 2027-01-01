@@ -69,6 +69,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - MIDI, MusicXML, event list and BASIC conversions report the subtunes they drop.
 - Exports report what they leave out of a score with a specific code and count, and no longer report losses for features that the score does not use.
 - A song end, a loop point, levels, accents and chip volume changes that a target does not store are now `lost` instead of `approx`, so `convert --strict` refuses such a conversion.
+- `play` and `watch` name a file that they cannot use before they look for an audio program.
 
 ## 0.18.1 - 2026-12-29
 
