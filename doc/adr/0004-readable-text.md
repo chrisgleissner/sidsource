@@ -22,9 +22,9 @@ Most C64 songs are shorter than 5 minutes. Hardly any is shorter than 10 seconds
   | less than 10 seconds | sound effects, jingles | 1,000 lines |
   | less than 5 minutes | most songs | 10,000 lines |
 
-- **The limits are not a target or a permission.** They mark the point from which no explanation is accepted. Most songs need far fewer lines. About 2,000 lines for a short song are already a sign that the format is used for something it was not made for. Such a text is a defect as well, unless the song really has that much different material.
+- **The limits are not a target or a permission.** They mark the point from which no explanation is accepted. Most songs need far fewer lines. About 2,000 lines for a short song are already a sign that the format is used for something it was not made for. It counts as a defect, even when the sound is right and the text is below the limits above.
 - For a song of 5 minutes or more, a text above 10,000 lines is a defect unless it is shown that the song has that much different material. Its length alone is no reason.
-- The playing time is that of one pass through the song, up to the point where it ends or repeats. Repeats and a longer recording do not raise the limit.
+- The playing time is that of one pass through the song, up to the point where it ends or repeats. Playing the song again or recording it for longer does not raise the limit.
 - All lines that belong to the song count, in the layout that SIDSource writes, also those in other files. A text is not split, joined into long lines or stripped of its layout to get below a limit.
 - Repeated material appears once. A slide, a vibrato, a loop or a table is written as such and not as a list of values for every call.
 - Long lines do not make a text shorter.
@@ -42,7 +42,7 @@ The number of lines, the number of characters, the longest line and the playing 
 
 For each text, ask in this order:
 
-1. Is it above the limit for its playing time? Then it is a defect. Find the musical structure; do not change the limit, the count or the layout.
+1. Is it above the limit for its playing time? Then it is a defect. For a song of 5 minutes or more, it is a defect above 10,000 lines unless it is shown that the song has that much different material. Find the musical structure; do not change the limit, the count or the layout.
 2. Is it below the limit, but long for what one hears? Then look for repeated or written-out material. If there is any, it is a defect.
 3. Can a person find a note, an instrument and the order of the parts, and change them? If not, it is a defect at any length.
 
