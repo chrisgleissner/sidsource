@@ -27,7 +27,7 @@ Known limits:
 - `sidsource diff` compares two GoatTracker, SID-Wizard, CheeseCutter or SID Factory II files in musical terms, with file size, peak player cycles when the native player is available, `--audible` for the time ranges that play differently, and the same git diff driver. See `doc/tracker-diff-and-check.md`.
 - `sidsource check` reports size, load range, zero page, cycles, play rate and SID addresses of a score or tracker file; `--max-bytes` and `--max-cycles` fail with exit code 5, or 6 when the value cannot be determined.
 - Native verification of Furnace modules uses `FURNACE_REGDUMP`, built with `scripts/furnace-regdump`. It compares the SID writes of a limited time. Audio verification is not available for Furnace.
-- `convert --verify-native`, `--require`, `--lossless` and `--explain`: the source and the output are run in the players of their own editors (GoatTracker, GTUltra, SID-Wizard, CheeseCutter, SID Factory II) and compared by the rules of `doc/conversion-guarantees.md`. With `--require` or `--lossless` nothing is written unless every required check passes. `--report` then writes the report `sidsource.verification/1`. New exit code 6: a required check is inconclusive.
+- `convert --verify-native` runs the source and the output in the players of their own editors and compares them by the rules in `doc/conversion-guarantees.md`. With `--require` or `--lossless`, the converted file and a requested score are written only when the required checks pass. `--report` writes a `sidsource.verification/1` report also when a required check fails or is inconclusive. Exit code 6 means that a required check was inconclusive. `--explain` prints how the features of the source are classified for the target.
 
 ### Changed
 
