@@ -3072,6 +3072,23 @@ const ORDER = { gate: 0, filterReset: 1, inst: 2, note: 3, set: 3.5, sustain: 4,
 /** Time in which the counter of the envelope surely comes round once: 32768 cycles. */
 const RELEASE_SETTLE_SECONDS = 0.034;
 
+/**
+ * How far a free slide has moved the voice when `note` ends: `fso` register units at its start, plus the calls of the note.
+ * As the player counts them: a wrapping slide goes round, any other stops growing once the pitch is past the register.
+ */
+function slideOn(fso: number, note: ArrangedNote, until: number, pitch: number, instruments: Instrument[]): { fso: number; wrap: boolean } {
+  const changes = (note.sets ?? []).filter((set) => set.inst !== undefined);
+  let from = note.start, inst = instruments[note.inst]!;
+  for (let i = 0; i <= changes.length; i += 1) {
+    const to = Math.min(changes[i]?.frame ?? until, until), add = inst.slideAdd ?? 0, calls = Math.max(0, to - from);
+    if (add && inst.slideWrap) fso = (((fso + add * calls) % 65536) + 65536) % 65536;
+    else if (add) fso += add * Math.min(calls, Math.max(0, Math.floor((add > 0 ? 65535 - pitch - fso : pitch + fso) / Math.abs(add)) + 1));
+    from = to;
+    if (changes[i]) inst = instruments[changes[i]!.inst!]!;
+  }
+  return { fso, wrap: !!inst.slideWrap };
+}
+
 /** Calls from the start of a note to the first step of its wavetable that switches the gate off. */
 function gateStep({ wavetable }: Instrument): number | undefined {
   const step = wavetable?.findIndex(({ gate }) => gate === false) ?? -1;
@@ -3083,6 +3100,8 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
   const wrap = (f: number) => (f >= total && gateFrame === undefined ? f - total + (loopFrame ?? 0) : f);
   // Whether a free slide moves this voice anywhere. The offset is the voice's own.
   const slides = notes.some((note) => noteInstruments(note).some((inst) => !!instruments[inst]!.slideAdd));
+  // The distance of that slide at the start of the note, for each clock. A new note ends it.
+  const slid = { PAL: { fso: 0, wrap: false }, NTSC: { fso: 0, wrap: false } };
   let currentInst = -1;
   // With records (1.8) the player numbers its instruments only once no step changes them any more, so a command that
   // names one keeps the arranged instrument in `select`, and numberInstruments writes its bytes.
@@ -3146,8 +3165,12 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const origin = n.glideFrom ?? previous?.midi;
     const originCents = cents + (n.glideFrom === undefined ? previous?.cents ?? 0 : n.glideFromCents ?? 0) + (classes?.[(origin ?? 0) % 12] ?? 0);
     const noteCents = cents + (n.cents ?? 0) + (classes?.[n.midi % 12] ?? 0);
+    if (bytes[0] !== OP.LEGATO) slid.PAL = slid.NTSC = { fso: 0, wrap: false };
+    // `slide_from` and `bend` name the pitch that they start at. Behind a free slide the player drops the distance there
+    // (bit 2 of the direction); a `portamento` starts where the voice sounds.
+    const named = slides && bytes[0] === OP.LEGATO && n.glideFrom !== undefined ? 4 : 0;
     if (n.portamento && origin !== undefined) {
-      bytes.push(OP.PORTAMENTO, n.portamento, Number(origin + originCents / 100 > n.midi + noteCents / 100));
+      bytes.push(OP.PORTAMENTO, n.portamento, Number(origin + originCents / 100 > n.midi + noteCents / 100) | named);
       for (const system of ["PAL", "NTSC"] as const) {
         const magnitude = Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system));
         const step = Math.floor((magnitude * 256) / n.portamento);
@@ -3156,17 +3179,33 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     } else if (n.portamentoAdd && origin !== undefined) {
       // `portamento: { add }`: the PORTAMENTO command with a step of exactly `add` units per call. The
       // offset clamps at zero, so the glide ends exactly on the note; the count covers the longer of the two clocks.
-      const magnitudes = (["PAL", "NTSC"] as const).map((system) => Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system)));
+      const systems = ["PAL", "NTSC"] as const;
+      const pitches = systems.map((system) => [hzToSidFrequency(midiToHz(origin + originCents / 100), system), hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system)] as const);
+      const magnitudes = pitches.map(([from, to]) => Math.abs(from - to));
       const calls = Math.max(...magnitudes.map((magnitude) => Math.ceil(magnitude / n.portamentoAdd!)));
-      if (calls > 255) throw new SidSourceValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${calls} calls to reach the note; the player counts at most 255`);
+      // Behind a free slide the glide starts where the voice sounds, which can be further from the note.
+      const needed = named ? calls : Math.max(calls, ...systems.map((system, k) => {
+        const [from, to] = pitches[k]!, { fso, wrap } = slid[system];
+        const heard = wrap ? (((from + fso) % 65536) + 65536) % 65536 : Math.min(65535, Math.max(0, from + fso));
+        return Math.ceil(Math.abs(heard - to) / n.portamentoAdd!);
+      }));
+      if (needed > 255) throw new SidSourceValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${needed} calls to reach the note; the player counts at most 255`);
       const step = n.portamentoAdd * 256;
-      // Behind a free slide the player works out the count of a legato glide; bit 1 of the direction keeps the step.
+      // Behind a free slide the player goes on until the note is reached; bit 1 of the direction says so.
       const rate = bytes[0] === OP.LEGATO && slides ? 2 : 0;
-      bytes.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100) | rate);
+      bytes.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100) | rate | named);
       for (const magnitude of magnitudes) bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
     }
     events.push({ frame: n.start, order: ORDER.note, bytes, ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}),
       ...(slides && bytes[0] === OP.LEGATO && bytes.length > 2 ? { foldsSlide: true } : {}) });
+    if (slides) {
+      const until = nextNote?.start ?? total;
+      for (const system of ["PAL", "NTSC"] as const) {
+        // A glide ends the distance it starts from.
+        const fso = bytes.length > 2 && bytes[0] === OP.LEGATO ? 0 : slid[system].fso;
+        slid[system] = slideOn(fso, n, until, hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system), instruments);
+      }
+    }
     for (const set of n.sets ?? []) {
       if (set.envelope && set.frame >= gateOff) {
         throw new SidSourceValidationError(set.path!, `set.adsr and set.gate need a sounding call: the entry starts on call ${set.frame}, where the note's ${gateOff < hr ? "gate-off" : "hard restart"} (call ${gateOff}) has begun; lengthen the entry or the note`);
@@ -7188,6 +7227,8 @@ const PORT_FOLD_CYCLES = 1_500;
 // glide, which therefore starts where the voice sounds, and the slide's offset is cleared.
 const PORT_FOLD_CODE = String.raw`
 port_fold:
+  lda #0
+  sta v_fslong,x
   lda v_sdir,x
   sta pf_flags
   and #1
@@ -7198,6 +7239,16 @@ port_fold:
   bne pf_on
   rts
 pf_on:
+  lda pf_flags
+  and #4
+  beq pf_heard
+  ; slide_from and bend start at the pitch they name: only the slide's distance goes
+  lda #0
+  sta v_fso0,x
+  sta v_fso1,x
+  sta v_fso2,x
+  rts
+pf_heard:
   ldy v_note,x
   lda v_sdir,x
   beq pf_below
@@ -7270,9 +7321,13 @@ pf_clear:
   lda pf_flags
   and #2
   beq pf_step
-  ; fixed step: it stops on the note, so the longest count does
-  lda #$FF
-  sta v_scnt,x
+  ; fixed step: va_slide counts on until the note is reached
+  lda #1
+  sta v_fslong,x
+  lda v_scnt,x
+  bne pf_rate_done
+  inc v_scnt,x
+pf_rate_done:
   rts
 pf_step:
   ; step = offset * 256 / count

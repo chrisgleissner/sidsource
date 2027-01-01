@@ -2,7 +2,8 @@
 // case for every voice field of the language; a new field fails the first test until it has its case here.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SIDSOURCE_KEYS } from "../../src/sidsource.ts";
+import { parseSidSource, SIDSOURCE_KEYS } from "../../src/sidsource.ts";
+import { compileSidSourceBytes } from "../../src/sidSourceOps.ts";
 import { play } from "./kit.mjs";
 
 const text = (form, version, voice, head = "") => `sidsource: "${version}"
@@ -43,14 +44,18 @@ const SOUNDING = {
   swing: { set: { swing: 0.75 }, since: "1.8" },
   feel: { set: { feel: [0, 3] }, since: "1.8" },
 };
-/** Fields that a score with `tracks` refuses: they copy a voice in song time, or make it a sample voice. */
+/** Fields that a score with `tracks` refuses: they copy a voice in song time. */
 const REFUSED = {
   echo: { echo: { voice: 2, delay: 4 } }, unison: { unison: { voice: 2 } }, follow: { follow: { voice: 2 } }, center: { center: true },
-  digi: { digi: true }, sampler: { sampler: 0 },
+};
+/** Fields that make a voice a sample voice: what the score needs for them, and the voice. */
+const SAMPLE_VOICES = {
+  digi: { head: 'samples: { rate: 4000, defs: { kick: { hex: "fe18" } } }\nsids: [{ id: a, address: $D400 }]', voice: "{ id: d1, digi: a" },
+  sampler: { head: "sampler: { defs: { kick: { kit: kick, rate: 16000 } } }", voice: "{ id: u1, sampler: 0" },
 };
 
 test("every voice field has a case", () => {
-  assert.deepEqual([...Object.keys(SOUNDING), ...Object.keys(REFUSED)].sort(), [...SIDSOURCE_KEYS.voice].sort());
+  assert.deepEqual([...Object.keys(SOUNDING), ...Object.keys(REFUSED), ...Object.keys(SAMPLE_VOICES)].sort(), [...SIDSOURCE_KEYS.voice].sort());
 });
 
 for (const version of ["1.7", "1.8"]) for (const [field, { base = plain, set, head, sids = 1, silent, since }] of Object.entries(SOUNDING)) {
@@ -66,5 +71,24 @@ for (const version of ["1.7", "1.8"]) for (const [field, { base = plain, set, he
 for (const [field, set] of Object.entries(REFUSED)) {
   test(`voice ${field} is refused with tracks and not dropped`, () => {
     assert.throws(() => play(text("tracks", "1.8", { ...plain, ...set }), 1));
+  });
+}
+
+for (const [field, { head, voice }] of Object.entries(SAMPLE_VOICES)) {
+  test(`voice ${field} plays with a timeline and is refused because of tracks`, () => {
+    const id = /id: (\w+)/.exec(voice)[1];
+    const score = (form) => `sidsource: "1.8"
+title: A sample voice
+tempo: 120
+${head}
+instruments:
+  a: { waveform: saw }
+voices:
+  - { id: 1, instrument: a, patterns: { p: { length: 0.25, groove: "C4 E4" } } }
+  - ${voice}, patterns: { q: { length: 0.5, drums: { kit: { k: "sample:kick" }, steps: "k." } } } }
+${form === "tracks" ? `tracks: { v1: { play: p }, ${id}: { play: q } }` : `timeline: [{ bars: 1, layers: { v1: p, ${id}: q } }]`}
+`;
+    assert.ok(compileSidSourceBytes(parseSidSource(score("timeline")), { format: "prg" }).bytes.length > 0);
+    assert.throws(() => compileSidSourceBytes(parseSidSource(score("tracks")), { format: "prg" }), /not available with tracks/);
   });
 }
