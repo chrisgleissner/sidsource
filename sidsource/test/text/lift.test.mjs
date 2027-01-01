@@ -448,6 +448,13 @@ describe("lift: movement of the pitch", () => {
     const moves = song.column("freq", 148, 178).map((f, n, all) => f - all[n - 1]).slice(1);
     assert.equal(moves.every((m) => Math.abs(m) === 64), true, moves.join(" "));
   });
+  it("keeps the rests of two alternating row lengths when the last row of the note has another", () => {
+    // Rows of 5 and 7 calls, and a last one of 30: they begin in the calls 5, 12, 17, 24 and so on.
+    const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 }, length = (cycle) => ({ kind: "tempo", scope: "all", cycle });
+    const rows = [on(48, 1, length([5, 7])), ...Array.from({ length: 14 }, () => held()), held(length([30])), on(48, 1)];
+    const freq = played({ rows: [rows], instruments: [instrument(1, { vibrato: { shape, delay: 0 } })] }, GOATTRACKER_RULES).column("freq", 0, 66);
+    assert.deepEqual(freq.flatMap((f, n) => (n > 24 && f === freq[n - 1] ? [n] : [])), [29, 36, 41, 48, 53, 60, 65], freq.join(" "));
+  });
   it("rests a vibrato beside a wave table at the starts of the rows when two row lengths alternate", () => {
     // Rows of 5 and 7 calls: they begin in the calls 5, 12, 17, 24, 29 and so on. The table sets a pitch in two of three
     // calls, and the vibrato moves in the third one, the calls 2, 5, 8 and so on, unless a row begins there.

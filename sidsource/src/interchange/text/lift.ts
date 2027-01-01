@@ -72,10 +72,17 @@ interface PulseReach { until: number; extra?: number; /** The length of its rows
 const restsIn = (call: number, row: number, rest: number, { extra, rests }: Omit<PulseReach, "until"> = {}): boolean => rests ? rests.includes(call) : call % row === rest % row || call === extra;
 
 /** The lengths of the rows from a call on: those of `head` once, then those of `cycle` again and again; [0]: no more rows. */
-interface RowLengths { head: number[]; cycle: number[] }
+interface RowLengths { head: number[]; cycle: number[]; /** The last row breaks the cycle and is not followed. */ cut?: true }
 
 /** The rows of a note with the longest tail that repeats, so that a table can loop over it. */
 function rowLengths(lengths: number[]): RowLengths {
+  const all = tailCycle(lengths);
+  if (all.head.length < lengths.length) return all;
+  // One row of another length at the end must not hide the cycle of all rows before it.
+  const before = tailCycle(lengths.slice(0, -1));
+  return before.head.length < lengths.length - 1 ? { ...before, cut: true } : all;
+}
+function tailCycle(lengths: number[]): RowLengths {
   let best: RowLengths = { head: lengths, cycle: [last(lengths)!] };
   for (let period = 1; period <= 4 && period < lengths.length; period++) {
     let from = lengths.length - period;
@@ -841,6 +848,7 @@ class Lift {
     if (wave.steps.length && this.weaves(i, over)) {
       const move = this.ownMove(i, this.lastPitch(i, over, note)), from = { time: 0, delay: i.vibrato.delay! };
       let woven = this.woven(wave, move, from, lengths);
+      if (woven && lengths.cut && this.rules.rests.pitch !== "none") this.lost(place, "vibrato without the rest of each row");
       // Rows of several lengths, or long ones, can take too long a table. Then it says the first rests, as many as fit.
       for (let rows = 4; !woven && rows >= 0; rows--) {
         woven = this.woven(wave, move, from, { head: Array.from({ length: rows }, (_, k) => lengthAt(lengths, k)), cycle: [0] });
