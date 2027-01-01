@@ -7,7 +7,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import test from "#test/runner";
-import { goatTrackerAdapter, GOATTRACKER_EDITOR, GTULTRA_EDITOR, gtCyclesPerCall, gtDefaultTempo } from "../src/verify/native/adapters/goattracker.ts";
+import { goatTrackerAdapter, relocate, GOATTRACKER_EDITOR, GTULTRA_EDITOR, gtCyclesPerCall, gtDefaultTempo } from "../src/verify/native/adapters/goattracker.ts";
 import { readGoatTracker } from "../src/verify/native/adapters/goattrackerContainer.ts";
 import { captureExecution } from "../src/verify/native/execution.ts";
 import { KNOWN_ANSWERS } from "../src/verify/native/adapters/goattrackerKnownAnswer.ts";
@@ -325,4 +325,19 @@ test("a trailing subtune with an empty voice is counted, so it is never silently
   const result = await goatTrackerAdapter.load(song, { env });
   assert.equal(result.reason, "player-failed", JSON.stringify(result.assumptions));
   assert.match(result.message, /subtune 2 of the file has an empty voice/);
+});
+
+test("a long temporary folder does not overflow the relocator's path buffers", { skip: noUltra }, async () => {
+  const before = process.env.TMPDIR;
+  const long = fs.mkdtempSync(path.join(os.tmpdir(), "a-temporary-folder-with-a-long-name-0123456789-"));
+  process.env.TMPDIR = long;
+  try {
+    // relocate() directly: load() gives a plain 3-channel song to GT2RELOC, not to GTUltra.
+    const [{ song }] = KNOWN_ANSWERS[GTULTRA_EDITOR.name];
+    const psid = await relocate(GTULTRA, song, ["-U3"], { env });
+    assert.equal(psid.subarray(0, 4).toString("latin1"), "PSID");
+  } finally {
+    if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before;
+    fs.rmSync(long, { recursive: true, force: true });
+  }
 });
