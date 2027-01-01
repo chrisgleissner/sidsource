@@ -15,6 +15,7 @@ player: { soft_start: false }
 instruments:
   a: { waveform: saw, adsr: [0, 2, 10, 4] }
   b: { waveform: saw, adsr: [0, 2, 10, 4], gate_off: 3 }
+  c: { waveform: saw, adsr: [0, 2, 10, 4], gate_off: 2 }
 voices:
   - { id: 1, instrument: a, patterns: { p: { length: 0.25, groove: [${p}] }, q: { length: 0.25, groove: [${q}] } } }
 tracks: { v1: { play: p q, loop_to: 2 } }
@@ -44,7 +45,7 @@ test("LOOP-TIE names a loop whose rounds one stream of events cannot play as wri
     ['"C3"', '"~", "C3@b"', /release their gate/],
     ['"C3", "-"', '"~", { note: C3, legato: true }', /attacks in the first round/],
     ['"C3"', '"~", { note: C3, legato: true }, "-"', /stays silent/],
-    ['"C3@b", "-", "C3"', '"~", { note: C3, legato: true }, "-", "C3@b"', /takes the instrument/],
+    ['"C3@c"', '"~", { note: C3, legato: true }, "-", "C3"', /takes the instrument/],
     ['"C3", "-"', '"~", { note: E3, portamento: 4 }, "G3"', /glide/],
   ]) {
     const found = findings(p, q);
