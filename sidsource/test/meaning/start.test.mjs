@@ -85,6 +85,16 @@ test("a pulse table with reset: false or alternate goes on through a rest and a 
   assert.deepEqual(alternate.pulse, [...Array.from({ length: 10 }, (_, i) => i % 2 ? 2137 : 820), ...Array.from({ length: 8 }, (_, i) => i % 2 ? 2137 : 820)]);
 });
 
+test("reset: false keeps the position in the pulse table, and only continue: true keeps the width as well", () => {
+  const width = (fields) => play(score({
+    instruments: { a: `waveform: pulse, pulse_width: 1000, adsr: [1, 2, 10, 4], pulsetable: { ${fields}, steps: [{ set: 512 }, { add: 16, frames: 200 }] }` },
+    voices: ['"C3", "E3"'],
+  }), 16).pulse;
+  // The attack in call 8 sets 1000; then the step that is due, the add of 16, is taken in the same call.
+  assert.deepEqual(width("reset: false"), [...ramp(8, 512, 16), ...ramp(8, 1016, 16)]);
+  assert.deepEqual(width("reset: false, continue: true"), ramp(16, 512, 16));
+});
+
 test("set: { gate: false } closes the gate in call 0 and the tables go on", () => {
   // Square wave for 10 calls, then sawtooth; the gate is closed from call 8.
   const r = play(score({ instruments: { a: "adsr: [1, 2, 10, 4], waveform: pulse, wavetable: [{ wave: pulse, frames: 10 }, { wave: saw, frames: 50 }], pulsetable: [{ set: 512 }, { add: 16, frames: 200 }]" }, voices: ['"C3", { note: "~", set: { gate: false } }, "~"'] }), 20);

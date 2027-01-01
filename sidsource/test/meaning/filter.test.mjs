@@ -129,6 +129,8 @@ test("a set without a type on a note without a filter table does not route the v
   const r = play(score({ instruments: { a: ROUTED, dry: PLAIN }, voices: ['"C3", "~", "~", "~"', '"C3@dry", "~", { note: "~", set: { resonance: 3 } }, "E3@dry"'] }), 32);
   assert.deepEqual(r.cutoff.slice(24), ramp(8, 592, 8));
   assert.deepEqual(r.resonance, [...times(16, 9), ...times(8, 3), ...times(8, 9)]);
+  // The fields that the set does not give are those of a new table and not those of voice 1: no mode, no voice routed.
+  assert.deepEqual([r.route, r.mode], [[...times(16, 1), ...times(8, 0), ...times(8, 1)], [...times(16, 1), ...times(8, 0), ...times(8, 1)]]);
 });
 
 test("a route from set makes the table go on as well", () => {

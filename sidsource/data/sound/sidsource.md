@@ -514,7 +514,7 @@ note at the first call of the entry without a new attack. The change lasts until
 | `slide` | `{ add, wrap }` or `false` | Starts or stops a free slide. |
 | `portamento` | `{ add }` | Legato notes only. |
 | `wavetable`, `pulsetable`, `filtertable` | `{ use, step }` | Moves the running table to that position. |
-| `cutoff`, `resonance`, `type`, `route`, `voice3_off` | as in filter steps | Writes the SID filter. A field not given keeps its value. |
+| `cutoff`, `resonance`, `type`, `route`, `voice3_off` | as in filter steps | Writes the SID filter. A field not given keeps its value while a filter table of the same voice runs; otherwise it has its default ([When things happen](#when-things-happen)). |
 | `volume` | 0..15 | Writes the chip volume at once. |
 
 `route` and `voice3_off` cannot be combined with `filtertable` in one `set`: `set.route and set.voice3_off cannot be combined with set.filtertable; put them on the table's step`.
@@ -1202,7 +1202,8 @@ timeline: [{ bars: 4, layers: { v1: a } }]
 `continue: true` in a `pulsetable` keeps the pulse width of the voice when a note starts, instead of setting the
 `pulse_width` of the instrument. The table itself starts again, so its `add` steps go on from the width that the note
 before left, also when that note used another instrument. A first step with `set` still sets the width. `reset: false`
-differs from this: it keeps the position in the table too, but only while the instrument stays the same.
+differs from this: it keeps the position in the table, and only while the instrument stays the same, but not the width.
+The attack sets `pulse_width`, and the step that is due goes on from there. Give both to keep the width and the position.
 
 A voice starts at width 0, so begin a part with a note whose instrument sets the width, and use `wrap: true` for a
 movement in one direction. A ramp (`to`) needs a `set` step before it in such a table.
