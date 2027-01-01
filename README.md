@@ -72,6 +72,22 @@ Read the `groove` line like a lead sheet: note names play, `~` holds, `-` rests 
 </tr>
 </table>
 
+## Supported trackers
+
+| Tracker or player | Song file | Packed `.sid` or `.prg` | Files in HVSC #86 |
+|---|---|---|---:|
+| GoatTracker 2 | read and write `.sng` | read, versions 2.65 to 2.77, one SID | 13.1 % |
+| GoatTracker 1 | read `.sng` | | 2.3 % |
+| SID-Wizard | read and write `.swm` | read, versions 1.6 to 1.9, one to three SIDs | 1.9 % |
+| SID Factory II | read and write `.sf2` | read, the driver builds that SIDSource lists | 0.8 % |
+| CheeseCutter 2 | read and write `.ct` | | 0.5 % |
+| JCH NewPlayer 20.G | read an editor image | | part of 6.0 % |
+| Furnace | read and write `.fur` | | |
+
+These trackers come first because they are still in use and their formats or sources are public. GoatTracker 2, SID-Wizard and SID Factory II made 74 % of the HVSC tunes of the 2020s. [Players in HVSC](sidsource/doc/hvsc-players.md) has all shares. Packed tunes are read from their song data with `convert --method decode`. Any other `.sid` file, for example from DMC, Future Composer or Music Assembler, is recorded while it plays, and the score is an approximation.
+
+**How exact is it?** A conversion names what it changes or leaves out. In a test in December 2026 between GoatTracker, SID-Wizard and CheeseCutter, 432 of 575 conversions of small songs, each made for one feature, played like the original. Of the 74 conversions of real example songs, none did. Their median agreement with the original was 77 to 85 %, depending on the pair of trackers. The goal is 99.5 % for every song. `convert --verify-native` checks your own song in the players of both trackers.
+
 ## Play it on your computer
 
 Open a terminal. You need [Node.js](https://nodejs.org/) 22.12 or later. On Linux, if you have no audio player, install `aplay` (the `alsa-utils` package).

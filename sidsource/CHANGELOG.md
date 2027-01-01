@@ -2,7 +2,15 @@
 
 All notable changes to `sidsource` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
-## Unreleased
+## 0.19.0 - 2027-01-01
+
+The language stays at version 1.8. This release reads more packed tunes, and corrects the player, the imports and exports, and the checks of a conversion.
+
+Known limits:
+
+- A real song that is converted from one tracker to another does not yet play like the original. [Supported trackers](../README.md#supported-trackers) gives the measured figures.
+- A pulse table with `reset: false` stops in a hard restart that the player writes, although the specification says that it goes on.
+- `replica` does not model the envelope delay of the SID and can miss a difference in loudness that it causes.
 
 ### Added
 
