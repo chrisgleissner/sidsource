@@ -71,6 +71,11 @@ test("an address of the player that does not fit the data is not decoded", () =>
 });
 
 test("a tune with an older player says that it is converted as 1.9 plays it", () => {
+  // The 1.7 player, assembled from its source, in front of the data of the hand-written module.
+  const older = decoded(fixture("sidwizard-1.7.sid"));
+  assert.equal(older.facts.release, "1.7");
+  assert.ok(older.notes.some((note) => note.code === "unpack.older-player" && note.severity === "approx"));
+  assert.deepEqual(held(parseSwm(older.bytes)), held(parseSwm(fixture("sidwizard.swm"))));
   assert.deepEqual(releaseNotes("1.7").map((note) => [note.severity, note.code]), [["approx", "unpack.older-player"]]);
   assert.deepEqual(releaseNotes("1.9"), []);
 });
@@ -82,6 +87,19 @@ test("a speed flag in the header that does not fit the file is not decoded", () 
     bytes[0x15] = flag;
     assert.match(refused(bytes), /speed flag/);
   }
+});
+
+test("a tune that the header plays once per frame is converted at that speed", () => {
+  // The three-speed fixture without its speed bit: a player calls it 50 times a second, not 150.
+  const bytes = Buffer.from(fixture("sidwizard-light-3x.sid"));
+  bytes[0x15] = 0;
+  const attempt = decodePacked(bytes, "sid", { unverifiedEntry: true });
+  assert.ok(attempt.ok, attempt.reason);
+  assert.equal(parseSwm(attempt.song.bytes).speed, 1);
+  assert.equal(attempt.song.settings.speed, 1);
+  assert.ok(attempt.song.notes.some((note) => note.code === "unpack.timing" && note.severity === "approx"));
+  // The other player types are reported too.
+  assert.ok(attempt.song.notes.some((note) => note.code === "unpack.player-type"));
 });
 
 test("bytes behind the song data are not ignored", () => {

@@ -19,7 +19,8 @@ import { importSf2 } from "./sf2Import.js";
 import { exportFurnace } from "./furnaceExport.js";
 import { importFurnace } from "./furnaceImport.js";
 import { importGoatTracker } from "./goattrackerImport.js";
-import { decodePacked, packedImage, recognisePacked } from "./packed/index.js";
+import { decodePacked, packedImage, recognisePacked, type PackedNote } from "./packed/index.js";
+import { loss, type LossCode } from "./loss.js";
 import { scoreSpeed, settingNotes, speedNote, tunedScore } from "./packed/settings.js";
 import { parseSidFile } from "../sidFile.js";
 import { importMod } from "./modImport.js";
@@ -338,15 +339,21 @@ for (const kind of ["sid", "prg"] as const) {
           mode, validate: !a.flags.has("--no-validate"),
           ...(song === undefined ? {} : { subtune: song }), ...(typeof title === "string" && title ? { title } : {}),
         });
-        result.report.warnings.push(...notes.map((note) => note.message));
+        const said: PackedNote[] = [...notes, { severity: "approx", code: "unpack.sound", message: "Decoded song data: the sound match of the score has not been measured." }];
+        result.report.warnings.push(...said.map((note) => loss(note.code as LossCode, note.severity, note.message) as unknown as string));
         return { ...result, yaml: tunedScore(result.yaml, settings, mode) };
       }
       const result = importGoatTracker(attempt.song.bytes, {
-        speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, mode, validate: !a.flags.has("--no-validate"),
+        speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, pulseOptimization: settings.pulseOptimization, realtimeOptimization: settings.realtimeOptimization, mode, validate: !a.flags.has("--no-validate"),
         ...(song === undefined ? {} : { song }), ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}),
       });
       const clamped = speedNote(settings);
-      result.report.warnings.push(...[...(clamped ? [clamped] : []), ...notes, ...settingNotes(settings, { id: "sidsource", kind: "score" })].map((note) => note.message));
+      // Each note keeps its code, so the text output shows every one of them.
+      const said: PackedNote[] = [
+        ...(clamped ? [clamped] : []), ...settingNotes(settings, { id: "sidsource", kind: "score" }), ...notes,
+        { severity: "approx", code: "unpack.sound", message: "Decoded song data: the score usually sounds less like the tune than a traced one." },
+      ];
+      result.report.warnings.push(...said.map((note) => loss(note.code as LossCode, note.severity, note.message) as unknown as string));
       return { ...result, yaml: tunedScore(result.yaml, settings, mode) };
     } catch (error) {
       if (kind === "sid" && error instanceof InterchangeInputError) throw new InterchangeInputError(`the song was decoded, but it cannot become a score (${error.message}); "sidsource convert" traces it instead`);

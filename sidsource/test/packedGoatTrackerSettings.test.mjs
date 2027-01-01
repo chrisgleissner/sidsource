@@ -19,11 +19,11 @@ async function cli(args, cwd) {
   return { code, out, err, all: `${out}\n${err}` };
 }
 
-/** Converts `bytes` as tune.sid; returns the run, the JSON result and the written text. */
+/** Converts `bytes` as tune.sid with --method decode; returns the run, the JSON result and the written text. */
 async function converted(bytes, output, flags = []) {
   const dir = folder();
   fs.writeFileSync(path.join(dir, "tune.sid"), bytes);
-  const run = await cli(["convert", "tune.sid", output, "--json", ...flags], dir);
+  const run = await cli(["convert", "tune.sid", output, "--json", "--method", "decode", ...flags], dir);
   assert.equal(run.code, 0, run.all);
   const { result } = JSON.parse(run.out);
   const file = path.join(dir, output);
@@ -34,7 +34,7 @@ async function converted(bytes, output, flags = []) {
 async function printed(bytes, output, flags = []) {
   const dir = folder();
   fs.writeFileSync(path.join(dir, "tune.sid"), bytes);
-  return cli(["convert", "tune.sid", output, ...flags], dir);
+  return cli(["convert", "tune.sid", output, "--method", "decode", ...flags], dir);
 }
 
 function patched(name, change) {
@@ -120,13 +120,14 @@ test("the PSID speed flag: a tune packed for -S2 and played once per frame", () 
   assert.ok(song.notes.some((n) => n.code === "unpack.timing" && n.severity === "approx"));
 });
 
-test("a decoded song that cannot become a score is traced, and says so", async () => {
-  const run = await converted(fixture("speed8-vibrato.sid"), "tune.yaml", ["--seconds", "4"]);
-  assert.equal(run.result.method, "trace");
-  assert.match(run.run.err + run.run.out, /could not be converted.*traced instead/);
+test("a decoded song that cannot become a score fails with --method decode and can still be traced", async () => {
   const dir = folder();
   fs.writeFileSync(path.join(dir, "tune.sid"), fixture("speed8-vibrato.sid"));
-  const imported = await cli(["import", "tune.sid", "-o", "tune.yaml"], dir);
+  const decode = await cli(["convert", "tune.sid", "tune.yaml", "--method", "decode"], dir);
+  assert.equal(decode.code, 3, decode.all);
+  const auto = await cli(["convert", "tune.sid", "tune.yaml", "--seconds", "4"], dir);
+  assert.equal(auto.code, 0, auto.all);
+  const imported = await cli(["import", "tune.sid", "-o", "imported.yaml"], dir);
   assert.equal(imported.code, 3, imported.all);
   assert.match(imported.all, /"sidsource convert" traces it instead/);
 });
@@ -148,9 +149,22 @@ test("--seconds on a decoded tune is said to have no effect", async () => {
   assert.match(run.run.err + run.run.out, /--seconds has no effect on a decoded tune/);
 });
 
-test("a .prg target plays the file, so it is traced, not decoded", async () => {
-  const run = await converted(fixture("table-commands.sid"), "tune.prg", ["--seconds", "3"]);
-  assert.equal(run.result.method, "trace");
+test("auto traces a packed tune and says what --method decode is for", async () => {
+  const dir = folder();
+  fs.writeFileSync(path.join(dir, "tune.sid"), fixture("table-commands.sid"));
+  const run = await cli(["convert", "tune.sid", "tune.yaml", "--json", "--seconds", "3"], dir);
+  assert.equal(run.code, 0, run.all);
+  assert.equal(JSON.parse(run.out).result.method, "trace");
+  assert.match(run.all, /--method decode reads its song data instead.*weaker sound match/);
+});
+
+test("a packed .prg is read only with --method decode", async () => {
+  const dir = folder();
+  fs.writeFileSync(path.join(dir, "tune.prg"), fixture("generated.prg"));
+  const auto = await cli(["convert", "tune.prg", "tune.yaml"], dir);
+  assert.equal(auto.code, 3, auto.all);
+  assert.match(auto.all, /--method decode reads its song data/);
+  assert.equal((await cli(["convert", "tune.prg", "tune.yaml", "--method", "decode"], dir)).code, 0);
 });
 
 test("the start song of the header is the song of a score", async () => {
@@ -160,22 +174,27 @@ test("the start song of the header is the song of a score", async () => {
   assert.notEqual(byHeader.text, (await converted(fixture("subtunes.sid"), "tune.yaml")).text);
 });
 
-test("a recognised tune that is not decoded says so before it is traced", async () => {
-  // ldx #0; jmp init; then code at the play address that changes the volume after the player.
-  const packed = fixture("generated.sid");
-  const data = packed.readUInt16BE(6);
-  const load = packed.readUInt16LE(data);
-  const at = load + packed.length - data - 2;
-  const extra = [0xa2, 0x00, 0x4c, load & 0xff, load >> 8, 0x20, (load + 3) & 0xff, (load + 3) >> 8, 0xa9, 0x05, 0x8d, 0x18, 0xd4, 0x60];
-  const changing = Buffer.concat([packed, Buffer.from(extra)]);
-  changing.writeUInt16BE(at, 0x0a);
-  changing.writeUInt16BE(at + 5, 0x0c);
-  const run = await converted(changing, "tune.yaml", ["--seconds", "3"]);
-  assert.equal(run.result.method, "trace");
-  assert.match(run.run.err + run.run.out, /was not decoded \(.*\); it is traced instead/);
+// timing.sid and timing-o0r0.sid pack one song with a portamento and a pulse sweep, the second with -O0 -R0.
+test("the packer options -O and -R are reported and change how the song is translated", async () => {
+  const packed = decodePacked(fixture("timing.sid"), "sid").song, every = decodePacked(fixture("timing-o0r0.sid"), "sid").song;
+  assert.deepEqual([packed.settings.pulseOptimization, packed.settings.realtimeOptimization], [true, true]);
+  assert.deepEqual([every.settings.pulseOptimization, every.settings.realtimeOptimization], [false, false]);
+  assert.match(every.notes.find((n) => n.code === "unpack.player-settings").message, /-O0 -R0/);
+  const sng = await converted(fixture("timing-o0r0.sid"), "tune.sng");
+  const loss = sng.result.losses.find((l) => l.code === "unpack.player-optimization");
+  assert.equal(loss?.severity, "approx", sng.codes.join());
+  assert.match(loss.message, /-O0 -R0/);
+  // The same song data: only the player differs, and with it the score.
+  assert.deepEqual(Buffer.from(packed.bytes), Buffer.from(every.bytes));
+  const skipping = parse((await converted(fixture("timing.sid"), "tune.yaml")).text);
+  const running = parse((await converted(fixture("timing-o0r0.sid"), "tune.yaml")).text);
+  assert.notDeepEqual(skipping.instruments.i01.pulsetable, running.instruments.i01.pulsetable);
+  // The portamento of 256 units a call runs on five of the six calls of a row with -R1.
+  const slide = (score) => Number(JSON.stringify(score.voices).match(/"slide":\{"add":(-?\d+)/)[1]);
+  assert.deepEqual([slide(skipping), slide(running)], [213, 256]);
 });
 
-test("decoding a crafted file stops at its CPU limit", { timeout: 120_000 }, () => {
+test("decoding a crafted file stops at its limit of emulated cycles", { timeout: 120_000 }, () => {
   const packed = fixture("generated.sid");
   const data = packed.readUInt16BE(6);
   const load = packed.readUInt16LE(data);
@@ -185,10 +204,8 @@ test("decoding a crafted file stops at its CPU limit", { timeout: 120_000 }, () 
   const slow = Buffer.concat([packed, Buffer.from([...wait, ...wait, ...wait, ...wait, 0x4c, load & 0xff, load >> 8])]);
   slow.writeUInt16BE(at, 0x0a);
   slow.writeUInt16BE(32, 0x0e);
-  const before = process.cpuUsage();
   const result = decodePacked(slow, "sid");
-  const used = process.cpuUsage(before);
   assert.equal(result.ok, false);
-  assert.match(result.reason, /more than 2 s of CPU time/);
-  assert.ok(used.user + used.system < 6_000_000, `${(used.user + used.system) / 1e6} s`);
+  // An amount of work, so the same file gives the same answer on every machine.
+  assert.match(result.reason, /more than 100000000 emulated CPU cycles/);
 });

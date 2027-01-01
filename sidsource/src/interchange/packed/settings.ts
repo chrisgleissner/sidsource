@@ -43,6 +43,8 @@ export function settingNotes(settings: PackedSettings, target: { id: string; kin
   }
   if (settings.alternative) add("unpack.alternative-player", `The player writes AD before SR (GoatTracker's choice for -A${adsr}); not kept.`);
   if (settings.buffered) add("unpack.buffered-writes", "The player buffers SID writes (gt2reloc -B1); not kept in the output.");
+  const off = [settings.pulseOptimization ? [] : ["-O0"], settings.realtimeOptimization ? [] : ["-R0"]].flat().join(" ");
+  if (off) add("unpack.player-optimization", score ? `Packed with ${off}: translated for it, but the score's player may differ.` : `Not stored: start GoatTracker or gt2reloc with ${off}.`);
   if (settings.olderPlayer) add("unpack.write-order", "Older GoatTracker player: its register write order is not kept.");
   return notes;
 }

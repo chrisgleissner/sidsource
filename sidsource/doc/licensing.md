@@ -33,7 +33,7 @@ If you modify SIDSource, you may extend the exception to your version, but you a
 
 `data/goattracker-player/` holds the playroutine sources of GoatTracker 2.65 to 2.77 without their comments; `convert`, `import` and `info` compare a packed tune with them. They are by Lasse Oorni, not part of the SIDSource code licence, and keep the terms of the originals: the playroutine does not fall under the GPL and may be used freely for any purpose, commercial or noncommercial. The reverse of the packing steps follows `greloc.c` of GoatTracker (GPL-2.0-or-later).
 
-`data/sidwizard-player/players.json` holds hashes, offsets and sizes of the SID-Wizard players of releases 1.6 to 1.9, made by `scripts/genSidWizardPlayers.mjs` from their sources, which SID-Wizard's README declares WTF-licensed. It holds no player code.
+`data/sidwizard-player/players.json` holds hashes, offsets and sizes of the SID-Wizard players of releases 1.6 to 1.9, made by `scripts/genSidWizardPlayers.mjs` from their sources, which SID-Wizard's README declares WTF-licensed. It holds no player code. The SID-Wizard test fixtures under `test/fixtures/packed/` hold the players of releases 1.7 and 1.9 with hand-written songs.
 
 ## Dependencies
 

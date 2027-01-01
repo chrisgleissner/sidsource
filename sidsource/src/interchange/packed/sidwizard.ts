@@ -121,6 +121,9 @@ function pitchesOf(memory: Uint8Array, start: number, player: SwPlayer): { first
 /** The module is read as SID-Wizard 1.8 and 1.9 play it, which older players do not in every detail. */
 export const releaseNotes = (release: string): PackedNote[] => (Number(release) >= 1.8 ? [] : [{ severity: "approx", code: "unpack.older-player", message: `The tune has the player of SID-Wizard ${release}; it is converted as SID-Wizard 1.9 plays its data, which can differ in what is heard.` }]);
 
+/** The other players leave out, or add, features of the normal player, which is the one the importer follows. */
+const playerNotes = (name: string): PackedNote[] => (name === "normal" ? [] : [{ severity: "approx", code: "unpack.player-type", message: `The tune has the ${name} player of SID-Wizard; it is converted as the normal player plays its data, which can differ in what is heard.` }]);
+
 function decode(image: PackedImage, match: SwPlayerMatch, options: DecodeOptions): PackedSong {
   const { player, start, played } = match;
   const { memory, end } = memoryOf(image);
@@ -136,7 +139,7 @@ function decode(image: PackedImage, match: SwPlayerMatch, options: DecodeOptions
   const release = player.version;
   const notes: PackedNote[] = [{ severity: "info", code: "unpack.instrument-names", message: "A tune holds no instrument names; the instruments are unnamed." }];
   if (played) notes.push({ severity: "approx", code: "unpack.player-variables", message: "Player variables differ from a freshly saved tune, as in a file saved after it played; that the player sets all of them when it starts is not checked." });
-  notes.push(...releaseNotes(release));
+  notes.push(...releaseNotes(release), ...playerNotes(PLAYER_NAMES[player.name]!));
 
   const tuningHash = fingerprint([...memory.subarray(start + player.freqHigh, start + player.freqHigh + 95), ...memory.subarray(start + player.freqLow, start + player.freqLow + 95)]);
   const tuning = sidWizardPlayers().tunings[tuningHash];
@@ -151,26 +154,29 @@ function decode(image: PackedImage, match: SwPlayerMatch, options: DecodeOptions
   }
 
   // SID-Maker's multispeed files set the CIA timer and the header's speed bit; single-speed files have neither.
-  if (image.sid && image.sid.cia[image.sid.startSong - 1] !== Boolean(timer)) {
+  const cia = image.sid?.cia[image.sid.startSong - 1];
+  // Without the bit the file is called once per frame, and the timer the tune sets is not used.
+  const speed = cia === false ? 1 : header.speed;
+  if (cia !== undefined && cia !== Boolean(timer)) {
     const reason = `the speed flag of the header ${timer ? "is not set for a tune with a timer" : "asks for the CIA timer, which the file does not set"}`;
     if (!options.unverifiedEntry) throw new PackedError(reason);
-    notes.push({ severity: "approx", code: "unpack.timing", message: `The song is decoded, but ${reason}; how fast the file plays is not checked.` });
+    notes.push({ severity: "approx", code: "unpack.timing", message: `The song is decoded, but ${reason}; it is converted at ${speed} player call${speed === 1 ? "" : "s"} per frame${timer ? ", as the header plays it" : ", which is not the rate of the timer"}.` });
   }
 
   const subtunes = module.subtuneTempos.length;
   const pitches = pitchesOf(memory, start, player);
   return {
-    bytes,
+    bytes: speed === module.speed ? bytes : writeSwm({ ...module, speed }, { limits: "reader" }),
     player: `SID-Wizard ${release} ${PLAYER_NAMES[player.name]} player`,
     notes,
     settings: {
-      speed: header.speed, hardRestartAdsr: 0x0f00, pitches, alternative: false, buffered: false,
+      speed, hardRestartAdsr: 0x0f00, pitches, alternative: false, buffered: false, pulseOptimization: false, realtimeOptimization: false,
       ...(tuning === "ntsc" ? { clock: "NTSC" } : image.sid && image.sid.clock !== "unknown" ? { clock: image.sid.clock } : {}),
       ...(tuning === "verdi" ? { tuningHz: 432 } : {}), ...(tuning === "just" ? { customTuning: true } : {}),
       ...(image.sid ? { model: image.sid.model } : {}),
     },
     facts: {
-      release, player: player.name, sids: player.sids, subtunes, speed: header.speed, tuning, address: hex(start),
+      release, player: player.name, sids: player.sids, subtunes, speed, tuning, address: hex(start),
       patterns: module.patterns.length, instruments: module.instruments.length,
     },
   };
