@@ -162,7 +162,8 @@ export class SidPump {
   private slice(cycles: number): Int16Array {
     const view = this.context.render(cycles);
     if (!view) throw new SidSourceOperationError("engine_unavailable", this.context.getLastError() || "the sound engine failed");
-    this.memory = view.buffer;
+    // A render too short for one sample returns an empty array with a buffer of its own, not the memory of the engine.
+    if (view.length) this.memory = view.buffer;
     return view.slice();
   }
 
