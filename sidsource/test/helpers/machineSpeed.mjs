@@ -43,5 +43,7 @@ export function machineFactor() {
   }).sort((a, b) => a - b);
   const measured = samples[2];
   const reference = process.versions.bun ? BUN_REFERENCE_MS : NODE_REFERENCE_MS;
-  return factorFor(measured, reference);
+  const factor = factorFor(measured, reference);
+  console.log(`# machine speed: workload ${measured.toFixed(1)} ms, reference ${reference} ms, factor ${factor.toFixed(2)}`);
+  return factor;
 }

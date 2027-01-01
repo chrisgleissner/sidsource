@@ -271,6 +271,7 @@ test("a dense shipped example for one SID is processed within 1 s of CPU time", 
     best = Math.min(best, (used.user + used.system) / 1000);
   }
   const factor = machineFactor();
+  console.log(`# cpu dense BASIC example: ${best.toFixed(0)} ms`);
   assert.ok(best < 1000 * factor, `${largest}: ${best} ms (machine factor ${factor.toFixed(2)})`);
 });
 
