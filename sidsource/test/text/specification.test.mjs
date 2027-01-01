@@ -23,7 +23,7 @@ const NOT_A_SCORE = /^(?:library:|imports:[\s\S]*my-drums)/m;
 // `short_step` waits for a CIA2 timer, which this test does not emulate: it is not compared.
 const title = (text) => /title: *"?([^"\n#]*)/.exec(text)?.[1]?.trim() ?? "";
 
-const comparable = (text) => registers(text.replace(/,? *raster_line: *\d+/, ""), { limit: 6000, read });
+const comparable = (text) => registers(text.replace(/,? *(?:raster_line: *\d+|fast_irq: *true)/g, ""), { limit: 6000, read });
 
 for (const [i, text] of blocks.entries()) {
   if (NOT_A_SCORE.test(text)) continue;
