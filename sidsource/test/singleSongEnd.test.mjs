@@ -120,3 +120,9 @@ for (const to of ["goattracker", "sidwizard", "cheesecutter", "sf2", "furnace"])
     assert.deepEqual(song.losses.map((l) => `${l.code} ${l.message}`), plain.losses.map((l) => `${l.code} ${l.message}`));
   });
 }
+
+test("the message about a loop point that MIDI does not store names the bar", async () => {
+  const text = score(["{ name: one, timeline: [s, s, t], loop: t }"]).replace("sections: { s: { bars: 1,", "sections: { t: { bars: 1, layers: { v1: p } }, s: { bars: 2,");
+  const { losses } = await exported(text, "midi");
+  assert.deepEqual(losses.filter((l) => l.code === "loop.restart").map((l) => l.message), ["The loop point (bar 5) is not stored; the target plays the song once."]);
+});

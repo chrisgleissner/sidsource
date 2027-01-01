@@ -23,6 +23,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
+- The message about a loop point that MIDI, MusicXML and BASIC cannot store names the bar of the loop point. It gave the number of the section, counted from 0.
 - A score with a `short_step` instrument can be traced: `convert --to basic`, `compare`, `complete`, `live` and the metrics of `convert` ended with `did not return`. The BASIC program holds the ordinary values of the notes, and the loss names `short_step`.
 - The `detune` of a voice takes effect in a score with `tracks`. It was ignored, except as the start pitch of a glide. Such scores compile to other bytes than before; no shipped example uses both.
 - `live --rate 8000`, and other low rates, no longer ends with `Invalid typed array length: 65536`.
