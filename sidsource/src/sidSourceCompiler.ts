@@ -381,6 +381,11 @@ function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true,
     throw new SidSourceValidationError("$.song", `song ${song} does not exist; the document has one song`);
   }
   if (hasSongSelect(doc)) return prepareSongs(doc, { loop, compress, song });
+  // A list of one song has no song selector and takes this path. Its loop, its tracks and its own grid count here.
+  if (doc.songs) {
+    loop = loop && doc.songs[0]!.loop;
+    doc = songDoc(doc, 0);
+  }
   loop = loop && !doc.end;
   const loopOffsets: number[] = [];
   let streamCalls = 0;
@@ -579,7 +584,8 @@ function lintPlan(doc: ParsedSidSource, arrangement: Arrangement): void {
       findings.merge(own.all(), `song "${part.name}": `);
     });
   } else {
-    lintArrangement(doc, arrangement, findings);
+    // A list of one song reads as that song: its tempo and its grid, not those of the document.
+    lintArrangement(doc.songs ? songDoc(doc, 0) : doc, arrangement, findings);
   }
   for (const found of lintSongs(doc)) findings.add(found.code, found.first, found.message);
 }
@@ -1919,6 +1925,8 @@ export function mergeNoteVibrato(base: Record<string, any> | undefined, note: Re
 
 /** Arranges one song of a document. `pool` lets several songs share one instrument table (songs). */
 export function arrangeSidSource(doc: ParsedSidSource, pool?: InstrumentPool): Arrangement {
+  // The document itself has the timeline, tempo and speed of its first song, but not its tracks and its own grid.
+  if (doc.songs) doc = songDoc(doc, 0);
   if (!doc.end) return arrangeAll(doc, 0, undefined, pool);
   // The release tail depends on the instruments that sound at the last bar line, so arrange once to find it.
   const probe = arrangeAll(doc, 0);
