@@ -748,6 +748,8 @@ serves every round:
 
 - The note before the target and the last note release at different places of the tie, such as with another `gate_off`.
   The later rounds release where the first round does.
+- The note before the target and the last note write different early releases for `release_start: at_once`, or only
+  one of them writes one. Every round has that of the note before the target.
 - A legato note follows the tie, and only the first round has a rest there. The note attacks in every round.
 - A legato note follows the tie, and only the later rounds have a rest there. The note stays silent in these rounds.
 - A legato note without an instrument of its own follows the tie, and the instruments of the note before the target and

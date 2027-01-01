@@ -79,3 +79,12 @@ test("LOOP-TIE says nothing where the tie plays as written and holds the same no
     assert.deepEqual(findings(p, q), [], `${p} ${q}`);
   }
 });
+
+test("a set of the envelope on a tie behind the target keeps its values when the instrument releases at once", () => {
+  for (const [set, envelope] of [["adsr: [0, 4, 5, 9]", 0x0459], ["gate: false", 0x2948]]) {
+    const song = loop('"C3"', `"~", { note: "~", set: { ${set} } }, "C3", "C3"`)
+      .replace("a: { waveform: saw, adsr: [0, 2, 10, 4] }", "a: { waveform: saw, adsr: [2, 9, 4, 8], release_start: at_once }");
+    const { envelope: heard } = play(song, 72);
+    assert.deepEqual([heard[20], heard[21], heard[52], heard[53]], times(4, envelope), set);
+  }
+});

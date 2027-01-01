@@ -1678,6 +1678,8 @@ export interface ArrangedNote {
   unshortenedGateOff?: number;
   /** A legato note directly behind a tie that is a rest in the first round. */
   legatoBehindRestTie?: boolean;
+  /** The early release that the note writes for `release_start: at_once`. */
+  settle?: { frame: number; bytes: number[] };
   /** A legato note without an instrument of its own: it takes the one that sounds. */
   inheritsInstrument?: boolean;
   /** Why the rounds of the loop cannot be played as written (`LOOP-TIE`). */
@@ -3215,15 +3217,33 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       const inTable = tabled !== undefined && n.start + tabled < gateOff;
       const off = inTable ? n.start + tabled : gateOff;
       const restarts = !inTable && gateOff === hr;
-      if (inTable || (!continues && (nextNote || gateFrame !== undefined || loopNote) && !(restarts && restart?.regate))) {
+      // A held note that releases in the next round does so where the note that spans the target releases, and that note
+      // has written its own early release there. A second one would undo a `set` on the tie.
+      const early = inst.releaseStart === "late" ? 0 : Math.ceil(RELEASE_SETTLE_SECONDS * fps);
+      const spanned = tieEnd !== undefined && off - early >= total && !!spanning && spanning !== n && spanning.releaseFrame! >= lf;
+      if (!spanned && (inTable || (!continues && (nextNote || gateFrame !== undefined || loopNote) && !(restarts && restart?.regate)))) {
         const release = restarts && restart?.frames ? restart.sr & 15 : inst.sr & 15, decay = inst.ad & 15, settle = Math.ceil(RELEASE_SETTLE_SECONDS * fps);
         if (inst.releaseStart === "late") {
           if (release <= LATE_RELEASE_RATES) events.push({ frame: at(off), order: ORDER.gate - 0.5, bytes: [OP.RELATE, releaseTurns(release)] });
         } else if (decay > release && !n.sets?.some(({ envelope }) => envelope) && off - settle > n.start + Math.ceil(sustainAfter(inst.ad, inst.sr) / 985_248 * fps)) {
           // The level stays at the sustain, whatever the decay is. With a decay as fast as the release, the counter is never
           // past the period of the release when the gate goes off.
-          events.push({ frame: wrap(off - settle), order: ORDER.set, bytes: [SET_OPCODE, SET_BIT.adsr, (inst.ad & 0xf0) | release, inst.sr] });
+          n.settle = { frame: at(off - settle), bytes: [SET_OPCODE, SET_BIT.adsr, (inst.ad & 0xf0) | release, inst.sr] };
+          events.push({ ...n.settle, order: ORDER.set });
         }
+      }
+    }
+    // Behind the target every round replays the early release of the note that spans it. The written-out rounds have
+    // that of the last note there, which a `set` of the envelope on the tie takes away.
+    if (tieEnd !== undefined && spanning && spanning !== n && spanning.releaseFrame! >= lf) {
+      const first = spanning.settle && spanning.settle.frame >= lf ? spanning.settle : undefined;
+      const release = gateOff === hr && restart?.frames ? restart.sr & 15 : inst.sr & 15;
+      const settle = Math.ceil(RELEASE_SETTLE_SECONDS * fps);
+      const later = inst.releaseStart === "at_once" && !continues && gateOff - settle >= total && (inst.ad & 15) > release
+        && gateOff - settle > n.start + Math.ceil(sustainAfter(inst.ad, inst.sr) / 985_248 * fps)
+        && !spanning.sets?.some(({ envelope, frame }) => envelope && frame >= lf);
+      if ((first || later) && !(first && later && first.frame === wrap(gateOff - settle) && first.bytes[2] === ((inst.ad & 0xf0) | release) && first.bytes[3] === inst.sr)) {
+        n.loopTie = "the early release of the note before the loop target and that of the last note differ";
       }
     }
     if (!continues && (nextNote || (gateFrame === undefined && !!loopNote))) {
