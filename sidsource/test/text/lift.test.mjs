@@ -121,6 +121,17 @@ describe("lift: pitch after a wave table command", () => {
   });
 });
 
+describe("lift: several calls in a frame", () => {
+  it("says rows that are no whole number of frames in calls", () => {
+    // Two calls in a frame and rows of three calls: a new note every third call.
+    const first = on(48, 1, { kind: "tempo", scope: "all", cycle: [3] });
+    const song = played({ callsPerFrame: 2, rows: [[first, on(60, 1), on(48, 1), on(60, 1), on(48, 1), on(60, 1)]] }, GOATTRACKER_RULES);
+    const freq = song.column("freq", 2, 20), changes = freq.flatMap((f, n) => (n && f !== freq[n - 1] ? [n] : []));
+    assert.match(song.text, /call_rate: 100\.2/);
+    assert.deepEqual([...new Set(changes.slice(1).map((n, k) => n - changes[k]))], [3], freq.join(" "));
+  });
+});
+
 describe("lift: tempo", () => {
   const calls = (song) => song.calls.map((c, n) => [c.control, n]).filter(([c], n, list) => c === 9 && list[n - 1]?.[0] !== 9).map(([, n]) => n);
   it("says two row lengths that alternate as a frame grid", () => {

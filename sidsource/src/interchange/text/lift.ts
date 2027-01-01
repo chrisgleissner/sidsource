@@ -115,7 +115,7 @@ class Lift {
   /** Every width of the song is a multiple of 16, and the player writes the high byte of the width to both registers. */
   private readonly widthByte: boolean;
 
-  constructor(readonly p: TrackerProject, readonly rules: TimingRules, private readonly pitches?: { first: number; values: readonly number[] }) {
+  constructor(readonly p: TrackerProject, readonly rules: TimingRules, private readonly pitches?: { first: number; values: readonly number[] }, /** Player calls in one frame of the text. */ readonly perFrame = p.callsPerFrame) {
     this.instruments = new Map(p.instruments.map((i) => [i.id, i]));
     const table = (kind: string): TypedEntry[] => p.tables.find((t) => t.kind === kind)?.entries.map(typed) ?? [];
     this.entries = { wave: table("wave"), pulse: table("pulse"), filter: table("filter") };
@@ -545,7 +545,7 @@ class Lift {
   /** The name of a table with this content; `owner` names a new one. */
   named(kind: TableKind, table: object, owner: string): string {
     // With more than one call for each frame the steps count calls.
-    if (this.p.callsPerFrame > 1) table = { ...table, steps: (table as Steps<RegisterStep>).steps.map(({ frames, ...step }) => frames === undefined ? step : { ...step, calls: frames }) };
+    if (this.perFrame > 1) table = { ...table, steps: (table as Steps<RegisterStep>).steps.map(({ frames, ...step }) => frames === undefined ? step : { ...step, calls: frames }) };
     const key = `${kind}:${stable(table)}`, found = this.tableKeys.get(key);
     if (found) return found;
     const base = `${owner}_${kind.replace("table", "")}`;
@@ -641,7 +641,7 @@ class Lift {
     if (slower !== 1) this.lost(place, "vibrato without the rest of each row");
     return {
       ...(shape.depth.unit === "semitone" && !long ? { depth: Math.round(calls / 2 / 2 ** shape.depth.shift * 1000) / 1000 } : { depth_reg: depth }),
-      rate, ...(delay > 0 ? { delay: Math.round(delay / this.p.callsPerFrame) } : {}),
+      rate, ...(delay > 0 ? { delay: Math.round(delay / this.perFrame) } : {}),
     };
   }
 
@@ -860,7 +860,7 @@ class Lift {
     // restart and release
     // A hard restart begins when the note before says so, a release when this one does.
     const atLead = this.rules.release === "lead" ? i.gateLead : 0;
-    const frames = (calls: number): number => Math.max(0, Math.round(calls / this.p.callsPerFrame));
+    const frames = (calls: number): number => Math.max(0, Math.round(calls / this.perFrame));
     const r = i.restart;
     if (r?.gateOff && r.envelope && frames(lead)) sound.hard_restart = { frames: frames(lead), adsr: r.envelope === "player" ? [...this.rules.restart] : [...r.envelope] };
     else sound.hard_restart = { frames: 0 };
@@ -1458,7 +1458,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
               const slid = s.off !== 0 || s.effect?.kind === "slide";
               // Without a glide the distance of a slide would stay.
               arrived(slid || (resting && !s.pitched));
-              if (slid || (resting && !s.pitched)) entry.portamento = l.p.callsPerFrame === 1 ? 1 : { add: Math.max(1, Math.abs(way)) };
+              if (slid || (resting && !s.pitched)) entry.portamento = l.perFrame === 1 ? 1 : { add: Math.max(1, Math.abs(way)) };
             } else {
               const units = Math.max(1, l.unitsOf(c.rate, Math.min(93, s.last ?? from + trans))), moves = Math.ceil(Math.abs(way) / units);
               if (moves <= movesFrom(index)) {
@@ -1688,13 +1688,9 @@ function settleLoop(l: Lift, voices: PlayedVoice[]): number[] {
 
 /** A tracker song in SIDSource's terms. The first subtune; further ones are a loss. */
 export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: number; values: readonly number[] }): Meaning {
-  const l = new Lift(p, rules, pitches);
   const subtune = p.subtunes[0]!;
-  if (p.subtunes.length > 1) addLoss(l.losses, "songs", "further subtunes", p.subtunes.length - 1);
-  if (p.sids > 1) addLoss(l.losses, "sids", "second SID", 1);
   const channels = subtune.channels.slice(0, 3);
   const { voices, drift } = playRows(subtune, new Map(p.patterns.map((x) => [x.id, x])), channels.length);
-  if (drift) addLoss(l.losses, "tempo", "tempo of the second pass differs");
   // tempo: one length for all rows, two that alternate, or the most frequent length with lengths of their own for the others
   const all = voices.flatMap((v) => v.plays.flatMap((x) => x.calls));
   const count = new Map<number, number>();
@@ -1702,9 +1698,13 @@ export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: n
   const pair = voices[0]!.plays.flatMap((x) => x.calls).slice(0, 2);
   const cycle = count.size === 2 && pair[0] !== pair[1] && voices.every((v) => v.plays.every((x) => x.calls.length % 2 === 0 && x.calls.every((d, k) => d === pair[k % 2])));
   const base = cycle ? Math.round((pair[0]! + pair[1]!) / 2) : [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];
-  const speed = p.callsPerFrame;
+  // A frame of the text holds a whole number of calls. Rows that are no whole number of frames are said in calls.
+  const whole = (cycle ? pair : [base]).every((calls) => Number.isInteger(calls / p.callsPerFrame)), speed = whole ? p.callsPerFrame : 1;
   const grid = (cycle ? pair : [base]).map((calls) => calls / speed);
-  if (grid.some((x) => !Number.isInteger(x))) addLoss(l.losses, "tempo", "rows that are no whole number of frames");
+  const l = new Lift(p, rules, pitches, speed);
+  if (p.subtunes.length > 1) addLoss(l.losses, "songs", "further subtunes", p.subtunes.length - 1);
+  if (p.sids > 1) addLoss(l.losses, "sids", "second SID", 1);
+  if (drift) addLoss(l.losses, "tempo", "tempo of the second pass differs");
   const again = settleLoop(l, voices), chip = planFilter(l, voices.map((v) => v.plays));
   const parts = voices.map((v, n) => voicePart(l, v.plays, chip, n + 1, base, cycle, v.loop));
   // Patterns that are the same in the second round do not have to be said again, when every voice begins them anew.
@@ -1723,7 +1723,7 @@ export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: n
     title: p.texts.title.text.trim() || "Untitled",
     ...(p.texts.author.text.trim() ? { author: p.texts.author.text.trim() } : {}),
     ...(p.texts.copyright.text.trim() ? { copyright: p.texts.copyright.text.trim() } : {}),
-    ...tuned(pitches), mode: p.clock ?? "PAL", speed, tempo: { frames: grid.map((x) => Math.max(1, Math.round(x))), row: 0.25 },
+    ...tuned(pitches), mode: p.clock ?? "PAL", speed, ...(whole ? {} : { callRate: FRAME_RATE[p.clock ?? "PAL"] * p.callsPerFrame }), tempo: { frames: grid.map((x) => Math.max(1, x)), row: 0.25 },
     sids: [{ id: "sid1", address: 0xd400, volume: 15 }] as Meaning["sids"],
     player: { softStart: false, idleWrites: true, steadyWrites: true, gateLast: true, ...(rules.releaseFirst ? { gateFirst: "release" as const } : {}) } as NonNullable<Meaning["player"]>,
     globalFx: {}, instruments: l.sounds, tables: l.tables, voices: parts, songs: [{}], losses: l.losses,
