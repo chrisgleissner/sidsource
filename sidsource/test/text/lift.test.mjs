@@ -389,6 +389,14 @@ describe("lift: movement of the pitch", () => {
     assert.deepEqual([50, 100].map((call) => freq[call] - freq[call - 1]), [0, 0]);
     assert.equal(codes(song.losses).includes("vibrato without the rest of each row"), true);
   });
+  it("ends a slide with the vibrato of the instrument in a long row", () => {
+    // Eight rows of 6 calls, then rows of 50: a note from call 48 on, a slide, and a row without a command from call 148 on.
+    const tempo = (calls) => ({ kind: "tempo", scope: "all", cycle: [calls] }), rows = [on(48, 1, tempo(6)), ...Array.from({ length: 7 }, () => held()), on(48, 1, tempo(50)), held(slide(5)), held(), held()];
+    const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 };
+    const song = played({ rows: [rows], instruments: [instrument(1, { vibrato: { shape, delay: 0 } })] }, GOATTRACKER_RULES);
+    const moves = song.column("freq", 148, 178).map((f, n, all) => f - all[n - 1]).slice(1);
+    assert.equal(moves.every((m) => Math.abs(m) === 64), true, moves.join(" "));
+  });
   it("keeps the period of a vibrato in semitones through a long note", () => {
     // An eighth of the way from C-4 (4455) to C#4 (4720) in each call: 33 units, turning every 6 calls around the note.
     const shape = { depth: { unit: "semitone", shift: 3 }, callsPerDirection: 6, firstCalls: 3 };

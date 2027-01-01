@@ -551,12 +551,15 @@ class Lift {
     return name;
   }
 
-  /** What a row does to the pitch, as the steps of a wave table. `phase` is the call of the row in which it begins. */
+  /**
+   * What a row does to the pitch, as the steps of a wave table. `phase` is the call of the row in which it begins. A `row` of
+   * Infinity rests in the first call only, for rows that are too long to be said in a table.
+   */
   moveSteps(fx: Movement, from: Phase, row: number, phase: number): Steps<WaveStep> | undefined {
     const rests = this.rules.rests.pitch !== "none", p = { ...from }, moves: (number | "note")[] = [], seen = new Map<string, number>();
     let begin: number | undefined, left = fx.kind === "glide" ? fx.moves : 0;
     for (let call = phase; ; call++) {
-      const key = `${p.time}:${p.delay}:${left}:${rests ? call % row : 0}`, rest = rests && call % row === 0;
+      const key = `${p.time}:${p.delay}:${left}:${!rests ? 0 : row === Infinity ? Math.min(call, 1) : call % row}`, rest = rests && call % row === 0;
       begin = seen.get(key);
       if (begin !== undefined) break;
       seen.set(key, moves.length);
@@ -1387,7 +1390,10 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
             }
           } else if (from >= calls) { if (!still(fx) && !same(fx, s.fx)) Object.assign(s, { fx: { kind: "hold" } }); return true; }
           if (!beside && (glides ? !plain : !again || (c?.kind === "waveform" && !s.held))) {
-            const use = l.moveTable(glides ?? fx, phase, calls, from), into: SidSourceSetFields = from ? {} : set;
+            let use = l.moveTable(glides ?? fx, phase, calls, from);
+            const into: SidSourceSetFields = from ? {} : set;
+            // A long row takes too long a table, and without one the table of the row before would go on.
+            if (!use && resting && fx.kind === "vibrato" && (use = l.moveTable(fx, phase, Infinity, from))) l.lost(place, "vibrato without the rest of each row");
             if (!use) return false;
             into.wavetable = { use, step: 0 };
             if (from) changes.push({ at: now + from, set: into });
