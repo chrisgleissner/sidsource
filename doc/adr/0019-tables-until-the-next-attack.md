@@ -15,6 +15,7 @@ SIDSource stops the wavetable and the pulse table when the gate closes. In four 
 - An instrument gets the field `tables_end` with the values `release` (default) and `next_attack`.
 - `next_attack` keeps the wavetable and the pulse table of a note running after its release and through the hard restart, with the gate closed, until the next attack of the voice.
 - The field belongs to the instrument whose tables run, and not to the note that follows.
+- The gate stays closed, whatever a table step says. A waveform or test bit of the restart has priority over the table.
 
 ## Consequences
 

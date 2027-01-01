@@ -64,6 +64,24 @@ Scenario: a slide rests on the row, and the pulse does not
   Then the distance from the note is 70 in calls 7 and 8, and 140 in calls 15 and 16
   And a pulse table with add 16 moves in every call
 
+Scenario: the delay of a vibrato counts the calls that move
+  # test to be written; worked out by hand, and the prototype gives the same values
+  Given rows of 4 calls, pitch_moves: between_rows and a vibrato with depth_reg 40, rate 3 and delay 4
+  When a note is held
+  Then the distance from the note in calls 0 to 15 is 0, 0, 0, 0, 0, 0, 10, 20, 20, 30, 40, 30, 30, 20, 10, 0
+
+Scenario: the duration of a glide counts the calls that move
+  # test to be written; worked out by hand, and the prototype gives the same values
+  Given rows of 4 calls and pitch_moves: between_rows
+  When C3 is followed by E3 with portamento 6, 579 register units higher
+  Then the distance from C3 in calls 0 to 7 of the E3 is 0, 97, 193, 290, 290, 386, 483, 579
+
+Scenario: a track with a grid of its own
+  # test to be written; the prototype does not do this yet
+  Given a song with rows of 8 calls and a track with rows of 5 calls and pitch_moves: between_rows
+  When the track holds a note with slide { add: 10 }
+  Then the distance from the note is 40 in calls 4 and 5, and 80 in calls 9 and 10
+
 Scenario: an existing score
   # test "without pitch_moves, and with every_call, a score keeps its bytes"
   Given the score without pitch_moves
@@ -82,6 +100,20 @@ tempo: { frames: [6], row: 0.25, pitch_moves: between_rows }   # vibrato, slides
 ```
 
 Without it a slide of 50 units a call has to be written as `slide: { add: 42 }` and misses the original by up to 42 units inside each row.
+
+## Meaning
+
+| Subject | What happens with `between_rows` |
+| --- | --- |
+| What rests | `vibrato`, `slide`, `portamento`, `glide`, `slide_from` and `bend`. The pitch keeps the value of the call before. |
+| What goes on | Wavetables with all their steps, also `add` and `reg`; pulse tables, `pwm_sweep`, the filter, and the volume. |
+| When | In one player call: the first call of each row. At `speed: 2` a row of 6 frames has 12 calls, and 11 of them move the pitch. |
+| Delays and durations | They count only the calls that move. A vibrato with `delay: 4` at 4 calls a row leaves the note in call 6 and not in call 5. A glide of 6 frames reaches its note in call 7 and not in call 6. |
+| Which rows | Those of the grid that the voice plays at that moment. With `frames: [6, 7]` the rows have 6 and 7 calls in turn. |
+| A track, section, pattern or song with a grid of its own | It uses the rows and the `pitch_moves` of its own grid. Without the word there, the value is `every_call`. It is not taken from the song. |
+| Notes that start inside a row | The rows count from the start of the grid and not from the note. |
+
+The prototype differs: it uses the rows of the song for every voice and ignores the word in the tempo of a track. The product has to do what the table says, or refuse a place that it cannot play with a message. It must not ignore the word.
 
 ## Default
 
@@ -106,6 +138,6 @@ One word in the frame grid, for the pitch only.
 
 Left out, each as a named difference of the conversion:
 
-- GoatTracker's pulse table also rests in the first call of the last row of every pattern. It would make the sound depend on where a pattern ends. This alone keeps 168 of 288 songs below 99.5 % by sound, 160 of them with the default options, even if everything else is exact.
+- GoatTracker's pulse table also rests in the first call of the last row of every pattern. It would make the sound depend on where a pattern ends. This alone keeps 168 of 288 songs below 99.5 % by sound and registers, 160 of them with the default options, even if everything else is exact.
 - The rule of DMC, Music Assembler and Future Composer (the call that reads an event). No importer reads these formats.
-- Songs whose rows have irregular lengths (84 of 288; 38 of the 117). The prototype counts rows of the song's grid only. Their rows are written as lengths in beats and do not rest where they should.
+- Songs whose rows have irregular lengths (84 of 288; 38 of the 117). The prototype counts rows of the song's grid only. Their rows are written as lengths in beats and do not rest where they should. The product needs them, see Meaning.

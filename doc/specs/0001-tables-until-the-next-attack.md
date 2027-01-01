@@ -49,6 +49,18 @@ Scenario: an existing score
   # test "without tables_end, and with tables_end: release, a score keeps its bytes and its tables stand in the restart"
   Given the instrument without tables_end
   Then the compiled bytes are those of today
+
+Scenario: a wavetable step with gate: true in the release
+  # test to be written; the prototype gives these values
+  Given a wavetable of 4 calls pulse and 4 calls saw with gate: true, in a loop, and tables_end: next_attack
+  When a note of 8 calls is followed by a rest of 8 calls
+  Then the control register is $41 four times, $21 four times, $40 four times and $20 four times
+
+Scenario: a restart with a waveform of its own
+  # test to be written; the prototype does not do this yet
+  Given the same instrument, and a next note whose instrument has hard_restart { frames: 2, wave: noise }
+  Then the control register is $80 in the two calls of the restart
+  And the pulse width still moves in both calls
 ```
 
 ## Text
@@ -64,13 +76,30 @@ instruments:
 
 Today the same sound needs, for each note, `C3*2/3` and `{ note: "~", len: "1/12", set: { gate: false, adsr: [0, 15, 0, 0] } }`.
 
+## Meaning
+
+`tables_end: next_attack` belongs to the instrument of the note whose tables run. The instrument of the next note does not matter.
+
+| Situation | What happens |
+| --- | --- |
+| Release by a rest or `gate_off` | The gate closes. Wavetable and pulse table go on. |
+| Hard restart of the next note | The gate closes and the restart ADSR is written. Both tables go on until the attack. |
+| A wavetable step with `gate: true` after the release or in the restart | The gate stays closed. The other fields of the step act as usual. |
+| The next note has `hard_restart.wave` or `hard_restart.test` | The restart has the control register: its waveform and test bit stay until the attack. The pitch steps of the wavetable and the pulse table go on. |
+| Filter | The note still counts as the owner of its filter table after the release, as with `set: { gate: false }`. An older note does not get the filter back. `filter.owner` and the filter in a restart work as today. |
+| Next attack, also of another instrument | Both tables of the old note end. Those of the new note start, or go on with `reset: false` and `continue: true` as today. |
+| Legato note or tie | Nothing changes: the gate does not close. |
+| Loop of the song, and no further note | The tables go on, also through the loop, until the voice has an attack. |
+
+The prototype differs in one row: it ignores `hard_restart.wave` of the next note. The product has to do what the table says.
+
 ## Default
 
 `tables_end: release`: both tables stop when the gate closes, as today. All 107 committed score files compile to the same SID and PRG bytes with the prototype as without it (13 of the 214 compilations are refused, with the same message).
 
 ## Validation
 
-A word, `release` or `next_attack`. Otherwise: `instruments.lead.tables_end: expected release or next_attack`. A release then does not hand the filter back to an older note, as with `set: { gate: false }`.
+A word, `release` or `next_attack`. Otherwise: `instruments.lead.tables_end: expected release or next_attack`. There is no error for a combination with `hard_restart`, because the two fields can belong to different instruments.
 
 ## Cost
 
@@ -92,4 +121,4 @@ A field of the instrument, with one word for the release and the restart togethe
 - **Inside `hard_restart`:** it belongs to the note that starts, while the tables belong to the note that ends, and it does not cover the release.
 - **A setting for the whole song:** shorter by a few words, but a composer then cannot mix both in one song.
 
-Left out: tables that stop in the restart and go on after a release (SID-Wizard, SID Factory II: the pulse table). They need the rest spelled as today. `hard_restart.wave` together with this field is not defined yet.
+Left out: tables that stop in the restart and go on after a release (SID-Wizard, SID Factory II: the pulse table). They need the rest spelled as today.
