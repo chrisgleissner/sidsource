@@ -33,7 +33,7 @@ import { gateFirst, HURRIED_CALLS, steadyWrites, steadyWritesCycles } from "./si
 import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, timedDictionaryCode, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidsource18/waveDictionary.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidsource16/instruments.js";
 import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles, regateWaitCycles, REGATEX_BURST_CYCLES, REGATE_LOOP_CYCLES } from "./sidsource18/regate.js";
-import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidsource18/instrumentRecords.js";
+import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, numberInstruments, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, tableIdentities, type InstrumentSelection } from "./sidsource18/instrumentRecords.js";
 import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
 import { Cpu6502 } from "./sidSourceEmulator.js";
 import { SIDSOURCE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidSourceEffects.js";
@@ -363,9 +363,16 @@ function voiceLoop(arr: Arrangement, voice: Arrangement["voices"][number], loop:
   return { total: arr.totalFrames, loopFrame: loop ? arr.clock?.loopFrame : undefined };
 }
 
-function layFinePitches(parts: Arrangement[], instruments: Instrument[]): void {
+/** Finishes the instruments of a 1.8 score: first the steps that still change them, then their numbers in the player. */
+function finishInstruments(parts: Arrangement[], instruments: Instrument[]): void {
   const finePitches = assignFinePitches(parts, instruments, true);
   if (finePitches.length) for (const part of parts) part.finePitches = finePitches;
+  numberInstruments(parts, instruments, instrumentBytes);
+}
+
+/** The command that selects instrument `number`: in the opcode up to 63, behind INSTX up to 255. */
+function instrumentBytes(number: number): number[] {
+  return number < 64 ? [OP.INST + number] : [OP.INSTX, number];
 }
 
 function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true, song = 0 }: SidSourceCompileOptions,
@@ -413,7 +420,7 @@ function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true,
     ? arrangeAll(doc, 0, (part, chip) => part.voices.forEach((voice, channel) => packVoice(voice, chip * 3 + channel, part)))
     : planned ?? arrangeSidSource(doc);
   if (!independent) {
-    if (doc.version === "1.8") layFinePitches([arrangement], arrangement.instruments);
+    if (doc.version === "1.8") finishInstruments([arrangement], arrangement.instruments);
     arrangement.voices.forEach((voice, i) => packVoice(voice, i, arrangement));
   }
   arrangement.loopOffsets = loopOffsets;
@@ -450,7 +457,7 @@ function prepareSongs(doc: ParsedSidSource, { loop = true, compress = true, song
     const view = songDoc(doc, k);
     return { entry, view, arrangement: arrangeSidSource(view, pool) };
   });
-  if (doc.version === "1.8") layFinePitches(arranged.map((part) => part.arrangement), pool.instruments);
+  if (doc.version === "1.8") finishInstruments(arranged.map((part) => part.arrangement), pool.instruments);
   const channels = doc.sids.length * 3;
   // Songs share the sample table: renumber every song's sample commands into one.
   const sampleCommands = mergeSampleCommands(arranged.map(({ arrangement }) => arrangement.samples?.commands),
@@ -1801,6 +1808,10 @@ export interface StreamEvent {
   frame: number;
   order: number;
   bytes: number[];
+  /** A command that names an instrument of the arrangement; numberInstruments writes `bytes` with its number in the player. */
+  select?: InstrumentSelection;
+  /** Not part of the stream: the command is not needed for the number of its instrument. */
+  omitted?: boolean;
   /** The pitch of a note command whose table index (`bytes[1]`) is assigned once all notes are known. */
   fine?: FinePitch;
 }
@@ -3069,8 +3080,8 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
   const events: StreamEvent[] = [];
   const wrap = (f: number) => (f >= total && gateFrame === undefined ? f - total + (loopFrame ?? 0) : f);
   let currentInst = -1;
-  const numbers = records ? playerInstruments(instruments).numbers : undefined;
-  const number = (inst: number): number => numbers?.[inst] ?? inst;
+  // With records (1.8) the player numbers its instruments only once no step changes them any more, so a command that
+  // names one keeps the arranged instrument in `select`, and numberInstruments writes its bytes.
   for (let i = 0; i < notes.length; i += 1) {
     const n = notes[i]!;
     const nextNote = notes[i + 1];
@@ -3121,8 +3132,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
     if (n.inst !== currentInst || (loopFrame !== undefined && (i === 0 || notes[i - 1]!.start < loopFrame) && n.start >= loopFrame)) {
-      events.push({ frame: n.start, order: ORDER.inst, bytes: number(n.inst) < 64 ? [OP.INST + number(n.inst)]
-        : records && number(n.inst) >= DIRECT_INSTRUMENTS ? [OP.INSTF, number(n.inst) - DIRECT_INSTRUMENTS] : [OP.INSTX, number(n.inst)] });
+      events.push({ frame: n.start, order: ORDER.inst, bytes: instrumentBytes(n.inst), ...(records ? { select: { part: "select", instrument: n.inst } } : {}) });
       currentInst = n.inst;
     }
     const note = n.midi - 12;
@@ -3154,10 +3164,12 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       if (set.envelope && set.frame >= gateOff) {
         throw new SidSourceValidationError(set.path!, `set.adsr and set.gate need a sounding call: the entry starts on call ${set.frame}, where the note's ${gateOff < hr ? "gate-off" : "hard restart"} (call ${gateOff}) has begun; lengthen the entry or the note`);
       }
-      const record = records && set.inst !== undefined && number(set.inst) >= DIRECT_INSTRUMENTS;
-      if (record) events.push({ frame: wrap(set.frame), order: ORDER.set, bytes: [OP.INSTF, number(set.inst!) - DIRECT_INSTRUMENTS] });
-      const bytes = record ? setWithoutInstrument(set.bytes) : set.inst === undefined ? set.bytes : setWithInstrument(set.bytes, number(set.inst));
-      if (bytes) events.push({ frame: wrap(set.frame), order: ORDER.set, bytes });
+      const at = { frame: wrap(set.frame), order: ORDER.set };
+      if (set.inst === undefined) events.push({ ...at, bytes: set.bytes });
+      else if (!records) events.push({ ...at, bytes: setWithInstrument(set.bytes, set.inst) });
+      // An instrument behind the direct ones takes an INSTF before its SET. Which of the two stays is known with the number.
+      else events.push({ ...at, bytes: [], omitted: true, select: { part: "record", instrument: set.inst } },
+        { ...at, bytes: set.bytes, select: { part: "set", instrument: set.inst, set: set.bytes } });
       if (set.inst !== undefined) currentInst = set.inst;
     }
     // reSID envelope.h EnvelopeGenerator::clock: decay steps until sustain equality,
@@ -3198,7 +3210,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
 
 /** The voice's commands as tokens (waits and events); an empty token marks the loop target. */
 function encodeVoiceTokens(events: StreamEvent[], total: number, loopFrame?: number): number[][] {
-  const sorted = [...events, ...(loopFrame === undefined ? [] : [{ frame: loopFrame, order: -1, bytes: [] }])].sort((a, b) => a.frame - b.frame || a.order - b.order);
+  const sorted = [...events.filter(({ omitted }) => !omitted), ...(loopFrame === undefined ? [] : [{ frame: loopFrame, order: -1, bytes: [] }])].sort((a, b) => a.frame - b.frame || a.order - b.order);
   const out: number[][] = [];
   const pushWait = (frames: number) => {
     let left = frames;
@@ -3455,7 +3467,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     const wrapFrame = (arr.perVoiceLoops ? own!.frame : arr.clock?.loopFrame) ?? 0;
     if (loop) add(wrapFrame, 149 + (slot % 3 === 0 && (!chip || chip.filter.used) ? 78 : 0));
     let currentInst = 0;
-    for (const { frame: eventFrame, bytes: [op, ...args] } of [...events].sort((a, b) => a.frame - b.frame || a.order - b.order)) {
+    for (const { frame: eventFrame, bytes: [op, ...args] } of events.filter(({ omitted }) => !omitted).sort((a, b) => a.frame - b.frame || a.order - b.order)) {
       const frame = loop && eventFrame === loopTotal ? wrapFrame : eventFrame;
       if (op! >= OP.INST && op! < OP.WAIT) {
         currentInst = op! - OP.INST;
