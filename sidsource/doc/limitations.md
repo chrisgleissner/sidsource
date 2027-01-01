@@ -15,6 +15,14 @@ The npm package `sidsource` starts at version 0.18.0; earlier releases were publ
 - CheeseCutter and SID Factory II export need a driver file that you supply.
 - The Furnace export is tested in Furnace with one example score only: CI loads the module and renders it, and does not compare the sound with the score.
 
+## FM chip (SFX Sound Expander, FM-YAM)
+
+- A score holds no FM voices. Reconstruction and every conversion lose the FM part and say so; `analyze` lists the FM notes. See [analysis.md](analysis.md#tunes-that-use-the-fm-chip).
+- The FM writes are captured without the FM chip installed, so a tune that depends on the chip's timers or status register can be read wrongly.
+- A tune without the header flag is detected from its writes in the first 5 seconds or from a store to $DF50 in its data.
+- A channel whose F-number is rewritten many times per millisecond plays samples. It is listed as a sample stream and gives no notes.
+- The pitch of an FM note is derived from the F-number and the operator multiples. Sounds with a strong or weak modulator can be heard an octave or more apart from it.
+
 ## Playback and development tools
 
 - `sidsource play --target u64` has not been tested on hardware.

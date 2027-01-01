@@ -12,7 +12,7 @@ import { startUltimatePlayback, ultimateBaseUrl, type UltimateDevice } from "./u
 import type { Playback } from "./types.js";
 
 export type TargetOptions =
-  | { kind: "local"; player?: string; sampleRate?: number; model?: "6581" | "8580"; emulation?: SidEmulation; createEngine?: (emulation: SidEmulation) => SidEngine }
+  | { kind: "local"; player?: string; sampleRate?: number; model?: "6581" | "8580"; fmChip?: "YM3812" | "YM3526"; emulation?: SidEmulation; createEngine?: (emulation: SidEmulation) => SidEngine }
   | { kind: "vice"; vice?: string; viceArgs?: readonly string[] }
   | { kind: "u64"; device: UltimateDevice; detach?: boolean };
 
@@ -49,6 +49,7 @@ export function openPlayTarget(options: TargetOptions, cwd: string = process.cwd
           ...(tune.song === undefined ? {} : { song: tune.song }),
           ...(options.sampleRate === undefined ? {} : { sampleRate: options.sampleRate }),
           ...(options.model ? { model: options.model } : {}),
+          ...(options.fmChip ? { fmChip: options.fmChip } : {}),
         });
       },
     };

@@ -9,6 +9,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `convert --method decode` and `import` read the song data of a `.sid` or `.prg` that GoatTracker 2.65 to 2.77 packed, check it against the image and import one song of it into a score. `info` says whether a tune can be read. `convert` without `--method decode` traces as before. Settings that the output cannot store (speed, hard restart ADSR, clock, pitch, `-O0`, `-R0`, player variant) are `approx` losses.
 - The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
+- SID files that use the FM chip of an SFX Sound Expander or FM-YAM: `analyze` lists the FM notes and instruments, and `render` and `play` take `--fm-chip YM3812|YM3526` (default YM3812).
 
 ### Fixed
 
@@ -36,6 +37,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `replica --abx` leaves out excerpts in which the two sounds are all but equal, and excerpts that overlap by more than half. `scripts/prepare-abx.mjs` names the listening pages `listening-a.html` to `listening-d.html`, so that a name does not give the change away.
 - Web page: an export keeps the name of the file it came from when another file is opened meanwhile, the page does not open files above 16 MiB, and a compiler call is ended after 60 seconds.
 - Documentation: corrected statements about CI, the Furnace export, SID Factory II note agreement, the first npm release, per-note velocity and the number of bundled examples; the command line page lists `check` and `replica`.
+- Tunes with an FM part are no longer read as if they had none. `reconstruct`, `convert`, `preserve`, `extract-instruments`, `isolate` and `trace` report the FM part as lost (`convert` names each FM voice); `compare`, `verify` and `replica` compare the FM register writes; `sid info`, `sid edit` and `play` name the chip. A tune that writes to the chip without the header flag is detected; `render` plays it with the chip, and local `play` does when the data holds a store to $DF50 and a run shows a write.
 
 ## 0.18.1 - 2026-12-29
 

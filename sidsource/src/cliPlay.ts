@@ -22,6 +22,7 @@ const SHARED_OPTIONS = `Targets:
       --player <name|path>       Use this player (or SIDSOURCE_PLAYER). A program with another name gets a WAV stream on
                                  standard input.
       --model 6581|8580          Force the SID model.
+      --fm-chip YM3812|YM3526    FM chip of a .sid with an FM part (default YM3812).
       --engine residfp|sidlite   Emulation (default residfp; sidlite needs less CPU).
       --rate <hz>                Sample rate (default 44100).
   --target vice              VICE as a child process without a window: vsid for SID files, x64sc or x64 for the PRG of
@@ -98,7 +99,7 @@ Exit codes: 0 stopped with Ctrl-C (--no-play: 3 when the last version was invali
 read; 4 no player, no VICE.
 `;
 
-const VALUE_FLAGS = ["--target", "--host", "--player", "--model", "--engine", "--rate", "--vice", "--vice-arg", "--song", "--solo", "--mute",
+const VALUE_FLAGS = ["--target", "--host", "--player", "--model", "--fm-chip", "--engine", "--rate", "--vice", "--vice-arg", "--song", "--solo", "--mute",
   "--from-bar", "--loop-section", "--allow-dir"];
 
 export function oneOf<T extends string>(flag: string, text: string, values: readonly T[]): T {
@@ -126,7 +127,7 @@ function sharedOptions(io: CliIo, p: ParsedFlags): Selected {
     }
   };
   only("u64", ["--host", "--detach"]);
-  only("local", ["--player", "--model", "--engine", "--rate"]);
+  only("local", ["--player", "--model", "--fm-chip", "--engine", "--rate"]);
   only("vice", ["--vice", "--vice-arg"]);
   const host = last(p, "--host");
   if (kind === "u64" && !host) throw new UsageError("--target u64 needs --host <name or address>");
@@ -151,10 +152,11 @@ function sharedOptions(io: CliIo, p: ParsedFlags): Selected {
       const password = process.env[ULTIMATE_PASSWORD_VARIABLE] || process.env.SIDWAVE_U64_PASSWORD;
       return { kind, device: { host: host!, ...(password ? { password } : {}) }, detach: p.flags.has("--detach") };
     }
-    const player = last(p, "--player"), model = last(p, "--model"), engine = last(p, "--engine"), rate = last(p, "--rate");
+    const player = last(p, "--player"), model = last(p, "--model"), fmChip = last(p, "--fm-chip"), engine = last(p, "--engine"), rate = last(p, "--rate");
     return {
       kind, ...(player === undefined ? {} : { player }),
       ...(model === undefined ? {} : { model: oneOf("--model", model, ["6581", "8580"] as const) }),
+      ...(fmChip === undefined ? {} : { fmChip: oneOf("--fm-chip", fmChip, ["YM3812", "YM3526"] as const) }),
       ...(engine === undefined ? {} : { emulation: oneOf("--engine", engine, ["residfp", "sidlite"] as const) }),
       ...(rate === undefined ? {} : { sampleRate: parseInteger("--rate", rate, 4000, 192_000) }),
       ...(io.createEngine ? { createEngine: io.createEngine } : {}),

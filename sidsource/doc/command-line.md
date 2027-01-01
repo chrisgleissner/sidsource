@@ -95,6 +95,8 @@ Operational failures never use exit code 1, so a failed verdict cannot be mistak
 - **sidplayfp**: play the PSID, for example `sidplayfp song.sid`. sidplayfp emulates the SID and CPU only, not the C64's analogue audio path, so it sounds close to a real machine but not identical.
 - **Real hardware**: copy the PRG to a disk image, SD card or other storage the machine can read, then `LOAD` and `RUN` it. On an Ultimate 64 or C64 Ultimate you can also run the PRG from the file browser or through c64bridge. Pitch and tempo are correct on PAL and NTSC machines because the PRG detects the video standard.
 
+A SID file that uses the FM chip of an SFX Sound Expander or FM-YAM is rendered and played with it by `render` and by `play --target local`. The chip model is the YM3812 by default; `--fm-chip YM3526` selects the older chip. See [analysis.md](analysis.md#tunes-that-use-the-fm-chip) for what the other commands do with the FM part.
+
 ## Compile outputs
 
 | Output | Contents | Limits |

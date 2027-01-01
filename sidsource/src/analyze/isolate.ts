@@ -13,6 +13,7 @@ import { SidSourceOperationError } from "../cliCore.js";
 import { psidClock, type SidEmulation, type SidEngine } from "../engine/libsidplayfp.js";
 import { type FrameIr } from "../reconstruct/ir.js";
 import { DEFAULT_HORIZON_SECONDS, irOfTrace, reconstructSid } from "../reconstruct/reconstruct.js";
+import { fmLoss, type FmLoss } from "../sidFm.js";
 import { parseSidFile } from "../sidFile.js";
 import { parseSidSource } from "../sidsource.js";
 import { compileSidSourceBytes } from "../sidSourceOps.js";
@@ -60,6 +61,8 @@ export interface IsolateResult {
   engine: { id: string; version: string; emulation: SidEmulation };
   /** SHA-256 of the WAV. */
   sha256: string;
+  /** Present for a tune with a part on the FM chip, which is not in the WAV. */
+  losses?: FmLoss[];
 }
 
 /** Detects filter routing, sync and ring modulation in a trace: the couplings that make a voice's sound depend on other voices. */
@@ -120,7 +123,7 @@ export async function isolateVoice(sidBytes: Uint8Array, options: IsolateOptions
   const mode = options.mode ?? "solo";
   const engine = memoEngine(options.engine);
   const clock = psidClock(sidBytes) ?? "PAL";
-  const { score, report } = await reconstructSid(sidBytes, { engine, song, seconds });
+  const { score, report, fm } = await reconstructSid(sidBytes, { engine, song, seconds });
   const trace = await engine.trace({ sid: sidBytes, song, seconds, clock });
   const ir = irOfTrace(trace);
   const voices = Math.max(ir.sidCount, 1) * 3;
@@ -144,5 +147,6 @@ export async function isolateVoice(sidBytes: Uint8Array, options: IsolateOptions
     methodNote: "The engine binding cannot replay a list of register writes, so the tune was reconstructed as a SIDSource score, the other voices got empty layers, and the score was compiled and rendered. The audio is as exact as the reconstruction; oscillator phases differ from the original because the SIDSource player writes a few cycles apart from the original player, so the solo renders add up in power, not sample by sample.",
     mode, voice: options.voice, silenced, coupling: detectCoupling(ir, options.voice), reconstructionStrictExact: report.strictExact,
     horizon: { seconds, song, sampleRate: render.sampleRate }, engine: render.engine, sha256: sha256(wav),
+    ...(fm ? { losses: [fmLoss(fm, "the isolated audio")] } : {}),
   };
 }

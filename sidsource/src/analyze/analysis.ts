@@ -8,6 +8,7 @@
 // musical facts are inferred; the technique, resource and register-range facts are observed in the trace.
 
 import { SidSourceOperationError } from "../cliCore.js";
+import { analyzeFm, type FmReport } from "../sidFm.js";
 import { parseSidFile } from "../sidFile.js";
 import { psidClock, type SidEngine } from "../engine/libsidplayfp.js";
 import { IR_CLOCK_HZ, type FrameIr } from "../reconstruct/ir.js";
@@ -67,6 +68,8 @@ export interface AnalysisReport {
   voices: Array<VoiceUse & { trace?: TraceVoiceFacts }>;
   techniques: Technique[];
   resources: ResourceReport;
+  /** SID input with a part on the FM chip: its notes, channels and instruments, observed in the register writes. */
+  fm?: FmReport;
   limits: string[];
 }
 
@@ -194,6 +197,17 @@ export async function analyzeScore(text: string, options: AnalyzeScoreOptions = 
   return report;
 }
 
+/** The report of a tune with an FM part whose SID part gives no score: the FM facts alone. */
+function fmOnlyReport(sidBytes: Uint8Array, file: ReturnType<typeof parseSidFile>, song: number, seconds: number, clock: string, fm: FmReport, reason: string): AnalysisReport {
+  return {
+    schema: ANALYSIS_SCHEMA,
+    source: { kind: "sid", sha256: sha256(sidBytes), md5: md5(sidBytes), song, title: file.name, author: file.author, released: file.released },
+    horizon: { seconds, calls: 0, clock, song },
+    motifs: [], voices: [], techniques: [], resources: {}, fm,
+    limits: [`The SID part could not be reconstructed (${reason}), so the report holds the FM part only.`],
+  };
+}
+
 /** Analysis of a SID tune: reconstruct it, then analyse the reconstruction together with the register trace. */
 export async function analyzeSid(sidBytes: Uint8Array, options: AnalyzeSidOptions): Promise<AnalysisReport> {
   const file = parseSidFile(sidBytes);
@@ -202,7 +216,16 @@ export async function analyzeSid(sidBytes: Uint8Array, options: AnalyzeSidOption
   const seconds = options.seconds ?? DEFAULT_HORIZON_SECONDS;
   const clock = psidClock(sidBytes) ?? "PAL";
   const engine = memoEngine(options.engine);
-  const { score, report: rec } = await reconstructSid(sidBytes, { engine, song, seconds });
+  let recovered: Awaited<ReturnType<typeof reconstructSid>>;
+  try {
+    recovered = await reconstructSid(sidBytes, { engine, song, seconds });
+  } catch (error) {
+    // A tune whose music is on the FM chip can leave too little on the SID to recover a score from.
+    const fm = await analyzeFm(sidBytes, { engine, song, seconds, clock });
+    if (!fm) throw error;
+    return fmOnlyReport(sidBytes, file, song, seconds, clock, fm, error instanceof Error ? error.message : String(error));
+  }
+  const { score, report: rec, fm } = recovered;
   // The trace of the original was cached by the reconstruction.
   const trace = await engine.trace({ sid: sidBytes, song, seconds, clock });
   const ir = irOfTrace(trace);
@@ -241,7 +264,12 @@ export async function analyzeSid(sidBytes: Uint8Array, options: AnalyzeSidOption
     voices: voicesOf(parts?.voices ?? [], facts),
     techniques: techniquesFromIr(ir),
     resources,
+    ...(fm ? { fm } : {}),
     limits: [
+      ...(fm ? [
+        "Key, metre, form, motifs, roles, voices and techniques describe the SID part only. The FM part is listed under fm, from the writes to the chip.",
+        "An FM note starts at key on; its pitch is the F-number and block times the frequency multiple that sets the period of the two operators. Vibrato, detune and timbre are not part of it.",
+      ] : []),
       "Notes, key, metre, form, motifs and roles come from the SIDSource reconstruction of the tune within the horizon; they are inferred and are only as good as the reconstruction (see reconstruction).",
       "Techniques, voice register ranges and resources are observed in the register trace of the original tune within the horizon.",
       "The cycle figures are the span between the first and last SID write of a call; the engine does not report the CPU cycles of the player.",
@@ -287,7 +315,7 @@ export function formatAnalysis(report: AnalysisReport): string {
   if (report.key) {
     const k = report.key;
     L.push(`Key ${tag(k)}: ${k.tonic} ${k.mode}, correlation ${k.correlation}, margin ${k.margin}, confidence ${k.confidence} (runner-up ${k.runnerUp.tonic} ${k.runnerUp.mode} ${k.runnerUp.correlation})`);
-  } else L.push("Key: no pitched notes");
+  } else L.push(report.fm?.noteCount ? "Key: no pitched SID notes (the FM notes are listed under FM chip)" : "Key: no pitched notes");
   const m = report.metre;
   if (m) {
     L.push(`Metre, declared ${tag(m.declared)}: ${m.declared.beatsPerBar} beats per bar at ${m.declared.tempoBpm} BPM`);
@@ -316,6 +344,19 @@ export function formatAnalysis(report: AnalysisReport): string {
   L.push(`Techniques: ${report.techniques.length}`);
   for (const t of report.techniques) {
     L.push(`  ${t.name} ${tag(t)} (${t.source})${t.voices.length ? ` voices ${t.voices.join(",")}` : ""}: ${t.summary} ${JSON.stringify(t.evidence)}`);
+  }
+  const fm = report.fm;
+  if (fm) {
+    L.push(fm.captured
+      ? `FM chip [observed]${fm.flagged ? "" : " (the header does not ask for it)"}: ${fm.registerWrites} register writes, ${fm.noteCount} notes, ${fm.percussionCount} drum hits${fm.rhythmMode ? " (rhythm mode)" : ""}, ${fm.instruments.length} instruments`
+      : "FM chip: the header asks for it; its writes could not be captured");
+    for (const c of fm.channels) {
+      const own = fm.notes.filter((n) => n.channel === c.channel);
+      L.push(`  channel ${c.channel}: ${c.noteCount} notes${c.lowest ? `, ${c.lowest}-${c.highest}` : ""}${c.percussionCount ? `, ${c.percussionCount} drum hits` : ""}`);
+      L.push(`    ${own.slice(0, 16).map((n) => `${n.drum ?? n.note}@${n.start.toFixed(2)}`).join(" ")}${own.length > 16 ? " ..." : ""}`);
+    }
+    for (const s of fm.streams) L.push(`  channel ${s.channel}: samples (its F-number is written ${s.writes} times), no notes`);
+    if (fm.notes.length) L.push("  All notes and the operator settings are in the --json report.");
   }
   L.push("Resources:");
   const r = report.resources;

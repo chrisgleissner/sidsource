@@ -162,10 +162,10 @@ function infoText(file: string, info: SidInfoRecord, stilText: string): string {
   if (info.v5) {
     const { v5 } = info;
     if (v5.count > 1) lines.push(`${v5.count} SIDs at ${info.sidAddresses.map((address) => hex(address)).join(", ")}, placement ${v5.panLayout}/${v5.panMode}`);
-    if (v5.fmOpl) lines.push("needs the FM chip of an SFX Sound Expander or FM-YAM");
     if (v5.songLengthsMs) lines.push(`song lengths in the file: ${v5.songLengthsMs.map((ms) => `${ms / 1000}s`).join(", ")}`);
   } else if (info.secondSidAddress !== undefined) lines.push(`second SID ${hex(info.secondSidAddress)}${info.thirdSidAddress === undefined ? "" : `, third SID ${hex(info.thirdSidAddress)}`}`);
   else if (info.thirdSidAddress !== undefined) lines.push(`third SID ${hex(info.thirdSidAddress)}`);
+  if (info.fm) lines.push(info.fm === "flag" ? "needs the FM chip of an SFX Sound Expander or FM-YAM" : "may use the FM chip of an SFX Sound Expander or FM-YAM (its data holds the bytes of a store to $DF50; the header does not say so, and the tune was not run)");
   const flags = [info.musPlayer ? "MUS player" : "", info.psidSpecific ? "PlaySID specific" : "", info.basic ? "BASIC" : ""].filter(Boolean);
   if (flags.length > 0) lines.push(`flags: ${flags.join(", ")}`);
   if (info.startPage !== 0 || info.pageLength !== 0) lines.push(`relocation: start page ${hex(info.startPage, 2)}, ${info.pageLength} page${info.pageLength === 1 ? "" : "s"}`);

@@ -66,6 +66,24 @@ For a score, techniques are read from the instrument definitions that voices use
 | Metre detection | approximate: it agrees with the declared metre on 10 of the 15 bundled example scores. Use `metre.declared` for a score |
 | Musical facts of a real tune | approximate: the reconstruction of real tunes does not yet compile in every case. When the compiler rejects it, the note list is read from the score text (`modelOfScoreText`: no ties, legato, portamento or chords), and `limits` says so. They are computed on the 24 development tunes only; no held-out tune was used |
 
+## Tunes that use the FM chip
+
+A SID file can use the Yamaha FM chip of an SFX Sound Expander or FM-YAM cartridge (YM3526 or YM3812, address register $DF40, data register $DF50). A version 5 header says so with flag bit 11. SIDSource scores and the SIDSource language hold SID voices only.
+
+**Detection.** A tune with the flag always has an FM part. A tune without it has one when it writes to the data register: the writes are looked for in the first 5 seconds, and over the whole horizon when the C64 data holds a store to $DF50. A tune without the flag that starts to use the chip later and does not hold such a store is not detected. `sid info`, `sid edit` and `play` do not judge an unflagged tune by the store: the bytes can be other data, so they say "may use". `play --target local` adds the chip only after a run of at most 30 s shows a write, and runs that check only when the data holds the store.
+
+**Capture.** The engine reports SID writes only. SIDSource renders a copy of the tune whose header places one more SID at $DF40, and reads the two ports of the FM chip from the trace of that SID. The copy does not have the FM chip, so a tune whose writes depend on the chip's timers or status register can write other values there than it does on hardware. A tune with three or more SIDs keeps the first two in the copy.
+
+**Notes.** A note starts at key on (or the key-on bit of a rhythm instrument in register $BD) and ends at key off. A pitch that moves more than 0.6 semitones while the key stays down starts another note. The frequency of a channel is F-number * (3579545 / 72) / 2^(20 - block) (YM3812 data sheet). The pitch of a note is that frequency times the frequency multiple that sets the period of the two operators: the carrier's when the modulator is at least 36 dB down, else the greatest common divisor of both. Times count from the first row of the score, or from the first player call when there is no score. The velocity comes from the total level of the operator that is heard. Vibrato, detune, envelopes and timbre are not part of a note. The report holds the operator settings of each note as `instruments`.
+
+| Operation | FM part |
+| --- | --- |
+| `analyze` | `fm`: notes, drum hits, channels, instruments, number of register writes. Key, metre, form, motifs, roles and techniques describe the SID part only |
+| `convert` to any format, `reconstruct`, `preserve`, `extract-instruments`, `isolate`, `trace` | Reported as lost, with the number of FM register writes, notes and drum hits; `convert` also names each FM voice. The output holds no FM notes: they are listed by `analyze`. A reconstruction is never a strict or register-state match |
+| `compare`, `verify`, `replica` | The FM register writes of both sides are compared too. Different FM writes make the tunes unequal, fail the verification and give the verdict `audible` |
+| `render`, `play --target local` | Play the FM part. `--fm-chip YM3812` (default) or `YM3526`; the YM3526 has no waveform selection |
+| `sid info`, `sid edit`, `play --target vice` or `u64` | Name the chip. Without the hardware only the SID part sounds |
+
 ## `sidsource compare <a> <b> [--song n] [--seconds s] [--level T0|T1|A0|A1] [--no-ladder] [--json]`
 
 Each input is a score or a SID file; a score is compiled to a PSID. The report holds:

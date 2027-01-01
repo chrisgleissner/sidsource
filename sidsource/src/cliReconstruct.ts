@@ -9,6 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { EXIT_FAILED, EXIT_OK, SidSourceOperationError, UsageError, envelope, type CliIo } from "./cliCore.js";
 import { createLibsidplayfpEngine } from "./engine/libsidplayfp.js";
+import { fmLossDetail } from "./sidFm.js";
 import { parseSidFile } from "./sidFile.js";
 import { readInput } from "./sidSourceTools.js";
 import { DEFAULT_HORIZON_SECONDS, reconstructSid, type ReconstructReport } from "./reconstruct/reconstruct.js";
@@ -72,8 +73,10 @@ export function plainSummary(report: ReconstructReport): string {
   else if (turbo) lines.push(`The recompiled score does not match the original at 1 MHz: ${turbo.message}. The saved score includes \`cpu: turbo\` and a warning comment, so the file compiles as it is. It was compared on a turbo CPU and is never counted as a match.`);
   else if (report.strictExact) lines.push("The recompiled score matches the original: it writes exactly the same registers as the tune on every player call, a strict match.");
   else if (report.registerStateExact) lines.push("The recompiled score matches the original in the register values after every player call. Only the order of writes inside a call or the exact call timing differs, so it should sound the same, but it is not a strict match.");
+  else if (report.fm && report.fdiff.equal) lines.push("The recompiled score writes the same SID registers as the tune, but it does not match the original: it has no FM part.");
   else lines.push("The recompiled score does not match the original.");
-  if (report.compile?.ok !== false && !report.strictExact) {
+  if (report.fm) lines.push(fmLossDetail(report.fm, "the score"));
+  if (report.compile?.ok !== false && !report.strictExact && !(report.fm && report.fdiff.equal)) {
     const f = report.fdiff;
     if (f.callsWithDifference > 0 || !report.registerStateExact) {
       const share = f.comparedCalls ? ` (${((100 * f.callsWithDifference) / f.comparedCalls).toFixed(1)} %)` : "";
@@ -101,6 +104,7 @@ export function plainSummary(report: ReconstructReport): string {
     ["non_periodic_writes", "part of the tune is played with sample writes outside the player calls"],
     ["hard_restart", "some hard restarts had to be shortened"],
     ["short_note", "notes shorter than one frame were dropped"],
+    ["fm", "the part on the FM chip"],
     ["long_note", "very long notes were cut"],
   ]);
   const reasons = [...new Set(report.unsupported.map((u) => u.kind))].map((k) => why.get(k)).filter((x): x is string => Boolean(x));
