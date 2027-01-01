@@ -71,7 +71,7 @@ interface PulseReach { until: number; extra?: number; /** The length of its rows
 
 const restsIn = (call: number, row: number, rest: number, { extra, rests }: Omit<PulseReach, "until"> = {}): boolean => rests ? rests.includes(call) : call % row === rest % row || call === extra;
 
-/** The lengths of the rows from a call on: those of `head` once, then those of `cycle` again and again. */
+/** The lengths of the rows from a call on: those of `head` once, then those of `cycle` again and again; [0]: no more rows. */
 interface RowLengths { head: number[]; cycle: number[] }
 
 /** The rows of a note with the longest tail that repeats, so that a table can loop over it. */
@@ -90,7 +90,9 @@ function rowLengths(lengths: number[]): RowLengths {
 function rowStart({ head, cycle }: RowLengths, call: number): { first: boolean; at: string } {
   let left = call;
   for (const length of head) { if (left < length) return { first: !left, at: `at ${call}` }; left -= length; }
-  left %= cycle.reduce((a, b) => a + b, 0);
+  const round = cycle.reduce((a, b) => a + b, 0);
+  if (!round) return { first: !left, at: left ? "on" : "end" };
+  left %= round;
   const at = `${left}`;
   for (const length of cycle) { if (left < length) break; left -= length; }
   return { first: !left, at };
@@ -831,8 +833,12 @@ class Lift {
     let wave: ReturnType<Lift["waveSteps"]> = waveAt === undefined || waveAt === null ? { steps: [] as WaveStep[] } : this.waveSteps(waveAt, control, high, place, this.opens(i), own ? note : undefined, over.waited);
     if (wave.steps.length && this.weaves(i, over)) {
       const move = this.ownMove(i, this.lastPitch(i, over, note)), from = { time: 0, delay: i.vibrato.delay! };
-      // Rows of several lengths can take too long a table; then the rests follow the length of most rows.
-      const woven = this.woven(wave, move, from, row, 0, lengths) ?? this.woven(wave, move, from, row);
+      let woven = this.woven(wave, move, from, row, 0, lengths);
+      // Rows of several lengths, or long ones, can take too long a table. Then it says the first rests, as many as fit.
+      for (let rows = 4; !woven && rows >= 0; rows--) {
+        woven = this.woven(wave, move, from, row, 0, { head: Array.from({ length: rows }, (_, k) => lengths.head[k] ?? lengths.cycle[(k - lengths.head.length) % lengths.cycle.length]!), cycle: [0] });
+        if (woven) this.lost(place, "vibrato without the rest of each row");
+      }
       if (woven) { wave = woven; over = { ...over, vibrato: false }; }
     }
     const first: WaveStep = { ...controlStep(control), note: "hold", frames: start };
