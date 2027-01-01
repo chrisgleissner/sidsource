@@ -1237,7 +1237,8 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
         if (s.waited) over.waited = s.waited;
         // Slides and vibrato begin behind the last pitch of the wave table.
         const pitchEnd = l.pitchEnd(i!, over), settled = pitchEnd.calls;
-        Object.assign(s, { phase: { time: 0, delay: Math.max(0, (i!.vibrato.delay ?? 0) - pitchEnd.idle) }, fx: l.ownMove(i, l.lastPitch(i!, over, sounds())), said: { index, lengths: rowsFrom(index) }, tabled: false, held: false, slid: false, pitchEnd: now + settled });
+        // The delay of the instrument counts only calls without a command of their own.
+        Object.assign(s, { phase: { time: 0, delay: Math.max(0, (i!.vibrato.delay ?? 0) - (runs(c) ? 0 : pitchEnd.idle)) }, fx: l.ownMove(i, l.lastPitch(i!, over, sounds())), said: { index, lengths: rowsFrom(index) }, tabled: false, held: false, slid: false, pitchEnd: now + settled });
         let starting: SidSourceSetFields | undefined;
         const running = (o: Override): boolean => {
           const from = o.wave === undefined ? i!.tables.wave?.position ?? null : o.wave;
@@ -1463,6 +1464,8 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
               const units = Math.max(1, l.unitsOf(c.rate, Math.min(93, s.last ?? from + trans))), moves = Math.ceil(Math.abs(way) / units);
               if (moves <= movesFrom(index)) {
                 arrived(true);
+                // A glide that ends within its row leaves nothing running: later rows of the note are said like any others.
+                if (moves < calls) s.slid = false;
                 // With a rest in each later row the pitch arrives later.
                 const arrive = resting ? glide(index, moves) : moves, add = Math.max(1, arrive > moves ? Math.ceil(Math.abs(way) / arrive) : units);
                 if (arrive > moves) l.lost(place, "portamento without the rest of each row", arrive);

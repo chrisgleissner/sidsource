@@ -109,6 +109,25 @@ describe("lift: notes and wave tables", () => {
   });
 });
 
+describe("lift: the instrument's vibrato after rows with a command", () => {
+  const units = (value) => ({ unit: "register", value });
+  const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 };
+  const glideTo = (pitch) => ({ ...on(pitch, 1, { kind: "portamento", rate: { unit: "register", value: 2000 }, lasts: "row" }), note: { kind: "on", pitch, restart: false } });
+  it("goes on resting at the starts of the rows after a glide that ends within its row", () => {
+    // Rows of 5 and 7 calls; they begin in the calls 5, 12, 17, 24, 29 and so on. The glide comes while the table still holds.
+    const rows = [on(48, 1, { kind: "tempo", scope: "all", cycle: [5, 7] }), glideTo(50), ...Array.from({ length: 10 }, () => held({ kind: "vibrato", shape, lasts: "row" }))];
+    const freq = played({ rows: [rows], tables: { wave: [wave(0x41), wave(0x41, "hold", 5), wave(0x41, { rel: 0 }), { kind: "end" }] } }, GOATTRACKER_RULES).column("freq", 0, 66);
+    assert.deepEqual(freq.flatMap((f, n) => (n > 24 && f === freq[n - 1] ? [n] : [])), [29, 36, 41, 48, 53, 60, 65], freq.join(" "));
+  });
+  it("counts no call of a row with a command for the delay", () => {
+    // The table holds the pitch for eight calls, more than the delay of five, while the slide of the row has the voice.
+    const slid = on(48, 1, { kind: "slide", direction: "up", rate: { unit: "register", value: 0 }, lasts: "row" });
+    const freq = played({ rows: [[slid, held(), held(), held()]], instruments: [instrument(1, { vibrato: { shape, delay: 5 } })], tables: { wave: [wave(0x41), wave(0x41, "hold", 7), wave(0x41, { rel: 0 }), { kind: "end" }] } }, GOATTRACKER_RULES).column("freq", 0, 24);
+    const first = freq.findIndex((f, n) => n > 1 && f !== freq[n - 1]);
+    assert.equal(first >= 15, true, `${first}: ${freq.join(" ")}`);
+  });
+});
+
 describe("lift: pitch after a wave table command", () => {
   it("counts a step beside the note from the note, whatever an earlier table left sounding", () => {
     // The first command leaves the octave above; the second one leaves the note. A glide to the octave above starts there.
