@@ -47,6 +47,8 @@ function stepOf(fx: Movement, p: Phase): number {
   return p.time & 1 ? -fx.add : fx.add;
 }
 
+/** The wave table that a note has started, and how. */
+interface RunningTable { from: number; control: number; open: boolean; waited?: number }
 interface PulsePlace { at: number; left: number; }
 /** What a pulse table has done while that of SIDSource stood still: the width that it has set, and what it has added then. */
 interface PulseMoved { set?: number; add: number }
@@ -137,7 +139,7 @@ class Lift {
           push({ ...shape, ...pitch, frames: 1 });
         }
       } else if (entry.kind === "command") {
-        const c = entry.command, shape = shapeOf(c.kind === "waveform" ? (control = c.value) : control);
+        const c = entry.command, shape = c.kind === "waveform" ? shapeOf(control = c.value) : { ...shapeOf(control), kept: true };
         if (c.kind === "slide" && c.rate && (c.rate.unit === "register" || sounds !== undefined)) push({ ...shape, add: (c.direction === "up" ? 1 : -1) * this.unitsOf(c.rate, Math.min(93, sounds ?? 0)), frames: 1 });
         else { if (c.kind !== "waveform") this.lost(place, `${c.kind} command in a wavetable`); push({ ...shape, note: "hold", frames: 1 }); }
       }
@@ -623,22 +625,41 @@ class Lift {
     return end.calls === Infinity ? end.rests : this.turns(i) || end.fixed || end.idle > i.vibrato.delay || this.settles(i, over).wave > end.calls;
   }
 
-  /** A wave table with the vibrato of the instrument in the calls in which the table leaves the pitch alone. */
-  private woven(wave: ReturnType<Lift["waveSteps"]>, fx: Movement, delay: number, row: number): Steps<WaveStep> | undefined {
-    const rests = this.rules.rests.pitch !== "none", p: Phase = { time: 0, delay }, calls: WaveStep[] = [], seen = new Map<string, number>();
+  /** What is left of a wave table after `skip` calls, with the movement of a row in it. */
+  underTable(table: RunningTable, fx: Movement, from: Phase, row: number, skip: number, note: number, high: number, place: string, sounds?: { control: number; closed: boolean; given?: boolean }): string | undefined {
+    const wave = this.waveSteps(table.from, table.control, high, place, table.open, note, table.waited);
+    let at = 0;
+    for (let left = skip; at < wave.steps.length && left >= wave.steps[at]!.frames; at++) left -= wave.steps[at]!.frames;
+    // A command on a row has changed the waveform of a table that names none any more.
+    const ahead = wave.steps.slice(Math.min(at, wave.loop ?? wave.steps.length - 1));
+    if (sounds && ahead.every((step) => step.kept)) wave.steps = wave.steps.map(({ wave: _wave, gate: _gate, test: _test, ring: _ring, sync: _sync, ...step }) => ({ ...step, ...controlStep(sounds.control) }) as WaveStep);
+    else if (sounds?.given) return undefined;
+    if (sounds?.closed) wave.steps = wave.steps.map((step) => ({ ...step, gate: false }));
+    const woven = wave.steps.length ? this.woven(wave, fx, from, row, skip) : undefined;
+    if (!woven) return undefined;
+    for (const step of woven.steps) delete step.kept;
+    return this.named("wavetable", woven, fx.kind === "hold" ? "hold" : fx.kind === "vibrato" ? "vibrato" : `${fx.kind}_${fx.add < 0 ? "down" : "up"}`);
+  }
+
+  /** A wave table, or what is left of it after `skip` calls, with a movement in the calls in which the table leaves the pitch alone. */
+  private woven(wave: ReturnType<Lift["waveSteps"]>, fx: Movement, from: Phase, row: number, skip = 0): Steps<WaveStep> | undefined {
+    let left = fx.kind === "glide" ? fx.moves : 0;
+    const rests = this.rules.rests.pitch !== "none", p: Phase = { ...from }, calls: WaveStep[] = [], seen = new Map<string, number>();
     const source = wave.steps.map((x, k) => (wave.ending && k === wave.steps.length - 1 ? { ...x, note: wave.ending } : x) as WaveStep);
     let at = 0, frame = 0, ended = false, begin: number | undefined;
     for (let call = 1; ; call++) {
-      const key = `${at}:${frame}:${ended}:${p.time}:${p.delay}:${rests ? call % row : 0}`, { note, add, reg, frames, ...shape } = source[at]!;
-      begin = seen.get(key);
+      const key = `${at}:${frame}:${ended}:${p.time}:${p.delay}:${left}:${rests ? call % row : 0}`, { note, add, reg, frames, ...shape } = source[at]!;
+      begin = call > skip ? seen.get(key) : undefined;
       if (begin !== undefined) break;
       if (calls.length > 2000) return undefined;
-      seen.set(key, calls.length);
-      if (!ended && (reg !== undefined || (note !== undefined && note !== "hold"))) { p.time = 0; calls.push({ ...shape, ...(reg === undefined ? { note } : { reg }), frames: 1 } as WaveStep); }
+      if (call > skip) seen.set(key, calls.length);
+      if (call <= skip) { /* The table of the note has played this call. */ }
+      else if (!ended && (reg !== undefined || (note !== undefined && note !== "hold"))) { p.time = 0; calls.push({ ...shape, ...(reg === undefined ? { note } : { reg }), frames: 1 } as WaveStep); }
       else if (!ended && add !== undefined) calls.push({ ...shape, add, frames: 1 } as WaveStep);
       else {
-        const by = rests && call % row === 0 ? 0 : stepOf(fx, p);
-        calls.push({ ...shape, ...(ended ? { kept: true } : {}), ...(by ? { add: by } : { note: "hold" }), frames: 1 } as WaveStep);
+        const stands = rests && call % row === 0, arrives = !stands && left === 1, by = stands || (fx.kind === "glide" && left < 2) ? 0 : stepOf(fx, p);
+        if (!stands && left) left--;
+        calls.push({ ...shape, ...(ended ? { kept: true } : {}), ...(arrives ? { note: "+0" } : by ? { add: by } : { note: "hold" }), frames: 1 } as WaveStep);
       }
       if (ended || ++frame < frames) continue;
       frame = 0;
@@ -672,7 +693,7 @@ class Lift {
     const waveAt = over.wave === undefined ? i.tables.wave?.position : over.wave;
     let wave: ReturnType<Lift["waveSteps"]> = waveAt === undefined || waveAt === null ? { steps: [] as WaveStep[] } : this.waveSteps(waveAt, control, high, place, this.opens(i), own ? note : undefined, over.waited);
     if (wave.steps.length && this.weaves(i, over)) {
-      const woven = this.woven(wave, this.ownMove(i, this.lastPitch(i, over, note)), i.vibrato.delay!, row);
+      const woven = this.woven(wave, this.ownMove(i, this.lastPitch(i, over, note)), { time: 0, delay: i.vibrato.delay! }, row);
       if (woven) { wave = woven; over = { ...over, vibrato: false }; }
     }
     const first: WaveStep = { ...controlStep(control), note: "hold", frames: start };
@@ -770,6 +791,8 @@ interface VoiceState {
   waited: number;
   /** Call in which the pulse table stands at that place. */
   pulsed: number;
+  /** The wave table of the last attack, until a command starts another one. */
+  table?: RunningTable;
   /** Does the table of SIDSource run, and what has that of the tracker done while it did not? */
   pulseRuns: boolean;
   width: PulseMoved;
@@ -981,6 +1004,8 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
       const legatoStart = attack && !i!.restart?.gateOff && s.sounding && !s.rested;
       let entry: Entry, start = now;
       const sounds = (): number => (s.pitch ?? 48) + trans;
+      /** The table of the row says the waveform of its command. */
+      let named = false;
       const slideOf = (x: Extract<Command, { kind: "slide" }>): number => {
         const units = x.rate ? l.unitsOf(x.rate, Math.min(93, s.last ?? sounds())) * (x.direction === "up" ? 1 : -1) : 0;
         // A player that leaves out one call of each row moves (row - 1) / row as fast.
@@ -1010,11 +1035,20 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
         const pitchEnd = l.pitchEnd(i!, over), settled = pitchEnd.calls;
         Object.assign(s, { phase: { time: 0, delay: Math.max(0, (i!.vibrato.delay ?? 0) - pitchEnd.idle) }, fx: l.ownMove(i, l.lastPitch(i!, over, sounds())), rowCalls: calls, tabled: false, held: false, slid: false, pitchEnd: now + settled });
         let starting: SidSourceSetFields | undefined;
+        const running = (o: Override): boolean => {
+          const from = o.wave === undefined ? i!.tables.wave?.position ?? null : o.wave;
+          s.table = from === null || l.rules.starts.wave !== 1 ? undefined : { from, control: o.control ?? l.firstControl(i!, s.control), open: l.opens(i!), ...(o.waited ? { waited: o.waited } : {}) };
+          return s.table !== undefined;
+        };
         const startsTable = (from: number, o: Override): boolean => {
-          if (l.settles(i!, o).wave > from) return false;
-          const use = l.moveTable(s.fx, s.phase, calls, from + 1);
+          const still_ = l.settles(i!, o).wave > from, use = still_ ? running(o) && l.underTable(s.table!, s.fx, s.phase, calls, from, sounds(), highest(sounds(), index), place) : l.moveTable(s.fx, s.phase, calls, from + 1);
           if (!use) return false;
-          if (from + 1 < calls) changes.push({ at: now + from + 1, set: starting = { wavetable: { use, step: 0 } } }); else s.fx = { kind: "hold" };
+          if (from + 1 < calls) {
+            const into: SidSourceSetFields = { wavetable: { use, step: 0 } };
+            changes.push({ at: now + from + 1, set: into });
+            // The rest of a wave table names its waveforms.
+            if (!still_) starting = into;
+          } else s.fx = { kind: "hold" };
           return true;
         };
         switch (c?.kind) {
@@ -1070,6 +1104,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
         if (s.sounding && !legatoStart && lead) for (const kind of ["wave", "pulse"] as const) {
           if (s.attack + s.settle[kind] > now - lead) l.lost(place, `${kind} table that stands in the hard restart`, lead);
         }
+        running(over);
         const name = l.sound(s.instrument, over, row, highest(sounds(), index), lead, s.control, sounds());
         if (!legatoStart) s.sound = name;
         if (settled < Infinity) s.off = s.slid ? s.off : travel(calls, Math.min(calls, settled + 1));
@@ -1108,15 +1143,18 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
         /** Says the movement of the row in the calls and steps of the tracker, when no other table moves the pitch. */
         const moved = (): boolean => {
           if (!s.sounding || s.rested || s.slid || now + calls <= s.attack) return false;
-          if (s.pitched) {
+          if (s.pitched && !s.table && !s.steady) return false;
+          if (s.pitched && s.steady) {
             // A table that sets the pitch in every call lets no movement be heard; its steps follow a new note at once.
-            if (!s.steady) return false;
             if (c?.kind === "portamento" && r.note.kind === "on") { s.pitch = inRange(r.note.pitch, trans); entry = { kind: "legato", length: 0, pitch: s.pitch + MIDI_C0 }; }
             return true;
           }
           const from = Math.max(0, s.attack + s.settle.wave + 1 - now);
           // While the table sets pitches a movement is not heard; one beside its waveforms needs a field of its own.
-          if (from && (from === Infinity || s.pitchEnd < s.attack + s.settle.wave)) return false;
+          const beside = from > 0 && (from === Infinity || s.pitchEnd < s.attack + s.settle.wave);
+          if (beside && (!s.table || c?.kind === "table" || (now < s.pitchEnd && !s.pitched))) return false;
+          // How far a glide has to go from a pitch that the table changes is not followed here.
+          if (s.pitched && c?.kind === "portamento" && c.rate !== "immediate") return false;
           const phase = { ...s.phase }, units = (x: Rate): number => l.unitsOf(x, Math.min(93, s.last ?? sounds()));
           let fx: Movement = l.ownMove(i, s.last ?? sounds()), glides: Movement | undefined, target = s.target;
           if (passive(c)) fx = s.fx;
@@ -1133,12 +1171,22 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
             }
           }
           const still = (x: Movement): boolean => x.kind === "hold" || (x.kind !== "glide" && !x.add);
-          if (from && (glides || c?.kind === "waveform")) return false;
+          if (from && !beside && (glides || c?.kind === "waveform")) return false;
           const again = (still(fx) && still(s.fx)) || (same(fx, s.fx) && (!resting || calls === s.rowCalls));
           // A note without a way to go needs no table while the instrument plays the pitch of the note.
           const plain = glides?.kind === "glide" && glides.moves === 1 && !resting && !s.tabled && !s.fixed;
-          if (from >= calls) { if (!still(fx) && !same(fx, s.fx)) Object.assign(s, { fx: { kind: "hold" } }); return true; }
-          if (glides ? !plain : !again || (c?.kind === "waveform" && !s.held)) {
+          if (beside) {
+            if (glides || !again || c?.kind === "waveform") {
+              const use = l.underTable(s.table!, glides ?? fx, phase, calls, now - s.attack - 1, glides ? target! + trans : s.last ?? sounds(), highest(glides ? target! + trans : sounds(), index), place, { control: c?.kind === "waveform" ? c.value : s.control, closed: s.closed, given: c?.kind === "waveform" });
+              if (!use) return false;
+              set.wavetable = { use, step: 0 };
+              if (s.native) { set.vibrato = false; s.native = false; }
+              s.tabled = true;
+              s.held = false;
+              named = c?.kind === "waveform";
+            }
+          } else if (from >= calls) { if (!still(fx) && !same(fx, s.fx)) Object.assign(s, { fx: { kind: "hold" } }); return true; }
+          if (!beside && (glides ? !plain : !again || (c?.kind === "waveform" && !s.held))) {
             const use = l.moveTable(glides ?? fx, phase, calls, from), into: SidSourceSetFields = from ? {} : set;
             if (!use) return false;
             into.wavetable = { use, step: 0 };
@@ -1151,7 +1199,8 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
             Object.assign(s, { pitch: target, last: target! + trans, off: 0, target: undefined, fixed: false, phase: { ...phase, time: 0 }, fx: { kind: "hold" } });
           } else {
             Object.assign(s, { target, phase, fx, rowCalls: calls });
-            s.off += travel(calls, from);
+            s.off += travel(calls, beside ? 0 : from);
+            if (s.pitched) s.off = 0;
           }
           return true;
         };
@@ -1218,6 +1267,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
             break;
           }
           case "waveform": {
+            if (named) { s.control = c.value; break; }
             if (i && Number.isFinite(s.settle.wave) === false) l.lost(place, "waveform under a running wavetable");
             const x = controlStep(s.control = c.value) as Record<string, never>;
             if (String(x.wave).startsWith("noise+")) { x.wave = "noise" as never; l.lost(place, "noise with a second waveform"); } Object.assign(set, { wave: x.wave, test: !!x.test, ring: !!x.ring, sync: !!x.sync }); break; }
@@ -1234,6 +1284,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
               const pitchEnd = l.pitchEnd(i!, over);
               s.pitched = pitchEnd.calls === Infinity;
               s.steady = s.pitched && !pitchEnd.rests;
+              s.table = undefined;
               s.pitchEnd = now + pitchEnd.calls - 1;
               s.tabled = true;
               s.held = false;
