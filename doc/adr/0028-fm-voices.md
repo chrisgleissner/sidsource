@@ -14,7 +14,7 @@ Status: Proposed
 
 - A score can have the block `fm` with the chip and its instruments, and voices `f1` to `f9`.
 - Envelopes and levels have the directions of the SID: a larger attack is slower, a larger level is louder.
-- It is built after all other parts of 1.9, and begins with a trace of FM writes in the emulator.
+- It belongs to the version after 1.9, by decision of the maintainer on 2027-01-01, and begins with a trace of FM writes in the emulator.
 - Samples on the chip, its rhythm mode and changes of operators in a held note are left out.
 
 ## Consequences
@@ -22,6 +22,8 @@ Status: Proposed
 - The work is about as much as all other parts of 1.9 together, for 17 files.
 - No exporter for another tracker can take the part. Each names it as lost.
 - Up to 4 of the 14 files with notes will not match in every register.
+
+**Not part of 1.9**, and not complete: the spec lists the open points of the review.
 
 **Not met yet:** there is no prototype, and no test of the emulator for the chip.
 

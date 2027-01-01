@@ -6,7 +6,11 @@ Status: Proposed
 
 Decision record: [ADR-0023](../adr/0023-envelope-in-a-wavetable.md)
 
-**Not part of 1.9.** SIDSource 1.8 says the same sound exactly with a tie and `set: { adsr }`. In the 14 of 336 songs of the sample that play such a drum the field saves 9.6 % of the lines and 9.8 % of the characters in the median (estimated from the converted texts, one change for each hit). That is below the limit of 10 % in [ADR-0030](../adr/0030-readable-text-can-justify-an-extension.md). The draft stays for a later version.
+**Not part of 1.9.** SIDSource 1.8 says the same sound exactly with a tie and `set: { adsr }`. In the 15 of 336 songs of the sample that have such a wavetable the field saves 9.6 % of the lines and 9.8 % of the characters in the median (estimated from the converted texts, one change for each hit). That is below the limit of 10 % in [ADR-0030](../adr/0030-readable-text-can-justify-an-extension.md). The draft stays for a later version. Open points of the review:
+
+- **Levels.** The values are written as they are, so an echo with `volume: 0.3` or a quiet note gets louder at the step. `set.adsr` does the same today. Scaling the sustain of the step as that of the attack is the better rule, and has to be decided before a release.
+- **Order of writes.** When a release falls into the call of the step, `player.gate_first` decides whether the gate or the envelope is written first. Both orders have the same values at the end of the call and can sound different.
+- **Sustain.** A higher sustain while the gate is on does not raise the level. It does not force the level to zero in that call either, as the text below says; what the envelope does depends on its phase.
 
 ## Need
 

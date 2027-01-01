@@ -19,7 +19,9 @@ A step of a wavetable sets waveform, pitch, gate and switches, but not the envel
 ## Consequences
 
 - A drum with two envelopes stays one instrument and one letter in a pattern.
-- The construct exists beside `set`. It is justified by the length of the text ([ADR-0004](0004-readable-text.md)), not by a sound that 1.8 cannot make. The reviewers have to decide whether that is enough for ADR-0005.
+- The construct exists beside `set`. It is justified by the length of the text ([ADR-0004](0004-readable-text.md)), not by a sound that 1.8 cannot make.
+
+**Not part of 1.9.** The gain is below the limit of [ADR-0030](0030-readable-text-can-justify-an-extension.md): 9.6 % of the lines in the median of 15 songs, and 1.8 says the sound exactly. The draft stays Proposed for a later version, with the numbers in the spec.
 
 **Not met yet:** there is no prototype.
 

@@ -13,7 +13,8 @@ SIDSource stops the wavetable and the pulse table when the gate closes. In four 
 ## Decision
 
 - An instrument gets the field `tables_end`. The value names the event that ends the wavetable and the pulse table: `release` (default), `hard_restart` or `next_attack`.
-- A mapping gives each table its own value. In it, `filtertable: hard_restart` lets the filter table stand still in the hard restart of its voice.
+- A mapping gives each table its own value. For a filter table, `hard_restart` lets it stand still in the hard restart of its voice, and `hard_restart` and `next_attack` keep the filter at a release. The values of the other two tables do not change who drives the filter.
+- The reason is case 2 of [ADR-0030](0030-readable-text-can-justify-an-extension.md): the ties of today make 47 % of the lines.
 - `next_attack` keeps the wavetable and the pulse table of a note running after its release and through the hard restart, with the gate closed, until the next attack of the voice.
 - The field belongs to the instrument whose tables run, and not to the note that follows.
 - The gate stays closed, whatever a table step says. A waveform or test bit of the restart has priority over the table.

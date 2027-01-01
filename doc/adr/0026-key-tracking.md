@@ -8,7 +8,7 @@ Status: Proposed
 
 ## Context
 
-Key tracking lets the filter open for high notes. 63 of 117 decoded SID-Wizard songs have an instrument with it. SIDSource can copy an instrument for each pitch, which makes long texts and reaches the limit of 63 instruments.
+Key tracking lets the filter open for high notes. 63 of 117 decoded SID-Wizard songs have an instrument with it. SIDSource can copy an instrument for each pitch, 28 instruments instead of 11 in the median.
 
 ## Decision
 
@@ -18,10 +18,12 @@ Key tracking lets the filter open for high notes. 63 of 117 decoded SID-Wizard s
 
 ## Consequences
 
-- A composer writes two points. A converted song can need up to 32, because the tracker rounds its curve in steps.
+- A composer writes two points. A converted song can need up to 39, because the tracker rounds its curve in steps.
 - One tracker of those examined has it. The idea is a general one of synthesizers, so [ADR-0001](0001-common-language.md) does not exclude it.
 
-**Not met yet:** there is no prototype. The number of songs counts instruments, also unused ones.
+**Not part of 1.9.** The gain is below the limit of [ADR-0030](0030-readable-text-can-justify-an-extension.md): 4 to 7 % of the lines by estimate, and 1.8 says the sound exactly. The draft stays Proposed for a later version, with the numbers in the spec.
+
+**Not met yet:** there is no prototype.
 
 ## How it is checked
 

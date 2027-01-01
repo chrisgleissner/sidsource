@@ -15,12 +15,13 @@ Filter and volume belong to the SID, but `set` accepts them on a tie or a legato
 - `set` takes the fields of the filter and `volume` on a new note and on a rest.
 - Fields of the voice stay an error there. `with` and the tie say them.
 - In a call, attack or release come first, then `set`, then the tables.
+- Filter fields that `set` does not name keep their present values, also when another voice drives the filter ([ADR-0021](0021-sidsource-1.9.md)).
 - `late` is allowed on rests and ties.
 
 ## Consequences
 
 - A voice that is silent can control the filter of another one. A reader has to look at all voices of a SID to know its filter, as with filter tables today.
-- No part of the player changes.
+- The player needs the code of `set` for a voice that rests. Its cost was not measured.
 
 **Not met yet:** there is no prototype.
 

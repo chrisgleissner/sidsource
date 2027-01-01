@@ -25,16 +25,17 @@ The topics go from the core of the product to the work on the project. Start wit
 | [0008](0008-language-versions.md) | Every score names its language version; a new version only adds. | 2026-12-31 | Accepted |
 | [0009](0009-strict-validation.md) | An invalid score is refused with its place; nothing is guessed. | 2026-12-31 | Accepted |
 | [0019](0019-tables-until-the-next-attack.md) | The tables of an instrument can go on until the next attack. | 2027-01-01 | Proposed |
-| [0020](0020-pitch-rests-on-the-row.md) | The pitch can rest in the first call of each row. | 2027-01-01 | Proposed |
-| [0021](0021-sidsource-1.9.md) | 1.9 reads 1.7 and 1.8 too; its parts share words, units and one order of a call. | 2027-01-01 | Proposed |
+| [0020](0020-pitch-rests-on-the-row.md) | The pitch can rest in one call of each row. | 2027-01-01 | Proposed |
+| [0021](0021-sidsource-1.9.md) | 1.9 reads 1.7 and 1.8 too; its parts share words, clocks and one order of a call. | 2027-01-01 | Proposed |
 | [0022](0022-filter-tables-that-go-on.md) | A filter table can go on from the present filter, start later, wrap, and have no mode. | 2027-01-01 | Proposed |
-| [0023](0023-envelope-in-a-wavetable.md) | A wavetable step can set the envelope. | 2027-01-01 | Proposed |
+| [0023](0023-envelope-in-a-wavetable.md) | A wavetable step can set the envelope (draft, not in 1.9). | 2027-01-01 | Proposed |
 | [0024](0024-changes-on-every-entry.md) | Filter and volume can change on every entry, and every entry can start early or late. | 2027-01-01 | Proposed |
-| [0025](0025-exact-vibrato-and-late-slides.md) | A vibrato can name its period in frames and its direction; slides and glides can start later. | 2027-01-01 | Proposed |
-| [0026](0026-key-tracking.md) | A pulse width or a cutoff can depend on the pitch of the note. | 2027-01-01 | Proposed |
-| [0027](0027-tempo-of-a-pattern.md) | A pattern can have a tempo of its own. | 2027-01-01 | Proposed |
-| [0028](0028-fm-voices.md) | A score can play the FM chip of a sound expander. | 2027-01-01 | Proposed |
-| [0029](0029-pause-of-a-pulse-table.md) | A pulse table can pause for one call in each row, or at a place in the notes. | 2027-01-01 | Proposed |
+| [0025](0025-exact-vibrato-and-late-slides.md) | A vibrato can name its period and its first rise in frames. | 2027-01-01 | Proposed |
+| [0026](0026-key-tracking.md) | A pulse width or a cutoff can depend on the pitch of the note (draft, not in 1.9). | 2027-01-01 | Proposed |
+| [0027](0027-tempo-of-a-pattern.md) | A pattern can have a tempo of its own (draft, not in 1.9). | 2027-01-01 | Proposed |
+| [0028](0028-fm-voices.md) | A score can play the FM chip of a sound expander (draft for the version after 1.9). | 2027-01-01 | Proposed |
+| [0029](0029-pause-of-a-pulse-table.md) | A pulse table can pause in one call of each row, and go on across an attack. | 2027-01-01 | Proposed |
+| [0030](0030-readable-text-can-justify-an-extension.md) | A clearly shorter, more readable text can justify an extension; to replace 0005. | 2027-01-01 | Proposed |
 
 ### Player
 

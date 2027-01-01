@@ -117,7 +117,7 @@ Estimates, not measured: `period` 30 bytes beside the code of `depth_reg`; `rise
 Period and first rise in frames, beside the rate in Hz. A composer who wants a vibrato in time with the music can use them too.
 
 - **`direction: up | down`:** a word for two of the cases above. The cases between them, which 102 songs need, would stay undefined or belong to one tracker.
-- **`grow`:** `fade` says it. The model gives the same registers as the growing type of SID-Wizard for 250 calls.
+- **`grow`:** `fade` says it. In a calculation over 250 calls it gives the same distances as a step that grows by a constant in each call, which is the growing type of SID-Wizard.
 - **`delay` of a slide:** no song needs it, see above.
 - **Exact rounding of `rate` in 1.9 scores:** the same text would sound different with another header.
 

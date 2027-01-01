@@ -29,3 +29,4 @@
 @doc/adr/0027-tempo-of-a-pattern.md
 @doc/adr/0028-fm-voices.md
 @doc/adr/0029-pause-of-a-pulse-table.md
+@doc/adr/0030-readable-text-can-justify-an-extension.md

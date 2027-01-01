@@ -22,7 +22,9 @@ A song with order lists has one tempo for each voice. Trackers change the length
 - A tempo change has to stand in the patterns of all voices, and long patterns have to be divided there.
 - The player does not change.
 
-**Not met yet:** there is no prototype. How many songs need more than 16 row lengths in a pattern is not known.
+**Not part of 1.9.** The gain is below the limit of [ADR-0030](0030-readable-text-can-justify-an-extension.md): sections with their own grid say 73 of the 91 songs exactly, with fewer copies of patterns. At most 18 of 336 songs cannot be written that way. The draft stays Proposed for a later version, with the numbers in the spec.
+
+**Not met yet:** there is no prototype.
 
 ## How it is checked
 

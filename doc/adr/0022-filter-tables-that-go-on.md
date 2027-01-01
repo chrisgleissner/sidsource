@@ -14,7 +14,9 @@ The filter belongs to the SID, and trackers let a new filter table start from wh
 
 - A filter table gets `continue`, `delay` and `wrap`, with the words and units that pulse tables and vibrato have.
 - `type` gets the value `none`.
-- During a delay the filter does what it would do without the new note.
+- During a delay the filter does what it would do without the new note. All starts in one call read the filter as it was at the end of the call before.
+- `delay` is a number of frames or a fraction that comes to whole player calls.
+- The last cutoff, resonance, mode and routing are remembered while no table runs.
 - Pulse and wave tables get no `delay`: a waiting first step says the same exactly.
 
 ## Consequences

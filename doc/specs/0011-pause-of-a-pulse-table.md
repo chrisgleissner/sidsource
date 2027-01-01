@@ -108,7 +108,7 @@ Rows, clocks and the order of a call are those of [spec 0003](0003-sidsource-1.9
 
 - At the attack the pulse table that runs on the voice goes on with its step, its remaining calls, its `row_pause` and its width. Without a running table the voice keeps its width.
 - A table that stood still in the hard restart (`tables_end`) goes on from there. One that ended at a release does not start again; its width stays.
-- The `key_track` of the table follows the new note. `tables_end` of the new instrument counts from now on.
+- `tables_end` of the new instrument counts from now on.
 - It excludes `pulse_width`, `pwm_sweep` and `alternate` in the same instrument.
 - It is the word of `continue: true` in a table. There only the width goes on, here the table too. `reset: false` keeps the place only while the instrument stays the same.
 

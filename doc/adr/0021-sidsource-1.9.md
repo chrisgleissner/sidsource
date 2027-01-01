@@ -13,19 +13,21 @@ The gaps of SIDSource 1.8 were found one by one in several reports. Extensions t
 ## Decision
 
 - All additions belong to `sidsource: 1.9`. A field of 1.9 in an older score is an error that names the version.
-- Spec 0003 defines the shared words, units, the order of a call and the combinations. The other specs of 1.9 follow it.
-- This release line reads 1.7, 1.8 and 1.9. It is an exception to the rule of ADR-0008 that a release reads one older version. That version 1.7 ends stays a separate decision.
+- Spec 0003 defines the shared words, the clocks, the states of a filter table and the order of a call. The other specs of 1.9 refer to it.
+- This release line reads 1.7, 1.8 and 1.9. The maintainer decided this on 2027-01-01. It is an exception to the rule of ADR-0008 that a release reads one older version.
+- FM voices ([ADR-0028](0028-fm-voices.md)) come in the version after 1.9, by the same decision.
+- In a 1.9 score `set` changes only the filter fields that it names. Older headers keep their meaning. It is a second exception to ADR-0008, which asks for version 2.0 when a meaning changes, and the maintainer has not decided it. Without it, 1.9 refuses the forms that would change.
 - A song has the text field `copyright`, which goes into the SID file.
-- Every length in beats can be written as a fraction (`1/12`).
-- FM voices ([ADR-0028](0028-fm-voices.md)) do not hold up 1.9.
+- Every length in beats, and every new time in frames, can be written as a fraction. A time in frames has to come to a whole number of player calls.
 
 ## Consequences
 
 - Three versions have to be tested instead of two.
-- A version behind 1.9 cannot be written as the number 1.10, because YAML reads it as 1.1. It needs quotes, or it is 2.0.
-- Each part of 1.9 has its own record, so the maintainer can refuse one without the others.
+- No committed score changes when its header is raised. A converted text that changes the filter on a voice without a filter table does.
+- The version after 1.9 cannot be written as the number 1.10, because YAML reads it as 1.1. It needs quotes, or it is 2.0.
+- Each part of 1.9 has its own record, so the maintainer can refuse one without the others. Records [0023](0023-envelope-in-a-wavetable.md), [0026](0026-key-tracking.md), [0027](0027-tempo-of-a-pattern.md) and 0028 are drafts for later and not parts of 1.9.
 
-**Not met yet:** nothing of the version is built. The parts 0004 to 0009 have no prototype and no measured gain, which ADR-0005 asks for.
+**Not met yet:** nothing of the version is built. The parts 0004, 0006 and 0007 have no prototype and no measured gain.
 
 ## How it is checked
 
