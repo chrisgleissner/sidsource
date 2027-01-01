@@ -43,7 +43,7 @@ The number of lines, the number of characters, the longest line and the playing 
 For each text, ask in this order:
 
 1. Is it above the limit for its playing time? Then it is a defect. For a song of 5 minutes or more, it is a defect above 10,000 lines unless it is shown that the song has that much different material. Find the musical structure; do not change the limit, the count or the layout.
-2. Is it below the limit, but long for what one hears? Then look for repeated or written-out material. If there is any, it is a defect.
+2. Is it below the limit, but long for what one hears? About 2,000 lines for a short song are a defect in any case. Otherwise look for repeated or written-out material. If there is any, it is a defect.
 3. Can a person find a note, an instrument and the order of the parts, and change them? If not, it is a defect at any length.
 
 ## Links
