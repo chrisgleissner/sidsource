@@ -760,7 +760,7 @@ const runs = (c: Command | undefined): boolean => c?.kind === "slide" || c?.kind
 const passive = (c: Command | undefined): boolean => c !== undefined && !runs(c) && !(c.kind === "raw" && c.code === 0);
 
 interface FilterState { cutoff: number; resonance: number; type: number; route: number[]; /** A table runs. */ moves: boolean }
-interface FilterEvent { time: number; voice: number; /** The start of a table, or null for its end. */ start?: number | null; /** A note starts it. */ note?: string; command?: Extract<Command, { kind: "filter" }> }
+interface FilterEvent { time: number; voice: number; /** The start of a table, or null for its end. */ start?: number | null; /** A note starts it, in this row of a pattern. */ note?: string; row?: string; command?: Extract<Command, { kind: "filter" }> }
 /** What the filter does when a note starts a table, and the table when another voice asks for it; `later`: it starts on a held note. */
 type FilterStart = { state: FilterState; from?: number } | "later";
 /** A change that begins in a call of the song, whatever row that call belongs to. */
@@ -771,6 +771,8 @@ const routed = (bits: number): number[] => [1, 2, 3].filter((n) => bits & (1 << 
 const stateStep = (s: FilterState): RegisterStep => ({ value: s.cutoff, add: false, frames: 1, resonance: s.resonance, ...(s.type ? { type: s.type } : {}), route: s.route });
 /** A note can begin with what the filter did before when that is nearly always the same. */
 const STATES_BEFORE = 2;
+/** Or in so many rows that an instrument of its own takes fewer lines than a table on each held note. */
+const ROWS_OF_A_STATE = 5;
 
 /**
  * The tracker has one filter that any voice can start and change; in SIDSource a table belongs to the voice that started
@@ -786,8 +788,8 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
       play.rows.forEach((row, k) => {
         instrument = row.instrument ?? instrument;
         const c = row.commands[0], own = l.instrument(instrument)?.tables.filter, attack = row.note.kind === "on" && row.note.restart;
-        if (c?.kind === "table" && c.table === "filter") events.push({ time, voice: n + 1, start: c.ref?.position ?? null, ...(attack ? { note: `${instrument}` } : {}) });
-        else if (attack && own) events.push({ time, voice: n + 1, start: own.position, note: `${instrument}` });
+        if (c?.kind === "table" && c.table === "filter") events.push({ time, voice: n + 1, start: c.ref?.position ?? null, ...(attack ? { note: `${instrument}`, row: `${play.pattern}:${k}` } : {}) });
+        else if (attack && own) events.push({ time, voice: n + 1, start: own.position, note: `${instrument}`, row: `${play.pattern}:${k}` });
         if (c?.kind === "volume") volumes.push({ at: time + 1, voice: n + 1, value: c.value });
         if (c?.kind === "filter") events.push({ time, voice: n + 1, command: c });
         time += play.calls[k]!;
@@ -802,7 +804,16 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
   events = events.filter((e, k) => e.start === undefined || !events.slice(k + 1, k + 6).some((x) => x.time === e.time && x.start !== undefined));
   const plan: FilterPlan = { notes: new Map(), changes: new Map(), voices: new Set() }, states = l.filterAt(events), before = new Map<string, Set<string>>();
   const kindOf = (e: FilterEvent): string => `${e.note}:${e.start}`, text = (s: FilterState): string => stable({ ...s, moves: false });
-  events.forEach((e, k) => { if (e.note && e.start !== null) before.set(kindOf(e), (before.get(kindOf(e)) ?? new Set()).add(text(states[k]!))); });
+  // The states before each kind of start, and the rows of the patterns in which each of them comes.
+  const rowStates = new Map<string, Set<string>>(), stateRows = new Map<string, Set<string>>();
+  const note = (map: Map<string, Set<string>>, key: string, value: string): unknown => map.set(key, (map.get(key) ?? new Set()).add(value));
+  events.forEach((e, k) => {
+    if (!e.note || e.start === null) return;
+    const was = text(states[k]!);
+    note(before, kindOf(e), was); note(rowStates, `${kindOf(e)}:${e.row}`, was); note(stateRows, `${kindOf(e)}:${was}`, e.row!);
+  });
+  const known = (e: FilterEvent, state: FilterState): boolean => before.get(kindOf(e))!.size <= STATES_BEFORE
+    || (rowStates.get(`${kindOf(e)}:${e.row}`)!.size === 1 && stateRows.get(`${kindOf(e)}:${text(state)}`)!.size >= ROWS_OF_A_STATE);
   for (const { at, voice, value } of volumes) { const by = carrier(voice, at - 1); plan.changes.set(by, [...plan.changes.get(by) ?? [], { at, set: { volume: value } }]); }
   let driver = 0;
   const active = new Set<number>();
@@ -828,7 +839,7 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
     const whole_ = steps.steps[0]!.route !== undefined && !steps.steps[0]!.add, idle = !active.has(e.voice);
     if (e.note) {
       const key = `${e.voice}:${e.time}`;
-      if (before.get(kindOf(e))!.size <= STATES_BEFORE || (idle ? !whole_ : driver !== e.voice)) plan.notes.set(key, { state });
+      if (known(e, state) || (idle ? !whole_ : driver !== e.voice)) plan.notes.set(key, { state });
       else { plan.notes.set(key, "later"); change(e.voice, e.time + 1, whole(l.filterTable(e.start!, place, state))); }
       plan.voices.add(e.voice); active.add(e.voice); driver = e.voice;
       return;

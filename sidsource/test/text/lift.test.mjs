@@ -184,6 +184,15 @@ describe("lift: filter", () => {
     const song = played({ rows: [[on(48, 1), held({ kind: "filter", resonance: 0, route: 0 }), held()]], instruments: [filtered], tables: fixed });
     assert.deepEqual([song.column("cutoff", 5, 9), song.column("route", 5, 9), song.column("resonance", 5, 9)], [[400, 400, 400, 400], [1, 1, 0, 0], [15, 15, 0, 0]]);
   });
+  it("gives an instrument a variant for what the filter did before, when that comes in many rows", () => {
+    // Voice 1 starts its filter after three other ones, five times each. The cutoff of the note before stays for the first call.
+    const fixed = [800, 400, 600, 1000].flatMap((set, n) => [{ kind: "filter", mode: 0x10, resonance: 15 - n, route: 1, calls: 1 }, { kind: "filter", set }, { kind: "end" }]);
+    const instruments = [0, 1, 2, 3].map((n) => instrument(n + 1, { tables: { wave: { table: 0, position: 0 }, filter: { table: 2, position: 3 * n } } }));
+    const round = [1, 2, 1, 3, 1, 4].map((id) => on(48, id)), song = played({ rows: [Array.from({ length: 5 }, () => round).flat()], instruments, tables: { filter: fixed } });
+    assert.deepEqual([6, 12, 18, 24, 30, 36].map((n) => song.column("cutoff", n, n + 2)), [[400, 200], [200, 400], [400, 300], [300, 400], [400, 500], [500, 400]]);
+    // Only the first note of the song has another state before it.
+    assert.equal(song.text.match(/set:/g)?.length, 1, song.text);
+  });
   it("begins again at the other end when a sweep passes the end of the range", () => {
     const wide = { filter: [...table.filter.slice(0, 2), { kind: "filter", add: 592, calls: 1 }, { kind: "jump", jump: 2 }] };
     const song = played({ rows: [[on(48, 1), ...Array.from({ length: 59 }, () => held())]], instruments: [filtered], tables: wide });
