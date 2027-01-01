@@ -38,6 +38,7 @@ function played(song, rules = NO_RESTS, voice = 1) {
   const calls = all.slice(start).map((r) => ({ freq: r.readUInt16LE(at), width: r.readUInt16LE(at + 2) & 4095, control: r[at + 4], adsr: r[at + 5] << 8 | r[at + 6], cutoff: r[21] & 7 | r[22] << 3, resonance: r[23] >> 4, route: r[23] & 15, mode: r[24] >> 4, volume: r[24] & 15 }));
   return { text: written.text, losses: written.losses, calls, column: (name, from, to) => calls.slice(from, to).map((c) => c[name]) };
 }
+const last = (list) => list[list.length - 1];
 const codes = (losses) => [...new Set(losses.map((l) => l.code))];
 const hex = (list) => list.map((n) => n.toString(16)).join(" ");
 
@@ -413,6 +414,14 @@ describe("lift: movement of the pitch", () => {
     const song = played({ rows: [[on(48, 1), glide(52, { kind: "portamento", rate: "immediate", lasts: "row" }), held()]], tables });
     // The row begins in call 6, in the third command. The table plays the new note, E-4 (5613), in call 8.
     assert.deepEqual(song.column("freq", 3, 13), [4455, 4463, 4471, 4471, 4471, 5613, 5621, 5629, 5629, 5629]);
+  });
+  it("lets a vibrato of a held note rest in the first call of each row", () => {
+    // 2 up, 4 down, 4 up ... by 64, in five of six calls. Its round is 8 moves in rows of 5: 8 rows, more than twelve steps.
+    const trill = { kind: "vibrato", shape: { depth: units(64), callsPerDirection: 4, firstCalls: 2 }, lasts: "row" };
+    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 11 }, () => held(trill))]] }, GOATTRACKER_RULES);
+    const expected = [4455];
+    for (let call = 7, k = 0; call < 54; call++) expected.push(last(expected) + (call % 6 === 0 ? 0 : (k++ + 2) % 8 < 4 ? 64 : -64));
+    assert.deepEqual(song.column("freq", 6, 54), expected);
   });
   it("goes from a slide to the note of the next row at once", () => {
     const song = played({ rows: [[on(48, 1), held(slide(60)), glide(50, to("immediate")), held()]] });
