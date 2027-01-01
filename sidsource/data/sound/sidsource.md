@@ -616,6 +616,9 @@ something else takes over:
 - That note is released, and the SID has a `filter_env` or a `filter_mod`, which goes on.
 - Its own voice starts a note without a filter table, which ends the table.
 
+A `set` of `cutoff`, `resonance`, `type` or `route` on a note without a filter table counts as the start of a table that
+holds these values.
+
 With `filter.owner` the table stops at the release and at the hard restart, and the filter holds its last value
 ([Filter](#filter)).
 

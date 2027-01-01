@@ -72,6 +72,18 @@ test("filter_env goes on when the note with the filter table is released, and no
   assert.deepEqual(r.route, [...times(16, 1), ...times(8, 2)]);
 });
 
+test("filter fields of a set count as a table that holds: they stay through the restart and end with the next note without a table", () => {
+  const set = '"C3", { note: "~", set: { cutoff: 900, resonance: 5, type: lowpass, route: [1] } }';
+  const song = "timeline: [{ section: s, bars: 1, layers: { v1: p } }]";
+  const next = play(score({ instruments: { a: PLAIN }, voices: [`${set}, "E3", "~"`], song }), 20);
+  assert.deepEqual(next.control.slice(13, 17), [0x41, 0x40, 0x40, 0x41]);
+  assert.deepEqual(next.cutoff.slice(8, 16), times(8, 900));
+  assert.deepEqual(next.route, [...times(8, 0), ...times(8, 1), ...times(4, 0)]);
+  const rest = play(score({ instruments: { a: PLAIN }, voices: [`${set}, "-", "-"`], song }), 30);
+  assert.deepEqual(rest.cutoff.slice(8), times(22, 900));
+  assert.deepEqual(rest.route, [...times(8, 0), ...times(22, 1)]);
+});
+
 test("a note without a filter table ends the table of its own voice", () => {
   const r = play(score({ instruments: { a: SWEEP, dry: PLAIN }, voices: ['"C3", "E3@dry", "~"'] }), 16);
   assert.deepEqual(r.cutoff.slice(0, 8), ramp(8, 400, 8));

@@ -267,7 +267,7 @@
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0.417,
+    "agreement": 0.41,
     "compared": 1584
    },
    "calls": 2256,
@@ -429,7 +429,7 @@
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0.408,
+    "agreement": 0.403,
     "compared": 1584
    },
    "calls": 2256,
