@@ -1431,6 +1431,13 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
             l.lost(place, shaped ? "waveform under a running wavetable" : WAIT, Math.min(calls, from));
             if (glides || shaped) return false;
           }
+          if (window && again && s.table!.woven) {
+            // The table goes on with the movement of the row before.
+            Object.assign(s, { target, phase });
+            if (window.tail < calls) { s.phase.time = 0; s.off = 0; }
+            s.off += travel(calls, calls - window.tail);
+            return true;
+          }
           if (beside) { /* Said above. */ }
           else if (from >= calls) { if (!still(fx) && !same(fx, s.fx)) Object.assign(s, { fx: { kind: "hold" } }); return true; }
           if (!beside && (glides ? !plain : !again || (c?.kind === "waveform" && !s.held))) {

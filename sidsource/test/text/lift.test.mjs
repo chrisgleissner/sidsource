@@ -655,6 +655,20 @@ describe("lift: rows in the waits of a wave table", () => {
     const song = played({ rows: [[on(48, 1), held(slides(register(100))), glide(50, go(100)), held(), held()]], tables: twice });
     assert.deepEqual(song.column("freq", 6, 19), [4555, 4655, 4755, 4455, 4555, 4655, 4755, 4855, 4955, 5001, 5001, 5001, 5001]);
   });
+  it("follows a slide of two rows up to the portamento behind it", () => {
+    // Twelve moves of 50 from 4455 reach 5055 in call 17, and D#4 (5298) is 243 above it: five moves.
+    const long = { wave: [wave(0x41), wave(0x41, { rel: 0 }, 30), { kind: "end" }] }, up = () => held(slides(register(50)));
+    const song = played({ rows: [[on(48, 1), up(), up(), glide(51, go(50)), held(), held(), held()]], tables: long });
+    assert.deepEqual(song.column("freq", 16, 25), [5005, 5055, 5105, 5155, 5205, 5255, 5298, 5298, 5298]);
+  });
+  it("forgets the slide of a row before when the table sets its pitch in the next one", () => {
+    // The table sets the note in calls 14 and 45. Behind it the slide of 50 makes three moves, to 4605, and D-4 (5001) is 396 above it: four moves of 100.
+    const twice = { wave: [wave(0x41), wave(0x41, { rel: 0 }, 12), wave(0x41, { rel: 0 }, 30), { kind: "end" }] };
+    for (const second of [50, 51]) {
+      const song = played({ rows: [[on(48, 1), held(slides(register(50))), held(slides(register(second))), glide(50, go(100)), held(), held(), held(), held()]], tables: twice }), left = 4455 + 3 * second;
+      assert.deepEqual(song.column("freq", 14, 24), [4455, left - 2 * second, left - second, left, left + 100, left + 200, left + 300, 5001, 5001, 5001]);
+    }
+  });
   it("names what it leaves out in the waits of a table", () => {
     const lost = (rows, wave, more = {}, rules = NO_RESTS) => played({ rows: [rows], tables: { wave: [...wave, { kind: "end" }] }, ...more }, rules).losses;
     const calls = (losses, code) => losses.filter((x) => x.code === code).reduce((sum, x) => sum + x.calls, 0), wait = "movement in the wait of a wavetable";
