@@ -279,6 +279,14 @@ describe("lift: movement of the pitch", () => {
     const song = played({ rows: [[on(48, 1, slide(60)), held(), held()]] });
     assert.deepEqual(song.column("freq", 1, 8), [4455, 4515, 4575, 4635, 4695, 4695, 4695]);
   });
+  it("counts on for a vibrato through a row with a vibrato command without a shape", () => {
+    const shape = { depth: units(20), callsPerDirection: 4, firstCalls: 2 }, trill = { kind: "vibrato", shape, lasts: "row" };
+    const song = played({ rows: [[on(48, 1), held(trill), held({ ...trill, shape: null }), held(trill), held()]] });
+    // The counter of the player begins with 0, adds 2 in each call and turns above 2; an odd value goes down. The first row
+    // with the shape takes it to 3. In the row without one it turns above 0: 254, 0, 2, 255, 1, 0. So the last row is like the first.
+    const moves = (from) => song.column("freq", from, from + 7).map((f, n, all) => f - all[n - 1]).slice(1);
+    assert.deepEqual([moves(5), moves(11), moves(17)], [[20, 20, -20, -20, -20, -20], [0, 0, 0, 0, 0, 0], [20, 20, -20, -20, -20, -20]]);
+  });
   it("plays a vibrato with an odd number of calls in each direction, and keeps what it leaves", () => {
     // The counter of the player turns behind its limit 1: up once, down three times, up three times.
     const shape = { depth: units(20), callsPerDirection: 3, firstCalls: 1 }, trill = { kind: "vibrato", shape, lasts: "row" };

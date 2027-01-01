@@ -31,7 +31,7 @@ const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
 type WaveStep = Record<string, unknown> & { frames: number };
 type RegisterStep = { value: number; add: boolean; frames: number; resonance?: number; type?: number; route?: number[] };
 /** What a row does to the pitch in each call, in register units. */
-type Movement = { kind: "hold" } | { kind: "slide"; add: number } | { kind: "glide"; add: number; moves: number } | { kind: "vibrato"; add: number; calls: number; /** It waits for the delay of the instrument. */ own?: boolean };
+type Movement = { kind: "hold"; /** A vibrato command without a shape: the counter of the vibrato goes on. */ counts?: boolean } | { kind: "slide"; add: number } | { kind: "glide"; add: number; moves: number } | { kind: "vibrato"; add: number; calls: number; /** It waits for the delay of the instrument. */ own?: boolean };
 /** Where the vibrato of the player stands: its counter, whose lowest bit is the direction, and the calls that it still waits. */
 interface Phase { time: number; delay: number }
 const MOVE_STEPS = 12;
@@ -40,12 +40,12 @@ const WRAP_STEPS = 160;
 const MAX_RETURNS = 24;
 /** The movement of one call. */
 function stepOf(fx: Movement, p: Phase): number {
-  if (fx.kind === "hold") return 0;
-  if (fx.kind !== "vibrato") return fx.add;
-  if (fx.own && p.delay) { p.delay--; return 0; }
-  const turn = p.time < 128 && p.time > fx.calls - 2;
+  if (fx.kind === "hold" && !fx.counts) return 0;
+  if (fx.kind === "slide" || fx.kind === "glide") return fx.add;
+  if (fx.kind === "vibrato" && fx.own && p.delay) { p.delay--; return 0; }
+  const turn = p.time < 128 && p.time > (fx.kind === "vibrato" ? fx.calls - 2 : 0);
   p.time = ((turn ? 255 - p.time : p.time) + 2) & 255;
-  return p.time & 1 ? -fx.add : fx.add;
+  return fx.kind !== "vibrato" ? 0 : p.time & 1 ? -fx.add : fx.add;
 }
 
 /** The wave table that a note has started, and how. */
@@ -1138,7 +1138,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
             break;
           }
           case "vibrato": {
-            s.fx = c.shape?.callsPerDirection ? { kind: "vibrato", add: l.unitsOf(c.shape.depth, Math.min(93, l.lastPitch(i!, over, sounds()))), calls: c.shape.callsPerDirection } : { kind: "hold" };
+            s.fx = c.shape?.callsPerDirection ? { kind: "vibrato", add: l.unitsOf(c.shape.depth, Math.min(93, l.lastPitch(i!, over, sounds()))), calls: c.shape.callsPerDirection } : { kind: "hold", counts: true };
             if (c.shape && (resting || c.shape.callsPerDirection % 2) && settled < Infinity && startsTable(settled, over)) { over.vibrato = false; break; }
             const v = c.shape && settled < Infinity ? l.vibrato(c.shape, settled, sounds(), row, place) : undefined;
             over.vibrato = v ?? false;
@@ -1229,7 +1229,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           let fx: Movement = l.ownMove(i, s.last ?? sounds()), glides: Movement | undefined, target = s.target;
           if (passive(c)) fx = s.fx;
           else if (c?.kind === "slide") { fx = { kind: "slide", add: c.rate ? units(c.rate) * (c.direction === "up" ? 1 : -1) : 0 }; phase.time = 0; }
-          else if (c?.kind === "vibrato") fx = c.shape?.callsPerDirection ? { kind: "vibrato", add: units(c.shape.depth), calls: c.shape.callsPerDirection } : { kind: "hold" };
+          else if (c?.kind === "vibrato") fx = c.shape?.callsPerDirection ? { kind: "vibrato", add: units(c.shape.depth), calls: c.shape.callsPerDirection } : { kind: "hold", counts: true };
           else if (c?.kind === "portamento") {
             fx = { kind: "hold" };
             if (r.note.kind === "on") { target = inRange(r.note.pitch, trans); phase.delay = i?.vibrato.delay ?? 0; }
