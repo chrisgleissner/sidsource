@@ -31,7 +31,7 @@ Who leaves out a call, and when. "Source" means read in the source code or in a 
 | Master Composer, SongSmith, MusicShop | not known: the tunes do not run in the emulator | | |
 | Soundmonitor | nothing | | source model only |
 
-The statement "only GoatTracker needs it" is wrong. The rule "the pitch rests in the first call of each row" belongs to the whole family of module trackers and to GoatTracker 1 and 2 (9,436 files of HVSC). The rest of the **pulse table** in another call is GoatTracker's own. DMC and its relatives have a third rule.
+The statement "only GoatTracker needs it" is wrong. The rule "the pitch rests in the first call of each row" belongs to the whole family of module trackers and to GoatTracker 1 and 2 (9,436 files of HVSC). The **pulse table** rests in another call; traces show this in several players ([0011](0011-pause-of-a-pulse-table.md)). DMC and its relatives have a third rule.
 
 ## What was tried
 
@@ -48,82 +48,84 @@ An exact model of the GoatTracker player on 288 songs; "pass" is 99.5 % by sound
 | pitch rests, pulse sweeps written, tables stand | 16 | 66 |
 | pitch in the first call, pulse in a call of its own, tables stand | 16 | 68 |
 
-- **Pulse sweeps with existing steps** (`{ add: 16, frames: 5 }, { add: 0 }`) reach the same number of songs as a second field. They cost 4 times as many steps (median 154 instead of 36) and 13 lines in the median song. Three of 62 texts pass the limit of 255 steps and are refused.
-- **The pitch has no such way.** `vibrato`, `slide` and `portamento` have no steps. Wavetable steps with `add` could spell a vibrato for one pitch and one row length, but not a glide or a slide that starts on a held note.
+- **Pulse tables** have their own field in 0011. With it and this one 335 of 336 songs pass in the model.
+- **The pitch has no such way.** `vibrato`, `slide` and `portamento` have no steps. Wavetable steps with `add` can spell a slide or a vibrato for one length of row, also on a held note with `set.wavetable` and `note: hold`. They take the wavetable from the instrument, and a slide that starts at another place of the row needs another table.
 - **Exporter and player** cannot help: the text has to say it.
 
 ## Scenarios
 
-The tests are in `sidsource/test/meaning/prototypeMovement.test.mjs` of the prototype ([pull request 146](https://github.com/chrisgleissner/sidsource/pull/146)), which is not merged.
+The prototype ([pull request 146](https://github.com/chrisgleissner/sidsource/pull/146)) has the first rule under the name `pitch_moves: between_rows`. All values come from the model of [spec 0003](0003-sidsource-1.9.md#meaning).
 
 ```gherkin
 Scenario: a slide rests on the row, and the pulse does not
-  # test "pitch_moves: between_rows leaves a slide and a table step of the pulse apart: only the pitch rests in the first call of a row"
-  Given rows of 8 calls, tempo.pitch_moves: between_rows and an instrument with slide { add: 10 }
+  Given rows of 8 calls, tempo.row_pause { pitch: 0 } and an instrument with slide { add: 10 }
   When a note is held for three rows
   Then the distance from the note is 70 in calls 7 and 8, and 140 in calls 15 and 16
-  And a pulse table with add 16 moves in every call
+  And a pulse table with add 16 and without row_pause moves in every call
 
 Scenario: the delay of a vibrato counts the calls that move
-  # test to be written; worked out by hand, and the prototype gives the same values
-  Given rows of 4 calls, pitch_moves: between_rows and a vibrato with depth_reg 40, rate 3 and delay 4
+  Given rows of 4 calls, row_pause { pitch: 0 } and a vibrato with depth_reg 40, rate 3 and delay 4
   When a note is held
   Then the distance from the note in calls 0 to 15 is 0, 0, 0, 0, 0, 0, 10, 20, 20, 30, 40, 30, 30, 20, 10, 0
 
 Scenario: the duration of a glide counts the calls that move
-  # test to be written; worked out by hand, and the prototype gives the same values
-  Given rows of 4 calls and pitch_moves: between_rows
+  # worked out by hand, and the prototype gives the same values
+  Given rows of 4 calls and row_pause { pitch: 0 }
   When C3 is followed by E3 with portamento 6, 579 register units higher
   Then the distance from C3 in calls 0 to 7 of the E3 is 0, 97, 193, 290, 290, 386, 483, 579
 
 Scenario: a track with a grid of its own
-  # test to be written; the prototype does not do this yet
-  Given a song with rows of 8 calls and a track with rows of 5 calls and pitch_moves: between_rows
+  # the prototype does not do this yet
+  Given a song with rows of 8 calls and a track with rows of 5 calls and row_pause { pitch: 0 }
   When the track holds a note with slide { add: 10 }
   Then the distance from the note is 40 in calls 4 and 5, and 80 in calls 9 and 10
 
+Scenario: a pause in another call
+  Given rows of 5 calls, row_pause { pitch: 1 } and slide { add: 10 }
+  Then the distance from the note is 30 in calls 3 and 4, and 70 in calls 8 and 9
+
+Scenario: a bend in beats
+  Given row_pause { pitch: 0 } and a note with bend { to: C4 }
+  Then the score is refused with "bend counts beats; with tempo.row_pause write slide or portamento: { add }"
+
 Scenario: an existing score
-  # test "without pitch_moves, and with every_call, a score keeps its bytes"
-  Given the score without pitch_moves
+  Given the score without row_pause
   Then the compiled bytes are those of today
 
-Scenario: a row that is too short
-  # test "wrong values are refused with their place"
-  Given rows of 1 frame and pitch_moves: between_rows
-  Then the score is refused with "tempo.pitch_moves: between_rows needs rows of at least 2 frames"
+Scenario: rows that are too short
+  Given rows of 1 frame at speed 1 and row_pause { pitch: 0 }
+  Then the score is refused with "tempo.row_pause.pitch: 0 needs a row of at least 2 player calls"
 ```
 
 ## Text
 
 ```yaml
-tempo: { frames: [6], row: 0.25, pitch_moves: between_rows }   # vibrato, slides and glides stand still in the first call of each row
+tempo: { frames: [6], row: 0.25, row_pause: { pitch: 0 } }   # vibrato, slides and glides stand still in the first call of each row
 ```
 
 Without it a slide of 50 units a call has to be written as `slide: { add: 42 }` and misses the original by up to 42 units inside each row.
 
 ## Meaning
 
-| Subject | What happens with `between_rows` |
-| --- | --- |
-| What rests | `vibrato`, `slide`, `portamento`, `glide`, `slide_from` and `bend`. The distance from the note that the movement has reached stands still for this call. A note that begins in this call takes its start pitch as always, and a wavetable step acts as usual, so the register can still change. |
-| What goes on | Wavetables with all their steps, also `add` and `reg`; pulse tables, `pwm_sweep`, the filter, and the volume. |
-| When | In one player call: the first call of each row. At `speed: 2` a row of 6 frames has 12 calls, and 11 of them move the pitch. |
-| Delays, durations and periods | They count only the calls that move. This holds for every `delay` of a pitch movement and for the `period` of a vibrato ([0007](0007-exact-vibrato-and-late-slides.md)). `delay` of a filter table and the steps of tables count all calls. A vibrato with `delay: 4` at 4 calls a row leaves the note in call 6 and not in call 5. A glide of 6 frames reaches its note in call 7 and not in call 6. |
-| Which rows | Those of the grid that the voice plays at that moment. With `frames: [6, 7]` the rows have 6 and 7 calls in turn. |
-| A track, section, pattern ([0009](0009-tempo-of-a-pattern.md)) or song with a grid of its own | It uses the rows and the `pitch_moves` of its own grid. Without the word there, the value is `every_call`. It is not taken from the song. |
-| A section, track or pattern with a number or a ramp as tempo | It has no rows, so the pitch moves in every call. |
-| An entry that `late` or `feel` moves | The rows do not move with it. |
-| Notes that start inside a row | The rows count from the start of the grid and not from the note. |
+Rows, clocks and the order of a call are those of [spec 0003](0003-sidsource-1.9.md#times-rows-and-lengths). `row_pause` has one meaning in the whole language: **in one call of each row the movement stands still, `n` player calls before the next row; 0 is the first call of the row.**
 
-The prototype differs: it uses the rows of the song for every voice and ignores the word in the tempo of a track. The product has to do what the table says, or refuse a place that it cannot play with a message. It must not ignore the word.
+| Subject | What happens with `row_pause: { pitch: n }` |
+| --- | --- |
+| What rests | `vibrato`, `slide`, `portamento`, `glide` and `slide_from`. The distance from the note that the movement has reached stands still. A note that begins in this call takes its start pitch, and a wavetable step acts as usual. |
+| What goes on | Wavetables with all their steps, also `add` and `reg`; pulse tables, `pwm_sweep`, the filter, and the volume. |
+| `bend` | Refused, because its length is in beats. |
+| Which grid | That of the voice at this moment: song, section or track. The value is not taken over from another grid. |
+| An entry that `late` or `feel` moves | The rows do not move with it. |
+
+**Why the pitch has its number in the tempo, and a pulse table in the table.** The word and its rule are the same. The place differs, because the pitch moves in five fields of instruments, patterns and notes, and all movements of a song rest together. A pulse table is one place, and in 26 of 288 songs the tables of one song rest in different calls: one number for the song gives 307 of 336, a number for each table 335.
 
 ## Default
 
-`pitch_moves: every_call`, as today. The 107 committed score files keep their bytes.
+Absent: the pitch moves in every call, as today. The 107 committed score files keep their bytes.
 
 ## Validation
 
-A word, `every_call` or `between_rows`. `between_rows` needs a frame grid, because only a grid has rows, and rows of at least 2 frames.
+A mapping with `pitch`, a whole number 0 to 254. It needs a frame grid, and at least one row has to be long enough for the pause. `pitch` is the only name: `row_pause of a pulse table stands in the table`.
 
 ## Cost
 
@@ -131,15 +133,11 @@ Measured on one score with three voices: 76 bytes, 68 cycles a call in the mean 
 
 ## Decision
 
-One word in the frame grid, for the pitch only.
+One number in the frame grid, for the pitch, with the word that pulse tables have.
 
-- **No change:** 65 instead of 117 songs in the model.
-- **A rest for pitch and pulse with a call for each:** the same 117 songs. It is shorter for pulse sweeps, but the second number describes one family of players, which [ADR-0001](../adr/0001-common-language.md) excludes.
-- **One rest in the first call for everything:** 81 songs, because pulse sweeps rest elsewhere.
+- **No change:** 65 instead of 117 of 288 songs in the model, before the pauses of 0011.
+- **A word of its own (`pitch_moves: between_rows`, the first draft):** the same idea would have two names, one a word and one a number.
+- **One number for pitch and pulse:** 81 of 288 songs, because pulse tables rest in other calls.
 - **A field of each vibrato and slide:** the same fact in many places, and no song needs a mixture.
 
-Left out, each as a named difference of the conversion:
-
-- GoatTracker's pulse table also rests in the first call of the last row of every pattern. It would make the sound depend on where a pattern ends. This alone keeps 168 of 288 songs below 99.5 % by sound and registers, 160 of them with the default options, even if everything else is exact.
-- The rule of DMC, Music Assembler and Future Composer (the call that reads an event). See [0003](0003-sidsource-1.9.md), "Left out".
-- Songs whose rows have irregular lengths (84 of 288; 38 of the 117). The prototype counts rows of the song's grid only. Their rows are written as lengths in beats and do not rest where they should. The product needs them, see Meaning. A pattern can give them as a grid of its own ([0009](0009-tempo-of-a-pattern.md)).
+Left out, as a named difference of the conversion: the rule of DMC, Music Assembler and Future Composer, whose tunes rest in the call that reads an event.

@@ -6,6 +6,8 @@ Status: Proposed
 
 Decision record: [ADR-0023](../adr/0023-envelope-in-a-wavetable.md)
 
+**Not part of 1.9.** SIDSource 1.8 says the same sound exactly with a tie and `set: { adsr }`. In the 14 of 336 songs of the sample that play such a drum the field saves 9.6 % of the lines and 9.8 % of the characters in the median (estimated from the converted texts, one change for each hit). That is below the limit of 10 % in [ADR-0030](../adr/0030-readable-text-can-justify-an-extension.md). The draft stays for a later version.
+
 ## Need
 
 A drum often starts with a burst of noise at full level and goes on with a quieter body. Trackers write another envelope from the wavetable for this. In SIDSource a wavetable step sets every register of the voice except the envelope and the pulse width.

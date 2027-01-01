@@ -40,6 +40,10 @@ Scenario: a volume change beside a new note
   Given the entries C4 and { note: E4, set: { volume: 9 } }
   Then the low nibble of $D418 is 15 in calls 0 to 5 and 9 from call 6, the call in which the E4 starts
 
+Scenario: a change of the filter that another voice drives
+  Given voice 2 with a band-pass table at 456 that adds 8 in each call, and { note: C4, set: { cutoff: 600 } } on voice 1 without a filter table
+  Then the cutoff is 608 and 616 from this call, and mode and routing stay
+
 Scenario: a filter change on a rest before the first note
   Given a voice that begins with { note: "-", set: { cutoff: 300, type: lowpass, route: [2] } }
   Then in call 0 the cutoff is 300, $D417 routes channel 2 and the low-pass is on, and no gate opens on this voice
@@ -59,7 +63,7 @@ Scenario: a rest that starts before its pattern
 ```yaml
 groove:
   - { note: "-", set: { volume: 6 } }                  # quiet before the first note
-  - { note: C4, set: { volume: 12, cutoff: 600 } }     # a new note and a brighter filter
+  - { note: C4, set: { volume: 12, cutoff: 600 } }     # a new note, and the filter that runs gets brighter
   - { note: "-", late: -2 }                            # the gate closes two calls before the row
 ```
 
@@ -73,21 +77,21 @@ groove:
 | new note | `cutoff`, `resonance`, `type`, `route`, `voice3_off`, `volume`, `filtertable` |
 | rest | the same |
 
-- **Order.** A note attacks first, with its instrument and `with`, and a rest releases first. Then `set` acts, then the tables take their step. This is the order that a tie has today: a `set` of 1000 on a width that grows by 16 gives 1016 in the same call. So a first step that names `cutoff` has priority over `set`, unless the table has a `delay`.
-- **How long.** A new value of a filter field stays by the rules of [Filter](../../sidsource/data/sound/sidsource.md#when-things-happen). `volume` stays until something else sets it. Neither ends with the note.
-- **Filter on a rest.** The release comes first and can hand the filter back. `set` then takes it. A table that `set.filtertable` starts on a rest is not ended by that rest.
-- **Two voices** that set the same field of a SID in one call: the higher voice wins, as for filter tables.
+- **Order and defaults.** [Spec 0003](0003-sidsource-1.9.md#the-order-of-a-call) says when `set` acts, which table it changes, and that fields which it does not name stay. A first step that names `cutoff` has priority over `set` in the same call.
+- **How long.** A new value of a filter field stays until a table or another `set` changes it. `volume` stays until something else sets it. Neither ends with the note.
+- **Two voices** that set the same field of a SID in one call: the higher voice wins.
+- **Ties behind a rest.** With filter and volume fields only, a tie with `set` behind a rest or before the first note is accepted in 1.9 and acts as on a rest. Scores with an older header keep the error of today.
 
-**`late`** is allowed on rests and ties, with the unit and range that notes have: -64..64 player calls. It moves the entry and everything in it, also a `set`. The end of the entry before moves with it. Rows, `pitch_moves` and the position of later entries do not move. `feel` of a pattern keeps moving notes only.
+**`late`** is allowed on rests and ties, with the unit and range that notes have: -64..64 player calls. It moves the entry and everything in it, also a `set`. The end of the entry before moves with it. Rows, `row_pause` and the position of later entries do not move. `feel` of a pattern keeps moving notes only.
 
 ## Default
 
-Absent: nothing changes. No existing score can contain these forms, because 1.8 refuses them.
+Absent: nothing changes. 1.7 and 1.8 refuse these forms, when they read or when they compile a score, and they keep doing so. The rule for fields that `set` does not name depends on the header, see spec 0003.
 
 ## Validation
 
 - A voice field on a new note: `set.adsr belongs to the voice; on a new note write it in with`. On a rest: `set.adsr needs a sounding note; write { note: "~", set: { gate: false, ... } } to release and change the note`.
-- A tie with `set` behind a rest stays an error for voice fields; with filter and volume fields only, it is accepted and acts as on a rest.
+- A tie with `set` behind a rest stays an error for voice fields.
 - `late` that moves an entry to or before the start of the entry before it: the message of today, with "entry" for "note". A negative `late` at the start of a song acts in call 0, as for a note today.
 - Volume on a SID that plays CIA2 digis, and filter fields beside a `global_table`: as on a tie today.
 

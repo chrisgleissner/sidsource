@@ -1,4 +1,4 @@
-# 0007. A vibrato can name its period in frames and its direction, and a slide can start later
+# 0007. A vibrato can name its period and its first rise in frames
 
 Date: 2027-01-01
 
@@ -8,7 +8,7 @@ Decision record: [ADR-0025](../adr/0025-exact-vibrato-and-late-slides.md)
 
 ## Need
 
-`rate` names a vibrato in cycles a second. The player rounds it to a multiple of four calls with `depth_reg`, and it ends at 12 Hz. Trackers count the calls of a swing. They also have vibratos that go to one side of the note only or grow while the note sounds. Slides and glides start one call later than in SIDSource in some players. `vibrato` has `delay` for this; `slide` and `portamento` do not.
+`rate` names a vibrato in cycles a second. The player rounds it to a multiple of four calls with `depth_reg`, and it ends at 12 Hz. Trackers count the calls of a swing, and they start it at different places: in the middle, one call early, or at one end, so that the pitch goes to one side of the note only.
 
 ## Songs
 
@@ -16,46 +16,60 @@ Decision record: [ADR-0025](../adr/0025-exact-vibrato-and-late-slides.md)
 | --- | --- |
 | Period that is no multiple of four calls | 102 of 240 GoatTracker songs |
 | Faster than 12 Hz | 42 of 323 decoded GoatTracker tunes; 20 of 117 decoded SID-Wizard songs |
-| To one side of the note | up 4, down 8 of 117 SID-Wizard songs (instruments that the song plays) |
-| Depth that grows without end | 11 of 117 SID-Wizard songs. CheeseCutter has it too; 0 of 15 examples use it |
-| Slide, glide that starts one call later | 30 and 26 of 240 GoatTracker songs |
+| To one side of the note | up 8, down 4 of 117 SID-Wizard songs (instruments that the song plays) |
+| Depth that grows while the note sounds | 11 of 117 SID-Wizard songs |
+
+How the players start a swing, for a half period of `H` calls. Read in the source and measured in their own players:
+
+| Player | Calls of the first rise |
+| --- | --- |
+| GoatTracker 2, SID-Wizard | `H / 2`, rounded down |
+| SID Factory II (driver 11), CheeseCutter (command 2) | `H / 2` exactly: when `H` is odd, the first call moves half a step |
+| CheeseCutter (command 5) | `H / 2`, rounded up |
+| SID-Wizard, type "up" and "down" | `H` and 0 |
+
+So one number describes all of them: the length of the first rise.
 
 ## What was tried
 
-- `rate: 8.354` (6 calls) with `depth_reg: 30` plays 0, 15, 30, 15, 0, -15, -30, -15: a period of 8 calls. Changing the rounding would change existing scores that use such a rate ([ADR-0007](../adr/0007-existing-scores.md)).
-- Looping `add` steps of a wavetable play any vibrato in register units exactly. They take the wavetable from the instrument, do not rest with `pitch_moves`, do not follow the pitch of the note, and a vibrato that starts on a held row needs a table for each waveform.
-- A slide that starts later can be split into a tie of one call and a second tie with `set`. That gives two entries for each slide.
+- `rate: 8.354` (6 calls) with `depth_reg: 30` plays 0, 15, 30, 15, 0, -15, -30, -15: a period of 8 calls. Another rounding would change existing scores ([ADR-0007](../adr/0007-existing-scores.md)).
+- Looping `add` steps of a wavetable play any vibrato in register units exactly. They take the wavetable from the instrument, do not rest with `row_pause`, and do not follow the pitch of the note.
+- **A slide that starts later** needs nothing. The importer reports 30 and 26 of 240 songs with a slide or glide "one call late". It writes the slide in a tie behind the attack. `with: { slide }` on the note moves from call 1, as the tracker does. A later start is `late` on a legato note, or `{ note: "+0", frames: 12 }, { add: -60, frames: 200 }` in a wavetable.
+- **A depth that grows** is `fade` of 1.8, when it is defined for an exact period. A word of its own (`grow`) is not needed.
 
 ## Scenarios
 
-All values are worked out by hand. They are distances from the note in register units, from call 0, at speed 1.
+All values come from the model of [spec 0003](0003-sidsource-1.9.md#meaning). They are distances from the note in register units, from call 0, at speed 1.
 
 ```gherkin
 Scenario: a period of six calls
   Given vibrato { depth_reg: 30, period: 6 }
-  Then the distances are 0, 20, 40, 20, 0, -20, 0, 20, 40
+  Then the distances are 0, 10, 30, 10, -10, -30, -10, 10, 30
+
+Scenario: the same swing as GoatTracker and SID-Wizard
+  Given vibrato { depth_reg: 30, period: 6, rise: 1 }
+  Then the distances are 0, 20, 0, -20, -40, -20, 0, 20, 0
 
 Scenario: a period of eight calls is the same as with rate
   Given vibrato { depth_reg: 40, period: 8, delay: 2 }
   Then the distances are 0, 0, 0, 20, 40, 20, 0, -20, -40, -20, 0
   And vibrato { depth_reg: 40, rate: 6.2656, delay: 2 } plays the same today
 
-Scenario: upwards only
-  Given vibrato { depth_reg: 60, period: 6, direction: up }
+Scenario: above the note only
+  Given vibrato { depth_reg: 30, period: 6, rise: 3 }
   Then the distances are 0, 20, 40, 60, 40, 20, 0, 20
 
-Scenario: a depth that grows
-  Given vibrato { depth_reg: 20, period: 4, grow: 4 }
-  Then the distances are 0, 20, -4, -32, 0, 36, -4
+Scenario: below the note only
+  Given vibrato { depth_reg: 30, period: 6, rise: 0 }
+  Then the distances are 0, -20, -40, -60, -40, -20, 0, -20
 
-Scenario: a slide and a glide that start later
-  Given slide { add: 10, delay: 1 }
-  Then the distances are 0, 0, 10, 20
-  And portamento { add: 40, delay: 1 } over 100 units gives 0, 0, 40, 80, 100
+Scenario: six calls at speed 4
+  Given speed 4 and vibrato { depth_reg: 30, period: 3/2, rise: 1/4 }
+  Then the distances in calls are 0, 20, 0, -20, -40, -20, 0, 20, 0
 
-Scenario: the delay counts the calls that move
-  Given rows of 4 calls with pitch_moves: between_rows and slide { add: 10, delay: 1 }
-  Then the distances are 0, 0, 10, 20, 20, 30, 40, 50
+Scenario: a depth that fades in
+  Given vibrato { depth_reg: 64, period: 8, fade: 8 }
+  Then the distances are 0, 4, 12, 0, -16, -36, -60, -32, 0, 32, 64, 32, 0, -32, -64
 ```
 
 ## Text
@@ -63,52 +77,50 @@ Scenario: the delay counts the calls that move
 ```yaml
 instruments:
   lead: { waveform: pulse, vibrato: { depth: 0.3, period: 6, delay: 12 } }
-  siren: { waveform: saw, vibrato: { depth_reg: 40, period: 10, direction: up, grow: 2 } }
-  dive: { waveform: tri, slide: { add: -30, delay: 4 } }
+  siren: { waveform: saw, vibrato: { depth_reg: 40, period: 10, rise: 5 } }   # goes up and comes back, never below the note
 ```
 
 ## Meaning
 
 | Field | Range | Meaning |
 | --- | --- | --- |
-| `vibrato.period` | 2..508 frames | One full swing, in frames as the other times of the player. Replaces `rate`. |
-| `vibrato.direction` | `both`, `up`, `down` | Side of the note. Default `both`, which begins upwards. |
-| `vibrato.grow` | above 0, up to 255 | Register units by which the depth grows in each frame, without end. |
-| `slide.delay`, `portamento.delay` | 0..255 frames | As `vibrato.delay`: the movement begins in call `delay` + 1. In the mappings with `add` only. |
+| `vibrato.period` | frames, 2 to 1016 player calls | One full swing. Replaces `rate`. |
+| `vibrato.rise` | 0 to half of `period`, in frames | The time until the pitch turns for the first time. Default: a quarter of `period`, the middle of the swing. 0 begins downwards. |
+| `vibrato.fade` | as today, 1..255 frames | With `period`: call `k` of the movement, from 1, moves with the depth `D × k / fade`, at most `D`. |
 
-**The steps.** `P` is the period in calls (`period` × `speed`), `D` the depth in register units, and `H = P / 2`.
+Times count as [spec 0003](0003-sidsource-1.9.md#times-rows-and-lengths) says. `H` is half of the period in calls and `D` the depth in register units.
 
-- `both`: each call moves by `4 × D / P`. The pitch rises for `H / 2` calls, rounded up, then falls for `H` calls, then rises for `H` calls, and so on. When `H` is odd, the swing of `2 × D` lies half a step higher than the note.
-- `up`: each call moves by `2 × D / P`. The pitch rises for `H` calls and falls for `H` calls. The depth is the largest distance from the note. `down` is the mirror image.
-- The player adds the step in units of 1/256 and writes whole units, rounded down.
-- `depth` in semitones becomes register units at the pitch of the note: the distance from the note to the pitch `depth` above it. It is calculated again when a legato note changes the pitch. The vibrato goes on at its place.
-- `grow: g` at speed `s`: call `k` of the movement, from 0, uses the depth `D + g × k / s`. The depth stops growing at 4095.
+- **The swing.** Each call moves by `2 × D / H`. The pitch rises for `rise`, falls for `H` calls, rises for `H` calls, and so on. If the default rise is no whole number of calls (`H` odd), the first call moves half a step. The whole swing is `2 × D` high for every `rise`. So `depth` is the distance to each side with the default, and half of the height with `rise: 0` or half of the period.
+- **Rounding.** The distance is a multiple of half a step. It is calculated as `half steps × D / H` and rounded down when it is written. It does not add up rounded steps, so every turn is exact. With `fade` the steps add up, because their size changes.
+- **`depth_reg`** takes halves (`22.5`), because a tracker with an odd step and an odd `H` has such a depth.
+- **`depth`** in semitones becomes register units at the pitch of the note, and again when a legato note changes the pitch. The swing goes on at its place.
 
-**Merging.** A vibrato of a note merges over that of the pattern or the instrument, field by field as today. `period` and `rate` are one value in two units: the one that the note names replaces the other. `set.vibrato` replaces the whole vibrato and starts it again.
-
-**Slides.** During the delay the pitch stays where it is: on the note, or at the pitch that a glide comes from. A legato note does not start the delay of a running slide again.
+**Merging.** `rate` or `period` with `rise` is one value. A note that names `rate` drops `period` and `rise` of the instrument; one that names `period` drops `rate`. All other fields merge one by one, as today. The result is validated after merging. `set.vibrato` replaces the whole vibrato and starts it again.
 
 ## Default
 
-`rate` keeps its rounding, its range and its bytes. `direction: both`; no `grow`; `delay: 0`.
+`rate` keeps its rounding, its range and its bytes. No `rise`: the middle of the swing.
 
 ## Validation
 
 - `period` and `rate` together: `use rate or period`. One of them is required.
-- `period × speed` must be an even whole number: `period 7 is 7 player calls; a swing needs an even number`.
-- `grow` and `fade` together: `use fade or grow`. `grow` and `direction` need `period`.
-- `delay` in `slide: { depth, speed }`: `delay needs slide: { add }`.
+- `period` has to come to an even number of player calls: `period 7 is 7 player calls; a swing needs an even number`.
+- `rise` needs `period`, and is at most its half.
+- `fade` with a `rise` other than a quarter of the period, rounded down to a call: `a vibrato to one side cannot fade`. It would leave its side of the note.
 
 ## Cost
 
-Estimates, not measured: `period` 30 bytes beside the code of `depth_reg`; `direction` 10; `grow` 35 bytes and 25 cycles for each voice; `delay` 30 bytes and 15 cycles for each voice.
+Estimates, not measured: `period` 30 bytes beside the code of `depth_reg`; `rise` 10; `fade` uses the code of today.
 
 ## Decision
 
-Period in frames beside the rate in Hz. A composer who wants a vibrato in time with the music, or the same on PAL and NTSC tables, has use for it too.
+Period and first rise in frames, beside the rate in Hz. A composer who wants a vibrato in time with the music can use them too.
 
-- **Exact rounding of `rate` in 1.9 scores:** the same text would sound different with another header, which [ADR-0008](../adr/0008-language-versions.md) excludes.
-- **A higher limit of `rate`:** not needed beside `period`.
-- **The name `swing` for the direction:** taken by the rhythm.
+- **`direction: up | down`:** a word for two of the cases above. The cases between them, which 102 songs need, would stay undefined or belong to one tracker.
+- **`grow`:** `fade` says it. The model gives the same registers as the growing type of SID-Wizard for 250 calls.
+- **`delay` of a slide:** no song needs it, see above.
+- **Exact rounding of `rate` in 1.9 scores:** the same text would sound different with another header.
 
-Left out: slides in cents. 5 of 323 GoatTracker tunes and 3 of 42 SID-Wizard songs have slides whose speed follows the note. `add` writes each of them exactly; a transposed pattern needs a second copy. [ADR-0005](../adr/0005-language-extensions.md) allows a field only when "the current language cannot match existing songs precisely".
+Not known: whether the 11 songs hold notes whose depth grows for longer than the 255 frames of `fade`.
+
+Left out: slides in cents. 5 of 323 GoatTracker tunes and 3 of 42 SID-Wizard songs have slides whose speed follows the note. `add` writes each of them exactly; a transposed pattern needs a second copy.

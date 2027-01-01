@@ -6,6 +6,15 @@ Status: Proposed
 
 Decision record: [ADR-0027](../adr/0027-tempo-of-a-pattern.md)
 
+**Not part of 1.9.** SIDSource 1.8 says tempo changes exactly with a section for each tempo: `tempo: { frames: [4], row: 1/4 }` in an entry of the `timeline`, with `meter` for sections of any length (tested). Counted again in the model:
+
+- 91 of 336 songs change their rows in the song, with a median of 4 and at most 139 changes.
+- In 73 of them all voices change in the same call and loop together, so sections say it. The patterns are divided at the same places as with a tempo in each pattern.
+- In 65 of the 91 songs some pattern (356 in all) is played at two tempos. A tempo in the pattern needs a copy of each; a section does not. So the field makes these texts longer.
+- At most 18 songs (5 %) have rows that differ between the voices. They were not examined one by one.
+
+The draft below is kept as it was reviewed. Before it can come back it needs songs that sections cannot say, and a rule for the grid that goes on behind the pattern: the track's own grid would need a single value.
+
 ## Need
 
 In a tracker, a command in any row changes the length of the rows that follow. SIDSource has a tempo for the song, a section and a track. A song with `tracks` has no sections, so a voice has one tempo from the first to the last note. An importer then writes the other rows with lengths of their own, entry by entry.

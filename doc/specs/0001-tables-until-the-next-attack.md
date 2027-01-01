@@ -25,7 +25,7 @@ When the gate closes, SIDSource stops the wavetable and the pulse table of the n
 - **Importer and exporter** cannot help: the difference is in SIDSource's own player.
 - **Changing the player for everybody** would change 23 of 51 examined scores, which [ADR-0007](../adr/0007-existing-scores.md) forbids.
 
-The language can express the songs today. The reason for the field is the length and the structure of the text.
+The language can express the songs today. The reason for the field is the length and the structure of the text: the ties make 47 % of the lines in the median of ten songs. This is above the limit of 10 % in [ADR-0030](../adr/0030-readable-text-can-justify-an-extension.md).
 
 ## Scenarios
 
@@ -95,7 +95,7 @@ instruments:
     tables_end: next_attack      # the sweep also moves in the release and in the hard restart
 ```
 
-One word stands for the wavetable and the pulse table. A mapping names each table:
+One word stands for all three tables. For the filter table it matters only when an older table of another voice still runs. A mapping names each table:
 
 ```yaml
 tables_end: { wavetable: next_attack, pulsetable: hard_restart, filtertable: hard_restart }
@@ -109,11 +109,21 @@ The value names the event that ends the table. What an ended table holds is the 
 
 | Value | The table ends |
 | --- | --- |
-| `release` | when the gate closes: at a rest, at `gate_off`, or in the first call of the hard restart |
+| `release` | at a release: a rest, `gate_off`, or the first call of the hard restart. `set: { gate: false }` and a table step with `gate: false` are no release ([spec 0003](0003-sidsource-1.9.md#the-order-of-a-call)) |
 | `hard_restart` | in the first call of the next hard restart. With `hard_restart: { frames: 0 }` there are no such calls, and the table goes on until the attack |
 | `next_attack` | at the next attack |
 
-A mapping names `wavetable`, `pulsetable` and `filtertable`. A table that it leaves out behaves as today. `filtertable` takes only `hard_restart`, because a filter table goes on after a release anyway: with it the filter holds cutoff, resonance, mode and routing from the first call of the next hard restart of its own voice. After the attack the rules of today decide who drives the filter: a new table starts, or a table that belongs to channels goes on from the value that it held.
+A mapping names `wavetable`, `pulsetable` and `filtertable`. A table that it leaves out behaves as today.
+
+A filter table does not stop at a release. Today the release hands the filter back to an older table that still runs, and without one the table goes on. So its values mean:
+
+| `filtertable` | At the release | In the hard restart of its voice |
+| --- | --- | --- |
+| `release` | as today: an older table gets the filter back | goes on as today |
+| `hard_restart` | keeps the filter | holds cutoff, resonance, mode and routing from the first call |
+| `next_attack` | keeps the filter | goes on |
+
+After the attack the rules of today decide who drives the filter.
 
 `tables_end` belongs to the instrument of the note whose tables run. The instrument of the next note does not matter.
 
@@ -127,12 +137,12 @@ The next table describes `next_attack`, and `hard_restart` up to the first call 
 | The next note has `hard_restart.wave` or `hard_restart.test` | The restart has the control register until the attack. With `wave` it holds this waveform. With `test` and no `wave` it holds the waveform that sounds when the restart begins, together with the test bit, as today. The pitch steps of the wavetable and the pulse table go on. |
 | `reset: false` on the pulse table | It goes on through release and restart today, and with `release` and `next_attack`. With `hard_restart` it stands still in the restart and goes on from there at the attack. |
 | `alternate` on the pulse table | It goes on with every value, as today. `pulsetable: hard_restart` is refused. |
-| Filter, when the wavetable or the pulse table goes on after the release | The note still counts as the owner of its filter table after the release, as with `set: { gate: false }`. An older note does not get the filter back. `filter.owner` and the filter in a restart work as today. |
-| Next attack, also of another instrument | Both tables of the old note end. Those of the new note start, or go on with `reset: false` and `continue: true` as today. |
+| Filter, when only the wavetable or the pulse table goes on after the release | The filter does what it does today. Only `filtertable` changes who drives it. |
+| Next attack, also of another instrument | Both tables of the old note end. Those of the new note start, or go on with `reset: false` and `continue: true` as today. `pulsetable: continue` keeps the pulse table ([0011](0011-pause-of-a-pulse-table.md)). |
 | Legato note or tie | Nothing changes: the gate does not close. |
 | Loop of the song, and no further note | The tables go on, also through the loop, until the voice has an attack. |
 
-The prototype differs in one row: it does not hold the control register for `hard_restart.wave` and `hard_restart.test` of the next note. The product has to do what the table says.
+The prototype differs in two rows: it keeps the filter when only the other tables go on, and it does not hold the control register for `hard_restart.wave` and `hard_restart.test` of the next note. The product has to do what the table says.
 
 ## Default
 
@@ -140,7 +150,7 @@ The prototype differs in one row: it does not hold the control register for `har
 
 ## Validation
 
-A word, `release`, `hard_restart` or `next_attack`, or a mapping with at least one table. Otherwise: `instruments.lead.tables_end: expected release, hard_restart, next_attack or a mapping of tables`. `filtertable: release` and `filtertable: next_attack`: `a filter table ends at hard_restart or goes on until another one takes over`. `filtertable` on an instrument of a voice whose SID has `filter.owner`: `the filter owner already stops its table at the release`. `pulsetable: hard_restart` with `alternate`: `an alternate table does not end`. An instrument that names a table which it does not have gets a lint finding, no error, because `extends` and `with` can add the table. There is no error for a combination with `hard_restart`, because the two fields can belong to different instruments.
+A word, `release`, `hard_restart` or `next_attack`, or a mapping with at least one table. Otherwise: `instruments.lead.tables_end: expected release, hard_restart, next_attack or a mapping of tables`. `filtertable` on an instrument of a voice whose SID has `filter.owner`: `the filter owner already stops its table at the release`. `pulsetable: hard_restart` with `alternate`: `an alternate table does not end`. An instrument that names a table which it does not have gets a lint finding, no error, because `extends` and `with` can add the table. There is no error for a combination with `hard_restart`, because the two fields can belong to different instruments.
 
 ## Cost
 

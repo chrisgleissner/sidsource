@@ -6,6 +6,16 @@ Status: Proposed
 
 Decision record: [ADR-0028](../adr/0028-fm-voices.md)
 
+**Not part of 1.9.** The maintainer decided on 2027-01-01 that FM comes in the version after 1.9. The draft is not complete. Open points of the review:
+
+- **Unit of pitch changes.** F-number units change their size with the block. From block 4, F 1000, two slides of +40 end at different pitches, depending on when the block changes. A fixed unit, its rounding and the block for vibrato and bend have to be defined, and an error for pitches out of range.
+- **Level.** The rounding of `vol` × `level` / 15, and whether `vol` replaces the `level` of the carrier.
+- **Retrigger.** The order of key off and key on in a call belongs to the meaning, not only the last value.
+- **File formats.** Which version of the SID header carries the FM flag, and what older formats do. What MIDI and MusicXML lose (operators, envelope) has to be named as a loss.
+- **Game build.** The ports, and the writes at reset and stop, belong to the contract.
+- **Cost.** Nine new notes need about 5,400 cycles; a call at speed 4 has 4,914.
+- **Not covered:** samples (3 files), rhythm mode (1 file with hits), changes of operators in a note (3 files).
+
 ## Need
 
 The SFX Sound Expander and compatible cartridges add an FM chip (YM3526, or YM3812 as a replacement) at `$DF40`. SIDSource plays and lists the FM part of a SID file. The language addresses SID voices only, so every conversion loses this part.
@@ -24,7 +34,7 @@ The SFX Sound Expander and compatible cartridges add an FM chip (YM3526, or YM38
 | Waveforms that only the YM3812 has | 5 |
 | Rhythm mode switched on; drum hits | 2; 1 |
 
-This is weak demand beside the other parts of 1.9. No tracker file that SIDSource reads holds FM for these songs.
+This is weak demand beside the parts of 1.9. No tracker file that SIDSource reads holds FM for these songs.
 
 ## What was tried
 
