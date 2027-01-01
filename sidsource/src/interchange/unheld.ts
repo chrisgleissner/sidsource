@@ -242,10 +242,10 @@ export function unheldLosses(parsed: ParsedSidSource, target: ExportTarget, scor
   }
   if (target !== "cheesecutter" && target !== "sf2" && target !== "events" && doc.tracks) {
     const own = Object.values(doc.tracks).filter((track) => track.loopTo > 0 || !track.loop);
-    if (own.length) losses.push(loss(LossCode.LOOP_RESTART, "approx", `The own loop point (loop_to) or loop: false of ${own.length} track(s) is not stored in ${NAMES[target]}.`, { count: own.length, where: own.map((t) => t.voice).join(", ") }));
+    if (own.length) losses.push(loss(LossCode.LOOP_RESTART, "lost", `The own loop point (loop_to) or loop: false of ${own.length} track(s) is not stored in ${NAMES[target]}.`, { count: own.length, where: own.map((t) => t.voice).join(", ") }));
   }
   if (doc.end && (target === "goattracker" || target === "sidwizard" || target === "cheesecutter" || target === "sf2")) {
-    losses.push(loss(LossCode.LOOP_RESTART, "approx", `The end of the score (end) is not stored in ${NAMES[target]}; the song repeats.`));
+    losses.push(loss(LossCode.LOOP_RESTART, "lost", `The end of the score (end) is not stored in ${NAMES[target]}; the song repeats.`));
   }
   return losses;
 }

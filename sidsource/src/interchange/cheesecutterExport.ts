@@ -553,7 +553,8 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
     if (ad === songAd) continue;
     if (ad === own) instTable[2 * CT.INSTRUMENTS + id]! |= 0x20; else restartDropped++;
   }
-  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", `Hard restart settings other than the envelope and the TEST first frame${writesLevels(doc) ? ", level, accent and chip volume changes" : ""} are not exported; every instrument uses a two-call hard restart.`));
+  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", `Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart.`));
+  if (writesLevels(doc)) losses.push(loss(LossCode.VOLUME_DROPPED, "lost", "Level, accent and chip volume changes of the score are not exported."));
   if (restartDropped) losses.push(loss(LossCode.HARD_RESTART_APPROXIMATED, "approx", `${restartDropped} instrument(s) restart with another attack and decay: CheeseCutter has one for the whole song.`, { count: restartDropped }));
   losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
   const offGrid = ownOrders?.filter((order) => order.error > 0) ?? [];

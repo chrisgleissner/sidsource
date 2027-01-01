@@ -278,7 +278,7 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
   // 0Bxx jumps to order xx after its row. The loop point needs a pattern that starts on it.
   else if (loopRow) {
     if (loopRow % PATTERN_ROWS === 0) addEffects(channelRows[0]![rows - 1]!, [[0x0b, loopRow / PATTERN_ROWS]]);
-    else losses.push(loss(LossCode.LOOP_RESTART, "approx", "The loop point (loop_to) does not fall on a pattern of the module; the song repeats from the start."));
+    else losses.push(loss(LossCode.LOOP_RESTART, "lost", "The loop point (loop_to) does not fall on a pattern of the module; the song repeats from the start."));
   }
   losses.push(...setLosses(unwrittenSets, "furnace"));
   if (gateLost) losses.push(loss(LossCode.GATE_OFF_DROPPED, "lost", `The gate_off of ${gateLost} note(s) falls on the row of the next note and is not written.`, { count: gateLost }));
@@ -295,7 +295,7 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
   if (count.rounded) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${count.rounded} pulse or filter table(s) have an add that applies every few calls; the macro holds the resulting values per tick.`, { count: count.rounded }));
   if (count.jumps) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${count.jumps} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: count.jumps }));
   losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "The hard restart settings are not exported; Furnace applies its own."));
-  if (writesLevels(doc)) losses.push(loss(LossCode.VOLUME_DROPPED, "approx", "Level, accent and chip volume changes of the score are not exported."));
+  if (writesLevels(doc)) losses.push(loss(LossCode.VOLUME_DROPPED, "lost", "Level, accent and chip volume changes of the score are not exported."));
   losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
   if (Math.abs(tickRate - fps) > 1e-6) losses.push(loss(LossCode.TEMPO_QUANTISED, "info", `The module runs at ${Math.round(tickRate * 1000) / 1000} ticks per second (the frame rate is ${Math.round(fps * 1000) / 1000}) so that a row of ${ticks} ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick.`));
 

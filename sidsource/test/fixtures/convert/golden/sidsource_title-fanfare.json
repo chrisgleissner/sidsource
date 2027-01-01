@@ -280,7 +280,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "The end of the score (end) is not stored in a GoatTracker song; the song repeats."
    },
@@ -315,7 +315,7 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    },
@@ -391,7 +391,7 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "Level, accent and chip volume changes of the score are not exported."
    },
@@ -575,7 +575,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "The end of the score (end) is not stored in a CheeseCutter song; the song repeats."
    },
@@ -584,7 +584,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 2,
-    "message": "The voices of more than one SID fit the three channels of one SID and are written there; they share its filter. | Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "The voices of more than one SID fit the three channels of one SID and are written there; they share its filter. | Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -599,6 +599,13 @@
     "severity": "approx",
     "count": 2,
     "message": "2 pulse or filter step(s) are rounded: an add per call is a whole number up to 255 (pulse) or an even number up to 254 (filter), a cadence is averaged, and a filter step of one call sets its cutoff."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -668,12 +675,12 @@
     "severity": "lost",
     "count": 5,
     "where": "trumpet, trumpet2, trumpet_ring, trumpet2_ring",
-    "message": "The instrument settings vibrato.delay are not stored in a SID Factory II song. | Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "message": "The instrument settings vibrato.delay are not stored in a SID Factory II song. | Hard restart settings other than the envelope and the TEST first frame and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "The end of the score (end) is not stored in a SID Factory II song; the song repeats."
    },
@@ -690,6 +697,13 @@
     "severity": "approx",
     "count": 3,
     "message": "3 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -749,7 +763,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "The end of the score (end) is not stored in an SWM module; the song repeats."
    },
@@ -784,7 +798,7 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "Level and chip volume changes (volume, accent) of the score are not exported."
    }

@@ -639,7 +639,7 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
     lose(LossCode.HARD_RESTART_APPROXIMATED, "info", `GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A${hex} or gt2reloc -A${hex}.`);
     if (ranked.length > 1) lose(LossCode.HARD_RESTART_APPROXIMATED, "approx", `${ranked.slice(1).reduce((n, [, c]) => n + c, 0)} instruments with another hard-restart ADSR use $${hex}.`);
   }
-  if (writesLevels(doc)) lose(LossCode.VOLUME_DROPPED, "approx", "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume.");
+  if (writesLevels(doc)) lose(LossCode.VOLUME_DROPPED, "lost", "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume.");
 
   // Patterns and order lists (identical chunks share one pattern). Patterns hold whole bars when they fit.
   const bar = score.timeSignatures[0] ? Math.round(rowsPerBeat * 4 * score.timeSignatures[0].numerator / score.timeSignatures[0].denominator) : 4 * rowsPerBeat;

@@ -321,7 +321,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "The end of the score (end) is not stored in a GoatTracker song; the song repeats."
    },
@@ -356,7 +356,7 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
@@ -432,7 +432,7 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "Level, accent and chip volume changes of the score are not exported."
    },
@@ -624,12 +624,12 @@
     "severity": "lost",
     "count": 3,
     "where": "soprano, soprano_end",
-    "message": "The instrument settings pulsetable.reset are not stored in a CheeseCutter song. | Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "The instrument settings pulsetable.reset are not stored in a CheeseCutter song. | Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "The end of the score (end) is not stored in a CheeseCutter song; the song repeats."
    },
@@ -639,6 +639,13 @@
     "severity": "approx",
     "count": 598,
     "message": "299 vibrato(s) start after a delay in the score; the command table has no delay, so they start with the note. | Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -721,14 +728,21 @@
     "severity": "lost",
     "count": 3,
     "where": "soprano, soprano_end",
-    "message": "The instrument settings pulsetable.reset, vibrato.delay are not stored in a SID Factory II song. | Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "message": "The instrument settings pulsetable.reset, vibrato.delay are not stored in a SID Factory II song. | Hard restart settings other than the envelope and the TEST first frame and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "The end of the score (end) is not stored in a SID Factory II song; the song repeats."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",

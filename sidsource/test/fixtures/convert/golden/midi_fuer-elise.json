@@ -173,7 +173,7 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
@@ -213,7 +213,7 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "Level, accent and chip volume changes of the score are not exported."
    },
@@ -345,7 +345,14 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -399,7 +406,14 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "message": "Hard restart settings other than the envelope and the TEST first frame and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -465,7 +479,7 @@
    {
     "stage": "write",
     "code": "volume.dropped",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "message": "Level and chip volume changes (volume, accent) of the score are not exported."
    }

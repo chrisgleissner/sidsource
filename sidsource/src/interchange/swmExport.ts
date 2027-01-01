@@ -430,7 +430,7 @@ export function exportSwm(doc: ParsedSidSource, options: SwmExportOptions = {}):
   // Each part of what the module cannot hold is reported only when the score uses it.
   const velocities = new Set(voices.flatMap((v) => v.notes.map((n) => n.velocity))).size;
   if (velocities > 1) losses.push(loss(LossCode.EXPRESSION_DROPPED, "approx", `Note velocities (${velocities} distinct values) are not exported; the module plays at full volume.`));
-  if (writesLevels(doc)) losses.push(loss(LossCode.VOLUME_DROPPED, "approx", "Level and chip volume changes (volume, accent) of the score are not exported."));
+  if (writesLevels(doc)) losses.push(loss(LossCode.VOLUME_DROPPED, "lost", "Level and chip volume changes (volume, accent) of the score are not exported."));
   if (doc.swing) losses.push(loss(LossCode.SWING_DROPPED, "approx", "Swing is not exported."));
   if (doc.sids.some((sid) => sid.filter) || doc.song.global_fx.filter_env || doc.globalTable) losses.push(loss(LossCode.FILTER_DROPPED, "lost", "The SID filter settings of the score are not exported."));
 

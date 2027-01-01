@@ -91,3 +91,13 @@ test("a score without a feature has no loss that names it", async () => {
     }
   }
 });
+
+test("a song that should end and levels that are not stored count as lost, so that --strict refuses them", async () => {
+  const severities = async (doc, to, code) => (await run(doc, to)).losses.filter((l) => l.code === code).map((l) => l.severity);
+  const ends = score((d) => { d.end = { hold_beats: 1, release: true }; }), accents = score((d) => { d.accent = 4; });
+  for (const to of ["goattracker", "sidwizard", "cheesecutter", "sf2"]) {
+    assert.ok((await severities(ends, to, "loop.restart")).includes("lost"), `${to}: end`);
+    assert.deepEqual(await severities(accents, to, "volume.dropped"), ["lost"], `${to}: accent`);
+  }
+  assert.deepEqual(await severities(accents, "furnace", "volume.dropped"), ["lost"], "furnace: accent");
+});

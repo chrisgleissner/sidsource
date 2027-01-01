@@ -143,7 +143,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "where": "v1",
     "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in a MIDI file."
@@ -256,7 +256,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "where": "v1",
     "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in MusicXML."
@@ -297,7 +297,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "where": "v1",
     "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in a GoatTracker song."
@@ -353,7 +353,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "where": "v1",
     "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in a Furnace module."
@@ -504,7 +504,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "where": "v1",
     "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in the BASIC program."
@@ -654,7 +654,7 @@
    {
     "stage": "write",
     "code": "loop.restart",
-    "severity": "approx",
+    "severity": "lost",
     "count": 1,
     "where": "v1",
     "message": "The own loop point (loop_to) or loop: false of 1 track(s) is not stored in an SWM module."

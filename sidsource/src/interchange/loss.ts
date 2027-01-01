@@ -226,7 +226,7 @@ const RULES: Array<[RegExp, string, LossSeverity]> = [
   [/^\d+ Furnace subsongs? (?:is|are) dropped/i, "songs.dropped", "lost"],
   [/subsongs; only the first/i, "song.unselected", "lost"],
   [/channels have .* rows|padded with rests/i, "rows.padded", "info"],
-  [/loops back to a position/i, "loop.restart", "approx"],
+  [/loops back to a position/i, "loop.restart", "lost"],
   [/silent notes that only drive/i, "notes.hidden", "info"],
   [/digi sample/i, "samples.digi", "lost"],
   [/sound effects/i, "effects.sfx", "lost"],
