@@ -1,4 +1,4 @@
-# Accepted lint: TABLE-CUT. The import leaves the built-in drums on short notes.
+# Accepted lint: TABLE-CUT, HR-GAP. The import leaves the built-in drums on short notes, and the notes end early as in the MIDI file.
 # Imported from a Standard MIDI File (format 1, 480 ticks per quarter note) by SIDSource.
 # Grid 0.25 beats; see the import report for what was dropped or moved.
 sidsource: 1.8
@@ -22,27 +22,27 @@ voices:
       p1:
         length: 0.25
         bars: 4
-        groove: A2 ~ ~ ~ A3 ~ A2 ~ - - A2 ~ E3 ~ A2 ~ F2 ~ ~ ~ F3 ~ F2 ~ - - F2 ~ C3 ~ F2 ~ C3 ~ ~ ~ C4 ~ C3 ~ - - C3 ~ G2 ~ C3 ~ G2 ~ ~ ~ G3 ~ G2 ~ - - G2 ~ D3 ~ B2 ~
+        groove: A2 ~ ~ - A3 - A2 - - - A2 - E3 - A2 - F2 ~ ~ - F3 - F2 - - - F2 - C3 - F2 - C3 ~ ~ - C4 - C3 - - - C3 - G2 - C3 - G2 ~ ~ - G3 - G2 - - - G2 - D3 - B2 -
       p2:
         length: 0.25
         bars: 4
-        groove: A2 ~ ~ ~ A3 ~ A2 ~ - - A2 ~ E3 ~ A2 ~ F2 ~ ~ ~ F3 ~ F2 ~ - - F2 ~ C3 ~ F2 ~ D3 ~ ~ ~ D4 ~ D3 ~ - - D3 ~ A2 ~ D3 ~ E2 ~ ~ ~ E3 ~ E2 ~ - - E2 ~ B2 ~ G#2 ~
+        groove: A2 ~ ~ - A3 - A2 - - - A2 - E3 - A2 - F2 ~ ~ - F3 - F2 - - - F2 - C3 - F2 - D3 ~ ~ - D4 - D3 - - - D3 - A2 - D3 - E2 ~ ~ - E3 - E2 - - - E2 - B2 - G#2 -
       p3:
         length: 0.25
         bars: 4
-        groove: [{note: F2, level: 4}, "~", "~", "~", {note: F3, level: 4}, "~", {note: F2, level: 4}, "~", "-", "-", {note: F2, level: 4}, "~", {note: C3, level: 4}, "~", {note: F2, level: 4}, "~", {note: G2, level: 4}, "~", "~", "~", {note: G3, level: 4}, "~", {note: G2, level: 4}, "~", "-", "-", {note: G2, level: 4}, "~", {note: D3, level: 4}, "~", {note: G2, level: 4}, "~", {note: E2, level: 4}, "~", "~", "~", {note: E3, level: 4}, "~", {note: E2, level: 4}, "~", "-", "-", {note: E2, level: 4}, "~", {note: B2, level: 4}, "~", {note: E2, level: 4}, "~", {note: A2, level: 4}, "~", "~", "~", {note: A3, level: 4}, "~", {note: A2, level: 4}, "~", "-", "-", {note: A2, level: 4}, "~", {note: E3, level: 4}, "~", {note: A2, level: 4}, "~"]
+        groove: [{note: F2, level: 4}, "~", "~", "-", {note: F3, level: 4}, "-", {note: F2, level: 4}, "-", "-", "-", {note: F2, level: 4}, "-", {note: C3, level: 4}, "-", {note: F2, level: 4}, "-", {note: G2, level: 4}, "~", "~", "-", {note: G3, level: 4}, "-", {note: G2, level: 4}, "-", "-", "-", {note: G2, level: 4}, "-", {note: D3, level: 4}, "-", {note: G2, level: 4}, "-", {note: E2, level: 4}, "~", "~", "-", {note: E3, level: 4}, "-", {note: E2, level: 4}, "-", "-", "-", {note: E2, level: 4}, "-", {note: B2, level: 4}, "-", {note: E2, level: 4}, "-", {note: A2, level: 4}, "~", "~", "-", {note: A3, level: 4}, "-", {note: A2, level: 4}, "-", "-", "-", {note: A2, level: 4}, "-", {note: E3, level: 4}, "-", {note: A2, level: 4}, "-"]
       p4:
         length: 0.25
         bars: 4
-        groove: [{note: F2, level: 4}, "~", "~", "~", {note: F3, level: 4}, "~", {note: F2, level: 4}, "~", "-", "-", {note: F2, level: 4}, "~", {note: C3, level: 4}, "~", {note: F2, level: 4}, "~", {note: G2, level: 4}, "~", "~", "~", {note: G3, level: 4}, "~", {note: G2, level: 4}, "~", "-", "-", {note: G2, level: 4}, "~", {note: D3, level: 4}, "~", {note: G2, level: 4}, "~", {note: E2, level: 4}, "~", "~", "~", {note: E3, level: 4}, "~", {note: E2, level: 4}, "~", "-", "-", {note: E2, level: 4}, "~", {note: B2, level: 4}, "~", {note: E2, level: 4}, "~", {note: E2, level: 4}, "~", "~", "~", {note: E3, level: 4}, "~", {note: E2, level: 4}, "~", "-", "-", {note: E2, level: 4}, "~", {note: G#2, level: 4}, "~", {note: B2, level: 4}, "~"]
+        groove: [{note: F2, level: 4}, "~", "~", "-", {note: F3, level: 4}, "-", {note: F2, level: 4}, "-", "-", "-", {note: F2, level: 4}, "-", {note: C3, level: 4}, "-", {note: F2, level: 4}, "-", {note: G2, level: 4}, "~", "~", "-", {note: G3, level: 4}, "-", {note: G2, level: 4}, "-", "-", "-", {note: G2, level: 4}, "-", {note: D3, level: 4}, "-", {note: G2, level: 4}, "-", {note: E2, level: 4}, "~", "~", "-", {note: E3, level: 4}, "-", {note: E2, level: 4}, "-", "-", "-", {note: E2, level: 4}, "-", {note: B2, level: 4}, "-", {note: E2, level: 4}, "-", {note: E2, level: 4}, "~", "~", "-", {note: E3, level: 4}, "-", {note: E2, level: 4}, "-", "-", "-", {note: E2, level: 4}, "-", {note: G#2, level: 4}, "-", {note: B2, level: 4}, "-"]
       p5:
         length: 0.25
         bars: 4
-        groove: [{note: A2, level: 2}, "~", "~", "~", {note: A3, level: 2}, "~", {note: A2, level: 2}, "~", "-", "-", {note: A2, level: 2}, "~", {note: E3, level: 2}, "~", {note: A2, level: 2}, "~", {note: F2, level: 2}, "~", "~", "~", {note: F3, level: 2}, "~", {note: F2, level: 2}, "~", "-", "-", {note: F2, level: 2}, "~", {note: C3, level: 2}, "~", {note: F2, level: 2}, "~", {note: C3, level: 2}, "~", "~", "~", {note: C4, level: 2}, "~", {note: C3, level: 2}, "~", "-", "-", {note: C3, level: 2}, "~", {note: G2, level: 2}, "~", {note: C3, level: 2}, "~", {note: G2, level: 2}, "~", "~", "~", {note: G3, level: 2}, "~", {note: G2, level: 2}, "~", "-", "-", {note: G2, level: 2}, "~", {note: D3, level: 2}, "~", {note: B2, level: 2}, "~"]
+        groove: [{note: A2, level: 2}, "~", "~", "-", {note: A3, level: 2}, "-", {note: A2, level: 2}, "-", "-", "-", {note: A2, level: 2}, "-", {note: E3, level: 2}, "-", {note: A2, level: 2}, "-", {note: F2, level: 2}, "~", "~", "-", {note: F3, level: 2}, "-", {note: F2, level: 2}, "-", "-", "-", {note: F2, level: 2}, "-", {note: C3, level: 2}, "-", {note: F2, level: 2}, "-", {note: C3, level: 2}, "~", "~", "-", {note: C4, level: 2}, "-", {note: C3, level: 2}, "-", "-", "-", {note: C3, level: 2}, "-", {note: G2, level: 2}, "-", {note: C3, level: 2}, "-", {note: G2, level: 2}, "~", "~", "-", {note: G3, level: 2}, "-", {note: G2, level: 2}, "-", "-", "-", {note: G2, level: 2}, "-", {note: D3, level: 2}, "-", {note: B2, level: 2}, "-"]
       p6:
         length: 0.25
         bars: 2
-        groove: [{note: A2, level: 2}, "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "-", "-", "-", "-", "-", "-", "-", "-"]
+        groove: [{note: A2, level: 2}, "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "~", "-", "-", "-", "-", "-", "-", "-", "-", "-"]
   - id: 2
     name: Voice1
     instrument: lead
