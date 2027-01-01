@@ -46,10 +46,12 @@ const HOLD = "\nvr_hold:\n  lda v_lflo,x\n  sta f_lo\n  lda v_lfhi,x\n  sta f_hi
 
 /** Shorter ways to the same values for a voice whose step changes. */
 function shortenSteps(asm: string): string {
+  // Without a dictionary the other columns of a pulse step lie on the same page, and the code behind the first one needs its number.
+  const page = asm.includes("  adc #>pt_add\n") ? "  sta g_ptpg\n" : "";
   let code = asm.replace(PAGED, (_, table: string, numbers: string, load: string) =>
     `  lda i_${table}pg,y\n  clc\n  adc #>${numbers}\n  sta ${load}+2\n  lda i_${table}st,y\n  adc v_${table}pos,x\n  tay\n`)
     .replace(PULSE_STEP, (_, numbers: string, load: string) =>
-      `\npt_next:\n  sta v_ptpos,x\n  lda #0\n  sta v_ptkept,x\n  lda i_ptpg,y\n  clc\n  adc #>${numbers}\n  sta ${load}+2\n  lda i_ptst,y\n  adc v_ptpos,x\n  tay\n`);
+      `\npt_next:\n  sta v_ptpos,x\n  lda #0\n  sta v_ptkept,x\n  lda i_ptpg,y\n${page}  clc\n  adc #>${numbers}\n  sta ${load}+2\n  lda i_ptst,y\n  adc v_ptpos,x\n  tay\n`);
   if ([CONTROL, ACTIVE].every((text) => code.split(text).length === 2)) code = code
     .replace(CONTROL, () => "\nvs_known:\n  lda v_wtleft,x\n  bne vr_wt_active\n  lda wd_ctrl,y\n  and v_rowbits,x\n")
     .replace(ACTIVE, () => "  jmp vr_wt_ctrl\nvr_wt_active:\n  lda wd_ctrl,y\nvr_wt_ctrl:\n");

@@ -2,6 +2,8 @@
 
 SIDSource was extracted from [c64bridge](https://github.com/chrisgleissner/c64bridge). The directory layout is in [repository structure](repository-structure.md).
 
+The [architecture decision records](adr/README.md) say what SIDSource is and which rules every change follows. Larger changes start with a [spec](specs/README.md).
+
 ## Build and test
 
 ```sh

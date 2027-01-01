@@ -204,7 +204,7 @@ The larger scores in `data/sound/examples/` show the same ideas at full length: 
 
 ## The bundled examples
 
-The package ships 15 example scores in [`sidsource/data/sound/examples`](../data/sound/examples). `sidsource examples <name> -o <dir>` writes one out. Their headers describe technique and form. A few starting points:
+The package ships 22 example scores in [`sidsource/data/sound/examples`](../data/sound/examples), besides the lessons. `sidsource examples` lists 15 of them, and `sidsource examples <name> -o <dir>` writes one of those out. Their headers describe technique and form. A few starting points:
 
 | Score | Shows |
 | --- | --- |

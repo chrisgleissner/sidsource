@@ -19,7 +19,7 @@ import { buildPlayTune } from "../source.js";
 import type { ScoreSelection } from "../select.js";
 import type { WatchFinding } from "../watch.js";
 import { PlayerTrace, type CallLog } from "./trace.js";
-import { barMap, callAt, type BarMap, type MusicalPosition } from "./version.js";
+import { barMap, callAt, rankOf, type BarMap, type MusicalPosition } from "./version.js";
 
 export interface WorkerSetup { path: string; cwd: string; allowDirs: string[]; selection: ScoreSelection; loop: boolean }
 
@@ -27,8 +27,11 @@ export type ToWorker =
   | { type: "build"; id: number; at?: MusicalPosition }
   /** More calls of a version. */
   | { type: "more"; key: string }
-  /** The versions that are still needed. */
-  | { type: "keep"; keys: string[] };
+  /**
+   * The versions that are still needed, among those up to `newest`, the rank of the last one that arrived. A version
+   * with a higher rank was posted while this message was on its way, and is kept.
+   */
+  | { type: "keep"; keys: string[]; newest: number };
 
 export interface VersionMessage {
   type: "version"; id: number; key: string; stage: "part" | "whole";
@@ -42,6 +45,8 @@ export type FromWorker =
   | VersionMessage
   | { type: "files"; files: string[] }
   | { type: "log"; key: string; log: CallLog }
+  /** More calls were asked for of a version that is not there, which is a defect. */
+  | { type: "gone"; key: string }
   | { type: "same"; id: number }
   | { type: "missing"; id: number }
   | { type: "error"; id: number; message: string; category: ErrorCategory; path?: string; line?: number; column?: number };
@@ -60,10 +65,25 @@ const WARM_ROUNDS = 20;
 const setup = workerData as WorkerSetup;
 const port = parentPort!;
 const send = (message: FromWorker) => port.postMessage(message);
-const traces = new Map<string, { trace: PlayerTrace; calls: number }>();
+const traces = new Map<string, { trace: PlayerTrace; calls: number; rank: number }>();
 let read = new Map<string, string>();
+/** The compile of the whole score that is still to come, and the timer for it or for a round of warming up. */
+let unfinished: (() => void) | undefined;
 let pending: NodeJS.Timeout | undefined;
 let warmed = 0;
+
+/**
+ * Compiles the whole of a version whose part was posted, if that is still to come. A request that cannot be played calls
+ * this before it answers, so that the last valid version is there as a whole and not only as the part.
+ */
+function finish(): void {
+  const whole = unfinished;
+  unfinished = undefined;
+  if (whole) {
+    clearTimeout(pending);
+    whole();
+  }
+}
 
 const hash = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 const contentOf = (path: string): string => {
@@ -111,6 +131,7 @@ function build(id: number, wanted: MusicalPosition | undefined): void {
   try {
     text = readFileSync(setup.path, "utf8");
   } catch (error) {
+    finish();
     if ((error as NodeJS.ErrnoException).code === "ENOENT") send({ type: "missing", id });
     else send({ type: "error", id, message: `cannot read the score: ${(error as Error).message}`, category: "input" });
     return;
@@ -119,9 +140,9 @@ function build(id: number, wanted: MusicalPosition | undefined): void {
     send({ type: "same", id });
     return;
   }
-  clearTimeout(pending);
   const files = new Map([[setup.path, hash(text)]]);
   const failed = (error: unknown) => {
+    finish();
     const report = classifyError(error);
     const path = typeof report.details.path === "string" ? report.details.path : undefined;
     const place = report.category === "validation" ? scoreLocator(text).path(path ?? "$") : undefined;
@@ -134,7 +155,10 @@ function build(id: number, wanted: MusicalPosition | undefined): void {
   const post = (stage: "part" | "whole", doc: ParsedSidSource, at: MusicalPosition, since: number) => {
     const { trace, calls, ...message } = compile(doc, text, stage, at);
     const key = `${id}${stage}`;
-    traces.set(key, { trace, calls });
+    traces.set(key, { trace, calls, rank: rankOf({ id, stage }) });
+    // Only now does this version replace what was still to be done for an earlier one.
+    clearTimeout(pending);
+    unfinished = undefined;
     send({ ...message, key, id, buildMs: Math.round(performance.now() - since) });
   };
   try {
@@ -154,9 +178,10 @@ const { timeline, loopTo } = chosen ?? doc;
     send({ type: "files", files: [...files.keys()] });
     if (setup.selection.loopSection !== undefined || timeline.length <= PART_SECTIONS) return whole(begun);
     post("part", doc, at, begun);
-    pending = setTimeout(() => {
+    unfinished = () => {
       try { whole(performance.now()); } catch (error) { failed(error); }
-    }, WHOLE_DELAY_MS);
+    };
+    pending = setTimeout(finish, WHOLE_DELAY_MS);
   } catch (error) {
     failed(error);
   }
@@ -177,6 +202,6 @@ port.on("message", (message: ToWorker) => {
     build(message.id, message.at);
   } else if (message.type === "more") {
     const found = traces.get(message.key);
-    if (found) send({ type: "log", key: message.key, log: found.trace.log(found.calls) });
-  } else for (const key of traces.keys()) if (!message.keys.includes(key)) traces.delete(key);
+    send(found ? { type: "log", key: message.key, log: found.trace.log(found.calls) } : { type: "gone", key: message.key });
+  } else for (const [key, { rank }] of traces) if (rank <= message.newest && !message.keys.includes(key)) traces.delete(key);
 });

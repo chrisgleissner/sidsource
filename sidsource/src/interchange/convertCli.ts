@@ -12,6 +12,7 @@ import { confinedReadOptions } from "../sidSourceOps.js";
 import { parseFlags, numberFlag, readBounded, type InterchangeArgs, refuseDriverAsOutput } from "./cli.js";
 import { ambiguityMessage, convert, inputFormat, type ConvertResult } from "./convert.js";
 import { InterchangeUsageError } from "./errors.js";
+import { decodePacked } from "./packed/index.js";
 import { detectFormat, findFormat, formatDefinitions, listFormats, resolveTarget } from "./registry.js";
 import { lossLines } from "./lossLines.js";
 import { REGISTER_LEVELS } from "../verify/native/compareRegister.js";
@@ -37,7 +38,7 @@ files are never overwritten without --force.
 Examples:
   sidsource convert song.sng song.mid                 GoatTracker song to MIDI
   sidsource convert tune.mid tune.sid                 MIDI to a playable SID file
-  sidsource convert tune.sid tune.sng                 SID to a GoatTracker song (reads the tune by tracing: slower, approximate)
+  sidsource convert tune.sid tune.sng                 SID to a GoatTracker song, by tracing
   sidsource convert score.yaml --to musicxml          SIDSource score to MusicXML, written to score.musicxml
   sidsource convert song.fur song.sng --dry-run       show the detection, the chain and the expected losses, write nothing
   sidsource convert unknown.bin out.mid --from sidsource  name the input format when it cannot be detected
@@ -52,6 +53,10 @@ Options:
   --mode PAL|NTSC      Clock of imported scores (default PAL).
   --seconds <s>        Horizon of a .sid read, length of a WAV render, end of a BASIC program.
   --model 6581|8580    SID model of a WAV render (default 6581).
+  --method auto|decode|trace
+                       How a .sid or .prg input is read. auto (default) and trace: recover a .sid by tracing it.
+                       decode: read the song data of a tune packed by GoatTracker 2: a shorter score with its
+                       patterns and instruments, usually a weaker sound match. A .prg needs decode.
   --driver <file>      Driver for a CheeseCutter or SID Factory II output: an existing song of that format or a driver binary.
   --keep-score <file>  Also write the intermediate SIDSource score.
   --report <file>|-    Write the full report (detection, chain, losses, metrics) as JSON; - prints it.
@@ -86,7 +91,7 @@ Exit codes: 0 success; 1 --strict found a lost loss or a required check failed; 
 4 engine unavailable; 5 limit; 6 a required check is inconclusive.
 `;
 
-const VALUED = ["-o", "--output", "--to", "--from", "--song", "--voices", "--grid", "--mode", "--seconds", "--model", "--keep-score", "--report", "--title", "--allow-dir", "--sids", "--driver", "--require"];
+const VALUED = ["-o", "--output", "--to", "--from", "--song", "--voices", "--grid", "--mode", "--seconds", "--model", "--keep-score", "--report", "--title", "--allow-dir", "--sids", "--driver", "--require", "--method"];
 const BARE = ["--strict", "--dry-run", "--verify", "--force", "--json", "--verify-native", "--lossless", "--explain", "-h", "--help"];
 
 const stem = (file: string): string => basename(file, extname(file)).replace(/\.(?:sidsource|sidwave)$/i, "");
@@ -262,6 +267,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   if (driverFile !== undefined && target.id !== "cheesecutter" && target.id !== "sf2") throw new UsageError("--driver applies to a cheesecutter or sf2 output only");
   const driver = typeof driverFile === "string" ? readBounded(io, driverFile).bytes : undefined;
   const model = choice(a, "--model", ["6581", "8580"] as const);
+  const method = choice(a, "--method", ["auto", "decode", "trace"] as const);
   const from = a.flags.get("--from") as string | undefined;
   if (from !== undefined && !findFormat(from)) throw new InterchangeUsageError(`unknown format "${from}" for --from; run "sidsource formats"`);
   const title = typeof a.flags.get("--title") === "string" ? (a.flags.get("--title") as string) : undefined;
@@ -281,7 +287,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
     inputName: file, ...(from === undefined ? {} : { from }), to: target.id,
     ...(song === undefined ? {} : { song }), ...(voices === undefined ? {} : { voices }), ...(sids === undefined ? {} : { sids }), ...(grid === undefined ? {} : { grid }),
     ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(seconds === undefined ? {} : { seconds }), ...(title === undefined ? {} : { title }),
-    ...(driver ? { driver } : {}),
+    ...(driver ? { driver } : {}), ...(method ? { method } : {}),
     verify: a.flags.has("--verify"), timbre: a.flags.has("--verify"), keepScore: keepScore !== undefined,
     readOptions: confinedReadOptions(io.cwd, a.allowDirs, path),
     ...(io.createEngine ? { createEngine: io.createEngine } : {}), ...(io.signal ? { signal: io.signal } : {}),
@@ -291,7 +297,8 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   // A dry run of a .sid input shows the plan without tracing the tune.
   if (dryRun && !verification && !explain) {
     const probe = inputFormat(bytes, options);
-    if (probe.format.readIsApproximate) {
+    const decodes = probe.format.id === "sid" && method === "decode" && decodePacked(bytes, "sid", { unverifiedEntry: true }).ok;
+    if (probe.format.readIsApproximate && !decodes && method !== "decode") {
       const plan = { dryRun: true, traced: false, from: probe.format.id, to: target.id, detected: { format: probe.format.id, by: probe.viaFrom ? "--from" : probe.detection.best?.by, candidates: probe.detection.candidates, warnings: probe.detection.warnings },
         chain: [`read:${probe.format.id}`, "normalise", `plan:${target.id}`, `write:${target.id}`],
         expectedLosses: [{ stage: "read", code: "reconstruct.approximate", severity: "approx", count: 1, message: "Reading a .sid recovers the score by tracing the tune: approximate, slow, limited to the horizon. The F-diff of the recovered score is part of the real report." }],
@@ -345,7 +352,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
     }
     summary = {
       dryRun, ...(dryRun ? { wouldWrite: outputPath === undefined ? null : resolve(io.cwd, outputPath) } : {}), ...(strictFailed ? { strictFailed: true, note: "--strict: a loss with severity lost was found; nothing was written" } : {}),
-      from: result.from, to: result.to, detected: result.detected, chain: result.chain, losses: result.losses, severity: result.severity,
+      from: result.from, to: result.to, ...(result.method ? { method: result.method } : {}), detected: result.detected, chain: result.chain, losses: result.losses, severity: result.severity,
       ...(result.metrics ? { metrics: result.metrics } : {}), notices: result.notices, plan: result.plan, outputs, defaults: result.defaults, timings: result.timings,
       reports: result.reports,
       ...(report && verification ? { verification: report } : {}), ...(report && !verification ? { explain: report.explain } : {}),
