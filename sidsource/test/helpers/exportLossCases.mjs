@@ -238,9 +238,6 @@ for (const item of CASES) if (["title", "title outside Latin-1", "title longer t
 // Fields that only the header of a file holds, so the played registers stay the same.
 for (const item of CASES) if (/longer than|^sid (model|pan|address|filter route)$/.test(item.name)) item.headerOnly = true;
 
-// Known defect, not a silent loss: the BASIC export traces the player without a CIA timer and fails on a short step.
-for (const item of CASES) if (item.name === "short_step") item.fails = ["basic"];
-
 /** Schema fields that no case writes, with the reason. `def.*` excepts every field of a definition. */
 export const EXCEPTIONS = {
   "root.sidsource": "the language version; it selects the parser",

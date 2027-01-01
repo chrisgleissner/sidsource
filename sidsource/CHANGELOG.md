@@ -23,7 +23,12 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
-- Export writes the SID model and `mode` of a score to SID Factory II, CheeseCutter and Furnace files (Furnace import reads both back), names the model as lost only where a file cannot hold it, names a model that it adds as `info`, and names NTSC as lost for SWM.
+- A score with a `short_step` instrument can be traced: `convert --to basic`, `compare`, `complete`, `live` and the metrics of `convert` ended with `did not return`. The BASIC program holds the ordinary values of the notes, and the loss names `short_step`.
+- The `detune` of a voice takes effect in a score with `tracks`. It was ignored, except as the start pitch of a glide. Such scores compile to other bytes than before; no shipped example uses both.
+- `live --rate 8000`, and other low rates, no longer ends with `Invalid typed array length: 65536`.
+- A glide or `portamento` of a legato note ends on the pitch of its note after a `slide: { add }`. It kept the distance of the slide. The glide starts where the voice sounds; `slide_from` and `bend` start at the pitch that they name, where they started the distance above it. A `portamento: { add }` that needs more than 255 calls from where the voice sounds is an error. The player of a score in which a voice has a slide and a legato glide compiles to other bytes. Such a glide takes about 1,100 cycles more in its call for each voice, so a score with many of them in one call, for example on three SIDs at 1 MHz, can now be refused as too slow.
+- A note sounds with its own instrument when two instruments differ only in `hard_restart` and a note on one of them glides, is slurred over a wavetable with `cents`, or has vibrato. The player stored both and gave every later instrument the number of another one. Such scores compile to other bytes than before; the shipped examples do not change.
+- Export writes the SID model and `mode` of a score to SID Factory II, CheeseCutter and Furnace files (Furnace import reads both back), names the model as an approximate loss only where a file cannot hold it, because every note stays and only the sound can differ, names a model that it adds as `info`, and names NTSC as lost for SWM.
 - Every PAL export to Furnace changes: the module now names the PAL clock. Without the setting Furnace played it at the NTSC clock, with other frequency register values.
 - Furnace import reads the clock of format 240 and later modules, and reports an `approx` loss for a module without one, which is read as PAL.
 - SF2 import joins equal pulse and filter table steps and writes no table that changes nothing (an empty pulse program was written as about 80 `add: 0` steps).
@@ -69,6 +74,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - MIDI, MusicXML, event list and BASIC conversions report the subtunes they drop.
 - Exports report what they leave out of a score with a specific code and count, and no longer report losses for features that the score does not use.
 - A song end, a loop point, levels, accents and chip volume changes that a target does not store are now `lost` instead of `approx`, so `convert --strict` refuses such a conversion.
+- `play` and `watch` name a file that they cannot use before they look for an audio program.
 
 ## 0.18.1 - 2026-12-29
 

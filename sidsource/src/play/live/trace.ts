@@ -48,11 +48,19 @@ export class PlayerTrace {
     mem[1] = 0x37;
     this.play = view.getUint16(12);
     if (!this.play) throw new SidSourceOperationError("input", "this score installs its own interrupt, which sidsource live cannot continue; use sidsource watch");
-    this.cpu = new Cpu6502(mem, { write: (address, value) => {
-      if (address < 0xd400 || !isForwarded(address)) return;
-      this.written.add(address);
-      this.record?.push(this.cpu.cycles - this.callStart, address * 256 + value);
-    } });
+    this.cpu = new Cpu6502(mem, {
+      write: (address, value) => {
+        if (address < 0xd400 || !isForwarded(address)) return;
+        this.written.add(address);
+        this.record?.push(this.cpu.cycles - this.callStart, address * 256 + value);
+      },
+      // `short_step` starts CIA 2 timer A once and polls its start bit: the first read takes the time of the latch.
+      read: (address) => {
+        if (address !== 0xdd0e || !(mem[address]! & 1)) return undefined;
+        this.cpu.cycles += mem[0xdd04]! | (mem[0xdd05]! << 8);
+        return (mem[address] = mem[address]! & 0xfe);
+      },
+    });
     // The header says whether the timer or the video frame calls the player; both become a timer here.
     const timer = view.getUint32(0x12) & 1 ? 0 : FRAME_CYCLES[clock] - 1;
     if (timer) this.poke(timer);
