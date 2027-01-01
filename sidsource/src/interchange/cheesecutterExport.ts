@@ -6,7 +6,7 @@
 // its song data is cleared) or the raw player binary of CheeseCutter (a PRG with load address $0E00). The output embeds that
 // driver, so it is the driver file's licence (GPL-2.0) that applies to the .ct file, as for any song saved by CheeseCutter.
 
-import { trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import { sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedWaveStep } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
@@ -636,6 +636,15 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   song.speeds.fill(speed, 0, channels / 3);
   song.multiplier = multiplier;
   song.clock = score.mode === "PAL" ? 0 : 1;
+  // 0 is the 6581, 1 the 8580. A SID without a model keeps the value of the driver. The stereo editor has one per SID; the
+  // mono editor has one for the SID that its voices play.
+  const chips = doc.sids;
+  const first = stereo ? 0 : voices[0]!.sid;
+  const modelByte = (model: "6581" | "8580"): number => (model === "6581" ? 0 : 1);
+  if (chips[first]?.model) song.sidModel = modelByte(chips[first]!.model!);
+  if (stereo && chips[1]?.model) song.second!.sidModel = modelByte(chips[1]!.model!);
+  const stored = (byte: number): "6581" | "8580" => (byte === 0 ? "6581" : "8580");
+  losses.push(...sidModelLosses(doc, "cheesecutter", (i) => stored(stereo && i === 1 ? song.second!.sidModel : song.sidModel)));
   song.title = score.title.slice(0, 32);
   song.author = (score.author ?? "").slice(0, 32);
   song.release = "";

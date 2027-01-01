@@ -371,8 +371,8 @@
     "stage": "write",
     "code": "player.dropped",
     "severity": "lost",
-    "count": 2,
-    "message": "The pan of a SID: not stored in a Furnace module. | The SID model: not stored in a Furnace module."
+    "count": 1,
+    "message": "The pan of a SID: not stored in a Furnace module."
    },
    {
     "stage": "write",
@@ -569,8 +569,8 @@
     "stage": "write",
     "code": "player.dropped",
     "severity": "lost",
-    "count": 2,
-    "message": "The pan of a SID: not stored in a CheeseCutter song. | The SID model: not stored in a CheeseCutter song."
+    "count": 1,
+    "message": "The pan of a SID: not stored in a CheeseCutter song."
    },
    {
     "stage": "write",
@@ -658,8 +658,8 @@
     "stage": "write",
     "code": "player.dropped",
     "severity": "lost",
-    "count": 2,
-    "message": "The pan of a SID: not stored in a SID Factory II song. | The SID model: not stored in a SID Factory II song."
+    "count": 1,
+    "message": "The pan of a SID: not stored in a SID Factory II song."
    },
    {
     "stage": "write",

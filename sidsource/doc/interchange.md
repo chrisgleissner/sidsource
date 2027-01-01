@@ -313,7 +313,7 @@ A packed tune holds no names of instruments and songs and no table rows after th
 
 ## Furnace
 
-`.fur` modules (C64 chip only: 6581, chip id 0x47, and 8580, 0x07). Import reads zlib-compressed and uncompressed files of format version 157 (Furnace 0.6pre6) and later: the `INFO` header (versions 157 to 239) and the `INF2` header (240 and later). Older versions, other chips (and modules with more than one chip) are errors that say what to change. Export writes format version 228 (Furnace 0.6.8.1), uncompressed; newer Furnace versions load older formats. The layout is taken from `papers/format.md` and `papers/newIns.md` of the Furnace repository.
+`.fur` modules (C64 chip only: 6581, chip id 0x47, and 8580, 0x07). Import reads zlib-compressed and uncompressed files of format version 157 (Furnace 0.6pre6) and later: the `INFO` header (versions 157 to 239) and the `INF2` header (240 and later). Older versions, other chips (and modules with more than one chip) are errors that say what to change. Export writes format version 228 (Furnace 0.6.8.1), uncompressed, with the chip id of the score's SID model (the 6581 when it has none) and the clock of its `mode` in the chip settings; import reads both back, and uses PAL when the module names no clock. Newer Furnace versions load older formats. The layout is taken from `papers/format.md` and `papers/newIns.md` of the Furnace repository.
 
 Input bounds: 16 MiB file, 32 MiB after decompression (`zlib` with `maxOutputLength`; a compression bomb is an error), 256 instruments, 65,536 patterns, 256 rows by 256 order positions, at most 100,000 rows.
 
@@ -584,6 +584,17 @@ The steps of an instrument with a wave program of its own carry the slide too: t
 
 Slides and vibratos are checked by the importers of the same formats. The vibrato depth and the tempo changes of SID-Wizard are also checked against its own player.
 
+### The SID model and the clock
+
+| Format | SID model | `mode` |
+|---|---|---|
+| SID Factory II | One for all SIDs, in the editor's hardware preferences. Written when the score names a model or NTSC; an NTSC score without a model gets the editor's default, the 8580. | Hardware preferences |
+| CheeseCutter | One per song, one per SID in the stereo editor. A SID without a model keeps the driver's value. | Clock byte |
+| Furnace | Chip id of the one chip; the 6581 when the score names no model. | Chip setting `clockSel` |
+| GoatTracker (`GTS5`), SWM | Not stored | Not stored |
+
+A model that the file cannot hold (two different models in a format with one) is a loss. GTUltra stores both in its own settings block, which the GoatTracker export does not write.
+
 ## Two SIDs in tracker files
 
 The GoatTracker, SID-Wizard and CheeseCutter importers and exporters handle songs with six channels: channels 1 to 3 are voices 1 to 3 of the first SID, channels 4 to 6 those of the second. The importers write a score with two SIDs at `$D400` and `$D420`; none of the three files stores the address of the second SID as part of the song.
@@ -829,7 +840,8 @@ Every export of a score reports what the score uses and the target does not hold
 | `reverb_sim` | The echo is an extra voice named `reverb` when a channel of the first SID is free | - |
 | Title and author | Up to the length and character set of the target | `metadata.truncated` |
 | Further songs | Event list | `songs.dropped` |
-| `player`, `cpu`, `call_spacing`, SID model, SID pan and address, `sampler` | None | `player.dropped`, `samples.digi` |
+| `player`, `cpu`, `call_spacing`, SID pan and address, `sampler` | None | `player.dropped`, `samples.digi` |
+| SID model | CheeseCutter, SID Factory II, Furnace | `player.dropped` |
 
 ### Quality measure (`--verify`)
 

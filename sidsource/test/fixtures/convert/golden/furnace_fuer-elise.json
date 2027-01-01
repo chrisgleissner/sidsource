@@ -68,6 +68,13 @@
    },
    {
     "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 3,
@@ -123,6 +130,13 @@
    },
    {
     "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in MusicXML."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 3,
@@ -162,6 +176,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a GoatTracker song."
+   },
    {
     "stage": "write",
     "code": "hard-restart.approximated",
@@ -251,6 +272,13 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in the event list."
    }
   ]
  },
@@ -284,6 +312,13 @@
     "severity": "lost",
     "count": 1,
     "message": "The title: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in the BASIC program."
    }
   ]
  },
@@ -398,6 +433,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in an SWM module."
+   },
    {
     "stage": "write",
     "code": "metadata.truncated",

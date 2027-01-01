@@ -5,7 +5,7 @@
 
 import { midiToNoteName } from "../sidsource.js";
 import { maxSidSourceMidi, sidSourceFrameRate } from "../sidSourceCompiler.js";
-import { FurnaceError, parseFurnace, type FurEffect, type FurInstrument, type FurSong } from "./furnace.js";
+import { CHIP_C64_8580, FurnaceError, parseFurnace, type FurEffect, type FurInstrument, type FurSong } from "./furnace.js";
 import { buildGridScore, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
 import type { NoteChange } from "./program/model.js";
 
@@ -154,7 +154,7 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
     if (error instanceof RangeError) throw new FurnaceError(`malformed module (${error.message})`);
     throw error;
   }
-  const mode = options.mode ?? "PAL";
+  const mode = options.mode ?? song.clock ?? "PAL";
   const maxRows = options.maxRows ?? 100_000;
   const losses: string[] = [];
   const warnings: string[] = [];
@@ -283,6 +283,7 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   const yaml = buildGridScore({
     title: options.title ?? (song.name || "Imported Furnace module"), ...(song.author ? { author: song.author } : {}), mode, grid: 1 / rowsPerBeat, bars, voices, instruments: defs,
     header: [`Imported from a Furnace module (format version ${song.version}, C64 chip) by SIDSource.`, `One grid cell is one pattern row (${rowsPerBeat} rows per beat); see the import report.`],
+    extra: { sids: [{ id: "sid1", address: "$D400", model: song.chips[0] === CHIP_C64_8580 ? "8580" : "6581" }] },
     validate: options.validate !== false,
   });
   return {
