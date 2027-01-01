@@ -19,6 +19,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
+- `convert --to basic` writes a score with a `short_step` instrument. It ended with `call $813 did not return`. The program plays the notes without the short step, and the loss names `short_step`.
 - `live --rate 8000`, and other low rates, no longer ends with `Invalid typed array length: 65536`.
 - A glide or `portamento` of a legato note ends on the pitch of its note after a `slide: { add }`. It kept the distance of the slide. The glide starts where the voice sounds. The player of a score in which a voice has both compiles to other bytes; only a legato glide behind a slide sounds different.
 - A note sounds with its own instrument when two instruments differ only in `hard_restart` and a note on one of them glides, is slurred over a wavetable with `cents`, or has vibrato. The player stored both and gave every later instrument the number of another one. Such scores compile to other bytes than before; the shipped examples do not change.
