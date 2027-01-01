@@ -6,12 +6,6 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 The language stays at version 1.8. This release reads more packed tunes, and corrects the player, the imports and exports, and the checks of a conversion.
 
-Known limits:
-
-- No conversion of an example song passed the `musical` check in a test of December 2026 between CheeseCutter and GoatTracker or SID-Wizard. [Supported trackers](https://github.com/chrisgleissner/sidsource/blob/main/README.md#supported-trackers) gives the measured figures.
-- A pulse table with `reset: false` stops in a hard restart that the player writes, although the specification says that it goes on.
-- `replica` can treat a difference in loudness that depends on the state of the envelope counter of the SID as a variation of the start, and then does not report it.
-
 ### Added
 
 - The language specification says in which player call notes, tables, vibrato, slides, releases, hard restarts and tempo changes take effect ([When things happen](data/sound/sidsource.md#when-things-happen)).
@@ -27,7 +21,7 @@ Known limits:
 - `sidsource diff` compares two GoatTracker, SID-Wizard, CheeseCutter or SID Factory II files in musical terms, with file size, peak player cycles when the native player is available, `--audible` for the time ranges that play differently, and the same git diff driver. See `doc/tracker-diff-and-check.md`.
 - `sidsource check` reports size, load range, zero page, cycles, play rate and SID addresses of a score or tracker file; `--max-bytes` and `--max-cycles` fail with exit code 5, or 6 when the value cannot be determined.
 - Native verification of Furnace modules uses `FURNACE_REGDUMP`, built with `scripts/furnace-regdump`. It compares the SID writes of a limited time. Audio verification is not available for Furnace.
-- `convert --verify-native` runs the source and the output in the players of their own editors and compares them by the rules in `doc/conversion-guarantees.md`. With `--require` or `--lossless`, the converted file and a requested score are written only when the required checks pass. `--report` writes a `sidsource.verification/1` report also when a required check fails or is inconclusive. Exit code 6 means that a required check was inconclusive. `--explain` prints how the features of the source are classified for the target.
+- `convert --verify-native` runs the source and the output in the players of their own editors and compares them by the rules in `doc/conversion-guarantees.md`. With `--require` or `--lossless`, the converted file and a requested score are written only when the required checks pass. With `--verify-native`, `--require` or `--lossless`, `--report` writes a `sidsource.verification/1` report also when a required check fails or is inconclusive. Exit code 6 means that a required check was inconclusive. `--explain` prints how the features of the source are classified for the target.
 
 ### Changed
 

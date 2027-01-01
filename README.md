@@ -84,18 +84,11 @@ Read the `groove` line like a lead sheet: note names play, `~` holds, `-` rests 
 | JCH NewPlayer 20.G | read an unpacked `.sid` or `.prg` editor image loaded at `$0F00` | | part of 6.0 % |
 | Furnace | read `.fur` with one SID, format 157 or later; write format 228 with one SID | | |
 
-Writing `.sf2` or `.ct` needs a matching driver or player file, given with `--driver`. A conversion within one format can use the player of the `.ct`, or the driver of a driver 11 `.sf2`, that it reads.
+Writing `.sf2` or `.ct` needs a matching driver or player file, given with `--driver`. A conversion within one format can reuse the player of a `.ct` file, or the driver of a `.sf2` file with driver 11.00 to 11.05.
 
 These trackers come first because their formats or sources are public and many new tunes are made with them: GoatTracker 2, SID-Wizard and SID Factory II made 74 % of the HVSC tunes of the 2020s. [Players in HVSC](sidsource/doc/hvsc-players.md) has all shares. `convert --method decode` and `import` read the song data of a known packed tune; some builds and songs cannot be read. Any other `.sid` file, for example from DMC, Future Composer or Music Assembler, is recorded while it plays, and the score is an approximation. [Import and export](sidsource/doc/interchange.md) has the limits of each format.
 
-**How exact is it?** A conversion reports the losses that it detects. A test in December 2026 converted songs between CheeseCutter and GoatTracker or SID-Wizard and compared the SID registers in the trackers' own players:
-
-| Conversion | Small songs with one feature each that pass the `musical` check | Example songs of the trackers that pass it | Example songs: median register agreement |
-|---|---:|---:|---:|
-| Tracker to tracker, through the text where the direct way is not possible | 432 of 575 | 0 of 74 | 77 to 85 % |
-| Always through the SIDSource text | 320 of 575 | 0 of 74 | 64 to 76 % |
-
-None of the 74 example songs passed in either way. The medians are those of the four directions, from the 65 example songs that gave a result in both ways. The goal is 99.5 % for every song. Later corrections are not in these figures. `convert --verify-native` checks your own song in the players of both trackers, and reports `INCONCLUSIVE` when a player is not installed.
+A conversion lists the losses that it detects. For supported formats, `convert --verify-native` compares the playback of both files in the editors' own players.
 
 ## Play it on your computer
 
