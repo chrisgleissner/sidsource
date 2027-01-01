@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // Furnace export: the first three voices of a score as a Furnace module (format version 228, C64 chip 6581 or 8580).
 
-import { setLosses, sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import { playsOnce, setLosses, sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { SidSourceSetFields } from "../sidsource.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { sidSourceFrameRate } from "../sidSourceCompiler.js";
@@ -278,7 +278,7 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
   }
   while (channelRows.length < 3) channelRows.push(Array.from({ length: rows }, () => ({ note: -1, ins: -1, vol: -1 })));
   // FF00 stops the song; without it Furnace repeats the module from the start.
-  if (doc.end) addEffects(channelRows[0]![rows - 1]!, [[0xff, 0]]);
+  if (playsOnce(doc, score.song)) addEffects(channelRows[0]![rows - 1]!, [[0xff, 0]]);
   // 0Bxx jumps to order xx after its row. The loop point needs a pattern that starts on it.
   else if (loopRow) {
     if (loopRow % PATTERN_ROWS === 0) addEffects(channelRows[0]![rows - 1]!, [[0x0b, loopRow / PATTERN_ROWS]]);

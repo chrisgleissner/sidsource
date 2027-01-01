@@ -75,7 +75,10 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - Exports report what they leave out of a score with a specific code and count, and no longer report losses for features that the score does not use.
 - A song end, a loop point, levels, accents and chip volume changes that a target does not store are now `lost` instead of `approx`, so `convert --strict` refuses such a conversion.
 - `play` and `watch` name a file that they cannot use before they look for an audio program.
-- A `songs` list with one song uses the `loop`, the `tracks` and the tempo grid of this song. Before, `loop: false` was ignored, so the song started again, `tracks` ended with an internal error, and a grid of the song was not used. Such scores compile to other bytes.
+- A `songs` list with one song uses the `loop`, the `tracks` and the tempo of this song. Before, `loop: false` was ignored, so the song started again, and `tracks` ended with an internal error. In a document with a tempo grid, the song's own tempo, a grid or a number, was not used either. Such scores compile to other bytes.
+- `convert` and `export` no longer drop `loop: false` of a song in a `songs` list without a message. GoatTracker, SID-Wizard, CheeseCutter and SID Factory II files report the loss `loop.restart` with severity `lost`, as for `end`, so `--strict` refuses the conversion. A Furnace module now stops at the end of such a song.
+- `lint` and the warnings of `compile` read the tempo and the grid of the one song in a `songs` list. A song with its own grid no longer gets a false `TEMPO-GRID`, and a song with a number tempo in a document with a grid now gets this warning.
+- `lint` and `compile` count the patterns that the `tracks` of a song play. They no longer report `SONG-SILENT` or `UNUSED-PATTERN` for such patterns.
 
 ## 0.18.1 - 2026-12-29
 

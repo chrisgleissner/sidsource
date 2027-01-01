@@ -584,7 +584,8 @@ function lintPlan(doc: ParsedSidSource, arrangement: Arrangement): void {
       findings.merge(own.all(), `song "${part.name}": `);
     });
   } else {
-    lintArrangement(doc, arrangement, findings);
+    // A list of one song reads as that song: its tempo and its grid, not those of the document.
+    lintArrangement(doc.songs ? songDoc(doc, 0) : doc, arrangement, findings);
   }
   for (const found of lintSongs(doc)) findings.add(found.code, found.first, found.message);
 }
