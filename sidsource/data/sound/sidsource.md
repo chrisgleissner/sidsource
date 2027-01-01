@@ -206,7 +206,7 @@ NOTE     = letter [#|b] octave                       C4, Eb3, F#2 (letter A-G, o
 | --- | --- |
 | `C4`, `Eb3`, `F#2` | A note. |
 | `-` | A rest: the gate is released at its start and the note decays with its release rate. |
-| `~` | A tie: holds the sounding note one more entry without a new attack, also across a section boundary. After a rest or at the start of the song a tie is a rest. |
+| `~` | A tie: holds the sounding note one more entry without a new attack, also across a section boundary. After a rest or at the start of the song a tie is a rest, also when the song loops to its start; for a tie at a later loop target see [end and loop](#end-and-loop). |
 | `@inst` | Plays the note with that instrument (a name or `lib:<name>`). |
 | `!` | Accent: adds the score's `accent` (default 3) to the sustain level of the note. |
 | `/` | Glide: a portamento from the previous note, over the instrument's `portamento` frames or 3. |
@@ -633,8 +633,9 @@ no voice is routed and no mode is on.
 Without `route`, every voice whose filter table runs is filtered, also when the table of another voice drives the filter.
 
 A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` changes these values of the table that runs on its voice,
-and the table goes on from them: a step that holds does not write its own values again, and the next step and the next
-attack do. Without such a table it counts as the start of one that holds these values. Without
+and the table goes on from them: a step that holds does not write its own values again. The next step writes its values,
+and so does the next new attack on the voice, also one whose instrument has no filter table while the voice's table goes
+on. A legato note is no attack. Without such a table it counts as the start of one that holds these values. Without
 a `type` there and without a `filter_env` no mode is on, and the voice is then not routed unless `route` names it.
 
 With `filter.owner` the table stops at the release and at the hard restart, and the filter holds its last value
@@ -733,7 +734,8 @@ level and in sections, songs and tracks. It costs no player bytes.
 A song without `end` loops to its start, or to `loop_to` (a section name or a 1-based entry number). The loop target
 restores the levels, volume and filter offset of its entry.
 
-A tie at the loop target is a tie like any other. In the first round it holds what sounds before the target, and after a
+A tie at the very start of a song that loops to its start (without `loop_to`, or with the first entry as the target) is
+a rest in every round. A tie at a loop target behind the start is a tie like any other. In the first round it holds what sounds before the target, and after a
 rest it is a rest. In every later round it does the same with the end of the round: it holds the last note, which then
 ends with the tie and releases with its own `gate_off`, or it is a rest.
 
@@ -747,8 +749,9 @@ serves every round:
 - A legato note follows the tie, and only the later rounds have a rest there. The note stays silent in these rounds.
 - A legato note without an instrument of its own follows the tie, and the instruments of the note before the target and
   of the last note differ in `gate_off`, vibrato or a table. Every round plays it with the former.
-- A glide on the note behind the tie, where the first round has a rest and the note before that rest has another pitch
-  than the last note of the round. Every round glides as the first one does.
+- A glide on the first note behind the tie, where the note before it in the first round has another pitch, cents
+  included, than the last note of the round, whether the tie holds that note or a rest stands there. Every round glides as
+  the first one does.
 
 `end: { hold_beats: 0..64, release: true }` plays the timeline once (`end: true` is `{ hold_beats: 0, release: true }`).
 Notes sounding at the last bar line are held for `hold_beats`, then released. With `release: true` the player keeps

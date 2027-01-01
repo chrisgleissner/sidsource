@@ -1674,6 +1674,8 @@ export interface ArrangedNote {
   instrumentGateOff?: number;
   gateOff?: number;
   releaseFrame?: number;
+  /** The `gate_off` that was cut to the note's length, which a tie behind the end of the round makes longer. */
+  unshortenedGateOff?: number;
   /** A legato note directly behind a tie that is a rest in the first round. */
   legatoBehindRestTie?: boolean;
   /** A legato note without an instrument of its own: it takes the one that sounds. */
@@ -2493,7 +2495,8 @@ function arrangeChip(
               if (entry.set) applySet(last, f0, entry.set, setContext(last.midi, last.cents), `${patPath}.groove[${k}]`);
             } else if (entry.set) {
               throw new SidSourceValidationError(`${patPath}.groove[${k}]`, "set on a tie after a rest: there is no sounding note");
-            } else if (f0 === (clock?.loopFrame ?? 0) || f0 === restTies[id - 1]) restTies[id - 1] = f1;
+            // At the very start of the song a tie is a rest in every round, so only a target behind the start counts.
+            } else if ((f0 > 0 && f0 === clock?.loopFrame) || f0 === restTies[id - 1]) restTies[id - 1] = f1;
             continue;
           }
           if (entry.late || entry.late_beats !== undefined) {
@@ -2795,7 +2798,7 @@ function arrangeChip(
     if (glide && note.portamento! >= length) {
       throw new SidSourceValidationError(path, "bend or slide_from must reach its target during the note");
     }
-    if (shorten && gateOff !== undefined && gateOff >= length) { note.gateOff = length - 1; continue; }
+    if (shorten && gateOff !== undefined && gateOff >= length) { note.gateOff = length - 1; note.unshortenedGateOff = gateOff; continue; }
     if (gateOff !== undefined && gateOff >= length) throw new SidSourceValidationError(path, "gate_off must leave at least one sounding frame");
   }
   let tail = 0;
@@ -3139,7 +3142,7 @@ function legatoGateOffDiffers(notes: ArrangedNote[], from: number, instruments: 
   const after = notes[end + 1];
   // Behind a rest the restart lies past their end. A restart of 0 frames closes the gate in the call before the attack.
   const restart = after && after.start === notes[end]!.end ? Math.max(1, instruments[after.inst]!.restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES) : 0;
-  return (notes[end]!.gateOff ?? 0) === first && Math.max(restart, first) !== Math.max(restart, later);
+  return (notes[end]!.unshortenedGateOff ?? notes[end]!.gateOff ?? 0) === first && Math.max(restart, first) !== Math.max(restart, later);
 }
 
 function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false, fps = 50, restTie?: number): StreamEvent[] {
@@ -3163,6 +3166,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const spanning = last ? notes.find((note) => note.start < lf && note.end > lf) : undefined;
     const tieEnd = last && n.end === total ? spanning?.end ?? restTie : undefined;
     const end = tieEnd === undefined ? n.end : total + tieEnd - lf;
+    const pitch = (note: ArrangedNote) => note.midi * 100 + (note.cents ?? 0);
     // With a tie at the loop target and then a legato note, no note attacks behind the last one.
     const tied = last && !!target?.legato, loopNote = tied ? undefined : target;
     const next = nextNote?.start ?? (gateFrame === undefined && loopNote ? loopNote.start + total - lf : Math.max(total, end) + 256);
@@ -3171,7 +3175,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const hr = Math.max(n.start + 1, next - (restart?.regate ? 0 : Math.max(1, restartFrames)));
     // A tie that lasts the whole loop never ends.
     const continues = tied ? n.end === total : (tieEnd === total && !target) || (nextNote?.legato && nextNote.start === n.end);
-    const gateOff = continues ? end : Math.max(n.start + 1, Math.min(end - (n.gateOff ?? 0), hr));
+    const gateOff = continues ? end : Math.max(n.start + 1, Math.min(end - ((tieEnd === undefined ? undefined : n.unshortenedGateOff) ?? n.gateOff ?? 0), hr));
     n.releaseFrame = Math.min(gateOff, total);
     // Behind `total` lies the next round; its calls are those behind the loop target. A gate-off on `total` itself runs
     // before the stream goes back, and not in the first round.
@@ -3190,7 +3194,9 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
         && legatoSoundsOtherwise(instruments[spanning.inst]!, instruments[n.inst]!,
           legatoGateOffDiffers(notes, notes.indexOf(target), instruments, spanning.instrumentGateOff, n.instrumentGateOff))) {
         target.loopTie = "the legato note behind the tie takes the instrument of the note before the loop target in the first round and of the last note later";
-      } else if (tieEnd !== undefined && target?.start !== undefined && (target.portamento || target.portamentoAdd) && target.glideFrom === undefined && behind?.midi !== n.midi) {
+      } else if ((spanning || restTie !== undefined) && target && (target.portamento || target.portamentoAdd) && target.glideFrom === undefined
+        && pitch(behind ?? target) !== pitch(n)) {
+        // A glide starts from the note before it, also behind a rest.
         target.loopTie = "the glide behind the tie starts from another note in the first round than later";
       }
     }
