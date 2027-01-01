@@ -5,6 +5,7 @@
 // pitches that a score uses with a cents offset are stored behind the semitones, one run of consecutive semitones per
 // offset. An entry of such a run behaves like a semitone: vibrato, slides, glides and relative wavetable steps work on it.
 
+import { playerInstrumentKey } from "./instrumentRecords.js";
 import { SidSourceValidationError } from "../sidsource.js";
 import { noteInstruments } from "../sidsource16/player.js";
 import type { ArrangedNote, Instrument, StreamEvent } from "../sidSourceCompiler.js";
@@ -56,6 +57,13 @@ export function assignFinePitches(parts: ReadonlyArray<{ voices: ReadonlyArray<{
     played.set(index, pitch);
   }
   const modulated = instruments.map((inst, index) => modulate && (gliding.has(index) || inst.vibRate > 0 || !!inst.vibRegQuarter || inst.slideSpeed > 0));
+  // Instruments that are one for the player get the same steps, so this layout does not turn one into two and the player
+  // stores no more instruments than the limit has counted.
+  const keys = instruments.map((inst) => playerInstrumentKey(inst));
+  for (const marked of [slurred, new Set(modulated.flatMap((moves, index) => moves ? [index] : []))]) {
+    const shared = new Set([...marked].map((index) => keys[index]!));
+    keys.forEach((key, index) => { if (shared.has(key)) { if (marked === slurred) slurred.add(index); else modulated[index] = true; } });
+  }
   const follows = (step: Step, index: number) => relativeStep(step) !== undefined && !!step.cents && (modulated[index]! || slurred.has(index));
   for (const note of allNotes) {
     const cents = note.cents ?? 0;

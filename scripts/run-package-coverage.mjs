@@ -136,9 +136,10 @@ export function formatLcov(files, packageDir, repoRoot = packagesRoot, branches 
   return out.length ? `${out.join("\n")}\n` : "";
 }
 
-function listTests(packageDir) {
-  const dir = path.join(packageDir, "test");
-  return fs.readdirSync(dir).filter((name) => name.endsWith(".test.mjs")).sort().map((name) => `test/${name}`);
+/** Every *.test.mjs file below the package's test/, at any depth, as paths relative to the package. */
+export function listTests(packageDir) {
+  return fs.readdirSync(path.join(packageDir, "test"), { recursive: true }).map((name) => name.split(path.sep).join("/"))
+    .filter((name) => name.endsWith(".test.mjs")).sort().map((name) => `test/${name}`);
 }
 
 /**

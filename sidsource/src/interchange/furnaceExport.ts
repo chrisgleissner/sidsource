@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
-// Furnace export: the first three voices of a score as a Furnace module (format version 228, C64 6581 chip).
+// Furnace export: the first three voices of a score as a Furnace module (format version 228, C64 chip 6581 or 8580).
 
-import { setLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import { setLosses, sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { SidSourceSetFields } from "../sidsource.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
-import { CHIP_C64_6581, writeFurnace, type FurWriteInstrument, type FurWriteMacro, type FurWriteRow, type FurWriteSong } from "./furnace.js";
+import { CHIP_C64_6581, CHIP_C64_8580, writeFurnace, type FurWriteInstrument, type FurWriteMacro, type FurWriteRow, type FurWriteSong } from "./furnace.js";
 import { filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable } from "./exportPrograms.js";
 import { LossCode, loss } from "./loss.js";
 import { waveformBits, type FilterStep, type InstrumentProgram, type ProgramVibrato, type PulseStep } from "./program/model.js";
@@ -110,6 +110,10 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
   const voices = options.voiceIds ? score.voices.slice(0, 3) : score.voices.filter((v) => v.sid === 0).slice(0, 3);
   if (voices.length === 0) throw new RangeError("the score has no voice on the first SID");
   if (!options.voiceIds && score.voices.length > voices.length) losses.push(`Only the first three voices of the first SID are exported (the score has ${score.voices.length} voices).`);
+  // The module has one chip; it is the one of the SID that the exported voices play, the 6581 when that SID has no model.
+  const model = doc.sids[voices[0]!.sid]?.model;
+  losses.push(...sidModelLosses(doc, "furnace", () => model ?? "6581"));
+  if (model === undefined) losses.push(sidModelAdded("furnace", "6581"));
   // Tempo: a module may run at any tick rate, so a row of whole ticks has the exact length of a sixteenth note: the tick rate is the
   // ticks per row divided by the row length in seconds. It is used when it stays near the frame rate and every note start and end
   // is within one tick of a row line; otherwise the module runs one tick per frame and the row length is the best fit.
@@ -313,6 +317,6 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
       orders[k]![c] = id;
     }
   }
-  const bytes = writeFurnace({ name: score.title, author: score.author ?? "", chip: CHIP_C64_6581, tickRate, speed: ticks, patternLength: PATTERN_ROWS, orders, patterns, instruments });
+  const bytes = writeFurnace({ name: score.title, author: score.author ?? "", chip: model === "8580" ? CHIP_C64_8580 : CHIP_C64_6581, clock: score.mode, tickRate, speed: ticks, patternLength: PATTERN_ROWS, orders, patterns, instruments });
   return { bytes, ticksPerRow: ticks, tickRate, maxTimingErrorCalls: best, rows, patterns: patterns.reduce((n, p) => n + p.length, 0), instruments: instruments.length, voices: voices.length, losses: uniqueLosses(losses), warnings };
 }

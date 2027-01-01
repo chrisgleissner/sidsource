@@ -18,3 +18,5 @@
 @doc/adr/0016-neutral-review.md
 @doc/adr/0017-third-party-material.md
 @doc/adr/0018-licence-of-the-output.md
+@doc/adr/0019-tables-until-the-next-attack.md
+@doc/adr/0020-pitch-rests-on-the-row.md

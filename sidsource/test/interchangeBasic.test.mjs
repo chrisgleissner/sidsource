@@ -271,3 +271,22 @@ test("a dense shipped example for one SID is processed within 1 s of CPU time", 
   }
   assert.ok(best < 1000, `${largest}: ${best} ms`);
 });
+
+test("a short_step instrument is exported as its note, and the loss is named", async () => {
+  const score = (extra) => `sidsource: "1.8"
+title: Short step
+tempo: { frames: [6] }
+instruments:
+  a: { waveform: saw, adsr: [0, 5, 10, 2]${extra} }
+voices: [{ id: 1, instrument: a, patterns: { p: { length: 1, groove: "C4" } } }]
+tracks: { v1: { play: p } }
+`;
+  const plain = await toBasic(score(""));
+  const result = await toBasic(score(", short_step: { cycles: 1970, wave: noise }"));
+  // The program writes no value of the short step: it is the program of the score without it.
+  assert.equal(text(result), text(plain));
+  // Saw with gate is 33 in the control register of voice 1 (register 4).
+  const control = decode(text(result)).records.flatMap((record) => record.writes).filter(([register]) => register === 4).map(([, value]) => value);
+  assert.deepEqual([...new Set(control)].sort((a, b) => a - b), [32, 33]);
+  assert.ok(result.losses.some((loss) => /short_step/.test(loss.message)), JSON.stringify(result.losses.map((loss) => loss.message)));
+});

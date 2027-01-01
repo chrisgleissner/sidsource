@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import test from "#test/runner";
 import { runCli } from "../src/cli.js";
 import { parseGoatTracker } from "../src/interchange/goattracker.js";
 import { decodePacked, PackedError } from "../src/interchange/packed/index.js";

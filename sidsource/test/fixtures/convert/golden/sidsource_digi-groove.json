@@ -133,7 +133,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in a MIDI file."
    },
@@ -252,7 +252,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in MusicXML."
    },
@@ -322,7 +322,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in a GoatTracker song."
    },
@@ -417,13 +417,6 @@
    },
    {
     "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a Furnace module."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "approx",
     "count": 4,
@@ -514,7 +507,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in the event list."
    }
@@ -575,7 +568,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in the BASIC program."
    },
@@ -634,13 +627,6 @@
     "severity": "lost",
     "count": 2,
     "message": "The filter settings of the score's sections: not stored in a CheeseCutter song. | The filter routing of a SID (sids filter route): not stored in a CheeseCutter song."
-   },
-   {
-    "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a CheeseCutter song."
    },
    {
     "stage": "write",
@@ -753,13 +739,6 @@
     "severity": "lost",
     "count": 25,
     "message": "The legato of 25 note(s): not stored in a SID Factory II song."
-   },
-   {
-    "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a SID Factory II song."
    },
    {
     "stage": "write",

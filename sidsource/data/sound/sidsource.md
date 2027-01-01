@@ -248,7 +248,7 @@ A groove entry can be a mapping, for options that have no token:
 | `level` | 1..15 or a mark | Level of this note ([dynamics](#dynamics)). |
 | `accented`, `glide` | boolean | As `!` and `/`. |
 | `legato` | boolean | Changes the pitch without a new attack, keeping the instrument, gate, ADSR and table positions. After a rest, or at the loop start, the note attacks normally. `false` restores the attack when the instrument defaults to legato. |
-| `portamento` | 0..255 frames, or `{ add: 1..65535 }` | Glide from the previous note's pitch, also after a rest. `0` disables it. `{ add }` moves the frequency register `add` units per frame and stops on the target; it is an error when that needs more than 255 calls. |
+| `portamento` | 0..255 frames, or `{ add: 1..65535 }` | Glide from the previous note's pitch, also after a rest. `0` disables it. `{ add }` moves the frequency register `add` units per frame and stops on the target; it is an error when that needs more than 255 calls, counted from where the voice sounds behind a slide ([Behind a slide](#when-things-happen)). Where a tie at the loop target carries a slide round the loop, the count is not known and the glide goes on until the note is reached. |
 | `slide_from` | note | Starts at that note and glides to `note` over `portamento` frames, else the slide `speed`, else 4 frames. |
 | `bend` | `{ to, frames }` | Glides from `note` to `to` (a note, or -48..48 semitones) over `frames` (1..255). Excludes `slide_from` and `portamento`. |
 | `gate_off` | 0..255 frames | Releases the gate this many frames before the end of the note. |
@@ -579,8 +579,14 @@ tracks: { v1: { play: p } }
 **Start of a note.** An attack needs one call. Call 0 opens the gate and writes the envelope, the pitch and the first step
 of the wavetable, the pulse table and the filter table. A step of `n` frames holds for `n` calls, and the next step
 follows without a gap. An `add` step adds in its first call already. A legato note changes only the pitch, in call 0; its
-tables, vibrato, `pwm_sweep` and slides go on. The distance that a `slide: { add }` has covered stays: after 8 calls of
-`add: 50` a legato note starts 400 units above its pitch.
+tables, vibrato, `pwm_sweep` and slides go on.
+
+**Behind a slide.** A legato note without a glide keeps the distance that a `slide: { add }` has covered: after 8 calls
+of `add: 50` it starts 400 units above its pitch. With a glide on that legato note, `portamento` and `glide` start where
+the voice sounds, here 400 units above the pitch of the note before; `slide_from` starts at the pitch that it names and
+`bend` at the pitch of its note, and both drop the distance. All of them end on the pitch that they name. A slide that
+still runs adds to the pitch from there on. A note that is not legato ends the distance in call 0, and its glide starts
+at the pitch of the note before.
 
 **Movement of the pitch.**
 
@@ -589,7 +595,8 @@ tables, vibrato, `pwm_sweep` and slides go on. The distance that a `slide: { add
 | `vibrato` | the note | The pitch leaves the note in call `delay` + 1, upwards first. It comes back after half a cycle, swings below the note and starts again. |
 | `slide: { add }` | the note | Adds in every call from call 1. |
 | `slide: { depth, speed }` | the start note | Reaches the note in call `speed`. |
-| `portamento`, `glide`, `slide_from` | the pitch it comes from | Reaches the note in the call that the number of frames names. |
+| `portamento`, `glide` | the pitch it comes from | Reaches the note in the call that the number of frames names. |
+| `slide_from` | the note it names | Reaches the note in the call that the number of frames names. |
 | `portamento: { add }` | the pitch it comes from | Moves from call 1 and stops on the note. |
 | `bend` | the note | Reaches `to` in call `frames`. |
 
