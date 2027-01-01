@@ -79,6 +79,6 @@ Copy [the template](_TEMPLATE.md) to `NNNN-short-name.md`, one file for each dec
 
 - **Number:** the next free one, whatever the topic. It is the name of the record and says nothing about its topic or importance. A number is never changed and never used again, so links keep working.
 - **Topic:** one of Product, Language, Player, Conversion, Tools and Project. The list above is grouped by it, so a record that is written later appears beside the related ones. A new topic is added only when a record fits none of them.
-- **Change:** an accepted record is not rewritten. A changed decision gets a new record, and the old one stays and is set to "Superseded by" the new number.
+- **Change:** an accepted record is not rewritten. On 2027-01-01 the maintainer had ADR-0004 made more precise in place; its date line says so. A changed decision gets a new record, and the old one stays and is set to "Superseded by" the new number.
 
 Decisions inside one feature stay in its [spec](../specs/README.md).
