@@ -460,8 +460,11 @@ class Lift {
   }
 
   /** A filter table that starts on a held note, and one that holds what the filter does. */
-  filterTable(from: number | null, place: string, state: FilterState): string {
-    return this.named("filtertable", (this.filterSteps(from, place, state) ?? { steps: [{ value: 0, add: true, frames: 1 }] }) as never, "row");
+  filterTable(from: number | null, place: string, state: FilterState, cutoff?: number): string {
+    const t = this.filterSteps(from, place, state) ?? { steps: [{ value: 0, add: true, frames: 1 }] }, first = t.steps[0]!;
+    // A command of another voice in the same call has set the cutoff from which the table goes on.
+    if (cutoff !== undefined && first.add && first.frames === 1 && t.loop !== 0) t.steps = [{ ...first, value: (cutoff + first.value + 2048) % 2048, add: false }, ...t.steps.slice(1)];
+    return this.named("filtertable", t as never, "row");
   }
   filterHold(state: FilterState): string { return this.named("filtertable", { steps: [stateStep(state)] } as never, "row"); }
 
@@ -924,7 +927,7 @@ const runs = (c: Command | undefined): boolean => c?.kind === "slide" || c?.kind
 const passive = (c: Command | undefined): boolean => c !== undefined && !runs(c) && !(c.kind === "raw" && c.code === 0);
 
 interface FilterState { cutoff: number; resonance: number; type: number; route: number[]; /** A table runs. */ moves: boolean; /** Its next entry, or the one that runs and the calls that it still lasts. */ at?: number; left?: number; /** The loop of the table that starts here drifts out of the range while it runs. */ drifts?: true }
-interface FilterEvent { time: number; voice: number; /** The start of a table, or null for its end. */ start?: number | null; /** A note starts it, in this row of a pattern. */ note?: string; row?: string; command?: Extract<Command, { kind: "filter" }>; /** The cutoff of the running table comes back at the other end. */ returns?: true }
+interface FilterEvent { time: number; voice: number; /** The cutoff that another voice sets in the same call before the table starts. */ cutoff?: number; /** The start of a table, or null for its end. */ start?: number | null; /** A note starts it, in this row of a pattern. */ note?: string; row?: string; command?: Extract<Command, { kind: "filter" }>; /** The cutoff of the running table comes back at the other end. */ returns?: true }
 /** What the filter does when a note starts a table, and the table when another voice asks for it; `later`: it starts on a held note. */
 type FilterStart = { state: FilterState; from?: number } | "later";
 /** A change that begins in a call of the song, whatever row that call belongs to. */
@@ -1012,7 +1015,7 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
     if (e.command) {
       const c = e.command, voice = driver || carrier(e.voice, e.time), next = events[k + 1]?.time === e.time || events[k - 1]?.time === e.time ? [events[k - 1], events[k + 1]].find((x) => x && x.time === e.time && typeof x.start === "number") : undefined;
       // The table of a note that starts in the same call on a later voice begins with the cutoff of the command.
-      if (c.cutoff !== undefined && next?.note && next === events[k + 1]) return;
+      if (c.cutoff !== undefined && next?.note && next === events[k + 1]) { next.cutoff = c.cutoff / 2; return; }
       // A table that starts in the same call writes over the change when its first step sets the same.
       if (next) { const first = l.filterSteps(next.start!, place)?.steps[0]; if (first && (c.cutoff === undefined ? first.route !== undefined : !first.add)) return; }
       if (c.cutoff !== undefined) {
@@ -1030,7 +1033,7 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
     if (e.note) {
       const key = `${e.voice}:${e.time}`;
       if (known(e, state) || (idle ? !whole_ : driver !== e.voice)) plan.notes.set(key, { state: plain(state) });
-      else { plan.notes.set(key, "later"); change(e.voice, e.time + 1, whole(l.filterTable(e.start!, place, state))); }
+      else { plan.notes.set(key, "later"); change(e.voice, e.time + 1, whole(l.filterTable(e.start!, place, state, e.cutoff))); }
       plan.voices.add(e.voice); active.add(e.voice); driver = e.voice;
       return;
     }
@@ -1429,7 +1432,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
             if (c.table === "filter") break;
             if (c.table !== "wave" && c.table !== "pulse") { l.lost(place, `${c.table} table command`); break; }
             // The vibrato of the instrument goes on where the table leaves the pitch alone.
-            const own = c.table === "wave" && !resting ? l.ownMove(i, s.last ?? sounds()) : undefined, swing = own?.kind === "vibrato" ? { fx: own, phase: { ...phaseBefore }, done: false } : undefined;
+            const own = c.table === "wave" && !resting && i ? l.ownMove(i, l.lastPitch(i, { wave: waveAt(c) }, s.last ?? sounds())) : undefined, swing = own?.kind === "vibrato" ? { fx: own, phase: { ...phaseBefore }, done: false } : undefined;
             set[`${c.table}table` as "wavetable"] = { use: l.rowTable(c.table, waveAt(c), s.control, highest(sounds(), index), row, row - (i?.gateLead ?? 0) + 1, place, s.last, swing)!, step: 0 };
             if (c.table === "wave") {
               const over: Override = { wave: waveAt(c) }, end = l.settles(i!, over).wave;
