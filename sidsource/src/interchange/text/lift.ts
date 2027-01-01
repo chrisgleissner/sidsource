@@ -7,7 +7,7 @@
 import type { SidSourceSetFields } from "../../sidsource.js";
 import type { Adsr } from "../program/model.js";
 import type { Command, FilterEntry, Instrument as TrackerInstrument, PulseEntry, Rate, Row, TrackerProject, TypedEntry, VibratoShape } from "../project/model.js";
-import { playRows, type PlayedPattern } from "./rows.js";
+import { playRows, type PlayedPattern, type PlayedVoice } from "./rows.js";
 import { addLoss, emptyTables, type Entry, type Loss, type Meaning, type OrderItem, type Pattern, type Sound, type TableKind, type Vibrato, type VoicePart } from "./meaning.js";
 import { stable } from "./canonical.js";
 import type { TimingRules } from "./rules.js";
@@ -1455,6 +1455,31 @@ function tuned(pitches?: { first: number; values: readonly number[] }): Pick<Mea
 }
 
 /** A tracker song in SIDSource's terms. The first subtune; further ones are a loss. */
+/**
+ * The round of a song begins with what its end has left: another filter, a movement, a voice that sounds. Its first patterns
+ * are played once more behind the end, until every voice has attacked and the filter has started anew, and the loop goes there.
+ * Returns how many patterns each voice has got; none when the voices do not loop together.
+ */
+function settleLoop(l: Lift, voices: PlayedVoice[]): number[] {
+  const none = voices.map(() => 0), end = (x: PlayedPattern): number => x.calls.reduce((a, b) => a + b, x.start), looping = voices.filter((v) => v.loop !== undefined && v.plays.length);
+  if (!looping.length || looping.length !== voices.filter((v) => v.plays.length).length) return none;
+  const from = looping[0]!.plays[looping[0]!.loop!]!.start, to = end(last(looping[0]!.plays)!);
+  if (looping.some((v) => v.plays[v.loop!]!.start !== from || end(last(v.plays)!) !== to)) return none;
+  const round = looping.map((v) => v.plays.slice(v.loop)), attacks = (x: PlayedPattern): boolean => x.rows.some((r) => r.note.kind === "on" && r.note.restart && r.instrument !== undefined);
+  const filters = (x: PlayedPattern): boolean => x.rows.some((r) => (r.commands[0]?.kind === "table" && r.commands[0].table === "filter") || (r.note.kind === "on" && r.note.restart && r.instrument !== undefined && !!l.instrument(r.instrument)?.tables.filter));
+  const filtered = round.some((list) => list.some(filters));
+  const settled = (time: number): boolean => round.every((list) => (!list.some(attacks) || list.some((x) => end(x) <= time && attacks(x))) && list.some((x) => end(x) === time))
+    && (!filtered || round.some((list) => list.some((x) => end(x) <= time && filters(x))));
+  const until = round[0]!.map(end).find(settled) ?? to;
+  return voices.map((v) => {
+    if (v.loop === undefined || !v.plays.length) return 0;
+    const again = v.plays.slice(v.loop).filter((x) => end(x) <= until).map((x) => ({ ...x, start: x.start + to - from }));
+    v.plays.push(...again);
+    v.loop += again.length;
+    return again.length;
+  });
+}
+
 export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: number; values: readonly number[] }): Meaning {
   const l = new Lift(p, rules, pitches);
   const subtune = p.subtunes[0]!;
@@ -1473,8 +1498,19 @@ export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: n
   const speed = p.callsPerFrame;
   const grid = (cycle ? pair : [base]).map((calls) => calls / speed);
   if (grid.some((x) => !Number.isInteger(x))) addLoss(l.losses, "tempo", "rows that are no whole number of frames");
-  const chip = planFilter(l, voices.map((v) => v.plays));
+  const again = settleLoop(l, voices), chip = planFilter(l, voices.map((v) => v.plays));
   const parts = voices.map((v, n) => voicePart(l, v.plays, chip, n + 1, base, cycle, v.loop));
+  // Patterns that are the same in the second round do not have to be said again, when every voice begins them anew.
+  const anew = (part: VoicePart, n: number): boolean => {
+    const at = part.order.length - again[n]!, first = voices[n]!.loop! - again[n]!;
+    return part.order.slice(at).every((x, k) => same(x, part.order[first + k])) && ["attack", "rest"].includes(part.patterns.get(part.order[first]!.pattern!)!.entries[0]!.kind);
+  };
+  if (again.some(Boolean) && parts.every((part, n) => !again[n] || anew(part, n))) parts.forEach((part, n) => {
+    if (!again[n]) return;
+    part.order.length -= again[n]!;
+    const loop = voices[n]!.loop! - again[n]!;
+    if (loop) part.loopTo = loop; else delete part.loopTo;
+  });
   for (const name of l.onlyChanges) if (!l.attacked.has(name)) l.sounds.delete(name);
   return {
     title: p.texts.title.text.trim() || "Untitled",
