@@ -79,7 +79,7 @@ Read the `groove` line like a lead sheet: note names play, `~` holds, `-` rests 
 | GoatTracker 2 | read and write `.sng` | read, versions 2.65 to 2.77, one SID | 13.1 % |
 | GoatTracker 1 | read `.sng` | | 2.3 % |
 | SID-Wizard | read and write `.swm`, and `.sws` with two SIDs | read, known SID-Maker builds of 1.6 to 1.9, one to three SIDs | 1.9 % |
-| SID Factory II | read `.sf2` of drivers 11 to 16; write drivers 11.00 to 11.05 | read, known builds of drivers 11 to 16 | 0.8 % |
+| SID Factory II | read `.sf2` of drivers 11.00 to 11.05 and 12 to 16; write drivers 11.00 to 11.05 | read, known builds of drivers 11 to 16 | 0.8 % |
 | CheeseCutter 2 | read `.ct` of revision 6 or later, except 128; write | | 0.5 % |
 | JCH NewPlayer 20.G | read an unpacked `.sid` or `.prg` editor image loaded at `$0F00` | | part of 6.0 % |
 | Furnace | read `.fur` with one SID, format 157 or later; write format 228 with one SID | | |
