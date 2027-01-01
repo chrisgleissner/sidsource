@@ -363,6 +363,23 @@ function voiceLoop(arr: Arrangement, voice: Arrangement["voices"][number], loop:
   return { total: arr.totalFrames, loopFrame: loop ? arr.clock?.loopFrame : undefined };
 }
 
+/**
+ * The events of one voice as its stream holds them. A glide on the first note of a loop starts at another note in the
+ * later rounds (`again`). The stream then writes the calls from the loop target up to that note a second time, with that
+ * glide, and loops behind them. The length of a round does not change.
+ */
+function voiceStream(arr: Arrangement, voice: Arrangement["voices"][number], loop: boolean): { events: StreamEvent[]; total: number; loopFrame?: number } {
+  const { total, loopFrame } = voiceLoop(arr, voice, loop);
+  const first = loopFrame === undefined ? undefined : voice.events.find(({ again }) => again);
+  if (!first) return { events: voice.events, total, loopFrame };
+  const shift = first.frame + 1 - loopFrame!;
+  const repeated = voice.events.filter(({ frame }) => frame >= loopFrame! && frame <= first.frame).map((event) => ({
+    ...event, frame: event.frame - loopFrame! + total,
+    ...(event === first ? { bytes: [...event.bytes.slice(0, first.again!.keep), ...first.again!.glide] } : {}),
+  }));
+  return { events: [...voice.events, ...repeated], total: total + shift, loopFrame: loopFrame! + shift };
+}
+
 /** Finishes the instruments of a 1.8 score: first the steps that still change them, then their numbers in the player. */
 function finishInstruments(parts: Arrangement[], instruments: Instrument[]): void {
   const finePitches = assignFinePitches(parts, instruments, true);
@@ -397,12 +414,12 @@ function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true,
   };
   let previous: { events: StreamEvent[]; total: number; loopFrame?: number; bytes: number } | undefined;
   const packVoice = (v: Arrangement["voices"][number], i: number, part: Arrangement) => {
-    const { total, loopFrame } = voiceLoop(part, v, loop);
+    const { events, total, loopFrame } = voiceStream(part, v, loop);
     // Identical timed events produce the same packed size. If that size
     // would already exceed the remaining space, avoid packing the copy.
     if (previous && streamBytes + previous.bytes > streamLimit && total === previous.total &&
-      loopFrame === previous.loopFrame && sameStreamEvents(v.events, previous.events)) rejectOversize();
-    const tokens = encodeVoiceTokens(v.events, total, loopFrame);
+      loopFrame === previous.loopFrame && sameStreamEvents(events, previous.events)) rejectOversize();
+    const tokens = encodeVoiceTokens(events, total, loopFrame);
     let bytes: StreamByte[];
     if (!compress) {
       bytes = [];
@@ -414,7 +431,7 @@ function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true,
     }
     streamBytes += bytes.length;
     if (streamBytes > streamLimit) rejectOversize();
-    previous = { events: v.events, total, loopFrame, bytes: bytes.length };
+    previous = { events, total, loopFrame, bytes: bytes.length };
     streams[i] = bytes;
   };
   // Plain multi-SID scores can be packed and checked one chip at a time. A
@@ -481,8 +498,8 @@ function prepareSongs(doc: ParsedSidSource, { loop = true, compress = true, song
     const loopOffsets: number[] = [];
     const streams: StreamByte[][] = [];
     arrangement.voices.forEach((voice, i) => {
-      const { total, loopFrame } = voiceLoop(arrangement, voice, songLoop);
-      const tokens = encodeVoiceTokens(voice.events, total, loopFrame);
+      const { events, total, loopFrame } = voiceStream(arrangement, voice, songLoop);
+      const tokens = encodeVoiceTokens(events, total, loopFrame);
       let bytes: StreamByte[];
       if (!compress) {
         bytes = [];
@@ -1834,6 +1851,8 @@ export interface StreamEvent {
   foldsSlide?: boolean;
   /** A written hard restart of a note whose pulse table has `reset: false`. */
   keepsPulse?: boolean;
+  /** The glide of the later rounds of a loop: it replaces the bytes behind the first `keep` (`voiceStream`). */
+  again?: { keep: number; glide: number[] };
   /** The pitch of a note command whose table index (`bytes[1]`) is assigned once all notes are known. */
   fine?: FinePitch;
 }
@@ -3274,41 +3293,54 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     // The table index of a pitch with cents follows in assignFinePitches.
     const bytes = n.legato && i > 0 && notes[i - 1]!.end === n.start ? [OP.LEGATO, note] : n.cents ? [OP.NOTEX, note] : [OP.NOTE + note];
     const previous = notes[i - 1];
-    const origin = n.glideFrom ?? previous?.midi;
-    const originCents = cents + (n.glideFrom === undefined ? previous?.cents ?? 0 : n.glideFromCents ?? 0) + (classes?.[(origin ?? 0) % 12] ?? 0);
     const noteCents = cents + (n.cents ?? 0) + (classes?.[n.midi % 12] ?? 0);
     if (bytes[0] !== OP.LEGATO) slid.PAL = slid.NTSC = { fso: 0, wrap: false };
     // `slide_from` and `bend` name the pitch that they start at. Behind a free slide the player drops the distance there
     // (bit 2 of the direction); a `portamento` starts where the voice sounds.
     const named = slides && bytes[0] === OP.LEGATO && n.glideFrom !== undefined ? 4 : 0;
-    if (n.portamento && origin !== undefined) {
-      bytes.push(OP.PORTAMENTO, n.portamento, Number(origin + originCents / 100 > n.midi + noteCents / 100) | named);
-      for (const system of ["PAL", "NTSC"] as const) {
-        const magnitude = Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system));
-        const step = Math.floor((magnitude * 256) / n.portamento);
-        bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
+    const glideFrom = (from: ArrangedNote | undefined): number[] => {
+      const out: number[] = [];
+      const origin = n.glideFrom ?? from?.midi;
+      const originCents = cents + (n.glideFrom === undefined ? from?.cents ?? 0 : n.glideFromCents ?? 0) + (classes?.[(origin ?? 0) % 12] ?? 0);
+      if (n.portamento && origin !== undefined) {
+        out.push(OP.PORTAMENTO, n.portamento, Number(origin + originCents / 100 > n.midi + noteCents / 100) | named);
+        for (const system of ["PAL", "NTSC"] as const) {
+          const magnitude = Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system));
+          const step = Math.floor((magnitude * 256) / n.portamento);
+          out.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
+        }
+      } else if (n.portamentoAdd && origin !== undefined) {
+        // `portamento: { add }`: the PORTAMENTO command with a step of exactly `add` units per call. The
+        // offset clamps at zero, so the glide ends exactly on the note; the count covers the longer of the two clocks.
+        const systems = ["PAL", "NTSC"] as const;
+        const pitches = systems.map((system) => [hzToSidFrequency(midiToHz(origin + originCents / 100), system), hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system)] as const);
+        const magnitudes = pitches.map(([from, to]) => Math.abs(from - to));
+        const calls = Math.max(...magnitudes.map((magnitude) => Math.ceil(magnitude / n.portamentoAdd!)));
+        // Behind a free slide the glide starts where the voice sounds, which can be further from the note.
+        const needed = named ? calls : Math.max(calls, ...systems.map((system, k) => {
+          const [from, to] = pitches[k]!, { fso, wrap } = slid[system];
+          const heard = wrap ? (((from + fso) % 65536) + 65536) % 65536 : Math.min(65535, Math.max(0, from + fso));
+          return Math.ceil(Math.abs(heard - to) / n.portamentoAdd!);
+        }));
+        if (needed > 255) throw new SidSourceValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${needed} calls to reach the note; the player counts at most 255`);
+        const step = n.portamentoAdd * 256;
+        // Behind a free slide the player goes on until the note is reached; bit 1 of the direction says so.
+        const rate = bytes[0] === OP.LEGATO && slides ? 2 : 0;
+        out.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100) | rate | named);
+        for (const magnitude of magnitudes) out.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
       }
-    } else if (n.portamentoAdd && origin !== undefined) {
-      // `portamento: { add }`: the PORTAMENTO command with a step of exactly `add` units per call. The
-      // offset clamps at zero, so the glide ends exactly on the note; the count covers the longer of the two clocks.
-      const systems = ["PAL", "NTSC"] as const;
-      const pitches = systems.map((system) => [hzToSidFrequency(midiToHz(origin + originCents / 100), system), hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system)] as const);
-      const magnitudes = pitches.map(([from, to]) => Math.abs(from - to));
-      const calls = Math.max(...magnitudes.map((magnitude) => Math.ceil(magnitude / n.portamentoAdd!)));
-      // Behind a free slide the glide starts where the voice sounds, which can be further from the note.
-      const needed = named ? calls : Math.max(calls, ...systems.map((system, k) => {
-        const [from, to] = pitches[k]!, { fso, wrap } = slid[system];
-        const heard = wrap ? (((from + fso) % 65536) + 65536) % 65536 : Math.min(65535, Math.max(0, from + fso));
-        return Math.ceil(Math.abs(heard - to) / n.portamentoAdd!);
-      }));
-      if (needed > 255) throw new SidSourceValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${needed} calls to reach the note; the player counts at most 255`);
-      const step = n.portamentoAdd * 256;
-      // Behind a free slide the player goes on until the note is reached; bit 1 of the direction says so.
-      const rate = bytes[0] === OP.LEGATO && slides ? 2 : 0;
-      bytes.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100) | rate | named);
-      for (const magnitude of magnitudes) bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
-    }
-    events.push({ frame: n.start, order: ORDER.note, bytes, ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}),
+      return out;
+    };
+    const head = bytes.length;
+    bytes.push(...glideFrom(previous));
+    // Behind the loop target the first note follows the last note in every later round. A tie at the target holds the
+    // last note instead, and `LOOP-TIE` names the glide behind it.
+    const lastNote = notes[notes.length - 1]!;
+    const again = loopFrame && gateFrame === undefined && previous && previous.start < loopFrame && n.start >= loopFrame
+      && restTie === undefined && !notes.some((note) => note.start < loopFrame && note.end > loopFrame)
+      && head < bytes.length && n.glideFrom === undefined && pitch(previous) !== pitch(lastNote)
+      ? { keep: head, glide: glideFrom(lastNote) } : undefined;
+    events.push({ frame: n.start, order: ORDER.note, bytes, ...(again ? { again } : {}), ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}),
       ...(slides && bytes[0] === OP.LEGATO && bytes.length > 2 ? { foldsSlide: true } : {}) });
     if (slides) {
       const until = nextNote?.start ?? total;
