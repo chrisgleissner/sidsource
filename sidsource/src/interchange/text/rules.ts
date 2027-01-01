@@ -16,6 +16,8 @@ export interface TimingRules {
    * first call of a row.
    */
   rests: { pulse: "fetch" | "none"; pitch: "first" | "none" };
+  /** PROTOTYPE (audit/lang): which of the proposed fields the text may use. */
+  say?: { tablesEnd?: boolean; pitchOnly?: boolean; rest?: { pitch?: number; pulse?: number } };
   /** The envelope of a hard restart, for a player that has one for the whole song. */
   restart: Adsr;
 }

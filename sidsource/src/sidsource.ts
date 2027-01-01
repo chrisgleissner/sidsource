@@ -351,6 +351,8 @@ export interface SidSourceTempoGrid {
   frames: number[];
   /** Row length in beats (default 0.25). */
   row: number;
+  /** PROTOTYPE (audit/lang): the call of each row in which movement rests, counted back from the start of the next row; 0 is the first call. */
+  rest?: { pitch?: number; pulse?: number };
 }
 
 /** A position in a named table or in an instrument's table of the same kind (`{ use, step }`). */
@@ -645,7 +647,7 @@ export const tickShare = (spacing: number[] | undefined): number => spacing ? sp
 
 const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "call_spacing", "player", "tuning", "global_table", "sidsource", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "call_rate", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
 const VOICE_KEYS = new Set(["id", "sid", "channel", "name", "waveform", "pulse_width", "adsr", "patterns", "instrument", "echo", "unison", "detune", "level", "role", "center", "follow"]);
-const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off", "release_start", "short_step"]);
+const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off", "release_start", "short_step", "tables_end"]);
 
 /**
  * The keys that the parser accepts at the top level of a score, in a SID voice and in an instrument. A voice with `digi`
@@ -1238,6 +1240,8 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     if (inst.detune !== undefined) inst.detune = requireNumber(inst.detune, `${path}.${name}.detune`, { min: -100, max: 100 });
     if (inst.release_start !== undefined && currentVersion !== "1.8") throw new SidSourceValidationError(`${path}.${name}.release_start`, "needs sidsource: 1.8");
     if (inst.release_start !== undefined && inst.release_start !== "at_once" && inst.release_start !== "late") throw new SidSourceValidationError(`${path}.${name}.release_start`, "expected at_once or late");
+    // PROTOTYPE (audit/lang), not an accepted field.
+    if (inst.tables_end !== undefined && inst.tables_end !== "release" && inst.tables_end !== "next_attack") throw new SidSourceValidationError(`${path}.${name}.tables_end`, "expected release or next_attack");
     if (inst.gate_off !== undefined) inst.gate_off = requireNumber(inst.gate_off, `${path}.${name}.gate_off`, { min: 0, max: 255, integer: true });
     if (inst.legato !== undefined && typeof inst.legato !== "boolean") throw new SidSourceValidationError(`${path}.${name}.legato`, "expected a boolean");
     if (inst.portamento !== undefined) inst.portamento = parsePortamento(inst.portamento, `${path}.${name}.portamento`);
@@ -1708,13 +1712,27 @@ function isGridForm(raw: unknown): raw is Record<string, unknown> {
 function parseTempoGrid(raw: Record<string, unknown>, path: string): SidSourceTempoGrid {
   useFeature("tempoGrid", raw.frames !== undefined ? path + ".frames" : path);
   if (raw.to !== undefined) throw new SidSourceValidationError(path, "choose a tempo ramp { to } or a frame grid { frames, row }");
-  const value = requireObject(raw, path, ["frames", "row"]);
+  const value = requireObject(raw, path, ["frames", "row", "rest", "pitch_moves"]);
   if (!Array.isArray(value.frames) || value.frames.length < 1 || value.frames.length > 16) {
     throw new SidSourceValidationError(path + ".frames", "expected a list of 1 to 16 frame counts");
   }
   const frames = value.frames.map((n: unknown, i: number) => requireNumber(n, `${path}.frames[${i}]`, { min: 1, max: 255, integer: true }));
   const row = value.row === undefined ? 0.25 : requireNumber(value.row, path + ".row", { min: rowMinimum, max: 64 });
-  return { frames, row };
+  // PROTOTYPE (audit/lang), the proposed spelling: vibrato, slides and glides stand still in the first call of each row.
+  if (value.pitch_moves !== undefined) {
+    if (value.pitch_moves !== "between_rows" && value.pitch_moves !== "every_call") throw new SidSourceValidationError(path + ".pitch_moves", "expected every_call or between_rows");
+    if (value.rest !== undefined) throw new SidSourceValidationError(path, "choose pitch_moves or rest");
+    if (value.pitch_moves === "every_call") return { frames, row };
+    if (Math.min(...frames) < 2) throw new SidSourceValidationError(path + ".pitch_moves", "between_rows needs rows of at least 2 frames");
+    return { frames, row, rest: { pitch: 0 } };
+  }
+  if (value.rest === undefined) return { frames, row };
+  // PROTOTYPE (audit/lang), only for measuring, a wider form that is not proposed: `first`, or a number of calls before the row for each kind of movement.
+  const least = Math.min(...frames), count = (v: unknown, key: string): number => v === "first" ? 0 : requireNumber(v, `${path}.rest.${key}`, { min: 0, max: least - 1, integer: true });
+  if (least < 2) throw new SidSourceValidationError(path + ".rest", "needs rows of at least 2 frames");
+  if (value.rest === "first") return { frames, row, rest: { pitch: 0, pulse: 0 } };
+  const rest = requireObject(value.rest, path + ".rest", ["pitch", "pulse"]);
+  return { frames, row, rest: { ...(rest.pitch === undefined ? {} : { pitch: count(rest.pitch, "pitch") }), ...(rest.pulse === undefined ? {} : { pulse: count(rest.pulse, "pulse") }) } };
 }
 
 /** `tempo.row` must divide the length of every pattern that the entry plays. */

@@ -18,7 +18,7 @@ const WAVES = ["none", "tri", "saw", "tri+saw", "pulse", "tri+pulse", "saw+pulse
 const TOP = 94;
 const MIDI_C0 = 12;
 /** More steps than this spell a sweep out; then it gets its mean speed. */
-const SPELLED_STEPS = 8;
+const spelledSteps = (): number => Number(process.env.SIDSOURCE_PROTOTYPE_STEPS ?? 8);
 /** Steps of a loop of sweeps that is written out until its cycle fits the rows. */
 const LOOP_STEPS = 16;
 
@@ -209,7 +209,7 @@ class Lift {
         const state = `${i}:${endless && i === loopPart ? "" : left}:${call % row}`;
         if (seen.has(state)) { loop = seen.get(state)!; break; }
         seen.set(state, steps.length);
-        if (steps.length === SPELLED_STEPS) return undefined;
+        if (steps.length === spelledSteps()) return undefined;
         steps.push({ value, add, frames: 1 });
       } else before.frames++;
       if (stands || --left) continue;
@@ -458,6 +458,7 @@ class Lift {
     if (r?.gateOff && r.envelope) sound.hard_restart = { frames: frames(lead), adsr: r.envelope === "player" ? [...this.rules.restart] : [...r.envelope] };
     else sound.hard_restart = { frames: 0 };
     sound.gate_off = frames(atLead);
+    if (this.rules.say?.tablesEnd) sound.tables_end = "next_attack";
     // pulse
     const pulseAt = over.pulse === undefined ? i.tables.pulse?.position : over.pulse;
     const pulse = pulseAt === undefined || pulseAt === null ? undefined : this.pulseSteps(pulseAt, row, row - i.gateLead, place);
@@ -755,7 +756,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: ChipFilter, channel: 
         } else if (r.note.kind === "off") {
           const now = play.start + at, until = nextAttack(index);
           const moving = (until > 0) && (s.attack + Math.max(s.settle.wave, s.settle.pulse) > now) && s.sounding;
-          if (s.sounding && (moving || s.filters || changesLater(index + 1) || Object.keys(set).length)) { set.gate = false; entry = { kind: "tie", length: 0 }; }
+          if (s.sounding && ((moving && !l.rules.say?.tablesEnd) || s.filters || changesLater(index + 1) || Object.keys(set).length)) { set.gate = false; entry = { kind: "tie", length: 0 }; }
           else { entry = { kind: "rest", length: 0 }; s.rested = true; }
         } else {
           if (r.note.kind === "gate-on") { if (s.sounding && !s.rested) set.gate = true; else l.lost(place, "gate on without a note"); }
@@ -823,8 +824,19 @@ function tuned(pitches?: { first: number; values: readonly number[] }): Pick<Mea
   return middle ? { tuning: { cents: middle, registers: [] } } : {};
 }
 
+/** PROTOTYPE (audit/lang): the distance of the row reading from the row that most notes of the song use. */
+function commonLead(p: TrackerProject): number {
+  const count = new Map<number, number>(), leads = new Map(p.instruments.map((i) => [i.id, i.gateLead]));
+  for (const x of p.patterns) { let now = 1; for (const row of x.rows) { now = row.instrument ?? now; if (row.note.kind === "on") { const lead = leads.get(now) ?? 2; count.set(lead, (count.get(lead) ?? 0) + 1); } } }
+  return [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 2;
+}
+
 /** A tracker song in SIDSource's terms. The first subtune; further ones are a loss. */
-export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: number; values: readonly number[] }): Meaning {
+export function lift(p: TrackerProject, given: TimingRules, pitches?: { first: number; values: readonly number[] }): Meaning {
+  // PROTOTYPE (audit/lang): with `tempo.rest` in the text, tables, vibrato, slides and glides count only the calls that move.
+  const rest = given.say?.rest && (given.rests.pulse !== "none" || given.rests.pitch !== "none")
+    ? { ...(given.rests.pitch === "none" ? {} : { pitch: given.say.rest.pitch ?? 0 }), ...(given.rests.pulse === "none" || given.say.pitchOnly ? {} : { pulse: given.say.rest.pulse ?? commonLead(p) }) } : undefined;
+  const rules: TimingRules = rest ? { ...given, rests: { pulse: given.say?.pitchOnly ? given.rests.pulse : "none", pitch: "none" } } : given;
   const l = new Lift(p, rules);
   const subtune = p.subtunes[0]!;
   if (p.subtunes.length > 1) addLoss(l.losses, "songs", "further subtunes", p.subtunes.length - 1);
@@ -849,7 +861,7 @@ export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: n
     title: p.texts.title.text.trim() || "Untitled",
     ...(p.texts.author.text.trim() ? { author: p.texts.author.text.trim() } : {}),
     ...(p.texts.copyright.text.trim() ? { copyright: p.texts.copyright.text.trim() } : {}),
-    ...tuned(pitches), mode: p.clock ?? "PAL", speed, tempo: { frames: grid.map((x) => Math.max(1, Math.round(x))), row: 0.25 },
+    ...tuned(pitches), mode: p.clock ?? "PAL", speed, tempo: { frames: grid.map((x) => Math.max(1, Math.round(x))), row: 0.25, ...(rest && Math.min(...grid) >= 2 ? { rest: { ...rest, ...(rest.pulse === undefined ? {} : { pulse: Math.min(rest.pulse, Math.min(...grid) * speed - 1) }) } } : {}) },
     sids: [{ id: "sid1", address: 0xd400, volume: 15 }] as Meaning["sids"],
     player: { softStart: false, idleWrites: true } as NonNullable<Meaning["player"]>,
     globalFx: {}, instruments: l.sounds, tables: l.tables, voices: parts, songs: [{}], losses: l.losses,

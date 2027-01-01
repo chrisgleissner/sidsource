@@ -285,7 +285,8 @@ const orderText = (items: OrderItem[]): string => items.map(itemText).join(" ");
 
 function tempoOut(tempo: Tempo | undefined): unknown {
   if (!isGrid(tempo)) return tempo;
-  return clean({ frames: tempo.frames, row: tempo.row === 0.25 ? undefined : beats(tempo.row) });
+  const r = tempo.rest, word = (n: number | undefined): unknown => n === 0 ? "first" : n;
+  return clean({ frames: tempo.frames, row: tempo.row === 0.25 ? undefined : beats(tempo.row), pitch_moves: r && r.pitch === 0 && r.pulse === undefined ? "between_rows" : undefined, rest: r && !(r.pitch === 0 && r.pulse === undefined) ? (r.pitch === 0 && r.pulse === 0 ? "first" : clean({ pitch: word(r.pitch), pulse: word(r.pulse) })) : undefined });
 }
 
 const ramps = (record: Record<string, unknown> | undefined) => record && (Object.keys(record).length ? record : undefined);

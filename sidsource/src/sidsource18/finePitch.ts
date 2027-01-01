@@ -5,6 +5,7 @@
 // pitches that a score uses with a cents offset are stored behind the semitones, one run of consecutive semitones per
 // offset. An entry of such a run behaves like a semitone: vibrato, slides, glides and relative wavetable steps work on it.
 
+import { playerInstrumentKey } from "./instrumentRecords.js";
 import { SidSourceValidationError } from "../sidsource.js";
 import { noteInstruments } from "../sidsource16/player.js";
 import type { ArrangedNote, Instrument, StreamEvent } from "../sidSourceCompiler.js";
@@ -56,6 +57,8 @@ export function assignFinePitches(parts: ReadonlyArray<{ voices: ReadonlyArray<{
     played.set(index, pitch);
   }
   const modulated = instruments.map((inst, index) => modulate && (gliding.has(index) || inst.vibRate > 0 || !!inst.vibRegQuarter || inst.slideSpeed > 0));
+  const keys = instruments.map((inst) => playerInstrumentKey(inst)), marked = new Set(keys.filter((_, index) => modulated[index]));
+  keys.forEach((key, index) => { modulated[index] ||= marked.has(key); });
   const follows = (step: Step, index: number) => relativeStep(step) !== undefined && !!step.cents && (modulated[index]! || slurred.has(index));
   for (const note of allNotes) {
     const cents = note.cents ?? 0;

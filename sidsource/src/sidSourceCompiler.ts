@@ -1634,6 +1634,8 @@ export interface Instrument {
   pulsetable?: SidSourceRegisterTable;
   pulseAlternate?: number;
   filtertable?: SidSourceRegisterTable;
+  /** PROTOTYPE (audit/lang): `tables_end: next_attack`. */
+  tablesGoOn?: true;
   releaseStart?: "late" | "at_once";
   shortStep?: { cycles: number; reg?: number; wave?: number; pulseWidth?: number };
   attackAtOnce?: true;
@@ -1709,6 +1711,8 @@ export interface ChipArrangement {
 }
 
 export interface Arrangement {
+  /** PROTOTYPE (audit/lang): `tempo.rest`, with the lengths of the rows in calls. */
+  rowRest?: { rows: number[]; pitch?: number; pulse?: number };
   fps: number;
   speed: number;
   /** `call_spacing`. */
@@ -1928,6 +1932,12 @@ export function arrangeSidSource(doc: ParsedSidSource, pool?: InstrumentPool): A
 }
 
 function arrangeAll(doc: ParsedSidSource, endTail: number, onPart?: (part: Arrangement, chip: number) => void,
+  sharedPool?: InstrumentPool): Arrangement {
+  const arrangement = arrangeDocument(doc, endTail, onPart, sharedPool), rest = doc.tempoGrid?.rest;
+  return rest ? { ...arrangement, rowRest: { rows: doc.tempoGrid!.frames.map((n) => n * doc.speed), ...rest } } : arrangement;
+}
+
+function arrangeDocument(doc: ParsedSidSource, endTail: number, onPart?: (part: Arrangement, chip: number) => void,
   sharedPool?: InstrumentPool): Arrangement {
   // seams (src/sidsource16/index.ts); each returns its input when the document does not use its constructs.
   const tracked = arrangeTracks(doc, {
@@ -2982,6 +2992,7 @@ function buildInstrument(voice: SidSourceVoice, fx: Record<string, any>, arp: nu
     } } : {}),
     ...(fx.hard_restart?.attack_start ? { attackAtOnce: true as const } : {}),
     ...(fx.release_start ? { releaseStart: fx.release_start } : {}),
+    ...(fx.tables_end === "next_attack" ? { tablesGoOn: true as const } : {}),
     restart: (fx.hard_restart || speed !== 1) ? {
       frames: Math.max((fx.hard_restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES) * factor,
         fx.hard_restart?.attack_start ? Math.ceil(34_000 * fps / CLOCK_HZ.PAL) : 0),
@@ -3113,10 +3124,14 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
         throw new SidSourceValidationError("$.timeline", `note on call ${next % total} needs ${restartFrames} hard restart calls after the preceding note`
           + (n.path ? `: ${midiToNoteName(n.midi)} in ${n.path} lasts ${next - n.start} player call${next - n.start === 1 ? "" : "s"}. Lengthen it, slur it to the next note, or give the next note an instrument with a shorter hard_restart` : ""));
       }
-      if (gateOff < hr) events.push({ frame: wrap(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
+      // PROTOTYPE (audit/lang): with `tables_end: next_attack` the gate closes as with `set: { gate: false }`, which leaves the tables running.
+      const goesOn = inst.tablesGoOn;
+      if (gateOff < hr) events.push({ frame: wrap(gateOff), order: ORDER.gate, bytes: goesOn ? [SET_OPCODE, SET_BIT.ctrl, 0xfe, 0] : [OP.GATEOFF] });
       const bytes = !restart ? [OP.HARDRESTART] : !restart.frames
         ? [OP.GATEOFF] : [OP.RESTART, restart.ad, restart.sr, (restart.test ? 8 : 0) | (restart.silent ? RESTART_SILENT : restart.wave ? RESTART_WAVE | restart.wave : 0)];
-      if (!restart?.regate) events.push({ frame: wrap(hr), order: ORDER.gate, bytes });
+      const quiet = !goesOn ? bytes : restart && !restart.frames ? [SET_OPCODE, SET_BIT.ctrl, 0xfe, 0]
+        : [SET_OPCODE, SET_BIT.adsr | SET_BIT.ctrl, restart?.ad ?? 0, restart?.sr ?? 0, 0xfe, restart?.test ? 8 : 0];
+      if (!restart?.regate) events.push({ frame: wrap(hr), order: ORDER.gate, bytes: quiet });
     } else if (!continues) {
       events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
@@ -4963,6 +4978,48 @@ ${restore}
 `;
 }
 
+/**
+ * PROTOTYPE (audit/lang): movement rests in one call of each row. A counter over the lengths of the rows sets a flag for the
+ * pitch (read when vibrato, glide and slide move for the next call) and one for the pulse table.
+ */
+function addRowRest(code: string, { rows, pitch, pulse }: NonNullable<Arrangement["rowRest"]>): string {
+  const patch = (find: string, by: string): void => { if (!code.includes(find)) throw new Error(`row rest: ${JSON.stringify(find)} not found`); code = code.replace(find, by); };
+  const flag = (name: string, left: number): string => `  cpy #${left}\n  bne ${name}_no\n  inc ${name}\n${name}_no:\n`;
+  patch("\nini_state:\n", "\nini_state:\n  lda #1\n  sta rr_left\n  lda #0\n  sta rr_row\n");
+  patch("\nplay:\n", "\nplay:\n  jsr rr_tick\n");
+  if (pitch !== undefined) {
+    patch("va_slide:\n", "va_slide:\n  lda rr_pitch\n  beq va_moves\n  jmp va_pw\nva_moves:\n");
+    if (code.includes("vr_fs_add:\n")) patch("vr_fs_add:\n", "vr_fs_add:\n  lda rr_pitch\n  beq vr_fs_moves\n  jmp vr_fs_done\nvr_fs_moves:\n");
+  }
+  if (pulse !== undefined && code.includes("\npt_tick:\n")) patch("\npt_tick:\n", "\npt_tick:\n  lda rr_pulse\n  beq pt_moves\n  lda v_ptpos,x\n  cmp #$FF\n  beq pt_moves\n  rts\npt_moves:\n");
+  return code + `
+rr_tick:
+  lda #0
+  sta rr_pitch
+  sta rr_pulse
+  ldy rr_left
+  dey
+  bne rr_same
+  ldy rr_row
+  lda rr_len,y
+  iny
+  cpy #${rows.length}
+  bcc rr_cycle
+  ldy #0
+rr_cycle:
+  sty rr_row
+  tay
+${pulse === 0 ? "  inc rr_pulse\n" : ""}rr_same:
+  sty rr_left
+${pitch === undefined ? "" : flag("rr_pitch", pitch + 1)}${pulse ? flag("rr_pulse", pulse) : ""}  rts
+rr_left: .byte 1
+rr_row: .byte 0
+rr_pitch: .byte 0
+rr_pulse: .byte 0
+rr_len: .byte ${rows.join(",")}
+`;
+}
+
 function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean, turboOnly: number, includeSamples = true,
   game?: SidSourceGameLayout): string {
   const L: string[] = [];
@@ -5424,6 +5481,7 @@ pt_alternate:
     if (!playerCode.includes(test)) throw new Error("SIDSOURCE player code changed: the relative wavetable step was not found");
     playerCode = playerCode.replace(test, MODULATED_STEP);
   }
+  if (arr.rowRest) playerCode = addRowRest(playerCode, arr.rowRest);
   L.push(playerCode);
   // Constants
   if (!game) {
