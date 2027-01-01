@@ -78,6 +78,19 @@ const FILTER_TYPES: Record<number, string> = { 0x10: "lowpass", 0x20: "bandpass"
 
 /** Imports a GoatTracker song file as SIDSource text. See doc/interchange.md for the mapping and losses. */
 export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportOptions = {}): GoatTrackerImportResult {
+  try {
+    return importRows(bytes, options);
+  } catch (error) {
+    // The multiplier that a GTUltra song stores can ask more of the player than its calls have time for.
+    const stored = ultraSettings(parseGoatTracker(bytes))?.multiplier ?? 1;
+    if (options.speed !== undefined || stored < 2 || !(error instanceof Error && /cycles per call/.test(error.message))) throw error;
+    const single = importRows(bytes, { ...options, speed: 1 });
+    single.report.losses.unshift(`The song is played with speed multiplier ${stored}; the player cannot run it that often per frame, so it is imported at 1.`);
+    return single;
+  }
+}
+
+function importRows(bytes: Uint8Array, options: GoatTrackerImportOptions): GoatTrackerImportResult {
   const first = importWith(bytes, options, false);
   // A row length that changes after the start of a voice cannot be written for per-voice order lists or inside a shared
   // pattern. When the mean row length alone stays within 3 calls of the rows of the whole song, the song is imported with it.
@@ -88,10 +101,12 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
 
 function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, singleTempo: boolean): GoatTrackerImportResult {
   const song = parseGoatTracker(bytes);
-  const mode = options.mode ?? "PAL";
-  const speed = options.speed ?? 1;
+  // A GTUltra song stores how it is played: clock, chip model, hard-restart ADSR and speed multiplier. An option wins.
+  const ultra = ultraSettings(song);
+  const mode = options.mode ?? (ultra?.ntsc ? "NTSC" : "PAL");
+  const speed = options.speed ?? Math.max(1, Math.min(4, ultra?.multiplier ?? 1));
   if (!Number.isInteger(speed) || speed < 1 || speed > 4) throw new RangeError("speed must be an integer from 1 to 4");
-  const hrAdsr = options.hardRestartAdsr ?? 0x0f00;
+  const hrAdsr = options.hardRestartAdsr ?? ultra?.hrAdsr ?? 0x0f00;
   if (!Number.isInteger(hrAdsr) || hrAdsr < 0 || hrAdsr > 0xffff) throw new RangeError("hardRestartAdsr must be a 16-bit value");
   // Calls per second: GoatTracker counts its tempo in player calls, `speed` per video frame.
   const fps = sidSourceFrameRate(mode) * speed;
@@ -103,6 +118,9 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const lists = song.songs[songNumber - 1]!;
   const warnings: string[] = [];
   const losses: string[] = [];
+  if (ultra && options.speed === undefined && ultra.multiplier !== speed) {
+    losses.push(`The song is played with speed multiplier ${ultra.multiplier === 0 ? "1/2" : ultra.multiplier}; SIDSource supports 1 to 4, so it is imported at ${speed}.`);
+  }
   const commands = new Map<string, number>();
   const count = (name: string, n = 1) => commands.set(name, (commands.get(name) ?? 0) + n);
   const loopEntries: number[] = [];
@@ -344,15 +362,19 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const voiceReports: GoatTrackerImportReport["voices"] = [];
   const trackerVoices: TrackerVoice[] = [];
   for (let c = 0; c < song.channels; c++) {
-    let state: ChannelState = { inst: 1, sounding: false, lastPitch: undefined, slide: false, vibrato: false };
+    let state: ChannelState = { inst: 1, sounding: false, held: false, lastPitch: undefined, slide: false, vibrato: false };
+    const tied = rowsThatNeedTies(channels[c]!);
     let notes = 0, shifted = 0, toneporta = 0;
     const order: TrackerOrderEntry[] = [];
     const channelUnits = units[c]!;
+    const entered: ChannelState[] = [];
     channelUnits.forEach((unit, index) => {
+      entered.push(state);
       const whole = song.patterns[unit.number];
       const pattern = whole && unit.offset > 0 || whole && unit.length * 4 < whole.length ? whole.subarray(unit.offset * 4, (unit.offset + unit.length) * 4) : whole;
       const dep = dependencies(pattern, unit.length);
       const changes: string[] = [];
+      for (let k = 0; k < unit.length; k++) if (tied[unit.start + k]) changes.push(`${k}:tied`);
       for (let k = 1; k < unit.length; k++) {
         if (regimes[unit.start + k] !== regimes[unit.start + k - 1]) changes.push(`${k}:${regimes[unit.start + k]!.ticks.join(",")}:${(unit.start + k - regimes[unit.start + k]!.start) % regimes[unit.start + k]!.ticks.length}`);
         const row = channels[c]![unit.start + k]!;
@@ -364,13 +386,13 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
       const highest = Math.max(...Array.from({ length: unit.length }, (_, k) => noteOf(pattern, k)).filter((n) => n >= GT.FIRSTNOTE && n <= GT.LASTNOTE), -Infinity);
       const outside = lowest !== Infinity && (lowest - GT.FIRSTNOTE + 12 + unit.trans < 12 || highest - GT.FIRSTNOTE + 12 + unit.trans > maxMidi);
       const bake = outside || (dep.pitch && state.lastPitch !== undefined);
-      const key = [unit.number, unit.offset, dep.inst ? state.inst : "", dep.sounding ? `${state.sounding ? 1 : 0}${state.slide ? "s" : ""}${state.vibrato ? "v" : ""}` : "", dep.pitch ? state.lastPitch ?? "" : "",
+      const key = [unit.number, unit.offset, dep.inst ? state.inst : "", dep.sounding ? `${state.sounding ? 1 : 0}${state.held ? "h" : ""}${state.slide ? "s" : ""}${state.vibrato ? "v" : ""}` : "", dep.pitch ? state.lastPitch ?? "" : "",
         bake ? unit.trans : "", changes.join(";")].join("|");
       let variant = variants.get(key);
       if (!variant) {
         const built = buildRows({ song, pattern, length: unit.length, trans: bake ? unit.trans : 0, bake, maxMidi, state, fps, speed, noteVibrato, setAdsr, names: instrumentNames,
           tempoOf: (k) => (k > 0 && regimes[unit.start + k] !== regimes[unit.start + k - 1] ? tempoAt(unit.start + k) : undefined),
-          ticksOf: (k) => rowTicks[unit.start + k]! });
+          ticksOf: (k) => rowTicks[unit.start + k]!, needsTie: (k) => tied[unit.start + k]! });
         const n = (variantCount.get(`${unit.number}:${unit.offset}`) ?? 0) + 1;
         variantCount.set(`${unit.number}:${unit.offset}`, n);
         const name = `p${unit.number.toString(16).padStart(2, "0")}${unit.offset ? `_b${unit.offset / barRows}` : ""}${n > 1 ? `_${n}` : ""}`;
@@ -406,6 +428,22 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
       order.push({ pattern: "rest", transpose: 0, repeat: 1 });
     }
     trackerVoices.push({ name: `Channel ${c + 1}`, order, loopTo: loopEntries[c] ?? 0 });
+    // The player keeps its state across the loop of the order list; the score repeats the rows of the first pass.
+    const target = channelUnits[loopUnits[c]!];
+    if (target) {
+      const rows = channels[c]!;
+      const carried: string[] = [];
+      const lastUnit = channelUnits[channelUnits.length - 1]!;
+      const loopList = lists[c]!;
+      const loopAt = loops.find((l) => l.channel === c + 1)?.entry ?? 0;
+      let resets = false;
+      for (let at = loopAt; at < target.endPos; at++) if (loopList[at]! >= GT.TRANSDOWN && loopList[at]! !== GT.LOOPSONG) resets = true;
+      if (!resets && lastUnit.trans !== target.trans) carried.push("transposition");
+      const firstNote = rows.slice(target.start).find((row) => row.note >= GT.FIRSTNOTE && row.note <= GT.LASTNOTE);
+      if (firstNote && firstNote.inst === 0 && entered[loopUnits[c]!]!.inst !== state.inst) carried.push("instrument");
+      if (rowTicks[target.start] !== rowTicks[rows.length - 1] && rows[target.start]!.cmd !== GT.CMD_SETTEMPO && rows[target.start]!.cmd !== GT.CMD_FUNKTEMPO) carried.push("tempo");
+      if (carried.length) losses.push(`Channel ${c + 1}: the player carries the ${carried.join(" and ")} of the end of the order list into the loop; the score repeats the loop with that of the first pass.`);
+    }
     voiceReports.push({ id: c + 1, channel: c + 1, notes, octaveShifted: shifted, retriggeredTonePortamento: toneporta });
   }
   // Drum hits: an instrument with a drum's name and the drum signature that is played at one pitch only.
@@ -449,7 +487,9 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
     instReports.push({ number, name: song.instruments[number]!.name, sidsource: name, notes: uses, approximations: converted.notes });
     for (const note of converted.notes) losses.push(`Instrument ${number}: ${note}`);
   }
-  if (instReports.length > 63) throw new GoatTrackerError(`the song uses ${instReports.length} instruments; SIDSource allows 63`);
+  if (Object.values(patterns).some((rows) => rows.some((row) => row.set?.wave !== undefined))) Object.values(defs).forEach(holdWithoutWave);
+  if (Object.values(patterns).some((rows) => rows.some((row) => row.inst === CARRIER))) defs[CARRIER] = structuredClone(CARRIER_DEF);
+  if (Object.keys(defs).length > 63) throw new GoatTrackerError(`the song uses ${instReports.length} instruments; SIDSource allows 63`);
 
   const title = options.title ?? (song.name || "Imported GoatTracker song");
   const tempoStart = tempoAt(0);
@@ -457,7 +497,13 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
     title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: defs,
     header: [`Imported from a ${song.family} song file (${song.magic}) by SIDSource.`, `One pattern row is ${rowsPerBeat === 1 ? "one beat" : `1/${rowsPerBeat} of a beat`}; see the import report for what was approximated or dropped.`,
       ...(song.copyright ? [`Copyright text of the source: ${song.copyright.replace(/[\r\n]/g, " ")}`] : [])],
-    ...(song.channels === 6 ? { extra: { sids: [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }] } } : {}),
+    extra: {
+      // With the soft start of SIDSource a volume command moves the volume one step per frame; GoatTracker writes it at once.
+      ...(Object.values(patterns).some((rows) => rows.some((row) => row.set?.volume !== undefined)) ? { player: { soft_start: false } } : {}),
+      // `gate_off` of an instrument is a field of SIDSource 1.8.
+      ...(Object.values(defs).some((def) => def.gate_off !== undefined) ? { sidsource: "1.8" } : {}),
+      ...(song.channels === 6 || ultra ? { sids: ["$D400", "$D420"].slice(0, song.channels === 6 ? 2 : 1).map((address, i) => ({ id: `sid${i + 1}`, address, ...(ultra ? { model: ultra.model } : {}) })) } : {}),
+    },
     validate: options.validate !== false,
   });
   for (const loss of built.losses) losses.push(loss.message);
@@ -467,7 +513,8 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   return {
     yaml,
     report: {
-      format: "goattracker", magic: song.magic, family: song.family, conversions: song.conversions, song: songNumber, songs: song.songs.length,
+      format: "goattracker", magic: song.magic, family: song.family,
+      conversions: [...song.conversions, ...(ultra ? [`GTUltra settings: ${ultra.ntsc ? "NTSC" : "PAL"}, SID ${ultra.model}, hard-restart ADSR $${ultra.hrAdsr.toString(16).padStart(4, "0")}, speed multiplier ${ultra.multiplier}.`] : [])], song: songNumber, songs: song.songs.length,
       rows: totalRows, rowsPerBeat, bars: barCount, voices: voiceReports, instruments: instReports,
       tempo: { initialTicksPerRow: initialTicks, changes: tempoChanges, changesNotAtBarLine: changeRows.filter((r) => r % barRows !== 0).length, funkTempo: funkRows, perChannelTempo: perChannel, ticksPerRowRange: [minT, maxT], clamped: clampedRegimes.size, singleDrift },
       loop: loops, commands: Object.fromEntries(commands), losses: [...new Set(losses)], warnings,
@@ -514,6 +561,8 @@ const pitchFreq = (midi: number): number => Math.round(440 * 2 ** ((midi - 69) /
 interface ChannelState {
   inst: number;
   sounding: boolean;
+  /** The gate is off, but the released note is still written as ties so that later rows can change it (`set`). */
+  held: boolean;
   /** Pitch of the last note (after octave folding), the start of a tone portamento. */
   lastPitch: number | undefined;
   /** A slide or vibrato from a command on the previous row is running; the next row without such a command stops it. */
@@ -531,6 +580,61 @@ interface Variant {
   events: Map<string, number>;
 }
 
+/** The instrument of a voice that has no note but changes the filter or the volume. */
+const CARRIER = "gt_silent";
+const CARRIER_DEF = { waveform: "pulse", adsr: [0, 0, 0, 0], wavetable: [{ wave: "none", gate: false, note: "hold", frames: 1 }], hard_restart: { frames: 0 } };
+
+/**
+ * A first-frame waveform of $FE clears the gate mask, and $00 leaves it as the gate-off before the note left it: such an
+ * instrument never opens the gate by itself.
+ */
+function isNeverGated(inst: GtInstrument): boolean {
+  return inst.firstwave === 0xfe || (inst.firstwave === 0 && !(inst.gatetimer & 0x40) && (inst.gatetimer & 0x3f) > 0);
+}
+
+/**
+ * GoatTracker leaves the waveform register alone once a wavetable has stopped. A held last step of a SIDSource wavetable
+ * writes its waveform on every call, so a step without one follows it where a command changes waveforms.
+ */
+function holdWithoutWave(def: Record<string, unknown>): void {
+  const steps = def.wavetable as Array<Record<string, unknown>> | undefined;
+  const last = steps?.[steps.length - 1];
+  if (!steps || def.loop !== undefined || typeof last?.wave !== "string" || steps.length >= 255) return;
+  // A step without a waveform plays the instrument's `waveform` until a command changes it, so that has to be the held one.
+  // With a step that already relies on the field, it cannot be changed.
+  const held = last.wave === "saw" ? "sawtooth" : last.wave === "tri" ? "triangle" : last.wave;
+  if (held !== def.waveform) {
+    if (!["pulse", "sawtooth", "triangle", "noise"].includes(held) || steps.some((step) => step.jump === undefined && step.wave === undefined)) return;
+    def.waveform = held;
+  }
+  // Pitch, gate, ring, sync and test stay those of the held step. A step without `note` plays the written note, so a fixed
+  // pitch (a drum) has to be named again. The same value is written, not `hold`: a relative pitch has to follow a later
+  // legato note or slide.
+  // Variants of an instrument share the array, so a new one is assigned: each needs its own `waveform` set above.
+  def.wavetable = [...steps, { ...Object.fromEntries(["note", "gate", "ring", "sync", "test"].flatMap((key) => (last[key] === undefined ? [] : [[key, last[key]]]))), frames: 1 }];
+}
+
+/** For each row of a channel: whether it, or a row after it and before the next note, changes a register. */
+function rowsThatNeedTies(rows: ReadonlyArray<{ note: number; cmd: number; data: number }>): boolean[] {
+  const out = new Array<boolean>(rows.length).fill(false);
+  let need = false;
+  for (let k = rows.length - 1; k >= 0; k--) {
+    const { note, cmd, data } = rows[k]!;
+    if (note >= GT.FIRSTNOTE && note <= GT.LASTNOTE) { need = false; continue; }
+    if (note === GT.KEYON || (cmd >= GT.CMD_SETAD && cmd <= GT.CMD_SETWAVE) || cmd === GT.CMD_SETFILTERCTRL || cmd === GT.CMD_SETFILTERCUTOFF || (cmd === GT.CMD_SETMASTERVOL && data < 0x10)
+      // A released note still sounds during its release, so its vibrato and slides are heard.
+      || (cmd === GT.CMD_VIBRATO && data !== 0) || ((cmd === GT.CMD_PORTAUP || cmd === GT.CMD_PORTADOWN) && data !== 0)) need = true;
+    out[k] = need;
+  }
+  return out;
+}
+
+/** The settings block that GTUltra appends: clock, chip model, hard-restart ADSR and speed multiplier. */
+function ultraSettings(song: GtSong): { ntsc: boolean; model: "6581" | "8580"; hrAdsr: number; multiplier: number } | undefined {
+  const s = song.settings;
+  return s && { ntsc: s[4] !== 0, model: s[5] ? "8580" : "6581", hrAdsr: s[6]! | (s[7]! << 8), multiplier: s[10]! };
+}
+
 /**
  * Which parts of the incoming state the rows of a pattern depend on: the instrument carried in (a note before the first
  * instrument number), a sounding note (a rest or key-on before the first note), and the pitch to glide from (a tone
@@ -546,8 +650,8 @@ function dependencies(pattern: Uint8Array | undefined, length: number): { inst: 
   }
   for (let k = 0; k < length; k++) {
     const note = noteOf(pattern, k);
-    if ((note >= GT.FIRSTNOTE && note <= GT.LASTNOTE) || note === GT.KEYOFF) break;
-    if (note === GT.REST || note === GT.KEYON) { sounding = true; break; }
+    if (note >= GT.FIRSTNOTE && note <= GT.LASTNOTE) break;
+    if (note === GT.REST || note === GT.KEYON || note === GT.KEYOFF) { sounding = true; break; }
   }
   for (let k = 0; k < length; k++) {
     const note = noteOf(pattern, k);
@@ -568,14 +672,15 @@ function hasPitchSteps(song: GtSong, number: number): boolean {
 }
 
 /** The vibrato that a speed-table entry describes: the swing and its rate, in register units or in semitones. */
-function speedTableVibrato(song: GtSong, pointer: number, fps: number): { absolute: boolean; depthRegister: number; quarterCalls: number; semitones: number; rateHz: number } | undefined {
+function speedTableVibrato(song: GtSong, pointer: number, fps: number): { absolute: boolean; depthRegister: number; quarterCalls: number; tooFast: boolean; semitones: number; rateHz: number } | undefined {
   if (!pointer) return undefined;
   const cmp = song.ltable[GT.STBL]![pointer - 1]!, step = song.rtable[GT.STBL]![pointer - 1]!;
   const half = (cmp & 0x7f) / 2 + 1;
   const absolute = cmp < 0x80;
   const semitones = absolute ? step * half / semitonesPerRegister() : half / 2 ** step;
   if (!(semitones > 0.01 && step > 0)) return undefined;
-  return { absolute, depthRegister: Math.max(1, Math.round(step * half)), quarterCalls: Math.max(1, Math.round(half)), semitones, rateHz: fps / (4 * half) };
+  return { absolute, depthRegister: Math.max(1, Math.round(step * half)), // SIDSource vibrates at 12 Hz at most, so a shorter quarter period is widened.
+    quarterCalls: Math.max(Math.ceil(fps / 48), Math.round(half)), tooFast: Math.round(half) < Math.ceil(fps / 48), semitones, rateHz: fps / (4 * half) };
 }
 const toProgramVibrato = (v: NonNullable<ReturnType<typeof speedTableVibrato>>): ProgramVibrato => (v.absolute
   ? { kind: "register", depth: v.depthRegister, quarterCalls: v.quarterCalls, delayCalls: 0 }
@@ -609,6 +714,8 @@ interface BuildContext {
   /** The tempo that starts at row k when it differs from the row before. */
   tempoOf(k: number): TrackerTempo | undefined;
   ticksOf(k: number): number;
+  /** A row from here to the next note changes a register, so a key-off here has to stay a tie. */
+  needsTie(k: number): boolean;
 }
 
 /**
@@ -624,12 +731,14 @@ function buildRows(ctx: BuildContext): Omit<Variant, "name" | "baked"> {
   const rows: TrackerRow[] = [];
   const notes: Variant["notes"] = [];
   const events = new Map<string, number>();
+  const neverGated = (number: number): boolean => { const i = song.instruments[number]; return i !== undefined && isNeverGated(i); };
   const ev = (key: string, n = 1): void => { events.set(key, (events.get(key) ?? 0) + n); };
   let retriggered = 0;
   let ad = song.instruments[st.inst]?.ad ?? 0, sr = song.instruments[st.inst]?.sr ?? 0;
   let pending: NoteChange | undefined;
   const instrumentVibrato = (): ProgramVibrato | false => {
-    const v = speedTableVibrato(song, song.instruments[st.inst]?.ptr[GT.STBL] ?? 0, ctx.fps);
+    const i = song.instruments[st.inst];
+    const v = speedTableVibrato(song, i?.vibdelay ? i.ptr[GT.STBL] ?? 0 : 0, ctx.fps);
     return v ? toProgramVibrato(v) : false;
   };
   /** The register change of a command that sets chip state (5, 6, 7, B, C, D). */
@@ -704,31 +813,48 @@ function buildRows(ctx: BuildContext): Omit<Variant, "name" | "baked"> {
       } else if ((cmd >= GT.CMD_SETAD && cmd <= GT.CMD_SETWAVE) || (cmd >= GT.CMD_SETFILTERCTRL && cmd <= GT.CMD_SETMASTERVOL)) {
         pending = registerChange(cmd, data);
       }
-      st.sounding = true;
+      st.sounding = !neverGated(st.inst);
+      st.held = !st.sounding;
       st.lastPitch = pitch;
-    } else if (note === GT.KEYOFF) {
+    } else if (note === GT.KEYOFF && !((st.sounding || st.held) && ctx.needsTie(k)) && !(cmd >= GT.CMD_SETFILTERCTRL && cmd <= GT.CMD_SETMASTERVOL)) {
       dropPending();
-      st.sounding = false; st.slide = false; st.vibrato = false;
-    } else if ((note === GT.REST || note === GT.KEYON) && st.sounding) {
-      row.kind = "tie";
+      st.sounding = false; st.held = false; st.slide = false; st.vibrato = false;
+    } else if (note === GT.KEYOFF || note === GT.REST || note === GT.KEYON) {
       const change: NoteChange = { call: 0 };
       if (pending) { Object.assign(change, pending); pending = undefined; ev("loss:{n} command(s) on a note row (AD, SR, waveform, filter or volume) cannot apply at the first call of the note; they apply from the next row."); }
-      const slides = cmd === GT.CMD_PORTAUP || cmd === GT.CMD_PORTADOWN;
-      const own = registerChange(cmd, data);
+      const playing = st.sounding || st.held;
+      // A voice without a note can still change the filter and the volume of the chip.
+      const chipOnly = !playing && cmd >= GT.CMD_SETFILTERCTRL && cmd <= GT.CMD_SETMASTERVOL;
+      const slides = playing && (cmd === GT.CMD_PORTAUP || cmd === GT.CMD_PORTADOWN);
+      const own = playing || chipOnly ? registerChange(cmd, data) : undefined;
       if (own) Object.assign(change, own);
-      if (slides) {
-        const per = tableSpeed(song, data, st.lastPitch) * (cmd === GT.CMD_PORTAUP ? 1 : -1);
-        change.slide = per === 0 ? false : { kind: "register", add: per, wrap: false };
-      } else if (st.slide) change.slide = false;
-      if (cmd === GT.CMD_VIBRATO && ctx.noteVibrato) {
-        const v = speedTableVibrato(song, data, ctx.fps);
-        change.vibrato = v ? toProgramVibrato(v) : false;
-      } else if (st.vibrato) change.vibrato = instrumentVibrato();
-      st.slide = slides && change.slide !== false;
-      st.vibrato = cmd === GT.CMD_VIBRATO && change.vibrato !== false;
-      if (Object.keys(change).length > 1) row.set = change;
-    } else if (note === GT.REST || note === GT.KEYON) {
-      dropPending();
+      if (playing) {
+        if (slides) {
+          const per = tableSpeed(song, data, st.lastPitch) * (cmd === GT.CMD_PORTAUP ? 1 : -1);
+          change.slide = per === 0 ? false : { kind: "register", add: per, wrap: false };
+        } else if (st.slide) change.slide = false;
+        if (cmd === GT.CMD_VIBRATO && ctx.noteVibrato) {
+          const v = speedTableVibrato(song, data, ctx.fps);
+          change.vibrato = v ? toProgramVibrato(v) : false;
+        } else if (st.vibrato) change.vibrato = instrumentVibrato();
+        st.slide = slides && change.slide !== false;
+        st.vibrato = cmd === GT.CMD_VIBRATO && change.vibrato !== false;
+        if (cmd === GT.CMD_TONEPORTA) ev("loss:The tone portamento commands (3xx, {n} uses) on a row without a note are not imported; the glide of the note before runs to its end by itself.");
+      }
+      // The gate of the voice: key-off clears it, key-on sets it again. A waveform command cannot open a gate that is off.
+      if (note === GT.KEYOFF && playing) { change.gate = false; st.sounding = false; st.held = true; }
+      else if (note === GT.KEYON && playing) { if (st.held || own?.gate === false) change.gate = true; st.sounding = true; st.held = false; }
+      else if (st.held && own?.wave !== undefined) change.gate = false;
+      const changed = Object.keys(change).length > 1;
+      if (playing) {
+        row.kind = "tie";
+        if (changed) row.set = change;
+      } else if (changed) {
+        // A silent note carries the change: it opens no gate and writes no waveform and no pitch.
+        Object.assign(row, { kind: "note", pitch: 48, level: 15, inst: CARRIER, legato: true, set: change });
+        st.held = true;
+      } else dropPending();
+      if (!playing && note !== GT.REST) { st.slide = false; st.vibrato = false; }
     }
     if (tempo) row.tempo = tempo;
     rows.push(row);
@@ -876,6 +1002,11 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
       if (outside) notes.push("the wavetable jumps outside its own steps; the jump is not imported and the last step holds.");
     }
   } else notes.push("the instrument has no wavetable (GoatTracker never sets the pitch for such an instrument); it plays the note with its first waveform.");
+  if (isNeverGated(inst)) {
+    const steps = (def.wavetable ?? [{ frames: 1 }]) as Array<Record<string, unknown>>;
+    for (const step of steps) step.gate = false;
+    def.wavetable = steps;
+  }
   def.waveform = baseWave === "tri" ? "triangle" : baseWave === "saw" ? "sawtooth" : baseWave === "noise" ? "noise" : "pulse";
   if (baseWave && !["tri", "saw", "noise", "pulse"].includes(baseWave)) def.waveform = baseWave;
   // Pulse table.
@@ -945,10 +1076,11 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
     }
   }
   // Vibrato (speed table) and hard restart.
-  if (inst.ptr[GT.STBL]) {
+  if (inst.ptr[GT.STBL] && inst.vibdelay !== 0) {
     const v = speedTableVibrato(song, inst.ptr[GT.STBL], fps);
     if (v) {
       const delay = inst.vibdelay > 1 ? { delay: Math.min(255, Math.max(1, Math.round(inst.vibdelay / speed))) } : {};
+      if (v.tooFast) notes.push("the vibrato is faster than the 12 Hz that SIDSource allows; it is played slower with the same swing.");
       if (v.absolute) {
         // The register swing is exact: the compiler recovers the quarter period from the rate with six decimals.
         def.vibrato = { depth_reg: v.depthRegister, rate: Math.round(fps / (4 * v.quarterCalls) * 1e6) / 1e6, ...delay };
@@ -961,7 +1093,11 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
   // Hard restart: the gate timer is its length in calls; a first-frame waveform with TEST is a restart with TEST.
   const g = inst.gatetimer & 0x3f;
   if (inst.gatetimer & 0x40) def.legato = true;
-  if (inst.gatetimer & 0x80) def.hard_restart = { frames: 0 };
+  if (inst.gatetimer & 0x80) {
+    def.hard_restart = { frames: 0 };
+    // The gate still goes off `g` calls before the next note, only without the restart ADSR.
+    if (!(inst.gatetimer & 0x40) && Math.round(g / speed) > 1) def.gate_off = Math.min(255, Math.round(g / speed));
+  }
   else if (g > 0) {
     const frames = Math.max(1, Math.round(g / speed));
     if (frames * speed !== g) notes.push(`the gate timer of ${g} calls is not a whole number of frames at speed ${speed}; the hard restart lasts ${frames} frames.`);

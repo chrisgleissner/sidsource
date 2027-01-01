@@ -230,6 +230,11 @@ What the results support: on simple songs the gate (rhythm) agrees closely and t
 
 The 14 example songs of GoatTracker 2.77 (all `GTS5`) import without error (not committed; the test reads them from the local tool directory when present).
 
+GTUltra stores the clock, the chip model, the hard-restart ADSR and the speed multiplier in the song; the import uses
+them, and an option overrides them. A command on a key-off, key-on or rest row becomes a `set` on the tie, and on a voice
+without a note a silent note carries filter and volume commands. A tone portamento on a row without a note, and state
+that the player carries across the loop of an order list (transposition, instrument, tempo), are reported as losses.
+
 ## Packed tunes (`.sid` and `.prg`)
 
 A tune that GoatTracker 2 packed (`gt2reloc` or the packer of the editor) holds its song data, and SIDSource can read it. `auto` (the default) does not use this: it traces a `.sid`, as before. `--method decode` reads the song data. It gives a shorter score with the song's own patterns and instruments, which is easier to edit, and it usually sounds less like the tune than the traced score.
@@ -480,6 +485,9 @@ Both importers hand the song to `trackerSongToScore` (`src/interchange/trackerSc
 - **`--max-version`.** Removed in sidsource 0.13.0. Every imported score is SIDSource 1.7 and always uses `tracks`, the frame grid and `hold`; `sidsource convert --max-version` is a usage error. Use sidsource 0.12.1 to write scores in an older version.
 - **Not mapped (still approximated).** Pitch and ADSR commands on held notes are still instrument variants, not mid-note `set` changes, and the wave, pulse and filter tables are still converted to one program per instrument variant, not to shared `tables`. These changes need the builder to take instrument programs; the importers write SIDSource instrument definitions directly (`rawInstruments`).
 
+The chip model, the clock, the name of the current song and the "no pulse reset" instrument flag come from the file.
+Table texts (names of instruments and commands) and the SID panning are reported as losses.
+
 ## WAV and stems
 
 `sidsource render` renders the mix through the libsidplayfp engine (the optional `libsidplayfp-wasm` package) as a 16-bit mono WAV. `--engine sidlite` selects the fast SIDLite model (default `residfp`; `--emulation` is an alias), `--model` forces the SID model, `--seconds` and `--rate` set the length and rate (default 48000 Hz; `--sample-rate` is an alias). `--song` is 1-based like the other run commands.
@@ -534,7 +542,7 @@ SID-Wizard (Hermit Software) is a C64 tracker. A module has three tracks, an ord
 | Instrument ADSR | `adsr` | exact |
 | Waveform table: waveform and gate/test/ring/sync bits per row, row speed, repeat rows, absolute notes, relative pitch steps | `wavetable` (`wave`, `gate`, `ring`, `sync`, `test`, `note`, `calls`, `loop`) | approximate; pitch steps that leave the playable range for the highest note played with the instrument are dropped, then the table (reported per instrument) |
 | Pulse table: set rows, add rows, jump | `pulse_width`, `pulsetable` | approximate (add amount is read as a signed byte per call) |
-| Filter table: set (band, resonance, cutoff high byte), add rows, jump | `filtertable` (cutoff = high byte x 8) | approximate; type 3 (low and band pass) is played as low pass; the filter switch is not imported |
+| Filter table: set (band, resonance, cutoff high byte), add rows, jump | `filtertable` (cutoff = high byte x 8) | approximate; the filter switch is not imported |
 | Hard restart (timer, restart ADSR, test bit) | `hard_restart` | approximate |
 
 Lost (always listed in `report.losses` when present in the file): default chord and chord effects, detune, pulse and filter keyboard tracking, note-column vibrato, portamento, sync and ring note effects, small effects in the instrument and effect column (volume, sustain, release, waveform, ADSR and filter settings), track and note delay (`$1D`, `$1E`), orderlist volume changes, tuning types other than 440 Hz (432 Hz and just intonation are played in equal temperament), subtune jumps (treated as the end of the track), the loop position. `.sws` imports all six tracks as voices 1 to 6 on two SIDs at `$D400` and `$D420`. `.swi` imports one instrument and a score that plays it once at C4.

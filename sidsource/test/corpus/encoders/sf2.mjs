@@ -95,7 +95,10 @@ export function encodeSf2(song) {
     const wave = program("Wave", next, rows, loop ?? rows.length - 1, (to) => [0x7f, to]);
     const pulse = program("Pulse", next, (ins.pulse ?? []).map(pulseRow), ins.pulseLoop, (to) => [0x7f, 0, to]);
     const filter = program("Filter", next, (ins.filter ?? []).map(filterRow), ins.filterLoop, (to) => [0x7f, 0, to]);
-    cell("Instruments", n, [ins.ad, ins.sr, (ins.hardRestart ? 0x80 : 0) | (ins.filter?.length ? 0x40 : 0), filter, pulse, wave]);
+    const columns = [ins.ad, ins.sr, (ins.hardRestart ? 0x80 : 0) | (ins.filter?.length ? 0x40 : 0), filter, pulse, wave];
+    // A test can set columns of the instrument table that a definition has no form for.
+    for (const [at, value] of Object.entries(ins.bytes ?? {})) columns[at] = value;
+    cell("Instruments", n, columns);
   });
   const commands = [];
   const command = (values) => {
@@ -132,7 +135,7 @@ export function encodeSf2(song) {
       tied = Boolean(r.tie);
       if (r.n === "off") sounding = false;
       else if (r.n !== undefined) sounding = true;
-      const note = r.n === "off" ? 0 : r.n === undefined ? (sounding ? 0x7e : 0) : r.n;
+      const note = r.n === "off" ? 0 : r.n === "on" ? 0x7e : r.n === undefined ? (sounding ? 0x7e : 0) : r.n;
       if (typeof r.n === "number" && (r.n < 1 || r.n > 0x6f)) unsupported("the note is outside the range");
       out.push(note);
     }
@@ -164,6 +167,8 @@ export function encodeSf2(song) {
   // The player uses one call more per row than the table says.
   [...tempo.map((v) => v - 1), 0x7f].forEach((v, at) => cell("Tempo", at, [v]));
   cell("Init", 0, [0, 0x0f]);
+  // A test can change table cells that a definition has no form for.
+  song.patch?.(cell);
   const out = new Uint8Array(2 + end - load);
   out.set([load & 255, load >> 8]);
   out.set(memory.subarray(load, end), 2);

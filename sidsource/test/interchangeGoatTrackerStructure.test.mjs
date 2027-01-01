@@ -183,9 +183,9 @@ test("an instant tone portamento, a tone portamento without a sounding note and 
 });
 
 test("speed-table vibrato of an instrument: absolute values in register units, note-relative values in semitones", () => {
-  const absolute = importGoatTracker(song([pad([[C4, 1, 0, 0]])], [[0, LOOP, 0], [0, LOOP, 0], [0, LOOP, 0]], (s) => { s.instruments[1].ptr[3] = 1; s.ltable[3][0] = 0x20; s.rtable[3][0] = 8; }));
+  const absolute = importGoatTracker(song([pad([[C4, 1, 0, 0]])], [[0, LOOP, 0], [0, LOOP, 0], [0, LOOP, 0]], (s) => { s.instruments[1].ptr[3] = 1; s.instruments[1].vibdelay = 1; s.ltable[3][0] = 0x20; s.rtable[3][0] = 8; }));
   assert.equal(doc(absolute).instruments.i01_lead.vibrato.depth_reg, 8 * 17);
-  const relative = importGoatTracker(song([pad([[C4, 1, 0, 0]])], [[0, LOOP, 0], [0, LOOP, 0], [0, LOOP, 0]], (s) => { s.instruments[1].ptr[3] = 1; s.ltable[3][0] = 0x84; s.rtable[3][0] = 2; }));
+  const relative = importGoatTracker(song([pad([[C4, 1, 0, 0]])], [[0, LOOP, 0], [0, LOOP, 0], [0, LOOP, 0]], (s) => { s.instruments[1].ptr[3] = 1; s.instruments[1].vibdelay = 1; s.ltable[3][0] = 0x84; s.rtable[3][0] = 2; }));
   assert.ok(doc(relative).instruments.i01_lead.vibrato.depth > 0 && doc(relative).instruments.i01_lead.vibrato.depth_reg === undefined);
 });
 

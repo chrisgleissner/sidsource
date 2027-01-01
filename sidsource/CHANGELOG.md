@@ -51,6 +51,11 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - Tunes with an FM part are no longer read as if they had none. `reconstruct`, `convert`, `preserve`, `extract-instruments`, `isolate` and `trace` report the FM part as lost (`convert` names each FM voice); `compare`, `verify` and `replica` compare the FM register writes; `sid info`, `sid edit` and `play` name the chip. A tune that writes to the chip without the header flag is detected; `render` plays it with the chip, and local `play` does when the data holds a store to $DF50 and a run shows a write.
 - GTUltra songs can be verified when `TMPDIR` is a long path. The relocator was given absolute paths, which overflowed a buffer in it.
 - `play` of an imported file names the losses instead of only their number.
+- GoatTracker and GTUltra import: the GTUltra clock, chip model, hard-restart ADSR and speed multiplier settings are read; commands on key-off, key-on and rest rows are imported; instruments that never open the gate stay silent; vibrato delay 0 means no vibrato; a gate timer with bit 7 keeps its early gate off; a stored speed multiplier that the player cannot run is reported and the song is imported at 1.
+- SID-Wizard import: the gate-off positions of the wave, pulse and filter tables, wave table loops above offset $40, commands on gate-off and rest rows, the table reset and multispeed bits of an instrument, and the low-pass plus band-pass filter type are imported.
+- CheeseCutter import: the note "gate on" no longer cuts a sounding note; envelope, waveform and volume commands on rows without a new note are imported; the chip model is written to the score.
+- SID Factory II import: a pulse program at row 0 of the pulse table is imported; the chip model, clock, song name and "no pulse reset" flag are read; the low-pass plus band-pass filter type is kept.
+- These four imports now report what they cannot write, instead of leaving it out without a notice.
 
 ## 0.18.1 - 2026-12-29
 

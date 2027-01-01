@@ -9,7 +9,7 @@ export const unsupported = (what) => { throw new Unsupported(what); };
 
 export const C4 = 48;
 
-/** A row of a pattern. `n` is a pitch, "off" or absent; `i` an instrument index; `fx` one effect `{ t, ... }`. */
+/** A row of a pattern. `n` is a pitch, "off", "on" (the gate on again) or absent; `i` an instrument index; `fx` one effect `{ t, ... }`. */
 export const row = (n, i, extra = {}) => ({ n, i, ...extra });
 
 /** A pattern of `length` rows with `rows` as `{ index: row }`. */

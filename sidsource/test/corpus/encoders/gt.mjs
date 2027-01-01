@@ -62,8 +62,8 @@ export function encodeGoatTracker(song) {
   const patterns = song.patterns.map((rows) => {
     if (rows.length > 128) unsupported("a GoatTracker pattern has at most 128 rows");
     return rows.map((r) => {
-      const note = r.n === "off" ? 0xbe : r.n === undefined ? 0xbd : NOTE + r.n;
-      if (note > 0xbe) unsupported("GoatTracker's highest note is G#7");
+      const note = r.n === "off" ? 0xbe : r.n === "on" ? 0xbf : r.n === undefined ? 0xbd : NOTE + r.n;
+      if (typeof r.n === "number" && note > 0xbc) unsupported("GoatTracker's highest note is G#7");
       // A tie is the instant tone portamento 3 00.
       const [command, data] = r.tie ? [3, 0] : r.fx ? effect(r.fx) : [0, 0];
       return [note, r.i === undefined ? 0 : r.i + 1, command, data];
