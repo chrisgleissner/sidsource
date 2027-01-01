@@ -1537,6 +1537,21 @@ function placeChanges(l: Lift, entries: Placed[], changes: Change[], end: number
     entries.splice(k + 1, 0, { at: from, calls: e.at + e.calls - from, play: e.play, entry: { kind: "tie", length: 0, change: { ...set } } });
     e.calls = from - e.at;
   }
+  // In the last calls before the next note the gate is closed and the envelope is that of the restart.
+  let limit = end;
+  for (let k = entries.length - 1; k >= 0; k--) {
+    const { at, entry } = entries[k]!;
+    if (entry.change && (entry.change.adsr || entry.change.gate !== undefined)) {
+      const sound = l.sounds.get(entries.slice(0, k + 1).reverse().find((e) => e.entry.kind === "attack")?.entry.sound ?? "") as { gate_off?: number; hard_restart?: { frames?: number } } | undefined;
+      const closed = Math.max(sound?.gate_off ?? 0, sound?.hard_restart?.frames ?? 0);
+      if (at >= limit - closed) {
+        const { adsr: _adsr, gate: _gate, ...rest } = entry.change;
+        if (Object.keys(rest).length) entry.change = rest; else delete entry.change;
+        l.lost(place, "envelope in the hard restart");
+      }
+    }
+    if (entry.kind === "attack" || entry.kind === "rest") limit = at;
+  }
 }
 
 /** The gate timer that counts before a note is that of the instrument which sounds then. */
@@ -1554,7 +1569,6 @@ function tuned(pitches?: { first: number; values: readonly number[] }): Pick<Mea
   return middle ? { tuning: { cents: middle, registers: [] } } : {};
 }
 
-/** A tracker song in SIDSource's terms. The first subtune; further ones are a loss. */
 /**
  * The round of a song begins with what its end has left: another filter, a movement, a voice that sounds. Its first patterns
  * are played once more behind the end, until every voice has attacked and the filter has started anew, and the loop goes there.
@@ -1580,6 +1594,7 @@ function settleLoop(l: Lift, voices: PlayedVoice[]): number[] {
   });
 }
 
+/** A tracker song in SIDSource's terms. The first subtune; further ones are a loss. */
 export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: number; values: readonly number[] }): Meaning {
   const l = new Lift(p, rules, pitches);
   const subtune = p.subtunes[0]!;

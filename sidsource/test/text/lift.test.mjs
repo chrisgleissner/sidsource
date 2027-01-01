@@ -406,6 +406,16 @@ describe("lift: changes on held notes", () => {
   });
 });
 
+describe("lift: envelope in a hard restart", () => {
+  it("leaves out an envelope command in a row that is as short as the restart", () => {
+    // The second row lasts 2 calls, and the restart of the third note closes the gate in its first one.
+    const tempo = (calls) => ({ kind: "tempo", scope: "all", cycle: [calls] }), adsr = { kind: "envelope", attack: 3, decay: 3 };
+    const song = played({ rows: [[on(48, 1, tempo(2)), held(adsr), on(50, 1), held()]] });
+    assert.equal(hex(song.column("adsr", 1, 6)), "984 f00 f00 984 984");
+    assert.deepEqual(codes(song.losses), ["envelope in the hard restart"]);
+  });
+});
+
 describe("playRows", () => {
   it("lists the second round of a song whose end leaves another tempo than its beginning", () => {
     const tempo = (calls) => ({ kind: "tempo", scope: "all", cycle: [calls] });
