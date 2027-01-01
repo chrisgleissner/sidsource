@@ -74,21 +74,7 @@ Read the `groove` line like a lead sheet: note names play, `~` holds, `-` rests 
 
 ## Supported trackers
 
-| Tracker or player | Song file | Packed `.sid` or `.prg` | Files in HVSC #86 |
-|---|---|---|---:|
-| GoatTracker 2 | read and write `.sng` | read, versions 2.65 to 2.77, one SID | 13.1 % |
-| GoatTracker 1 | read `.sng` | | 2.3 % |
-| SID-Wizard | read and write `.swm`, and `.sws` with two SIDs | read, known SID-Maker builds of 1.6 to 1.9, one to three SIDs | 1.9 % |
-| SID Factory II | read `.sf2` of drivers 11.00 to 11.05 and 12 to 16; write drivers 11.00 to 11.05 | read, known builds of drivers 11 to 16 | 0.8 % |
-| CheeseCutter 2 | read `.ct` of revision 6 or later, except 128; write | | 0.5 % |
-| JCH NewPlayer 20.G | read an unpacked `.sid` or `.prg` editor image loaded at `$0F00` | | part of 6.0 % |
-| Furnace | read `.fur` with one SID, format 157 or later; write format 228 with one SID | | |
-
-Writing `.sf2` or `.ct` needs a matching driver or player file, given with `--driver`. A conversion within one format can reuse the player of a `.ct` file, or the driver of a `.sf2` file with driver 11.00 to 11.05.
-
-These trackers come first because their formats or sources are public and many new tunes are made with them: GoatTracker 2, SID-Wizard and SID Factory II made 74 % of the HVSC tunes of the 2020s. [Players in HVSC](sidsource/doc/hvsc-players.md) has all shares. `convert --method decode` and `import` read the song data of a known packed tune; some builds and songs cannot be read. By default, `convert` records a playable SID tune, for example one made with DMC, Future Composer or Music Assembler, and writes an approximate score. [Import and export](sidsource/doc/interchange.md) has the limits of each format.
-
-A conversion lists the losses that it detects. `convert --verify-native` compares the playback of both files for the formats that have a native check, when the tools it needs are installed.
+Read and write songs of **GoatTracker 2**, **SID-Wizard**, **SID Factory II**, **CheeseCutter 2** and **Furnace**. Read GoatTracker 1 songs and JCH editor images. The first three made 74 % of the HVSC tunes of the 2020s. [Versions, packed tunes and limits](sidsource/doc/interchange.md#supported-trackers).
 
 ## Play it on your computer
 

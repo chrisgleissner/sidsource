@@ -102,7 +102,7 @@ The public API is not final. Names may change before 1.0.
 - [Game player](doc/game.md): call contract, songs and sound effects.
 - [Library](doc/library.md): formatting, transforming, retargeting, emulation and verification.
 - [Authoring commands](doc/authoring.md): format, diff, merge and assembler includes. [Tracker diff and build checks](doc/tracker-diff-and-check.md) covers comparing tracker files and enforcing byte or cycle limits.
-- [Conversion](doc/interchange.md): MIDI, MusicXML and tracker formats. [Supported trackers](https://github.com/chrisgleissner/sidsource/blob/main/README.md#supported-trackers) shows which trackers can be read and written.
+- [Conversion](doc/interchange.md): MIDI, MusicXML and tracker formats. [Supported trackers](doc/interchange.md#supported-trackers) shows which trackers can be read and written.
 - [Analysis](doc/analysis.md) and [preservation bundles](doc/preservation.md).
 - [HVSC tools](doc/hvsc.md): SID headers, song lengths and STIL.
 - [Players in HVSC](doc/hvsc-players.md): which editors made the songs, in percent.
