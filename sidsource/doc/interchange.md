@@ -837,6 +837,7 @@ Every export of a score reports what the score uses and the target does not hold
 | `set` on a tie | Event list (`sets`), Furnace effects, GoatTracker commands (not every field) | `set.dropped` per field |
 | `legato` | Furnace (EAxx), GoatTracker (tie note), CheeseCutter (tied note) | `effects.legato` |
 | `loop_to` | CheeseCutter, SID Factory II, SID-Wizard and GoatTracker order lists, Furnace (0Bxx) when the loop point is on a pattern | `loop.restart` |
+| Play once: `end`, or `loop: false` of a song | Furnace (FF00); the event list, MIDI, MusicXML and BASIC output plays once anyway | `loop.restart` in GoatTracker, SID-Wizard, CheeseCutter and SID Factory II |
 | `reverb_sim` | The echo is an extra voice named `reverb` when a channel of the first SID is free | - |
 | Title and author | Up to the length and character set of the target | `metadata.truncated` |
 | Further songs | Event list | `songs.dropped` |

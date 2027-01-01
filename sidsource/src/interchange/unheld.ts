@@ -226,6 +226,9 @@ export function writesLevels(doc: ParsedSidSource): boolean {
   return /"(volume|volume_fast|vol|level|levels)":/.test(written) || (doc.accent !== 0 && written.includes('"accented":true'));
 }
 
+/** True when song `song` of the score stops at its end: `end` of the score, or `loop: false` of a song in `songs`. */
+export const playsOnce = (doc: ParsedSidSource, song: number): boolean => (doc.songs ? !doc.songs[song]!.loop : !!doc.end);
+
 /**
  * The losses of what the score uses and `target` does not hold. `score` is the event export that the target writes, so
  * only the notes and instruments of the exported voices count.
@@ -263,8 +266,9 @@ export function unheldLosses(parsed: ParsedSidSource, target: ExportTarget, scor
     const own = Object.values(doc.tracks).filter((track) => track.loopTo > 0 || !track.loop);
     if (own.length) losses.push(loss(LossCode.LOOP_RESTART, "lost", `The own loop point (loop_to) or loop: false of ${own.length} track(s) is not stored in ${NAMES[target]}.`, { count: own.length, where: own.map((t) => t.voice).join(", ") }));
   }
-  if (doc.end && (target === "goattracker" || target === "sidwizard" || target === "cheesecutter" || target === "sf2")) {
-    losses.push(loss(LossCode.LOOP_RESTART, "lost", `The end of the score (end) is not stored in ${NAMES[target]}; the song repeats.`));
+  if (playsOnce(parsed, score.song) && (target === "goattracker" || target === "sidwizard" || target === "cheesecutter" || target === "sf2")) {
+    const what = parsed.songs ? "The play-once setting (loop: false) of the song" : "The end of the score (end)";
+    losses.push(loss(LossCode.LOOP_RESTART, "lost", `${what} is not stored in ${NAMES[target]}; the song repeats.`));
   }
   return losses;
 }

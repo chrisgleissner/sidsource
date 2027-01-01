@@ -144,7 +144,8 @@ export function planScore(doc: ParsedSidSource, caps: TargetCaps, options: PlanO
   }
   const loop = view.loopTo !== undefined;
   if (loop && !caps.loop) {
-    losses.push({ stage: "plan", code: "loop.restart", severity: "lost", count: 1, message: `The loop point (bar ${view.loopTo}) is not stored; the target plays the song once.` });
+    const bar = view.timeline.slice(0, view.loopTo).reduce((sum, section) => sum + section.bars, 1);
+    losses.push({ stage: "plan", code: "loop.restart", severity: "lost", count: 1, message: `The loop point (bar ${bar}) is not stored; the target plays the song once.` });
   }
   if (!caps.metadata && (doc.song.title || doc.song.author)) {
     losses.push({ stage: "plan", code: "metadata.dropped", severity: "info", count: doc.song.author ? 2 : 1, message: "The title and the author are not stored in the target." });
