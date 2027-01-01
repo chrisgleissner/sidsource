@@ -19,8 +19,13 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
+- A tie at the loop target holds the last note of the round until the next note attacks. Its gate closed at the end of the round, and the voice was silent up to that note.
+- A legato note after a tie at the loop target no longer closes the gate of the voice. The voice was silent from there on.
+- A filter table that has named channels in `route` goes on with the next notes of its voice also after a step or a `set` with `route: []`, as the specification says. It ended there, and its cutoff and mode were lost.
+- A `legato` note follows `gate_off` of the instrument that it goes on with. Without an instrument of its own it took that of the voice, and the gate stayed open until the following rest.
 - A filter table goes on through hard restarts, releases and rests until something else takes the filter over: another note with a filter table, an older note that is still held, a `filter_env`, or a note without a filter table on the same voice. The player switched the filter off for all voices of the SID when the voice with the table restarted or rested, so a held note on another voice was unfiltered for the two frames of each restart, and so was the release of the filtered note. This changes scores with a `filtertable` on a SID without `filter.owner`, among the shipped examples `wall_of_sid` and `ultisid_orchestra`; only cutoff, resonance, routing and filter mode change. Scores without a filter table and without a `set` of filter fields, and scores in which every voice with one is the `filter.owner` of its SID, compile to the same bytes.
 - A filter table that names channels in `route` goes on when its voice starts a note without a filter table. It ended there, and the other routed voices lost the filter. A table without `route` ends as before.
+- A filter table that `set` starts on a voice whose own filter table runs drives the filter. It stayed unheard while another voice had started a table in the meantime.
 - `set` with `route` or `voice3_off` on a note whose filter table runs changes only these values. It replaced the table by one that held cutoff 1024 and resonance 8 without a filter mode, so that the routed voices fell silent.
 - A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` works in a score with `tracks` in which no instrument has a filter table. It had no effect.
 - `set` of `cutoff` or `resonance` alone on a note without a filter table no longer silences its voice. The voice was routed through a filter without a mode.

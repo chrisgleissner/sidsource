@@ -23,7 +23,7 @@ import { AssemblyError } from "6502-toolkit/assembler";
 import { planSidV5, SID_PAN_LAYOUTS, SID_PAN_MODES, SID_V5_PRIMARY, type SidExportNote, type SidExportOptions, type SidV5Plan } from "./sidV5.js";
 import { sectionBarBeats, tickShare, type GlobalTable, type SidSourceSetFields } from "./sidsource.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidsource16/index.js";
-import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, readLastingFilterTables } from "./sidsource16/tables.js";
+import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, NAMED_ROUTE_VARIABLE, readLastingFilterTables } from "./sidsource16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidsource18/finePitch.js";
 import { compactInstrumentColumns } from "./sidsource18/compactColumns.js";
 import { flattenVoices } from "./sidsource18/flatVoices.js";
@@ -34,7 +34,7 @@ import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAG
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidsource16/instruments.js";
 import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles, regateWaitCycles, REGATEX_BURST_CYCLES, REGATE_LOOP_CYCLES } from "./sidsource18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidsource18/instrumentRecords.js";
-import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
+import { addPlayerFeatureCode, addSetCommand, applySet, clearsRoute, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
 import { Cpu6502 } from "./sidSourceEmulator.js";
 import { SIDSOURCE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidSourceEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidSourceSongs.js";
@@ -1657,6 +1657,8 @@ export interface ArrangedNote {
   setFields?: Array<{ frame: number; fields: SidSourceSetFields }>;
   glideFrom?: number;
   glideFromCents?: number;
+  /** `gate_off` of the instrument that sounds, for a legato note that follows. */
+  instrumentGateOff?: number;
   gateOff?: number;
   releaseFrame?: number;
   sustain?: number;
@@ -2608,7 +2610,9 @@ function arrangeChip(
             // The explicit glide supplies its own initial offset and duration.
             inst = { ...inst, slideSemis: 0, slideSpeed: 0, slideRecip: 0 };
           }
-          const ownGateOff = entry.gateOff ?? (pattern as SidSourcePatternGroove).gate_off ?? namedInstrument?.gate_off;
+          // A legato note keeps the instrument that sounds, with its gate_off.
+          const instrumentGateOff = legato && entry.instrument === undefined ? previous!.instrumentGateOff : namedInstrument?.gate_off;
+          const ownGateOff = entry.gateOff ?? (pattern as SidSourcePatternGroove).gate_off ?? instrumentGateOff;
           const gateOff = ownGateOff === undefined ? undefined : ownGateOff * doc.speed;
           // Only an entry that fails a check on its own length needs the check again on its tied length.
           const check: LengthCheck | undefined = (entry.bend || f1 - f0 < minFrames ||
@@ -2646,7 +2650,7 @@ function arrangeChip(
             inst: legato ? effectiveInstrument(previous!) : instIndex(inst, instrumentName),
             legato,
             percussion,
-            portamento, glideFrom, gateOff,
+            portamento, glideFrom, gateOff, ...(instrumentGateOff === undefined ? {} : { instrumentGateOff }),
             ...(cents ? { cents } : {}),
             ...(glideFromCents ? { glideFromCents } : {}),
             ...(portamentoAdd ? { portamentoAdd } : {}),
@@ -3074,12 +3078,16 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
   for (let i = 0; i < notes.length; i += 1) {
     const n = notes[i]!;
     const nextNote = notes[i + 1];
-    const loopNote = loopFrame === undefined ? notes[0] : notes.find((note) => note.start >= loopFrame);
+    const target = loopFrame === undefined ? notes[0] : notes.find((note) => note.start >= loopFrame);
+    // With a tie at the loop target and then a legato note, no note attacks behind the last one.
+    const tied = !nextNote && gateFrame === undefined && !!target?.legato, loopNote = tied ? undefined : target;
+    // A tie at the loop target holds the last note as well; the gate then closes where it does for the note before the target.
+    const held = !nextNote && gateFrame === undefined && loopFrame !== undefined && notes.some((note) => note !== n && note.start < loopFrame && note.end > loopFrame && note.releaseFrame! >= loopFrame);
     const next = nextNote?.start ?? (gateFrame === undefined && loopNote ? loopNote.start + total - (loopFrame ?? 0) : total + 256);
     const restart = instruments[(nextNote ?? loopNote ?? n).inst]!.restart;
     const restartFrames = restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES;
     const hr = Math.max(n.start + 1, next - (restart?.regate ? 0 : Math.max(1, restartFrames)));
-    const continues = nextNote?.legato && nextNote.start === n.end;
+    const continues = tied || held ? n.end === total : nextNote?.legato && nextNote.start === n.end;
     const gateOff = continues ? n.end : Math.max(n.start + 1, Math.min(n.end - (n.gateOff ?? 0), hr));
     n.releaseFrame = gateOff;
     const inst = instruments[n.inst]!, attack = n.legato ? undefined : inst.restart;
@@ -3427,7 +3435,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     // filter-table route and voice3_off: the step load and the $D417/$D418 merge (spec cost table).
     const filterSteps = filterStepExtensions(used.map((inst) => inst.filtertable));
     const routed = filterSteps.route || (routeSet && used.some((inst) => inst.filtertable));
-    regular += (routed ? 32 : 0) + (filterSteps.voice3Off ? 28 : 0);
+    regular += (routed ? 32 + (lastingFilter && clearsARoute(arr) ? 10 : 0) : 0) + (filterSteps.voice3Off ? 28 : 0);
     if (arr.samples) regular += 16;
     // The legacy player still runs its full register/effects path for all
     // three channels, even when their streams contain only waits.
@@ -3558,7 +3566,9 @@ function multiplexSids(
     .replace("  ldx #2\nft_voice:", rangeStart("ft_voice"))
     .replace("  dex\n  bpl ft_voice", rangeEnd("ft_voice"))
     .replace("  ldy #2\nft_mark_newer:", "  ldy chip_last\nft_mark_newer:")
-    .replace("  dey\n  bpl ft_mark_newer", "  cpy chip_first\n  beq ft_mark_done\n  dey\n  bpl ft_mark_newer\nft_mark_done:");
+    .replace("  dey\n  bpl ft_mark_newer", "  cpy chip_first\n  beq ft_mark_done\n  dey\n  bpl ft_mark_newer\nft_mark_done:")
+    .replace("  ldy #2\nset_ft_newer:", "  ldy chip_last\nset_ft_newer:")
+    .replace("  dey\n  bpl set_ft_newer", "  cpy chip_first\n  beq set_ft_newest\n  dey\n  bpl set_ft_newer\nset_ft_newest:");
   if (owners) {
     // Static routing: an owner chip writes its route bits from a constant instead of the sounding instruments.
     code = code.replace("  lda #0\n  sta tmp\n  ldx chip_last\ngl_route:", `  ldy chip_index
@@ -4542,6 +4552,11 @@ function namesRoute(doc: ParsedSidSource): boolean {
   return result;
 }
 
+/** Whether a step or a `set` routes no channel. A table that has named one before still outlasts its note then. */
+function clearsARoute(arr: Pick<Arrangement, "instruments" | "voices">): boolean {
+  return arr.instruments.some((inst) => inst.filtertable?.steps.some((step) => step.route?.length === 0)) || arr.voices.some(({ events }) => events.some(({ bytes }) => clearsRoute(bytes)));
+}
+
 /** The start of a filter table ends the table of a released voice. */
 const FILTER_ALONE = "  lda g_ftalone\n  beq ft_join\n  lda #0\n  sta g_ftalone\n  sta g_ftactive\nft_join:\n";
 
@@ -5013,7 +5028,8 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
     voice3Off: filterTableSteps.voice3Off || !!(use16.setFilterMask & SET_FILTER_BIT.voice3Off),
   };
   const lastingFilter = Boolean(filterAlone) && filterSteps.route;
-  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : [])] : [];
+  const clearedRoute = lastingFilter && clearsARoute(arr);
+  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : []), ...(clearedRoute ? [NAMED_ROUTE_VARIABLE] : [])] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
   const hasInstf = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTF));
   const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX || bytes[0] === OP.RELATE));
@@ -5415,7 +5431,7 @@ pt_alternate:
   if (game) playerCode = toGamePlayer(playerCode, arr, loop, !!songs);
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);
   if (hasFilterTable) playerCode = addFilterStepExtensions(playerCode, filterSteps);
-  if (lastingFilter) playerCode = addLastingFilterTables(playerCode, filterEnd!.restart !== undefined);
+  if (lastingFilter) playerCode = addLastingFilterTables(playerCode, filterEnd!.restart !== undefined, clearedRoute);
   if (hasInstx) playerCode += INSTX_CODE;
   if (hasNotex) playerCode += NOTEX_CODE;
   if (arr.finePitches) playerCode = extendPitchTable(playerCode, SEMITONES + arr.finePitches.length);

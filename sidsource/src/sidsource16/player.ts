@@ -256,6 +256,13 @@ export function setsRoute(bytes: readonly number[]): boolean {
   return bytes[0] === SET_OPCODE && !!(bytes[1]! & SET_BIT.filter) && !!(filterMaskOf(bytes) & SET_FILTER_BIT.route);
 }
 
+/** Whether a SET routes no channel, so that a later note has to know whether its table has named one before. */
+export function clearsRoute(bytes: readonly number[]): boolean {
+  if (!setsRoute(bytes)) return false;
+  // The route is the last operand of the filter, which is the last field of a SET, but for voice3_off.
+  return !bytes[bytes.length - (filterMaskOf(bytes) & SET_FILTER_BIT.voice3Off ? 2 : 1)];
+}
+
 export function setCycles(bytes: readonly number[]): number {
   const mask = bytes[1] ?? 0;
   // Dispatch, mask fetch, mask shifts, the return to v_read and the read of the following wait command.
@@ -270,7 +277,7 @@ export function setCycles(bytes: readonly number[]): number {
   if (mask & SET_BIT.wavetable) cycles += 60;
   // The table start and its first step on the same call.
   if (mask & SET_BIT.pulsetable) cycles += 130;
-  // The filter mask, the field writes, a filter-table start and its first step.
+  // The filter mask, the field writes, a filter-table start or its new place among the tables, and its first step.
   if (mask & SET_BIT.filter) {
     cycles += 280;
     const fields = filterMaskOf(bytes);
@@ -584,8 +591,10 @@ const SET_VIBRATO_FADE = "  sta v_vfl,x\n  sta v_vfh,x\n  lda i_vfslo,y\n  ora i
 const SET_FILTER_CUTOFF = "  bcc set_f1\n  jsr fetch\n  sta v_cutlo,x\n  jsr fetch\n  sta v_cuthi,x\nset_f1:\n";
 const SET_FILTER_RESONANCE = "  bcc set_f2\n  jsr fetch\n  sta v_ftres,x\nset_f2:\n";
 const SET_FILTER_TYPE = "  bcc set_f4\n  jsr fetch\n  sta v_fttype,x\nset_f4:\n";
-// A filter table that runs jumps to its new first step; otherwise the table starts as at a note start.
+// A filter table that runs jumps to its new first step and becomes the one that started last; otherwise the table starts as
+// at a note start.
 const SET_FILTER_TABLE = "  bcc set_f8\n  lda vbit,x\n  and g_ftactive\n  bne set_ft_running\n  jmp ft_start\nset_ft_running:\n" +
+  "  lda vbit,x\n  ldy #2\nset_ft_newer:\n  ora v_ftnewer,y\n  sta v_ftnewer,y\n  lda vbit,x\n  dey\n  bpl set_ft_newer\n  lda #0\n  sta v_ftnewer,x\n" +
   "  lda #$FF\n  sta v_ftpos,x\n  lda #1\n  sta v_ftleft,x\nset_f8:\n";
 
 const SET_FILTER_START = "  bit set_mask\n  bvc set_f64\n  lda vbit,x\n  and g_ftactive\n  bne set_f64\n  jsr ft_start\nset_f64:\n";
