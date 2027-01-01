@@ -582,6 +582,12 @@ describe("lift: rows in the waits of a wave table", () => {
     const song = played({ rows: [[on(48, 1), held(slides(register(100))), held(), held()]], tables: short });
     assert.deepEqual(song.column("freq", 6, 14), [4555, 4655, 4755, 4455, 4555, 4655, 4655, 4655]);
   });
+  it("names a movement there that no table can hold", () => {
+    // A swing of 4 x 97 calls that rests in each seventh call repeats after 2716 calls of waiting, which no table can say.
+    const slow = { kind: "vibrato", shape: { depth: register(64), callsPerDirection: 97, firstCalls: 2 }, lasts: "row" };
+    const song = played({ rows: [[on(48, 1), held(slow), held(), held()]], tables, tempo: [7] }, GOATTRACKER_RULES);
+    assert.deepEqual(song.losses.map((x) => [x.place, x.code]), [["voice 1", "movement in the wait of a wavetable"]]);
+  });
 });
 
 describe("lift: rules that stand in for a movement with rests", () => {
