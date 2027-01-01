@@ -24,6 +24,8 @@ The topics go from the core of the product to the work on the project. Start wit
 | [0007](0007-existing-scores.md) | Existing scores keep their output. | 2026-12-31 | Accepted |
 | [0008](0008-language-versions.md) | Every score names its language version; a new version only adds. | 2026-12-31 | Accepted |
 | [0009](0009-strict-validation.md) | An invalid score is refused with its place; nothing is guessed. | 2026-12-31 | Accepted |
+| [0019](0019-tables-until-the-next-attack.md) | The tables of an instrument can go on until the next attack. | 2027-01-01 | Proposed |
+| [0020](0020-pitch-rests-on-the-row.md) | The pitch can rest in the first call of each row. | 2027-01-01 | Proposed |
 
 ### Player
 
