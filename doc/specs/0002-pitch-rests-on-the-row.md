@@ -105,7 +105,7 @@ Without it a slide of 50 units a call has to be written as `slide: { add: 42 }` 
 
 | Subject | What happens with `between_rows` |
 | --- | --- |
-| What rests | `vibrato`, `slide`, `portamento`, `glide`, `slide_from` and `bend`. The pitch keeps the value of the call before. |
+| What rests | `vibrato`, `slide`, `portamento`, `glide`, `slide_from` and `bend`. The distance from the note that the movement has reached stands still for this call. A note that begins in this call takes its start pitch as always, and a wavetable step acts as usual, so the register can still change. |
 | What goes on | Wavetables with all their steps, also `add` and `reg`; pulse tables, `pwm_sweep`, the filter, and the volume. |
 | When | In one player call: the first call of each row. At `speed: 2` a row of 6 frames has 12 calls, and 11 of them move the pitch. |
 | Delays and durations | They count only the calls that move. A vibrato with `delay: 4` at 4 calls a row leaves the note in call 6 and not in call 5. A glide of 6 frames reaches its note in call 7 and not in call 6. |

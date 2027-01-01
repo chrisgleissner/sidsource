@@ -85,13 +85,13 @@ Today the same sound needs, for each note, `C3*2/3` and `{ note: "~", len: "1/12
 | Release by a rest or `gate_off` | The gate closes. Wavetable and pulse table go on. |
 | Hard restart of the next note | The gate closes and the restart ADSR is written. Both tables go on until the attack. |
 | A wavetable step with `gate: true` after the release or in the restart | The gate stays closed. The other fields of the step act as usual. |
-| The next note has `hard_restart.wave` or `hard_restart.test` | The restart has the control register: its waveform and test bit stay until the attack. The pitch steps of the wavetable and the pulse table go on. |
+| The next note has `hard_restart.wave` or `hard_restart.test` | The restart has the control register until the attack. With `wave` it holds this waveform. With `test` and no `wave` it holds the waveform that sounds when the restart begins, together with the test bit, as today. The pitch steps of the wavetable and the pulse table go on. |
 | Filter | The note still counts as the owner of its filter table after the release, as with `set: { gate: false }`. An older note does not get the filter back. `filter.owner` and the filter in a restart work as today. |
 | Next attack, also of another instrument | Both tables of the old note end. Those of the new note start, or go on with `reset: false` and `continue: true` as today. |
 | Legato note or tie | Nothing changes: the gate does not close. |
 | Loop of the song, and no further note | The tables go on, also through the loop, until the voice has an attack. |
 
-The prototype differs in one row: it ignores `hard_restart.wave` of the next note. The product has to do what the table says.
+The prototype differs in one row: it does not hold the control register for `hard_restart.wave` and `hard_restart.test` of the next note. The product has to do what the table says.
 
 ## Default
 

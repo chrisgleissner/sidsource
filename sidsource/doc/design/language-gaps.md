@@ -54,7 +54,7 @@ instruments:
 
 Open before it is accepted:
 
-- The prototype ignores `hard_restart.wave` of the next note. The spec says what has to happen.
+- The prototype does not follow `hard_restart.wave` and `hard_restart.test` of the next note. The spec says what has to happen.
 - SID-Wizard and SID Factory II stop the pulse table in the restart and continue it after a release. This still needs the tie.
 - CheeseCutter moves its pulse table in the second of the two restart calls only. The field does not say that.
 
