@@ -302,7 +302,7 @@ class Lift {
   }
 
   /** Does an instrument play a pulse with the width of the note before? */
-  private readonly widthsGoOn: boolean;
+  readonly widthsGoOn: boolean;
 
   /** Does a pulse table begin with a width? */
   setsWidth(from: number | null | undefined): boolean {
@@ -711,8 +711,8 @@ class Lift {
     for (let n = 0; at !== null && n < 256; n++, at = this.follow("wave", at + 1)) {
       const e = this.entries.wave[at]!;
       if (e.kind === "command" && e.command.kind === "slide" && e.command.rate?.unit === "semitone") return true;
-      // The highest note of the tracker is above the range of the register.
-      if (e.kind === "wave" && typeof e.pitch === "object" && "rel" in e.pitch && high + e.pitch.rel === TOP) return true;
+      // The highest note of the tracker is above the range of the register, and a note above it must not lower the others.
+      if (e.kind === "wave" && typeof e.pitch === "object" && "rel" in e.pitch && high + e.pitch.rel >= TOP) return true;
     }
     return false;
   }
@@ -1427,7 +1427,9 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           case "waveform": {
             if (named) { s.control = c.value; break; }
             if (i && Number.isFinite(s.settle.wave) === false) l.lost(place, "waveform under a running wavetable");
-            const x = controlStep(s.control = c.value) as Record<string, never>;
+            const was = s.control & 1, x = controlStep(s.control = c.value) as Record<string, never>;
+            // The gate of the voice is open only while the waveform has the gate bit too.
+            if (!x.gate) set.gate = false; else if (!was && !s.closed) set.gate = true;
             if (String(x.wave).startsWith("noise+")) { x.wave = "noise" as never; l.lost(place, "noise with a second waveform"); } Object.assign(set, { wave: x.wave, test: !!x.test, ring: !!x.ring, sync: !!x.sync }); break; }
           case "table":
             if (c.table === "filter") break;
@@ -1601,7 +1603,9 @@ function settleLoop(l: Lift, voices: PlayedVoice[]): number[] {
   const round = looping.map((v) => v.plays.slice(v.loop)), attacks = (x: PlayedPattern): boolean => x.rows.some((r) => r.note.kind === "on" && r.note.restart && r.instrument !== undefined);
   const filters = (x: PlayedPattern): boolean => x.rows.some((r) => (r.commands[0]?.kind === "table" && r.commands[0].table === "filter") || (r.note.kind === "on" && r.note.restart && r.instrument !== undefined && !!l.instrument(r.instrument)?.tables.filter));
   const filtered = round.some((list) => list.some(filters));
-  const settled = (time: number): boolean => round.every((list) => (!list.some(attacks) || list.some((x) => end(x) <= time && attacks(x))) && list.some((x) => end(x) === time))
+  // Instruments that go on with the width of the note before need one that sets it.
+  const sets = (x: PlayedPattern): boolean => l.widthsGoOn && x.rows.some((r) => r.note.kind === "on" && r.note.restart && r.instrument !== undefined && l.setsWidth(l.instrument(r.instrument)?.tables.pulse?.position));
+  const settled = (time: number): boolean => round.every((list) => (!list.some(attacks) || list.some((x) => end(x) <= time && attacks(x))) && (!list.some(sets) || list.some((x) => end(x) <= time && sets(x))) && list.some((x) => end(x) === time))
     && (!filtered || round.some((list) => list.some((x) => end(x) <= time && filters(x))));
   const until = round[0]!.map(end).find(settled) ?? to;
   return voices.map((v) => {

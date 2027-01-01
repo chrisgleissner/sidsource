@@ -92,6 +92,16 @@ describe("lift: notes and wave tables", () => {
     const closed = [[10, 24], [34, 48], [58, 72]].flatMap(([from, to]) => Array.from({ length: to - from }, (_, n) => from + n));
     assert.deepEqual(calls.slice(start, start + 73).flatMap((r, n) => (r[4] & 1 ? [] : [n])), closed);
   });
+  it("closes the gate with a waveform command without the gate bit, and opens it with the next one that has it", () => {
+    const song = played({ rows: [[on(48, 1), held({ kind: "waveform", value: 0x14 }), held({ kind: "waveform", value: 0x21 }), held()]] });
+    assert.deepEqual([5, 6, 11, 12, 19].map((n) => song.calls[n].control), [0x41, 0x14, 0x14, 0x21, 0x21]);
+  });
+  it("does not lower the notes of an instrument for one note whose table goes above the highest pitch", () => {
+    // 30 semitones up: from C-4 to F#6 (pitch 78), from C#7 (pitch 85) to above the table.
+    const song = played({ rows: [[on(48, 1), on(85, 1), held()]], tables: { wave: [wave(0x41, { rel: 30 }), wave(0x41), { kind: "end" }] } });
+    // 440 Hz x 2^((78 - 57) / 12) = 1479.98 Hz; x 2^24 / 985248 is 25201.
+    assert.equal(Math.abs(song.calls[1].freq - 25201) <= 8, true, `${song.calls[1].freq}`);
+  });
   it("names a second waveform beside noise", () => {
     const song = played({ rows: [[on(48, 1), held({ kind: "waveform", value: 0x85 & 0xf1 | 0x10 }), held()]] });
     assert.deepEqual(codes(song.losses), ["noise with a second waveform"]);
