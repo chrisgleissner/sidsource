@@ -40,7 +40,7 @@ export const AUDIBLE_PHASE_DIFFERENCE = 0.45;
 const CONTROL_DELAYS = [7000, 5211, 2503];
 const CONTROL_HOPS = 8;
 
-/** identical: the registers agree. transparent: every difference is below the hearing thresholds. audible: some are above. */
+/** identical: both write the same values at the same cycles, on chips that neither file names differently. transparent: every difference is below the hearing thresholds. audible: some are above. */
 export type ReplicaVerdict = "identical" | "transparent" | "audible";
 
 export interface ScorePlace { section: string; bar: number; beat: number; voice?: number; note?: string }
@@ -337,7 +337,9 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const audibleCount = audibleHops.reduce((n, x) => n + x, 0);
   const sorted = Float32Array.from(perceived).sort();
   const matched = a.onsets.reduce((n, voice, v) => n + voice.length - differences.filter((d) => d.class === "missing_note" && d.voice === v + 1).length, 0);
-  const same = differences.length === 0 && registersEqual(a, b);
+  // The differences are judged on a grid with tolerances and hold no sample values, so their absence does not show that
+  // nothing differs.
+  const same = differences.length === 0 && sameWrites(ta, tb, options.seconds) && sameHardware(original.bytes, replica.bytes);
   const side = (input: ReplicaInput) => ({ bytes: input.bytes, ...(input.song === undefined ? {} : { song: input.song }) });
   const fm = await compareFm(side(original), side(replica), { engine: options.engine, seconds: options.seconds, clock, ...(signal ? { signal } : {}) });
   const report: ReplicaReport = {
@@ -367,14 +369,23 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
 const count = (onsets: Onset[][]) => onsets.reduce((n, voice) => n + voice.length, 0);
 const round = (n: number, digits = 2) => Math.round(n * 10 ** digits) / 10 ** digits;
 
-function registersEqual(a: Timeline, b: Timeline): boolean {
-  if (a.chips.length !== b.chips.length) return false;
-  return a.chips.every((x, c) => {
-    const y = b.chips[c]!;
-    const near = (m: ArrayLike<number>, n: ArrayLike<number>) => { for (let t = 1; t < a.steps - 1; t += 1) if (m[t] !== n[t] && m[t] !== n[t - 1] && m[t] !== n[t + 1]) return false; return true; };
-    return x.voices.every((p, v) => near(p.freq, y.voices[v]!.freq) && near(p.ctrl, y.voices[v]!.ctrl) && near(p.pulse, y.voices[v]!.pulse) && near(p.ad, y.voices[v]!.ad) && near(p.sr, y.voices[v]!.sr))
-      && near(x.cutoff, y.cutoff) && near(x.volume, y.volume) && near(x.mode, y.mode) && near(x.route, y.route) && near(x.resonance, y.resonance);
-  });
+/** Whether two traces hold the same register writes of the SIDs at the same cycles within the first `seconds`. */
+function sameWrites(a: TraceResult, b: TraceResult, seconds: number): boolean {
+  const within = (trace: TraceResult) => {
+    const end = trace.originCycle + seconds * CLOCK[trace.clock];
+    let n = 0;
+    while (n < trace.count && trace.records[4 * n + 3]! <= end) n += 1;
+    return trace.records.subarray(0, 4 * n);
+  };
+  const x = within(a), y = within(b);
+  return x.length === y.length && x.every((value, i) => value === y[i]);
+}
+
+/** False when both files name a clock or the model of a SID and the names differ. */
+function sameHardware(a: Uint8Array, b: Uint8Array): boolean {
+  const [x, y] = [parseSidFile(a), parseSidFile(b)];
+  const agree = (m: string | undefined, n: string | undefined, names: string[]) => !names.includes(m!) || !names.includes(n!) || m === n;
+  return agree(x.clock, y.clock, ["PAL", "NTSC"]) && x.sidModels.every((model, i) => agree(model, y.sidModels[i], ["6581", "8580"]));
 }
 
 function worstMoments(perceived: Float32Array, differences: Difference[], hop: number): ReplicaReport["worst"] {

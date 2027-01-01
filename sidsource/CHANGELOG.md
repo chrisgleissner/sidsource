@@ -23,6 +23,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
+- `replica` says `identical` only when both programs write the same values to the SID registers at the same cycles and neither file names another clock or SID model. It compared the registers on a time grid without the values of samples, so that for example a sample cut from 115 to 100 ms was `identical`. Such pairs are now `transparent`; no verdict changes between passing and `audible`.
 - `replica` renders each SID of a tune with the chip model that the original names for it. It rendered all of them with the model of the first SID, so that a 6581 beside an 8580 sounded as an 8580, for example with quieter volume samples.
 - A tie at a `loop_to` behind the start of the song holds the last note of the round in every later round, also after a rest before the target and for a loop of ties only. A tie at the very start of a song that loops to its start stays a rest in every round. The note ends with the tie and releases with its own `gate_off`. Its gate closed at the end of the round in some of these scores, and the voice was silent up to the next note.
 - `LOOP-TIE` also names each loop that one stream of events cannot play as written: another release or early release of the note before the target and of the last note, a legato note behind the tie that is a rest in only some rounds or takes an instrument that differs between the rounds, and a glide behind the tie from another note, cents included.
