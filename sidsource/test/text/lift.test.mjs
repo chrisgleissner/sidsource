@@ -374,6 +374,16 @@ describe("lift: movement of the pitch", () => {
     const song = played({ rows: [[on(48, 1), held(), held(trill), held()]], instruments: [instrument(1, { vibrato: { shape: { ...shape, depth: units(0) }, delay: 0 } })] });
     assert.deepEqual(song.column("freq", 11, 18), [4455, 4475, 4495, 4475, 4455, 4435, 4415]);
   });
+  it("lets a portamento at once wait for the commands of a wave table that runs", () => {
+    // From call 1 on the table plays the note in one call and moves it up by 8 in the next four. The row begins in call 6.
+    const up = { kind: "command", command: { kind: "slide", direction: "up", rate: units(8), lasts: "row" } }, tables = { wave: [wave(0x41), up, up, up, up, { kind: "jump", jump: 0 }] };
+    const song = played({ rows: [[on(48, 1), on(50, 1), glide(52, { kind: "portamento", rate: "immediate", lasts: "row" }), held()]], tables });
+    // The note of call 6 plays D-4 (5001) in calls 7 and 12; the row of call 12 finds the note step first.
+    const shifted = played({ rows: [[on(48, 1), glide(52, { kind: "portamento", rate: "immediate", lasts: "row" }), held(), held()]], tempo: [5], tables });
+    // Tempo 5: the row begins in call 5, where the table moves for the last time. Call 6 plays E-4 (5613).
+    assert.deepEqual(shifted.column("freq", 1, 12), [4455, 4463, 4471, 4479, 4487, 5613, 5621, 5629, 5637, 5645, 5613]);
+    assert.deepEqual(song.column("freq", 7, 19), [5001, 5009, 5017, 5025, 5033, 5613, 5621, 5629, 5637, 5645, 5613, 5621]);
+  });
   it("goes from a slide to the note of the next row at once", () => {
     const song = played({ rows: [[on(48, 1), held(slide(60)), glide(50, to("immediate")), held()]] });
     assert.deepEqual(song.column("freq", 10, 15), [4755, 4815, 5001, 5001, 5001]);
