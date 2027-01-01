@@ -4,7 +4,7 @@
 
 Write Commodore 64 SID music as text, for one SID or up to ten, and compile it to a C64 program or a SID file.
 
-SIDSource was called SIDWave up to version 0.17.0. Existing scores still work.
+SIDSource was called SIDWave up to version 0.17.0. Scores of language 1.7 and 1.8 that begin with `sidwave:` can still be read.
 
 ![Three oscilloscope traces, one for each SID voice, above the notes each voice is playing](https://raw.githubusercontent.com/chrisgleissner/sidsource/main/doc/media/sidsource.gif)
 
