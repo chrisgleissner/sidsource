@@ -4,9 +4,17 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- The language specification says in which player call notes, tables, vibrato, slides, releases, hard restarts and tempo changes take effect ([When things happen](data/sound/sidsource.md#when-things-happen)).
+- `convert --method decode` and `import` read the song data of a `.sid` or `.prg` that GoatTracker 2.65 to 2.77 packed, check it against the image and import one song of it into a score. `info` says whether a tune can be read. `convert` without `--method decode` traces as before. Settings that the output cannot store (speed, hard restart ADSR, clock, pitch, `-O0`, `-R0`, player variant) are `approx` losses.
+- The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
+- Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
+
 ### Fixed
 
 - A filter table goes on through hard restarts, releases and rests until something else takes the filter over: another note with a filter table, an older note that is still held, a `filter_env`, or a note without a filter table on the same voice. The player switched the filter off for all voices of the SID when the voice with the table restarted or rested, so a held note on another voice was unfiltered for the two frames of each restart, and so was the release of the filtered note. This changes scores with a `filtertable` on a SID without `filter.owner`, among the shipped examples `wall_of_sid` and `ultisid_orchestra`; only cutoff, resonance, routing and filter mode change. Scores without a filter table and without a `set` of filter fields, and scores in which every voice with one is the `filter.owner` of its SID, compile to the same bytes.
+- A score for several SIDs with `player.steady_writes` and more than 255 different pulse steps plays its own steps. When the pages of the pulse tables were not 2, 4, 8 or 16, a voice could play the steps of another voice's table. Such scores compile to other bytes than before, also those with 2, 4, 8 or 16 pages, which played correctly.
 - `player.raster_line` runs the assembled player in the bundled emulator and rejects a score when the last SID write of a call comes after the border. It was accepted before with `regate` gaps that add up under a descending `write_order`, with waits, page crossings or the last call of a song that plays once. The error names the field that costs the time.
 - A score with `tracks` follows `player.raster_line`, `write_gap`, `write_order`, `gate_last` and `fast_irq`. It ignored them.
 - The parts of a cut oscillator recording (`start_ms`, `end_ms`, `slice`) keep the zero level of the whole recording, so `segments` join without a step.
@@ -17,21 +25,19 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `player.gate_first: true` with `soft_start` (the default) no longer fails with an internal error.
 - `samples.method: oscillator` works at 2000 to 3500 Hz; these rates failed in the assembler.
 - A game build follows `player.steady_writes` and `player.gate_first`. It ignored them, and `steady_writes` with `regate` failed in the assembler.
-
-### Added
-
-- The language specification says in which player call notes, tables, vibrato, slides, releases, hard restarts and tempo changes take effect ([When things happen](data/sound/sidsource.md#when-things-happen)).
-- The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
-- Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
-
-### Fixed
-
 - `convert --verify-native`: `project` no longer passes when an element that a player selects by number (such as GoatTracker instrument 1 or 63, or instrument 0 of CheeseCutter and SID Factory II) moved or changed.
 - A GoatTracker subtune with an empty voice at the end of a file is no longer left out of `musical`, `register` and `audio`.
 - Different SID addresses fail `musical`, `register` and `audio`, unless a file does not store them; the report then lists them in `assumptions`.
 - Two Furnace modules of which one stops and that end at different calls fail with a `length` divergence.
 - `audio` is `FAIL`, not `INCONCLUSIVE`, when clock or call rate differ.
 - `project` runs the probes of V15 within one format: an element that the song never reaches can be `EQUIVALENT` when a copy that plays it sounds the same in both players.
+- `live` no longer stops advancing when the message that drops old versions reaches the compiling thread after it compiled the whole score.
+- `live` no longer keeps only the two sections of the quick compile when a broken save follows a good one at once. A score that is invalid from the start now plays nothing, and the report says so.
+- Under Bun, `live` and `watch` see a save that writes into a file after an earlier save replaced it by renaming.
+- `live --port` opens the page also where `paplay` is installed.
+- `replica --abx` leaves out excerpts in which the two sounds are all but equal, and excerpts that overlap by more than half. `scripts/prepare-abx.mjs` names the listening pages `listening-a.html` to `listening-d.html`, so that a name does not give the change away.
+- Web page: an export keeps the name of the file it came from when another file is opened meanwhile, the page does not open files above 16 MiB, and a compiler call is ended after 60 seconds.
+- Documentation: corrected statements about CI, the Furnace export, SID Factory II note agreement, the first npm release, per-note velocity and the number of bundled examples; the command line page lists `check` and `replica`.
 
 ## 0.18.1 - 2026-12-29
 
