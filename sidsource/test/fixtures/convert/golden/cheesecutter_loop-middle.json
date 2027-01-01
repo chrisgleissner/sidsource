@@ -98,6 +98,13 @@
    },
    {
     "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "approx",
     "count": 2,
@@ -183,6 +190,13 @@
    },
    {
     "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in MusicXML."
+   },
+   {
+    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "approx",
     "count": 2,
@@ -240,6 +254,13 @@
    },
    {
     "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a GoatTracker song."
+   },
+   {
+    "stage": "write",
     "code": "loop.restart",
     "severity": "lost",
     "count": 1,
@@ -285,6 +306,13 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a Furnace module."
    },
    {
     "stage": "write",
@@ -367,6 +395,13 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in the event list."
    }
   ]
  },
@@ -414,6 +449,13 @@
     "severity": "lost",
     "count": 2,
     "message": "The title and the author: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in the BASIC program."
    },
    {
     "stage": "write",
@@ -498,6 +540,13 @@
    },
    {
     "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a SID Factory II song."
+   },
+   {
+    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "approx",
     "count": 2,
@@ -557,6 +606,13 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in an SWM module."
    },
    {
     "stage": "write",

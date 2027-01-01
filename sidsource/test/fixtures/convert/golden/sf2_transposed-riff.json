@@ -41,6 +41,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "PW-EDGE: Keep pulse width between 5% and 95% (2 times, first at bar 1 v1)"
    }
   ]
  },
@@ -84,6 +91,13 @@
    },
    {
     "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
     "code": "pitch.written",
     "severity": "info",
     "count": 1,
@@ -117,7 +131,7 @@
     "severity": "approx",
     "count": 2,
     "where": "i00, i01",
-    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note, wavetable.wave are not stored in a MIDI file."
+    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.resonance, pulsetable.type, pulsetable.value, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note, wavetable.wave are not stored in a MIDI file."
    },
    {
     "stage": "write",
@@ -169,6 +183,13 @@
    },
    {
     "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
     "code": "pitch.written",
     "severity": "info",
     "count": 1,
@@ -209,7 +230,7 @@
     "severity": "approx",
     "count": 2,
     "where": "i00, i01",
-    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note, wavetable.wave are not stored in MusicXML."
+    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.resonance, pulsetable.type, pulsetable.value, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note, wavetable.wave are not stored in MusicXML."
    },
    {
     "stage": "write",
@@ -369,6 +390,13 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "PW-EDGE: Keep pulse width between 5% and 95% (2 times, first at bar 1 v1)"
    }
   ]
  },
@@ -381,6 +409,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -509,6 +544,13 @@
    },
    {
     "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 pulse table(s) do not fit the 63 entries of the pulse program; those instruments keep their fixed pulse width."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -615,6 +657,13 @@
     "severity": "approx",
     "count": 2,
     "message": "2 wavetable step(s) use a register pitch, a hold, a glide or a loop beyond the first 16 table rows, which the instrument's wave table cannot hold; they play the note's pitch or end without the loop."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "lost",
+    "count": 2,
+    "message": "2 pulse or filter table(s) do not fit the 255 bytes an instrument can address and are not exported."
    },
    {
     "stage": "write",

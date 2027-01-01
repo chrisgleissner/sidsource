@@ -29,6 +29,13 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    }
   ]
  },
@@ -41,6 +48,13 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    }
   ]
  },
@@ -74,6 +88,13 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    },
    {
     "stage": "plan",
@@ -123,6 +144,13 @@
     "severity": "lost",
     "count": 1,
     "message": "Which instrument (a drum kit hit or a note inst) plays each note of 1 voice(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a MIDI file."
    },
    {
     "stage": "write",
@@ -182,6 +210,13 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
     "stage": "plan",
     "code": "bend.dropped",
     "severity": "lost",
@@ -236,6 +271,13 @@
     "severity": "lost",
     "count": 1,
     "message": "Which instrument (a drum kit hit or a note inst) plays each note of 1 voice(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in MusicXML."
    },
    {
     "stage": "write",
@@ -295,6 +337,20 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a GoatTracker song."
+   },
+   {
     "stage": "write",
     "code": "loop.restart",
     "severity": "lost",
@@ -341,6 +397,20 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a Furnace module."
    },
    {
     "stage": "write",
@@ -399,6 +469,13 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
     "stage": "plan",
     "code": "metadata.dropped",
     "severity": "info",
@@ -418,6 +495,13 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
     "stage": "write",
     "code": "pulse.modulation",
     "severity": "info",
@@ -430,6 +514,13 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in the event list."
    }
   ]
  },
@@ -442,6 +533,13 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
    },
    {
     "stage": "plan",
@@ -484,6 +582,13 @@
     "severity": "lost",
     "count": 2,
     "message": "The title and the author: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in the BASIC program."
    },
    {
     "stage": "write",
@@ -568,6 +673,13 @@
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
    },
    {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
     "stage": "plan",
     "code": "metadata.dropped",
     "severity": "info",
@@ -580,6 +692,13 @@
     "severity": "lost",
     "count": 2,
     "message": "The legato of 2 note(s): not stored in a SID Factory II song."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a SID Factory II song."
    },
    {
     "stage": "write",
@@ -642,6 +761,20 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "read",
+    "code": "vibrato.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in an SWM module."
    },
    {
     "stage": "write",

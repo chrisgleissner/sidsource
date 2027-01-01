@@ -41,6 +41,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "PW-EDGE: Keep pulse width between 5% and 95% (at bar 1 v2)"
    }
   ]
  },
@@ -335,6 +342,13 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "PW-EDGE: Keep pulse width between 5% and 95% (at bar 1 v2)"
    }
   ]
  },

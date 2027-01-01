@@ -46,8 +46,8 @@
     "stage": "write",
     "code": "compile.advisory",
     "severity": "info",
-    "count": 1,
-    "message": "CLASH: Move one note a semitone or shorten the overlap (at bar 2 v1)"
+    "count": 2,
+    "message": "CLASH: Move one note a semitone or shorten the overlap (at bar 2 v1) | PW-EDGE: Keep pulse width between 5% and 95% (at bar 2 v1)"
    }
   ]
  },
@@ -60,7 +60,7 @@
     "compared": 537
    },
    "pulse": {
-    "agreement": 0.883,
+    "agreement": 0.749,
     "compared": 537
    },
    "cutoff": {
@@ -159,7 +159,7 @@
     "compared": 537
    },
    "pulse": {
-    "agreement": 0.883,
+    "agreement": 0.749,
     "compared": 537
    },
    "cutoff": {
@@ -313,7 +313,7 @@
     "compared": 537
    },
    "pulse": {
-    "agreement": 0.893,
+    "agreement": 0.785,
     "compared": 531
    },
    "cutoff": {
@@ -409,8 +409,8 @@
     "stage": "write",
     "code": "compile.advisory",
     "severity": "info",
-    "count": 1,
-    "message": "CLASH: Move one note a semitone or shorten the overlap (at bar 2 v1)"
+    "count": 2,
+    "message": "CLASH: Move one note a semitone or shorten the overlap (at bar 2 v1) | PW-EDGE: Keep pulse width between 5% and 95% (at bar 2 v1)"
    }
   ]
  },
@@ -461,8 +461,8 @@
     "stage": "write",
     "code": "basic.modulation.dropped",
     "severity": "lost",
-    "count": 38,
-    "message": "38 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
+    "count": 45,
+    "message": "45 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
    },
    {
     "stage": "write",
