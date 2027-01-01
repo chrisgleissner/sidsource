@@ -192,9 +192,34 @@ function firstSample({ chips, steps }: Timeline): number {
   return 0;
 }
 
-function modelsOf(bytes: Uint8Array, chips: number): Array<"6581" | "8580"> {
+type SidModel = "6581" | "8580";
+
+/**
+ * The model of each SID of a tune. A first SID without one is taken as an 8580, a further SID without one has the model of
+ * the first, and a version 5 file names one model for all.
+ */
+function modelsOf(bytes: Uint8Array, chips: number): SidModel[] {
   const file = parseSidFile(bytes);
-  return Array.from({ length: chips }, (_, i) => (file.sidModels[file.v5 ? 0 : i] === "6581" ? "6581" : "8580"));
+  const named = (i: number) => file.sidModels[file.v5 ? 0 : i];
+  const first: SidModel = named(0) === "6581" ? "6581" : "8580";
+  return Array.from({ length: chips }, (_, i) => { const model = named(i); return model === "6581" || model === "8580" ? model : first; });
+}
+
+/**
+ * What the engine gets to play `bytes` on chips of `models`: a header that names the model of each SID, because the engine
+ * can force only one model on all of them. A version 1 file has one SID and no place for its model, so that one is forced.
+ */
+function onModels(bytes: Uint8Array, models: SidModel[]): { sid: Uint8Array; model?: SidModel } {
+  const file = parseSidFile(bytes);
+  if (file.version === 1) return { sid: bytes, model: models[0]! };
+  const sid = bytes.slice();
+  const header = new DataView(sid.buffer);
+  let flags = header.getUint16(0x76);
+  // A version 5 file has one pair of bits for all SIDs; the bits behind it hold the stereo placement.
+  const chips = file.v5 ? 1 : file.sidAddresses.length;
+  for (let i = 0; i < chips; i += 1) flags = (flags & ~(3 << (4 + 2 * i))) | ((models[i] === "6581" ? 1 : 2) << (4 + 2 * i));
+  header.setUint16(0x76, flags);
+  return { sid };
 }
 
 export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput, options: ReplicaOptions): Promise<ReplicaResult> {
@@ -205,7 +230,8 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const perceivedDifference = (...args: Parameters<typeof perceivedDifferenceSteps>) => runSteps(perceivedDifferenceSteps(...args), signal);
   let { seconds } = options;
   const clock: SidClock = parseSidFile(original.bytes).clock === "NTSC" ? "NTSC" : "PAL";
-  const model = modelsOf(original.bytes, 1)[0]!;
+  // Both tunes sound on the chips of the original. A SID file holds at most three models.
+  const chipModels = modelsOf(original.bytes, 3);
   // The replica is traced a little longer, because it may start later.
   const margin = 1.5;
   const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
@@ -224,7 +250,8 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const differences = [...await runSteps(compareTimelineSteps(a, b, modelsOf(original.bytes, a.chips.length)), signal),
     ...await runSteps(compareFlutterSteps(shift(ta, Math.max(0, -lag)), shift(tb, Math.max(0, lag)), a, b), signal)];
 
-  const audio = (input: ReplicaInput) => options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model });
+  const sound = (input: ReplicaInput) => ({ ...request(input), ...onModels(input.bytes, chipModels), sampleRate: HEARING_RATE });
+  const audio = (input: ReplicaInput) => options.audioEngine.render(sound(input));
   const none = new Float32Array(0) as unknown as Awaited<ReturnType<typeof audio>>["samples"];
   const pcmA = options.registersOnly ? none : (await audio(original)).samples, pcmB = options.registersOnly ? none : (await audio(replica)).samples;
   const length = Math.floor(seconds * HEARING_RATE);
@@ -252,7 +279,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   // Two chips that play the same high note cancel or add up in one channel, and 0.2 ms between their attacks decide which. With
   // the chips on two channels a listener does not hear that, and a fault of the replica is still there.
   if (a.chips.length > 1 && unexplained()) {
-    const stereo = async (input: ReplicaInput) => (await options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model, channels: 2 })).samples;
+    const stereo = async (input: ReplicaInput) => (await options.audioEngine.render({ ...sound(input), channels: 2 })).samples;
     const both = await stereo(original), other = await stereo(replica);
     // The engine plays the other chip at half the level on each side, which the difference of the two sides removes.
     const sides: Float32Array[] = [];
@@ -272,7 +299,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
     const earlier = Math.round(((DEFAULT_POWER_ON_DELAY - powerOnDelay) / CLOCK[clock]) * HEARING_RATE);
     const reference = await loudness(pcmA, startA + earlier, length - earlier);
     const against = async (input: ReplicaInput, start: number) =>
-      perceivedDifference(reference, await loudness((await options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model, powerOnDelay })).samples, start, length - earlier));
+      perceivedDifference(reference, await loudness((await options.audioEngine.render({ ...sound(input), powerOnDelay })).samples, start, length - earlier));
     const [control, again] = [await against(original, startA), await against(replica, startB)];
     for (let i = 0; i < perceived.length; i += 1) {
       if (!loud[i] || explained[i]) continue;
