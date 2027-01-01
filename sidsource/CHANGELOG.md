@@ -6,11 +6,16 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Added
 
+- Commands that take a score also take any file that `convert` reads: `validate`, `compile`, `lint`, `check`, `render`, `trace`, `analyze`, `compare`, `replica`, `extract-instruments`, `export`, `transform`, `complete`, `retarget`, `diff`, `watch` and `live`. The file is imported into SIDSource text, one line on standard error names the losses, and `--json` lists all of them. `verify` and other commands that cannot take a file name the command that does and exit 3. See `doc/command-line.md`.
+- `sidsource info` names the player of a SID file when SIDSource recognises it, or with `--sidid`.
+- The package root exports `loadScore`, which gives the SIDSource text of any readable file.
 - The page `doc/hvsc-players.md` shows which editors and players made the songs of HVSC #86, by share and decade, and how the analysis was done.
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
 
 ### Fixed
 
+- GTUltra songs can be verified when `TMPDIR` is a long path. The relocator was given absolute paths, which overflowed a buffer in it.
+- `play` of an imported file names the losses instead of only their number.
 - A score for several SIDs with `player.steady_writes` and more than 255 different pulse steps plays its own steps. When the pages of the pulse tables were not 2, 4, 8 or 16, a voice could play the steps of another voice's table. Such scores compile to other bytes than before, also those with 2, 4, 8 or 16 pages, which played correctly.
 - `player.raster_line` runs the assembled player in the bundled emulator and rejects a score when the last SID write of a call comes after the border. It was accepted before with `regate` gaps that add up under a descending `write_order`, with waits, page crossings or the last call of a song that plays once. The error names the field that costs the time.
 - A score with `tracks` follows `player.raster_line`, `write_gap`, `write_order`, `gate_last` and `fast_irq`. It ignored them.
