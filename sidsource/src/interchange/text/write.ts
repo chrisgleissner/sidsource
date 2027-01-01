@@ -247,20 +247,7 @@ function groove(all: Entry[], length: number, ctx: VoiceContext): string | unkno
     if (ends.has(i) && i < entries.length - 1) words.push("|");
   });
   flush();
-  return out.length === 1 && typeof out[0] === "string" ? out[0] : out.flatMap((part) => typeof part === "string" ? pieces(part) : [part]);
-}
-
-/** A note string beside mappings, in parts that fit a line. A slur stays in one string. */
-function pieces(text: string): string[] {
-  const out: string[] = [];
-  let part = "", open = false;
-  for (const word of text.split(" ")) {
-    if (part && !open && part.length + word.length > 90) { out.push(part); part = ""; }
-    part += part ? ` ${word}` : word;
-    if (word.includes("(")) open = true;
-    if (word.includes(")")) open = false;
-  }
-  return [...out, part];
+  return out.length === 1 && typeof out[0] === "string" ? out[0] : out;
 }
 
 function pattern(p: Pattern, ctx: VoiceContext): Record<string, unknown> {
