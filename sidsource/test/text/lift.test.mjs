@@ -82,6 +82,16 @@ describe("lift: notes and wave tables", () => {
     const calls = registers(writeText(lift(song, NO_RESTS)).text).map((r) => Buffer.from(r, "hex")), start = calls.findIndex((r) => r[4] & 1);
     assert.deepEqual([1, 7, 13, 19].map((n) => calls[start + n].readUInt16LE(0)), [4455, 5947, 5947, 5947]);
   });
+  it("closes the gate at the end of each round when the loop begins with a gate off", () => {
+    // The loop begins with the second pattern in call 12. Its rows: gate off, a new pitch, an attack (call 24), a new pitch.
+    const at = { kind: "portamento", rate: "immediate", lasts: "row" }, song = project({ rows: [[on(48, 1), held()]] });
+    song.patterns.push({ id: 1, rows: [off(), glide(50, at), on(48, 1), glide(53, at)] });
+    song.subtunes[0].channels[0] = { order: [0, 1].map((pattern) => ({ pattern, repeat: 1, transpose: 0 })), loop: { entry: 1 } };
+    const calls = registers(writeText(lift(song, NO_RESTS)).text).map((r) => Buffer.from(r, "hex")), start = calls.findIndex((r) => r[4] & 1);
+    // The gate closes two calls before the row, until the attack of each round in calls 24, 48 and 72.
+    const closed = [[10, 24], [34, 48], [58, 72]].flatMap(([from, to]) => Array.from({ length: to - from }, (_, n) => from + n));
+    assert.deepEqual(calls.slice(start, start + 73).flatMap((r, n) => (r[4] & 1 ? [] : [n])), closed);
+  });
   it("names a second waveform beside noise", () => {
     const song = played({ rows: [[on(48, 1), held({ kind: "waveform", value: 0x85 & 0xf1 | 0x10 }), held()]] });
     assert.deepEqual(codes(song.losses), ["noise with a second waveform"]);

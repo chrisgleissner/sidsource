@@ -1551,7 +1551,9 @@ function placeChanges(l: Lift, entries: Placed[], changes: Change[], end: number
     e.calls = from - e.at;
   }
   // In the last calls before the next note the gate is closed and the envelope is that of the restart.
-  let limit = end;
+  // Behind the end comes the loop target, which can hold the note on.
+  const after = entries.find((e) => e.at >= (loopStart ?? 0))?.entry.kind;
+  let limit = after === "attack" || after === "rest" ? end : Infinity;
   for (let k = entries.length - 1; k >= 0; k--) {
     const { at, entry } = entries[k]!;
     if (entry.change && (entry.change.adsr || entry.change.gate !== undefined)) {
