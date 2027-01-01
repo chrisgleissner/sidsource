@@ -25,14 +25,25 @@ An exact model of the GoatTracker player compared songs with themselves, with `t
 
 These figures say what the movement of the table needs. They say nothing about the rest of a song.
 
-**Played texts.** The reference played the converted texts of 276 of the 336 songs against the model of the original player, 3,000 calls. Counted are the calls in which the width of a sounding voice differs by more than 15 units:
+**Played texts.** The reference played the converted texts of 276 of the 336 songs, the other 60 could not be played, against the model of the original player, 3,000 calls each. Counted are the calls in which the width of a sounding voice differs by more than 15 units. This is a comparison with a model and not with a player of 1.9:
 
-| | with steps | with `row_pause`, `pause` and `pulsetable: continue` |
-| --- | --- | --- |
-| no such call | 62 songs | 196 songs |
-| at most 15 (0.5 %) | 70 | 204 |
+| | with steps | with `row_pause`, `pause` and `pulsetable: continue` | the same, with `wrap: true` on every pulse table, and a continued voice that keeps its width |
+| --- | --- | --- | --- |
+| no such call | 62 songs | 196 songs | 216 songs |
+| at most 15 (0.5 %) | 70 | 204 | 221 |
 
-In the 72 others the texts of both kinds differ, so the cause lies elsewhere. In two of them the grid of the text has other rows than the song; the rest was not examined. 15 songs that were named as held below 99.5 % by the pauses: no wrong call in nine of them, 1 in one, and 178 to 6,560 in five.
+55 songs stay wrong. In 19 of them more than 15 calls also have another gate or waveform.
+
+Five of the songs that stay wrong were looked at, up to the first call that differs:
+
+| Song | Cause |
+| --- | --- |
+| 1, 2 | The song has rows of 12 calls, or of 5 and 4 in turn. The converter wrote rows of 8, or of 4, so each pause comes in another call |
+| 3 | The song changes its rows between 6 and 7 calls. The converter wrote 6 |
+| 4 | The pulse table jumps to a line that is a jump itself, and the player reads it as a width. The converter left this out; two `set` steps say it |
+| 5 | A command starts a pulse table in a rest, and the next note goes on with it. `set` refuses `pulsetable` on a rest. `with: { pulsetable }` on the next note starts the table there, three calls later |
+
+The first four are faults of the converter. The fifth is a limit of the language that one song shows, so it gets no form. An importer has to write `wrap: true` on each pulse table of GoatTracker, because its width counts through 4095.
 
 A pulse table that stands still in one call of each row is not special to GoatTracker. Register traces show it in 37 of 117 tunes of DMC, 83 of 114 of GoatTracker 1, 20 of 115 of JCH NewPlayer, 20 of 116 of John Player and 10 of 114 of Music Assembler. Players without it show about 4 % false pauses.
 
@@ -41,16 +52,24 @@ A pulse table that stands still in one call of each row is not special to GoatTr
 - **Steps for the pauses of the rows.** After one `pause` in the notes, all later pauses in the steps come one call late.
 - **Steps for everything.** Exact, and 153 of 288 songs then need more than the 255 steps of a table.
 - **`set: { pulse_width }`** in the row of the pause. The table has counted the call, so each later turn of the sweep comes one call early.
-- **`row_pause` with a jump into the rest of the table instead of `pause`.** Exact, when the jump goes to a short tail with the steps that are left, and a pattern that meets the table at another place gets a copy. In an earlier version of this spec the two texts did not play the same; here the reference compared every register of every call. 48 songs, every third one of those that play the width of the original and hold a pause, 1,500 calls, no call differs:
+- **`row_pause` with a jump into the rest of the table instead of `pause`.** The jump goes to a short tail with the steps that are left, and a pattern that meets the table at another place gets a copy. 48 songs were written in both ways by one program, and the reference compared every register of 10,000 calls (200 seconds). They are every third one of the songs that hold a `pause` and play the width of the original in the model. `row_pause` is in both texts, so the figures are those of `pause` alone.
 
-| | `pause` against the jump |
+| | songs |
 | --- | --- |
-| lines | 4.6 % fewer in the median, from 0 to 32 % |
-| characters | 3.3 % fewer in the median, from 2 % more to 33 % fewer |
-| longest line | at most 120 in 45 songs in both; in three it is up to 249 with `pause`, in lines that the converter did not wrap |
-| songs with at least 10 % fewer lines | 11 |
+| both texts play the same registers | 37 |
+| the text with jumps differs in 3 to 7,320 calls | 11 |
 
-Examples: 298 lines and 22,460 characters instead of 441 and 33,500; 443 and 28,419 instead of 540 and 32,198; 540 and 38,569 instead of 564 and 39,508; 236 and 17,598 instead of 236 and 17,426.
+In three of the 11 the song meets a pause at another place of the table in each pass of its loop, which a text of one pass cannot hold. The cause in the other eight was not examined.
+
+| In the 37 songs | median | range |
+| --- | --- | --- |
+| pauses in the text | 11 | 1 to 55 |
+| tails that the jumps need | 5 | 1 to 23 |
+| copies of patterns that the jumps need | 0, more than 0 in 12 songs | 0 to 8 |
+| fewer lines with `pause` | 4.7 % | 0.3 to 24.7 %, at least 10 % in 5 songs |
+| fewer characters with `pause` | 4.8 % | 0.6 to 32.1 % |
+
+The longest line is at most 120 in 35 songs; in two the converter did not wrap a line with `pause`.
 
 ## Scenarios
 
@@ -77,6 +96,15 @@ Scenario: a table that goes on across an attack
 Scenario: a table that stood still in the restart
   Given no tables_end, and a second note whose instrument has pulsetable: continue
   Then the width in calls 4 to 9 is 576, 592, 592, 592, 592, 608
+
+Scenario: the width goes on without a table
+  Given a first note with pulse_width: 700 and no pulse table, and a second one whose instrument has pulsetable: continue and pulse_width: 900
+  Then the width stays 700
+
+Scenario: a grid without a pause
+  Given rows of 1 call and row_pause: { pulsetable: 0 }
+  Then the score is refused with "row_pause.pulsetable: 0 needs a row of at least 2 player calls"
+  And with tempo { frames: [1, 4] } a held note plays 512, 512, 528, 544, 560, 576, 576, 592
 ```
 
 ## Text
@@ -97,7 +125,7 @@ Absent: a pulse table moves in every call and ends at the attack, as today.
 
 ## Validation
 
-- `row_pause` of an instrument: a mapping with `pulsetable`, a whole number 0 to 254. It needs a frame grid with a row that is long enough.
+- `row_pause` of an instrument: a mapping with `pulsetable`, a whole number 0 to 254. Each grid in which a note of the instrument starts has to be a frame grid with a row that is long enough.
 - `set: { pulsetable: pause }` on a tie or a legato note. On a new note: `a table that starts has nothing to hold`.
 - An instrument with `pulsetable: continue` whose note can follow a table with the default end gets a lint finding: the table stands still from the release on.
 
@@ -110,7 +138,7 @@ Absent: a pulse table moves in every call and ends at the attack, as today.
 `row_pause` in the instrument, beside that of the tempo, the word `pause` in `set`, and the word `continue` in place of a table.
 
 - **`row_pause` inside the table**, as in an earlier version: with an instrument that keeps the table of another one, the pause has to be that of the new instrument. In one of six songs tried, the pause of the table gives 635 wrong calls and that of the instrument 360; the other five do not differ.
-- **The jump instead of `pause`:** exact. Its text depends on the sweep and on the length of the note before it, so a change of either changes the tails.
+- **The jump instead of `pause`:** exact where a song meets each pause at a known place of the table. Its text depends on the sweep and on the length of the notes before it, so a change of either changes the tails and the copies. The word is accepted for this, and the lines that it saves are few: 4.7 % in the median, 10 % or more in 5 of 37 songs.
 - **A pause in every tie:** `C3*2` and `C3 ~` would sound different.
 - **A pause in every n-th call of a note:** 227 of 288 songs, because the rows change under held notes.
 - **One `row_pause` for pitch and tables, or one for all instruments:** 81 of 288 and 307 of 336 songs.
