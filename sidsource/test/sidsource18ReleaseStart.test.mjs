@@ -57,6 +57,6 @@ test("the judge names a release that begins at another time", { timeout: 120_000
   const single = (release_start) => { const doc = score({ adsr: [1, 8, 12, 1], release_start }); return { bytes: bytesOf({ ...doc, voices: doc.voices.slice(0, 1), timeline: [{ bars: 4, layers: { v1: "p" } }] }) }; };
   const { report } = await judgeReplica(single("at_once"), single("late"), { engine: sharedEngine(), audioEngine: sharedEngine(), seconds: 6 });
   assert.ok(report.score < 99, `score ${report.score}`);
-  const named = report.differences.filter(({ class: kind, voice, original, replica }) => kind === "sound" && voice === 1 && /^release begins 0(\.\d)? ms after the gate goes off$/.test(original) && /^release begins 3\d(\.\d)? ms after the gate goes off$/.test(replica));
+  const named = report.differences.filter(({ class: kind, voice, original, replica }) => kind === "level" && voice === 1 && /^release begins 0(\.\d)? ms after the gate goes off$/.test(original) && /^release begins 3\d(\.\d)? ms after the gate goes off$/.test(replica));
   assert.ok(named.length > 4, JSON.stringify(report.differences.slice(0, 3)));
 });

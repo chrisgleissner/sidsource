@@ -85,7 +85,8 @@ function withoutFaintSamples(chip: ChipRow, other: ChipRow): ChipRow {
     const drop = voice.stream.map((on, t) => Number(on > 0 && voice.faint[t]! > 0 && !other.voices[v]!.stream[t]));
     if (!drop.some(Boolean)) return voice;
     const heard = (value: number, t: number): number => drop[t] ? 0 : value;
-    return { ...voice, stream: voice.stream.map(heard), env: voice.env.map(heard), peak: voice.peak.map(heard) };
+    const levels = ({ env, peak }: { env: Float32Array; peak: Float32Array }) => ({ env: env.map(heard), peak: peak.map(heard) });
+    return { ...voice, stream: voice.stream.map(heard), ...levels(voice), starts: voice.starts.map(levels) };
   }) as ChipRow["voices"];
   return { ...chip, stream, volume, voices };
 }
@@ -220,14 +221,76 @@ export function* compareTimelineSteps(a: Timeline, b: Timeline, models: Array<"6
 
       type Judge = (t: number, u: number) => Judgement;
       const both = (t: number, u: number) => sounds(x, v, t) && sounds(y, v, u);
+      type Levels = { env: Float32Array; peak: Float32Array };
+      /** The level of `levels` on the voice of `chip` at `t`: 0 where the voice does not sound. */
+      const heardLevel = (chip: ChipRow, levels: Levels, t: number): number => {
+        const row = chip.voices[v]!, env = levels.env[t]!;
+        if (chip.stream[t] || row.stream[t] || env <= SILENT || !(row.ctrl[t]! & 0xf0) || row.ctrl[t]! & 8 || !chip.volume[t] || (v === 2 && chip.mode[t]! & 8 && !(chip.route[t]! & 4))) return 0;
+        return env * (chip.volume[t]! / 15);
+      };
       /**
        * Whether the level of `chip` at `t` lies between those of `other` from 5 ms before to 5 ms after `t`. The peak of a
        * fast attack can lie between two steps of the grid.
        */
-      const onCurve = (chip: ChipRow, other: ChipRow, t: number): boolean => {
-        const own = level(chip, v, t), near: number[] = [];
-        for (let u = Math.max(0, t - stepsIn(0.005)); u <= Math.min(steps - 1, t + stepsIn(0.005)); u += 1) near.push(level(other, v, u), sounds(other, v, u) ? other.voices[v]!.peak[u]! * (other.volume[u]! / 15) : 0);
-        return own >= Math.min(...near) && own <= Math.max(...near);
+      const onCurve = (chip: ChipRow, own: Levels, other: ChipRow, theirs: Levels, t: number): boolean => {
+        const level = heardLevel(chip, own, t), near: number[] = [];
+        for (let u = Math.max(0, t - stepsIn(0.005)); u <= Math.min(steps - 1, t + stepsIn(0.005)); u += 1) {
+          const at = heardLevel(other, theirs, u);
+          near.push(at, at ? theirs.peak[u]! * (other.volume[u]! / 15) : 0);
+        }
+        return level >= Math.min(...near) && level <= Math.max(...near);
+      };
+      const compareLevels = (a: ChipRow, own: Levels, t: number, b: ChipRow, theirs: Levels, u: number): Judgement => {
+        const m = heardLevel(a, own, t), n = heardLevel(b, theirs, u);
+        const loud = Math.max(m, n);
+        if (loud <= SILENT) return SAME;
+        // A fast attack or release passes through all levels within a step or two, and the grid meets it at another level in each tune.
+        if (t === u && onCurve(a, own, b, theirs, t) && onCurve(b, theirs, a, own, t)) return SAME;
+        // All silent levels are the same, so a level just above them is not far from one just below them.
+        const change = db(Math.max(n, SILENT)) - db(Math.max(m, SILENT));
+        // Changes of a quiet tail are heard later than those of a loud note.
+        return { times: Math.abs(change) / (loud > 60 ? THRESHOLDS.levelDb : loud > 20 ? 2 * THRESHOLDS.levelDb : 5 * THRESHOLDS.levelDb), amount: Math.round(change * 10) / 10 };
+      };
+      /** The levels that a voice can have at `t`, by the place of its counter at the start, each with its number of places. */
+      const possible = (row: ChipRow["voices"][number], t: number): Array<[Levels, number]> => {
+        const found: Array<[Levels, number]> = [[row, 9 - row.starts.length]];
+        for (const levels of row.starts) {
+          const same = found.find(([other]) => other.env[t] === levels.env[t] && other.peak[t] === levels.peak[t]);
+          if (same) same[1] += 1; else found.push([levels, 1]);
+        }
+        return found;
+      };
+      /** The level in the middle of those that the places of the counter give. */
+      const usualLevel = (chip: ChipRow, t: number): number => {
+        const row = chip.voices[v]!;
+        const levels = possible(row, t).flatMap(([own, n]) => Array<number>(n).fill(heardLevel(chip, own, t))).sort((a, b) => a - b);
+        return levels[levels.length >> 1]!;
+      };
+      /**
+       * A level differs when more than half of the places of the counter of one tune give a level that no place of the other
+       * tune can be paired with, each place used once. A tune whose attack is late for some places only, or for other places
+       * after its writes moved by a cycle, is therefore not different from itself.
+       */
+      const levelDifference = (t: number, u: number): Judgement => {
+        const mine = possible(p, t), theirs = possible(q, u);
+        if (mine.length === 1 && theirs.length === 1) return compareLevels(x, p, t, y, q, u);
+        const pairs = mine.map(([own]) => theirs.map(([other]) => compareLevels(x, own, t, y, other, u)));
+        const ones = mine.flatMap(([, n], i) => Array<number>(n).fill(i)), twos = theirs.flatMap(([, n], i) => Array<number>(n).fill(i));
+        // The largest number of places that pair up.
+        const partner = new Map<number, number>();
+        const pair = (i: number, tried: Set<number>): boolean => twos.some((other, j) => {
+          if (tried.has(j) || pairs[ones[i]!]![other]!.times > 1) return false;
+          tried.add(j);
+          if (partner.has(j) && !pair(partner.get(j)!, tried)) return false;
+          partner.set(j, i);
+          return true;
+        });
+        ones.forEach((_, i) => pair(i, new Set()));
+        if (2 * partner.size >= ones.length) return SAME;
+        // The difference between the most frequent levels that differ stands for all.
+        let most = 0, found = SAME;
+        mine.forEach(([, n], i) => theirs.forEach(([, m], j) => { if (pairs[i]![j]!.times > 1 && n * m > most) { most = n * m; found = pairs[i]![j]!; } }));
+        return found;
       };
       const judges: Array<[DifferenceClass, string, Judge, (chip: ChipRow, t: number, clock: Timeline["clock"]) => string, number]> = [
         ["pitch", "cents", (t, u) => {
@@ -254,17 +317,7 @@ export function* compareTimelineSteps(a: Timeline, b: Timeline, models: Array<"6
           const limit = Math.max(THRESHOLDS.pulseUnits, THRESHOLDS.pulseShare * Math.min(m, 4096 - m));
           return { times: amount / limit, amount: n - m };
         }, (chip, t) => String(chip.voices[v]!.pulse[t]), 1],
-        ["level", "dB", (t, u) => {
-          const m = level(x, v, t), n = level(y, v, u);
-          const loud = Math.max(m, n);
-          if (loud <= SILENT) return SAME;
-          // A fast attack or release passes through all levels within a step or two, and the grid meets it at another level in each tune.
-          if (t === u && onCurve(x, y, t) && onCurve(y, x, t)) return SAME;
-          // All silent levels are the same, so a level just above them is not far from one just below them.
-          const change = db(Math.max(n, SILENT)) - db(Math.max(m, SILENT));
-          // Changes of a quiet tail are heard later than those of a loud note.
-          return { times: Math.abs(change) / (loud > 60 ? THRESHOLDS.levelDb : loud > 20 ? 2 * THRESHOLDS.levelDb : 5 * THRESHOLDS.levelDb), amount: Math.round(change * 10) / 10 };
-        }, (chip, t) => { const row = chip.voices[v]!; return `level ${Math.round(level(chip, v, t))} with ADSR ${row.ad[t]!.toString(16).padStart(2, "0")}${row.sr[t]!.toString(16).padStart(2, "0")}`.toUpperCase().replace("LEVEL", "level").replace("WITH", "with"); }, 1],
+        ["level", "dB", levelDifference, (chip, t) => { const row = chip.voices[v]!; return `level ${Math.round(usualLevel(chip, t))} with ADSR ${row.ad[t]!.toString(16).padStart(2, "0")}${row.sr[t]!.toString(16).padStart(2, "0")}`.toUpperCase().replace("LEVEL", "level").replace("WITH", "with"); }, 1],
         ["sample", "stream", (t, u) => p.stream[t] === q.stream[u] ? SAME : { times: 20, amount: 1 }, (chip, t) => chip.voices[v]!.stream[t] ? "samples on this voice" : "no samples", 0],
       ];
       for (const [kind, unit, judge, show, mask] of judges) {

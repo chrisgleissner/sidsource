@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
-// When the envelope of a voice really begins to rise after the gate goes on. The chip counts cycles up to the period of the
-// present rate, and a counter that is already past the period of a new rate goes on to 32768 first. The order and the time of
-// the writes to the gate and to the envelope registers therefore decide whether an attack starts at once or 33 ms later,
-// although the registers hold the same values after the call.
+// When the envelope of a voice really begins to rise after the gate goes on. The order and the time of the writes to the gate
+// and to the envelope registers decide whether an attack starts at once or 33 ms later (see envelope.ts), although the
+// registers hold the same values after the call.
 import { finishSteps } from "../cooperative.js";
 import type { TraceResult } from "../engine/types.js";
+import { advanceEnvelope, COUNTER_CYCLES, type Envelope } from "./envelope.js";
 
-/** Cycles per envelope step for each rate; a decay and a release take more periods for a step at low levels. */
-const PERIODS = [9, 32, 63, 95, 149, 220, 267, 313, 392, 977, 1954, 3126, 3907, 11_720, 19_532, 31_251];
-const periodsPerStep = (level: number): number => level > 93 ? 1 : level > 54 ? 2 : level > 26 ? 4 : level > 14 ? 8 : level > 6 ? 16 : 30;
-const COUNTER_CYCLES = 0x7fff;
 /** An attack counts as begun when the envelope has risen by this many of its 255 levels. */
 const RISE = 8;
 
@@ -47,34 +43,18 @@ export function envelopeStarts(trace: EnvelopeTrace): EnvelopeStarts {
 
 export function* envelopeStartSteps(trace: EnvelopeTrace): Generator<void, EnvelopeStarts> {
   const { records, count, originCycle } = trace;
-  const voices = new Map<number, ReturnType<typeof fresh>>();
-  const fresh = (chip: number, voice: number) => ({ chip, voice, ctrl: 0, ad: 0, sr: 0, attack: false, level: 0, counter: 0, slow: 0, at: originCycle, on: -1, off: -1, from: 0 });
+  const voices = new Map<number, Voice>();
+  type Voice = Envelope & { chip: number; voice: number; on: number; off: number; from: number };
+  const fresh = (chip: number, voice: number): Voice => ({ chip, voice, ctrl: 0, ad: 0, sr: 0, attack: false, level: 0, counter: 0, slow: 0, perStep: 1, at: originCycle, on: -1, off: -1, from: 0 });
   const attacks: Attack[] = [], releases: Attack[] = [];
   const chips: number[] = [];
-  const advance = (v: ReturnType<typeof fresh>, cycle: number): void => {
-    const gate = v.ctrl & 1;
-    while (v.at < cycle) {
-      const period = PERIODS[!gate ? v.sr & 15 : v.attack ? v.ad >> 4 : v.ad & 15]!;
-      const wait = (v.counter < period ? 0 : COUNTER_CYCLES) + period - v.counter;
-      if (v.at + wait > cycle) { v.counter += cycle - v.at; v.at = cycle; return; }
-      v.at += wait;
-      v.counter = 0;
-      if (!gate && v.off >= 0) {
-        if (period < SLOW_RELEASE) releases.push({ chip: v.chip, voice: v.voice, cycle: v.off - originCycle, wait: v.at - v.off, late: v.at - v.off > COUNTER_CYCLES / 2 });
-        v.off = -1;
-      }
-      if (gate && v.attack) {
-        v.slow = 0;
-        v.level = Math.min(255, v.level + 1);
-        if (v.on >= 0 && v.level >= Math.min(255, v.from + RISE)) { attacks.push({ chip: v.chip, voice: v.voice, cycle: v.on - originCycle, wait: v.at - v.on, late: v.at - v.on - RISE * period > COUNTER_CYCLES / 2 }); v.on = -1; }
-        if (v.level === 255) v.attack = false;
-      } else if (v.level === 0 || (gate && v.level === (v.sr >> 4) * 17)) {
-        // The level stays, and only the counter goes on.
-        v.counter = (cycle - v.at) % period;
-        v.at = cycle;
-      } else if (++v.slow >= periodsPerStep(v.level)) { v.slow = 0; v.level -= 1; }
+  const advance = (v: Voice, cycle: number): void => advanceEnvelope(v, cycle, (at, period, rose) => {
+    if (!(v.ctrl & 1) && v.off >= 0) {
+      if (period < SLOW_RELEASE) releases.push({ chip: v.chip, voice: v.voice, cycle: v.off - originCycle, wait: at - v.off, late: at - v.off > COUNTER_CYCLES / 2 });
+      v.off = -1;
     }
-  };
+    if (rose && v.on >= 0 && v.level >= Math.min(255, v.from + RISE)) { attacks.push({ chip: v.chip, voice: v.voice, cycle: v.on - originCycle, wait: at - v.on, late: at - v.on - RISE * period > COUNTER_CYCLES / 2 }); v.on = -1; }
+  });
   for (let i = 0; i < count; i += 1) {
     if (i % 1024 === 0) yield;
     const register = records[4 * i + 1]!, value = records[4 * i + 2]!;

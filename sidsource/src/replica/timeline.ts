@@ -7,6 +7,7 @@
 
 import { finishSteps } from "../cooperative.js";
 import type { TraceResult } from "../engine/types.js";
+import { advanceEnvelope, type Envelope } from "./envelope.js";
 
 export const CLOCK: Record<"PAL" | "NTSC", number> = { PAL: 985_248, NTSC: 1_022_727 };
 /**
@@ -22,10 +23,11 @@ export const stepsIn = (seconds: number): number => Math.round(seconds / STEP_SE
 const STREAM_GAP = 700;
 const STREAM_WRITES = 48;
 
-/** Cycles per envelope step for each rate nibble (attack; decay and release take three times as long to fall). */
-const RATE = [9, 32, 63, 95, 149, 220, 267, 313, 392, 977, 1954, 3126, 3907, 11_720, 19_532, 31_251];
-/** The envelope falls more slowly at low levels: the number of rate periods per step below each level. */
-const slowdown = (level: number): number => level > 93 ? 1 : level > 54 ? 2 : level > 26 ? 4 : level > 14 ? 8 : level > 6 ? 16 : 30;
+/**
+ * The places that the rate counter of an envelope can have when a tune starts: the chip has counted periods of 9 cycles since
+ * its reset, and a file does not say for how long.
+ */
+const COUNTER_STARTS = 9;
 
 export interface VoiceRow {
   freq: Uint16Array;
@@ -37,6 +39,8 @@ export interface VoiceRow {
   env: Float32Array;
   /** Highest envelope level within the step. */
   peak: Float32Array;
+  /** `env` and `peak` for each further place of the rate counter at the start (see COUNTER_STARTS) that gives other levels. */
+  starts: Array<{ env: Float32Array; peak: Float32Array }>;
   /** 1 where the samples of the voice move by less than a step of a 4-bit sample, such as at the end of a sound. */
   faint: Uint8Array;
   /** 1 where the voice plays a sample stream through its oscillator; its registers then say nothing about a note. */
@@ -120,44 +124,34 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
   }
   const marks = new Map([...perRegister].map(([key, times]) => [key, streamWrites(times)]));
   const voice = (): VoiceRow => ({ freq: new Uint16Array(steps), pulse: new Uint16Array(steps), ctrl: new Uint8Array(steps), ad: new Uint8Array(steps),
-    sr: new Uint8Array(steps), env: new Float32Array(steps), peak: new Float32Array(steps), stream: new Uint8Array(steps), faint: new Uint8Array(steps) });
+    sr: new Uint8Array(steps), env: new Float32Array(steps), peak: new Float32Array(steps),
+    starts: Array.from({ length: COUNTER_STARTS - 1 }, () => ({ env: new Float32Array(steps), peak: new Float32Array(steps) })), stream: new Uint8Array(steps), faint: new Uint8Array(steps) });
   const chips = ids.map((): ChipRow => ({ voices: [voice(), voice(), voice()], cutoff: new Uint16Array(steps), resonance: new Uint8Array(steps),
     route: new Uint8Array(steps), mode: new Uint8Array(steps), volume: new Uint8Array(steps), stream: new Uint8Array(steps), faint: new Uint8Array(steps).fill(255) }));
   const onsets: Onset[][] = ids.flatMap(() => [[], [], []] as Onset[][]);
 
   const regs = ids.map(() => new Uint8Array(32));
-  const env = ids.map(() => [0, 1, 2].map(() => ({ level: 0, peak: 0, attack: false, at: originCycle, stream: -1 })));
+  // The envelopes run from the first write on, so that a trace whose origin was moved keeps what happened before it.
+  const first = count ? Math.min(originCycle, Math.floor(records[3]!)) : originCycle;
+  const env = ids.map(() => [0, 1, 2].map(() => Array.from({ length: COUNTER_STARTS }, (_, counter): Envelope & { peak: number } =>
+    ({ ctrl: 0, ad: 0, sr: 0, attack: false, level: 0, peak: 0, counter, slow: 0, perStep: 1, at: first }))));
   const volumeStream = ids.map(() => -1);
   /** Lowest and highest sample of each voice in each step; the lowest is 255 without samples. */
   const moves = ids.map(() => [0, 1, 2].map(() => ({ low: new Uint8Array(steps).fill(255), high: new Uint8Array(steps) })));
   /** Lowest and highest volume sample in each step; the lowest is 255 without samples. */
   const held = ids.map(() => ({ low: new Uint8Array(steps).fill(255), high: new Uint8Array(steps) }));
 
-  /** Advances one envelope to `cycle` with the registers that were valid since its last update. */
+  /** Advances the envelopes of a voice to `cycle` with the registers that were valid since its last update. */
   const advance = (c: number, v: number, cycle: number) => {
-    const e = env[c]![v]!;
     const r = regs[c]!;
-    const gate = r[v * 7 + 4]! & 1;
-    let left = cycle - e.at;
-    e.at = cycle;
-    const ad = r[v * 7 + 5]!, sr = r[v * 7 + 6]!;
-    const sustain = (sr >> 4) * 17;
-    while (left > 0) {
-      if (gate && e.attack) {
-        const need = (255 - e.level) * RATE[ad >> 4]!;
-        if (need > left) { e.level += left / RATE[ad >> 4]!; e.peak = Math.max(e.peak, e.level); return; }
-        left -= need; e.level = 255; e.peak = 255; e.attack = false;
-        continue;
-      }
-      const floor = gate ? sustain : 0;
-      if (e.level <= floor) return;
-      const period = RATE[gate ? ad & 15 : sr & 15]! * slowdown(e.level);
-      const stop = Math.max(floor, e.level > 93 ? 93 : e.level > 54 ? 54 : e.level > 26 ? 26 : e.level > 14 ? 14 : e.level > 6 ? 6 : 0);
-      const need = (e.level - stop) * period;
-      if (need > left) { e.level -= left / period; return; }
-      left -= need; e.level = stop;
+    for (const e of env[c]![v]!) {
+      e.ctrl = r[v * 7 + 4]!;
+      e.ad = r[v * 7 + 5]!;
+      e.sr = r[v * 7 + 6]!;
+      advanceEnvelope(e, Math.floor(cycle), () => { e.peak = Math.max(e.peak, e.level); });
     }
   };
+  const attack = (c: number, v: number) => { for (const e of env[c]![v]!) e.attack = true; };
 
   /**
    * The pitch and the pulse width that each voice holds for the longest time of a step. Some players write a register twice
@@ -218,7 +212,7 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
       }
       if (reg % 7 >= 4) advance(c, v, cycle);
       if (reg % 7 === 4 && value & 1 && !(regs[c]![reg]! & 1)) {
-        env[c]![v]!.attack = true;
+        attack(c, v);
         onsets[c * 3 + v]!.push({ time: (cycle - originCycle) / hz, step });
       }
       if (reg % 7 < 4) hold(c, v, reg % 7 >> 1, cycle);
@@ -230,7 +224,7 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
         const note = gateOn[c]![v];
         if (note && end - note.cycle > STREAM_GAP) {
           onsets[c * 3 + v]!.push({ time: (note.cycle - originCycle) / hz, step: note.step });
-          env[c]![v]!.attack = true;
+          attack(c, v);
           gateOn[c]![v] = undefined;
         }
         advance(c, v, end);
@@ -245,10 +239,13 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
         const seen = span.get(`${c}:${v}`);
         if (seen) { moves[c]![v]!.low[step] = seen[0]; moves[c]![v]!.high[step] = seen[1]; }
         // An oscillator that stands still puts out a constant level, which nobody hears.
-        const silent = !streams && row.freq[step] === 0, e = env[c]![v]!;
-        row.env[step] = silent ? 0 : e.level;
-        row.peak[step] = silent ? 0 : e.peak;
-        e.peak = e.level;
+        const silent = !streams && row.freq[step] === 0;
+        env[c]![v]!.forEach((e, k) => {
+          const to = k ? row.starts[k - 1]! : row;
+          to.env[step] = silent ? 0 : e.level;
+          to.peak[step] = silent ? 0 : e.peak;
+          e.peak = e.level;
+        });
         row.stream[step] = Number(streams);
       }
       chip.cutoff[step] = (r[21]! & 7) | (r[22]! << 3);
@@ -269,7 +266,7 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
       let least = 255, most = 0;
       for (let u = Math.max(0, t - around); u <= Math.min(steps - 1, t + around); u += 1) if (stream[u]) { least = Math.min(least, low[u]!); most = Math.max(most, high[u]!); }
       if (most - least <= FAINT_STREAM) row.faint[t] = 1;
-      if (most - least <= QUIET_STREAM) { row.stream[t] = 0; row.env[t] = 0; row.peak[t] = 0; }
+      if (most - least <= QUIET_STREAM) { row.stream[t] = 0; for (const levels of [row, ...row.starts]) { levels.env[t] = 0; levels.peak[t] = 0; } }
     }
   }));
   // A stream that repeats one value for longer than a period of its lowest tone is silent and holds that volume. One that
@@ -283,5 +280,7 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
       from = to;
     }
   });
+  // Most places of the counter give the same levels, which need not be compared twice.
+  for (const chip of chips) for (const row of chip.voices) row.starts = row.starts.filter(({ env, peak }) => env.some((level, t) => level !== row.env[t] || peak[t] !== row.peak[t]));
   return { clock, steps, chips, onsets };
 }

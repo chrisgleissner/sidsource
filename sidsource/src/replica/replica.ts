@@ -6,7 +6,7 @@
 // the score (or the language), run again, compare `score` and `groups`.
 
 import { runSteps } from "../cooperative.js";
-import { envelopeStarts, lateAttack, type Attack } from "./attacks.js";
+import { envelopeStartSteps, lateAttack, type Attack } from "./attacks.js";
 import { fasterVoice, stepsOf } from "./changes.js";
 import type { SidEngine, TraceResult } from "../engine/types.js";
 import type { SidClock } from "../engine/types.js";
@@ -107,7 +107,7 @@ const HINTS: Record<DifferenceClass, string> = {
   pitch: "vibrato, slide, portamento, detune, bend, or the note and cents fields of the wavetable steps",
   waveform: "wave, ring, sync and test of the wavetable steps and their frames",
   pulse_width: "pulse_width and the pulsetable: start value, add per frame, turning points, reset",
-  level: "adsr, the gate length, hard_restart, level or the volume of the section",
+  level: "adsr, the gate length, hard_restart, level or the volume of the section. An attack or release that begins late: the order and the cycles of the writes to the gate and to the envelope, hard_restart, gate_first",
   cutoff: "the filtertable: cutoff, add per frame, to ramps, or filter moves of the section",
   resonance: "resonance of the filtertable or of the SID's filter",
   filter_mode: "type of the filtertable steps",
@@ -312,9 +312,19 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   }
   // What is heard but not seen in the registers is a difference of its own. An attack that begins late is a cause that the
   // order of the writes explains.
-  const aligned = unexplained() ? [shift(ta, Math.max(0, -lag)), shift(tb, Math.max(0, lag))] : [];
-  const [startsA, startsB] = aligned.map(envelopeStarts), [stepsA, stepsB] = aligned.map(stepsOf);
+  const levels = differences.filter((d) => d.class === "level");
+  const aligned = unexplained() || levels.length ? [shift(ta, Math.max(0, -lag)), shift(tb, Math.max(0, lag))] : [];
+  const [startsA, startsB] = aligned.length ? [await runSteps(envelopeStartSteps(aligned[0]!), signal), await runSteps(envelopeStartSteps(aligned[1]!), signal)] : [];
+  const [stepsA, stepsB] = aligned.map(stepsOf);
   const waits = (start: Attack | undefined, release: boolean): string => start ? `${release ? "release" : "attack"} begins ${round(1000 * start.wait / CLOCK[clock], 1)} ms after the gate${release ? " goes off" : ""}` : "";
+  // A level that differs because an attack or a release begins late is named as that.
+  for (const d of levels) {
+    const [first, last] = [(d.start - ATTACK_BEFORE_SOUND) * CLOCK[clock], d.end * CLOCK[clock]];
+    const own = (starts: Attack[]) => starts.filter((start) => 3 * start.chip + start.voice + 1 === d.voice);
+    const attack = lateAttack(own(startsA!.attacks), startsB!.attacks, first, last);
+    const moment = attack ?? lateAttack(own(startsA!.releases), startsB!.releases, first, last);
+    if (moment) Object.assign(d, { original: waits(moment.original, !attack), replica: waits(moment.replica, !attack) });
+  }
   for (let from = 0; from < perceived.length; from += 1) {
     if (!loud[from] || explained[from]) continue;
     let to = from, peak = from;
