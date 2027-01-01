@@ -111,6 +111,13 @@
    },
    {
     "stage": "write",
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 18,
+    "message": "The legato of 18 note(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
     "code": "notes.drums",
     "severity": "lost",
     "count": 3,
@@ -197,6 +204,13 @@
     "severity": "lost",
     "count": 1,
     "message": "The player rate (several calls per frame, multispeed): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 18,
+    "message": "The legato of 18 note(s): not stored in MusicXML."
    },
    {
     "stage": "write",

@@ -182,6 +182,13 @@
    },
    {
     "stage": "write",
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 4,
+    "message": "The legato of 4 note(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
     "code": "notes.drums",
     "severity": "lost",
     "count": 1,
@@ -290,6 +297,13 @@
     "severity": "info",
     "count": 1,
     "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 4,
+    "message": "The legato of 4 note(s): not stored in MusicXML."
    },
    {
     "stage": "write",
@@ -871,6 +885,13 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "effects.legato",
+    "severity": "lost",
+    "count": 4,
+    "message": "The legato of 4 note(s): not stored in a SID Factory II song."
    },
    {
     "stage": "write",

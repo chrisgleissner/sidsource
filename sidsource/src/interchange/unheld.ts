@@ -83,6 +83,13 @@ const RULES: Rule[] = [
   scoreRule("The pwm_sweep (pulse width) effect of a pattern", (doc) => /"pwm_sweep":/.test(JSON.stringify(doc.voices)), ["events", "midi", "musicxml", "basic", "goattracker"], LossCode.PULSE_MODULATION),
   scoreRule("The slide effect of a pattern", (doc) => /"fx":\{[^}]*"slide":/.test(JSON.stringify(doc.voices)), ["events", "goattracker", "sidwizard", "cheesecutter", "sf2", "furnace"], LossCode.SLIDE_DROPPED),
   {
+    code: LossCode.EFFECTS_LEGATO, held: ["events", "basic", "goattracker", "sidwizard", "cheesecutter", "furnace"],
+    use: ({ notes }) => {
+      const count = notes.filter((n) => n.effects?.legato).length;
+      return count ? { what: `The legato of ${count} note(s)`, count } : undefined;
+    },
+  },
+  {
     code: LossCode.COMMAND_DROPPED, held: ["events", "musicxml", "basic", "goattracker", "sidwizard", "cheesecutter", "sf2", "furnace"],
     use: ({ notes }) => {
       const count = notes.filter((n) => n.effects?.chord).length;
