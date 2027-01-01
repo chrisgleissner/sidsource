@@ -48,8 +48,7 @@ test("each SID is rendered with the model that the file names for it", async () 
   }
 });
 
-function cutoffProbe(cutoff, { sidModels, secondSidAddress, thirdSidAddress }) {
-  const sid = thirdSidAddress ?? secondSidAddress;
+function cutoffProbe(cutoff, { sidModels, secondSidAddress, thirdSidAddress }, sid = thirdSidAddress ?? secondSidAddress) {
   const store = (register) => `sta $${(sid + register).toString(16)}`;
   const { prg, symbols } = assemblyToPrgDetailed(`.org $1000
 init:
@@ -116,4 +115,28 @@ test("an unspecified second SID uses the first SID's 6581 cutoff curve", async (
   };
   assert.equal(await judge("unknown"), "transparent");
   assert.equal(await judge("8580"), "audible");
+});
+
+test("the SIDs that play are paired before an unused SID with the same address", async () => {
+  const engine = sharedEngine();
+  const original = cutoffProbe(128, { secondSidAddress: 0xd420, thirdSidAddress: 0xd440, sidModels: ["8580", "6581", "8580"] });
+  const replica = cutoffProbe(128, { secondSidAddress: 0xd460, thirdSidAddress: 0xd420, sidModels: ["8580", "6581", "8580"] });
+  const renderedModels = [];
+  const audioEngine = { ...engine, render(request) {
+    renderedModels.push(parseSidFile(request.sid).sidModels);
+    return engine.render(request);
+  } };
+  const { report } = await judgeReplica(original, replica, { seconds: 0.6, engine, audioEngine });
+  assert.deepEqual({
+    models: renderedModels[1],
+    verdict: report.verdict,
+  }, { models: ["8580", "6581", "8580"], verdict: "identical" });
+});
+
+test("writes to different addresses are distinct when D420 and D440 swap file positions", async () => {
+  const engine = sharedEngine();
+  const original = cutoffProbe(128, { secondSidAddress: 0xd420, thirdSidAddress: 0xd440, sidModels: ["8580", "6581", "8580"] }, 0xd420);
+  const replica = cutoffProbe(128, { secondSidAddress: 0xd440, thirdSidAddress: 0xd420, sidModels: ["8580", "8580", "6581"] }, 0xd440);
+  const { report } = await judgeReplica(original, replica, { seconds: 0.6, engine, audioEngine: engine, registersOnly: true });
+  assert.notEqual(report.verdict, "identical");
 });

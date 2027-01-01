@@ -65,9 +65,8 @@ export interface Onset {
 export interface Timeline {
   clock: "PAL" | "NTSC";
   steps: number;
-  /** Engine chip indices for the rows that received writes. */
-  chipIds: number[];
-  chips: ChipRow[];
+  /** Indexed by chip number, with holes for chips without writes. */
+  chips: Array<ChipRow | undefined>;
   /** Gate-on times per global voice (0-based). */
   onsets: Onset[][];
 }
@@ -102,19 +101,16 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
   const hz = CLOCK[clock];
   const stepCycles = hz * STEP_SECONDS;
   const steps = Math.floor(seconds / STEP_SECONDS);
-  const seen = new Set<number>();
+  const present: true[] = [];
   for (let i = 0; i < count; i += 1) {
     if (i % 4096 === 0) yield;
-    seen.add(records[4 * i]!);
+    present[records[4 * i]!] = true;
   }
-  const ids = [...seen].sort((a, b) => a - b);
   const perRegister = new Map<string, number[]>();
   const slot = new Int32Array(count);
-  const chipOf = new Uint8Array(count);
   for (let i = 0; i < count; i += 1) {
     if (i % 4096 === 0) yield;
-    chipOf[i] = ids.indexOf(records[4 * i]!);
-    const key = `${chipOf[i]}:${records[4 * i + 1]}`;
+    const key = `${records[4 * i]}:${records[4 * i + 1]}`;
     let list = perRegister.get(key);
     if (!list) perRegister.set(key, list = []);
     slot[i] = list.length;
@@ -123,17 +119,17 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
   const marks = new Map([...perRegister].map(([key, times]) => [key, streamWrites(times)]));
   const voice = (): VoiceRow => ({ freq: new Uint16Array(steps), pulse: new Uint16Array(steps), ctrl: new Uint8Array(steps), ad: new Uint8Array(steps),
     sr: new Uint8Array(steps), env: new Float32Array(steps), peak: new Float32Array(steps), stream: new Uint8Array(steps), faint: new Uint8Array(steps) });
-  const chips = ids.map((): ChipRow => ({ voices: [voice(), voice(), voice()], cutoff: new Uint16Array(steps), resonance: new Uint8Array(steps),
+  const chips = present.map((): ChipRow => ({ voices: [voice(), voice(), voice()], cutoff: new Uint16Array(steps), resonance: new Uint8Array(steps),
     route: new Uint8Array(steps), mode: new Uint8Array(steps), volume: new Uint8Array(steps), stream: new Uint8Array(steps), faint: new Uint8Array(steps).fill(255) }));
-  const onsets: Onset[][] = ids.flatMap(() => [[], [], []] as Onset[][]);
+  const onsets: Onset[][] = Array.from({ length: 3 * chips.length }, () => []);
 
-  const regs = ids.map(() => new Uint8Array(32));
-  const env = ids.map(() => [0, 1, 2].map(() => ({ level: 0, peak: 0, attack: false, at: originCycle, stream: -1 })));
-  const volumeStream = ids.map(() => -1);
+  const regs = present.map(() => new Uint8Array(32));
+  const env = present.map(() => [0, 1, 2].map(() => ({ level: 0, peak: 0, attack: false, at: originCycle, stream: -1 })));
+  const volumeStream = present.map(() => -1);
   /** Lowest and highest sample of each voice in each step; the lowest is 255 without samples. */
-  const moves = ids.map(() => [0, 1, 2].map(() => ({ low: new Uint8Array(steps).fill(255), high: new Uint8Array(steps) })));
+  const moves = present.map(() => [0, 1, 2].map(() => ({ low: new Uint8Array(steps).fill(255), high: new Uint8Array(steps) })));
   /** Lowest and highest volume sample in each step; the lowest is 255 without samples. */
-  const held = ids.map(() => ({ low: new Uint8Array(steps).fill(255), high: new Uint8Array(steps) }));
+  const held = present.map(() => ({ low: new Uint8Array(steps).fill(255), high: new Uint8Array(steps) }));
 
   /** Advances one envelope to `cycle` with the registers that were valid since its last update. */
   const advance = (c: number, v: number, cycle: number) => {
@@ -165,7 +161,7 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
    * The pitch and the pulse width that each voice holds for the longest time of a step. Some players write a register twice
    * in a call, and what it holds for half a millisecond in between is not heard.
    */
-  const longest = ids.map(() => [0, 1, 2].map(() => [0, 2].map(() => ({ since: originCycle, time: 0, value: 0 }))));
+  const longest = present.map(() => [0, 1, 2].map(() => [0, 2].map(() => ({ since: originCycle, time: 0, value: 0 }))));
   /** Counts what a register pair has held since its last change; called before the change and at the end of the step. */
   const hold = (c: number, v: number, pair: number, cycle: number) => {
     const held = longest[c]![v]![pair]!, r = regs[c]!, o = v * 7 + 2 * pair;
@@ -174,16 +170,16 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
   };
 
   /** The last sample of each voice, the time of the one before that counted, and the distance of two samples. */
-  const latest = ids.map(() => [0, 1, 2].map(() => ({ value: -1, at: -Infinity, kept: -Infinity, period: 0 })));
+  const latest = present.map(() => [0, 1, 2].map(() => ({ value: -1, at: -Infinity, kept: -Infinity, period: 0 })));
 
   /** Of each voice the last write of its samples, when that one turned the gate on: the start of a note unless samples follow. */
-  const gateOn = ids.map(() => [0, 1, 2].map((): { cycle: number; step: number } | undefined => undefined));
+  const gateOn = present.map(() => [0, 1, 2].map((): { cycle: number; step: number } | undefined => undefined));
 
   let i = 0;
   for (let step = 0; step < steps; step += 1) {
     if (step % 128 === 0) yield;
     const end = originCycle + (step + 1) * stepCycles;
-    for (const voices of longest) for (const pairs of voices) for (const held of pairs) held.time = 0;
+    longest.forEach((voices) => { for (const pairs of voices) for (const held of pairs) held.time = 0; });
     const inStream = new Set<string>();
     /**
      * Lowest and highest sample of each stream in this step: a stream that repeats one value is silent. The player can
@@ -192,7 +188,7 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
     const span = new Map<string, [number, number]>();
     for (; i < count && records[4 * i + 3]! < end; i += 1) {
       if (i % 4096 === 0) yield;
-      const c = chipOf[i]!, reg = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
+      const c = records[4 * i]!, reg = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
       if (reg > 24) continue;
       const stream = marks.get(`${c}:${reg}`)![slot[i]!]!;
       if (reg === 24) {
@@ -226,7 +222,7 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
       if (reg % 7 < 4) hold(c, v, reg % 7 >> 1, cycle);
       regs[c]![reg] = value;
     }
-    ids.forEach((_, c) => {
+    present.forEach((_, c) => {
       const r = regs[c]!, chip = chips[c]!;
       for (let v = 0; v < 3; v += 1) {
         const note = gateOn[c]![v];
@@ -285,5 +281,5 @@ export function* timelineSteps(trace: TimelineTrace, seconds: number): Generator
       from = to;
     }
   });
-  return { clock, steps, chipIds: ids, chips, onsets };
+  return { clock, steps, chips, onsets };
 }
