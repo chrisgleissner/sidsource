@@ -47,7 +47,7 @@ function stepOf(fx: Movement, p: Phase): number {
   return p.time & 1 ? -fx.add : fx.add;
 }
 
-interface PulsePlace { at: number; left: number }
+interface PulsePlace { at: number; left: number; /** What the calls of the restart before the attack have added, in which the table of SIDSource stands still. */ missed?: number; }
 interface Steps<S> { steps: S[]; loop?: number }
 
 const controlStep = (control: number): Record<string, unknown> => ({
@@ -237,6 +237,20 @@ class Lift {
       at = next;
     }
     return at === null ? undefined : { at, left };
+  }
+
+  /** What a pulse table adds in some calls from a place on, or undefined when it also sets the width there. */
+  pulseMoved(from: PulsePlace | undefined, calls: number): number | undefined {
+    let place = from, moved = 0;
+    for (let n = 0; n < calls && place; n++) {
+      const at = this.follow("pulse", place.at);
+      if (at === null) break;
+      const e = this.entries.pulse[at] as PulseEntry;
+      if (e.set !== undefined) return undefined;
+      moved += e.add ?? 0;
+      place = this.pulseAfter(place, 1);
+    }
+    return this.widthByte ? moved + moved / 256 : moved;
   }
 
   /** The sweeps with every rest, when that takes few steps. */
@@ -640,7 +654,7 @@ class Lift {
     const atLead = this.rules.release === "lead" ? i.gateLead : 0;
     const frames = (calls: number): number => Math.max(0, Math.round(calls / this.p.callsPerFrame));
     const r = i.restart;
-    if (r?.gateOff && r.envelope) sound.hard_restart = { frames: frames(lead), adsr: r.envelope === "player" ? [...this.rules.restart] : [...r.envelope] };
+    if (r?.gateOff && r.envelope && frames(lead)) sound.hard_restart = { frames: frames(lead), adsr: r.envelope === "player" ? [...this.rules.restart] : [...r.envelope] };
     else sound.hard_restart = { frames: 0 };
     sound.gate_off = frames(atLead);
     // pulse
@@ -664,6 +678,7 @@ class Lift {
     sound.wavetable = { use: this.named("wavetable", { steps, ...("loop" in wave && wave.loop !== undefined ? { loop: wave.loop + (start ? 1 : 0) } : {}) }, name), step: 0 };
     if (pulse?.steps.length) {
       const { sets: _sets, ...table } = pulse;
+      if (on?.missed && !table.steps[0]!.value) table.steps = [{ ...table.steps[0]!, value: on.missed, frames: 1 }, ...(table.steps[0]!.frames! > 1 ? [{ ...table.steps[0]!, frames: table.steps[0]!.frames! - 1 }] : []), ...table.steps.slice(1)];
       sound.pulsetable = { use: this.named("pulsetable", { ...table, continue: true }, name), step: 0 };
     } else if (pulses) sound.pulsetable = { use: this.named("pulsetable", { steps: [{ value: 0, add: true, frames: 1 }], continue: true }, name), step: 0 };
     const filterAt = over.filter === undefined ? i.tables.filter?.position : over.filter;
@@ -981,7 +996,13 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
         }
         // The pulse table of the note before goes on, after one call without a step.
         if (i!.tables.pulse || over.pulse !== undefined) s.pulse = (over.pulse === undefined ? i!.tables.pulse!.position : over.pulse) === null ? undefined : { at: over.pulse ?? i!.tables.pulse!.position, left: 0 };
-        else { s.pulse = l.pulseAfter(s.pulse, now - s.pulsed); if (s.pulse) over.pulseOn = s.pulse; }
+        else {
+          // The gate is closed for one call at least.
+          const stands = s.sounding && !legatoStart ? Math.max(1, previousLead(l, flat, index, i!)) : 0, ran = Math.max(0, now - s.pulsed - stands);
+          const missed = l.rules.rests.pulse === "none" ? l.pulseMoved(l.pulseAfter(s.pulse, ran), now - s.pulsed - ran) : undefined;
+          s.pulse = l.pulseAfter(s.pulse, now - s.pulsed);
+          if (s.pulse) over.pulseOn = { ...s.pulse, ...(missed ? { missed } : {}) };
+        }
         s.pulsed = now + 1;
         const lead = previousLead(l, flat, index, i!);
         // The tables of the tracker go on until the attack; those of SIDSource stand from the restart on.

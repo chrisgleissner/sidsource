@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "#test/assert";
 import { lift } from "../../src/interchange/text/lift.ts";
-import { GOATTRACKER_RULES } from "../../src/interchange/text/rules.ts";
+import { GOATTRACKER_RULES, packedRules } from "../../src/interchange/text/rules.ts";
 import { writeText } from "../../src/interchange/text/write.ts";
 import { registers } from "./kit.mjs";
 
@@ -110,15 +110,27 @@ describe("lift: pulse", () => {
   const rows = [[on(48, 1), ...Array.from({ length: 11 }, () => held())]];
   it("starts the table one call after the gate", () => {
     const song = played({ rows, instruments: [swept], tables: sweep });
-    assert.deepEqual(song.column("width", 1, 5), [1024, 1056, 1088, 1120]);
+    // Every width of the song is a multiple of 16, so the player writes the same byte $VW to both registers: $W00 | $VW.
+    assert.deepEqual(song.column("width", 1, 5), [0x404, 0x424, 0x444, 0x464]);
     assert.deepEqual(codes(song.losses), []);
+  });
+  it("keeps the widths of a song in which one is no multiple of 16", () => {
+    const odd = { pulse: [{ kind: "pulse", set: 1030, calls: 1 }, { kind: "pulse", add: 32, calls: 40 }, { kind: "end" }] };
+    assert.deepEqual(played({ rows, instruments: [swept], tables: odd }).column("width", 1, 4), [1030, 1062, 1094]);
+  });
+  it("goes on with the pulse table of the note before when an instrument has none, after one call without a step", () => {
+    const odd = { pulse: [{ kind: "pulse", set: 1030, calls: 1 }, { kind: "pulse", add: 32, calls: 40 }, { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), on(50, 2), held()]], instruments: [swept, instrument(2)], tables: odd });
+    // The sweep does not rest in the restart: 1030 + 4 x 32 = 1158 in call 5. The attack is call 6, and the next step comes in call 7.
+    assert.deepEqual(song.column("width", 6, 10), [1158, 1190, 1222, 1254]);
   });
   it("gives a sweep that rests in each row its mean speed, so that it ends in the same call", () => {
     const song = played({ rows, instruments: [swept], tables: sweep }, GOATTRACKER_RULES);
     // The rows are read in calls 4, 10, 16 ... and the sweep stands there: 40 steps from call 2 on end in call 49.
-    assert.equal(song.calls[49].width, 1024 + 40 * 32);
+    // 2304 is $900, which the player writes as $909. The speed of the text is rounded to 1/256 of a unit.
+    assert.equal(Math.abs(song.calls[49].width - 0x909) <= 1, true);
     assert.equal(song.calls[48].width < 1024 + 40 * 32, true);
-    assert.equal(song.calls.slice(2, 49).every(({ width }, n) => { const moved = Array.from({ length: n + 1 }, (_, k) => k + 2).filter((c) => c % 6 !== 4).length; return Math.abs(width - 1024 - 32 * moved) <= 32; }), true);
+    assert.equal(song.calls.slice(2, 49).every(({ width }, n) => { const moved = Array.from({ length: n + 1 }, (_, k) => k + 2).filter((c) => c % 6 !== 4).length; return Math.abs(width - (1024 + 32 * moved) * 257 / 256) <= 33; }), true);
     assert.deepEqual(codes(song.losses), ["pulse sweep without the rest of each row"]);
   });
   it("names a table that still moves when the next hard restart begins", () => {
@@ -131,7 +143,7 @@ describe("lift: pulse", () => {
   it("writes the rests of a short sweep", () => {
     const short = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 32, calls: 4 }, { kind: "end" }] };
     const song = played({ rows, instruments: [swept], tables: short }, GOATTRACKER_RULES);
-    assert.deepEqual(song.column("width", 1, 8), [1024, 1056, 1088, 1088, 1120, 1152, 1152]);
+    assert.deepEqual(song.column("width", 1, 8), [0x404, 0x424, 0x444, 0x444, 0x464, 0x484, 0x484]);
     assert.deepEqual(codes(song.losses), []);
   });
   it("wraps a loop that leaves the range", () => {
@@ -161,9 +173,22 @@ describe("lift: filter", () => {
     const { cutoff, resonance, route, mode } = song.calls[8];
     assert.deepEqual({ cutoff, resonance, route, mode }, { cutoff: 800, resonance: 15, route: 1, mode: 1 });
   });
-  it("names a filter that no voice uses", () => {
-    const song = played({ rows: [[on(48, 1), held({ kind: "filter", resonance: 0, route: 0 })]], instruments: [filtered], tables: table });
-    assert.deepEqual(codes(song.losses), ["filter without a voice"]);
+  it("stops the table and routes no voice after the command that says so", () => {
+    const song = played({ rows: [[on(48, 1), held({ kind: "filter", resonance: 0, route: 0 }), held()]], instruments: [filtered], tables: table });
+    // The row begins in call 6, where the filter has already moved to 400 + 5 x 8.
+    assert.deepEqual(song.column("cutoff", 5, 10), [432, 440, 440, 440, 440]);
+    assert.deepEqual(song.column("route", 5, 9), [1, 1, 0, 0]);
+  });
+  it("routes no voice after that command behind the end of the table", () => {
+    const fixed = { filter: [...table.filter.slice(0, 2), { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), held({ kind: "filter", resonance: 0, route: 0 }), held()]], instruments: [filtered], tables: fixed });
+    assert.deepEqual([song.column("cutoff", 5, 9), song.column("route", 5, 9), song.column("resonance", 5, 9)], [[400, 400, 400, 400], [1, 1, 0, 0], [15, 15, 0, 0]]);
+  });
+  it("begins again at the other end when a sweep passes the end of the range", () => {
+    const wide = { filter: [...table.filter.slice(0, 2), { kind: "filter", add: 592, calls: 1 }, { kind: "jump", jump: 2 }] };
+    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 59 }, () => held())]], instruments: [filtered], tables: wide });
+    // 592 / 2 = 296 in eleven bits, for ever.
+    assert.deepEqual(song.column("cutoff", 1, 340), Array.from({ length: 339 }, (_, n) => (400 + 296 * n) % 2048));
   });
 });
 
@@ -173,9 +198,9 @@ describe("lift: movement of the pitch", () => {
   const to = (rate) => ({ kind: "portamento", rate, lasts: "row" });
   it("moves a slide for its row and keeps the pitch afterwards", () => {
     const song = played({ rows: [[on(48, 1), held(slide(60)), held(), held()]] }, GOATTRACKER_RULES);
-    // Five of the six calls of a row move: 300 in all.
-    assert.equal(song.calls[14].freq, 4455 + 300);
-    assert.deepEqual(codes(song.losses), ["slide without the rest of each row"]);
+    // The row begins in call 6, which rests. The other five calls move by 60.
+    assert.deepEqual(song.column("freq", 5, 14), [4455, 4455, 4515, 4575, 4635, 4695, 4755, 4755, 4755]);
+    assert.deepEqual(codes(song.losses), []);
   });
   it("lets a glide arrive in the call that the rests give", () => {
     // C-4 to D-4 are 546 units: 100 in each call need six moves. The row of six calls holds five of them, so it ends in the next row.
@@ -197,9 +222,71 @@ describe("lift: movement of the pitch", () => {
     // One step of the table and three calls of delay: the first move comes in call 5.
     assert.deepEqual(song.column("freq", 4, 12), [4455, 4475, 4495, 4475, 4455, 4435, 4415, 4435]);
   });
-  it("names what the language cannot say about a slide and a vibrato", () => {
-    const shape = { depth: units(20), callsPerDirection: 3, firstCalls: 1 };
-    const song = played({ rows: [[on(48, 1), held(slide(60)), glide(50, to("immediate")), held({ kind: "vibrato", shape, lasts: "row" }), held()]] });
-    assert.deepEqual(codes(song.losses).sort(), ["glide or legato note after a slide", "slide that starts one call late", "vibrato that starts one call late", "vibrato whose period is no multiple of four calls"]);
+  it("moves a slide on a note from the call behind its wave table on", () => {
+    const song = played({ rows: [[on(48, 1, slide(60)), held(), held()]] });
+    assert.deepEqual(song.column("freq", 1, 8), [4455, 4515, 4575, 4635, 4695, 4695, 4695]);
+  });
+  it("plays a vibrato with an odd number of calls in each direction, and keeps what it leaves", () => {
+    // The counter of the player turns behind its limit 1: up once, down three times, up three times.
+    const shape = { depth: units(20), callsPerDirection: 3, firstCalls: 1 }, trill = { kind: "vibrato", shape, lasts: "row" };
+    const song = played({ tempo: [9], rows: [[on(48, 1), held(trill), held(), held()]] });
+    assert.deepEqual(song.column("freq", 8, 20), [4455, 4475, 4455, 4435, 4415, 4435, 4455, 4475, 4455, 4435, 4435, 4435]);
+    // On a note it begins in the call behind the wave table.
+    assert.deepEqual(played({ tempo: [9], rows: [[on(48, 1, trill), held()]] }).column("freq", 1, 8), [4455, 4475, 4455, 4435, 4415, 4435, 4455]);
+    // The same as the vibrato of an instrument, which waits two calls behind the one step of its wave table.
+    const own = played({ tempo: [9], rows: [[on(48, 1), held(), held(), held()]], instruments: [instrument(1, { vibrato: { shape, delay: 2 } })] });
+    assert.deepEqual(own.column("freq", 1, 13), [4455, 4455, 4455, 4475, 4455, 4435, 4415, 4435, 4455, 4475, 4455, 4435]);
+  });
+  it("goes from a slide to the note of the next row at once", () => {
+    const song = played({ rows: [[on(48, 1), held(slide(60)), glide(50, to("immediate")), held()]] });
+    assert.deepEqual(song.column("freq", 10, 15), [4755, 4815, 5001, 5001, 5001]);
+  });
+  it("keeps the part of the way of a glide whose rows end before the note", () => {
+    const song = played({ rows: [[on(48, 1), glide(50, to(units(50))), held(), held()]] });
+    assert.deepEqual(song.column("freq", 5, 14), [4455, 4505, 4555, 4605, 4655, 4705, 4755, 4755, 4755]);
+  });
+  it("moves once for a slide at the end of a wave table", () => {
+    const steps = { wave: [wave(0x41), { kind: "command", command: { kind: "slide", direction: "down", rate: { unit: "semitone", shift: 2 }, lasts: "row" } }, { kind: "end" }] };
+    // A semitone from C-4 (4455) is 265 units in the pitch table of the tracker, a quarter of that 66.
+    assert.deepEqual(played({ rows: [[on(48, 1), held()]], tables: steps }).column("freq", 1, 5), [4455, 4389, 4389, 4389]);
+  });
+  it("lets the vibrato of an instrument move in the waits of a wave table that loops", () => {
+    const shape = { depth: units(20), callsPerDirection: 4, firstCalls: 2 };
+    const song = played({ rows: [[on(48, 1), held(), held()]], instruments: [instrument(1, { vibrato: { shape, delay: 0 } })], tables: { wave: [wave(0x41), wave(0x41, "hold", 1), { kind: "jump", jump: 0 }] } });
+    assert.deepEqual(song.column("freq", 1, 8), [4455, 4475, 4495, 4455, 4475, 4495, 4455]);
+  });
+  it("names a command of a wave table that the language has no word for", () => {
+    const steps = { wave: [wave(0x41), { kind: "command", command: { kind: "envelope", attack: 1, decay: 2 } }, { kind: "end" }] };
+    assert.deepEqual(codes(played({ rows: [[on(48, 1), held()]], tables: steps }).losses), ["envelope command in a wavetable"]);
+  });
+});
+
+describe("lift: changes on held notes", () => {
+  it("keeps a waveform command behind the end of the wave table", () => {
+    const song = played({ rows: [[on(48, 1), held({ kind: "waveform", value: 0x15 }), held()]] });
+    assert.equal(hex(song.column("control", 5, 11)), "41 15 15 15 15 15");
+  });
+  it("opens the gate again for a note whose instrument does not restart it", () => {
+    const soft = instrument(1, { restart: null, start: { control: null, gate: true } });
+    const song = played({ rows: [[on(48, 1), off(), held({ kind: "slide", direction: "up", rate: { unit: "register", value: 10 }, lasts: "row" }), on(50, 1), held()]], instruments: [soft] });
+    // The voice has no waveform in the first call, so the list begins one call later and the second note is call 17 of it.
+    assert.equal(hex(song.column("control", 14, 19)), "40 40 40 41 41");
+  });
+  it("leaves a voice silent whose first note has no attack", () => {
+    const song = played({ rows: [[on(48, 1), held()], [glide(50, { kind: "portamento", rate: "immediate", lasts: "row" }), held()]], instruments: [instrument(1)] }, NO_RESTS, 2);
+    assert.equal(song.column("control", 0, 10).every((c) => !(c & 1)), true);
+  });
+});
+
+describe("packedRules", () => {
+  const settings = { speed: 1, hardRestartAdsr: 0x0f00, pitches: { first: 0, values: [] }, alternative: false, buffered: true, pulseOptimization: true, realtimeOptimization: true };
+  it("takes the rests and the restart envelope from the settings of a packed tune", () => {
+    assert.deepEqual(packedRules(settings), GOATTRACKER_RULES);
+    const other = packedRules({ ...settings, hardRestartAdsr: 0xf801, pulseOptimization: false, realtimeOptimization: false });
+    assert.deepEqual([other.rests, other.restart], [{ pulse: "none", pitch: "none" }, [15, 8, 0, 1]]);
+  });
+  it("closes the gate before the restart envelope only when the player buffers its registers and writes AD first", () => {
+    const first = (fields) => /gate_first: release/.test(played({ rows: [[on(48, 1)]] }, packedRules({ ...settings, ...fields })).text);
+    assert.deepEqual([first({}), first({ alternative: true }), first({ alternative: true, buffered: false })], [false, true, false]);
   });
 });
