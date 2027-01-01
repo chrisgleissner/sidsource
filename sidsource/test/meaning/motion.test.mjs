@@ -40,6 +40,12 @@ test("a free slide adds from call 1 and goes on through a rest and a hard restar
   assert.deepEqual(r.envelope.slice(13), [0x12a4, 0, 0, 0x12a4, 0x12a4]);
 });
 
+test("a legato note keeps the distance that a free slide has covered", () => {
+  // In call 8 the slide has added 8 x 50 = 400: 4455 + 400 = 4855.
+  const r = play(score({ instruments: { a: `${PLAIN}, slide: { add: 50 }` }, voices: ['"C3", { note: C4, legato: true }, "~"'] }), 16);
+  assert.deepEqual(r.frequency, [...ramp(8, 2228, 50), ...ramp(8, 4855, 50)]);
+});
+
 test("slide { depth, speed } begins at the start note in call 0 and reaches the note in call speed", () => {
   // C2 is 65.41 Hz = 1114. A quarter of the way to 2228 is 278.4 units.
   const r = play(score({ instruments: { a: `${PLAIN}, slide: { depth: 12, speed: 4 }` }, voices: ['"C3", "~"'] }), 7);

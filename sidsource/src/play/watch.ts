@@ -13,6 +13,8 @@ import { SidSourceOperationError, classifyError, type ErrorCategory } from "../c
 import { parseSidSource, SidSourceValidationError, type ParsedSidSource } from "../sidsource.js";
 import { isInfoCode, type SidSourceFinding } from "../sidSourceLint.js";
 import { confinedReadOptions, lintSidSource } from "../sidSourceOps.js";
+import { loadScore } from "../interchange/lazyScore.js";
+import type { ImportRecord } from "../interchange/scoreInput.js";
 import { libraryFiles, watchFiles } from "./files.js";
 import { scoreLocator, type Position } from "./positions.js";
 import type { PlayTargetHandle } from "./session.js";
@@ -27,12 +29,16 @@ export type WatchEvent =
   /** `latencyMs` runs from the moment the change was seen until the target had the new tune. */
   | { type: "playing"; latencyMs: number; detail: string; startBar: number; loop: boolean }
   | { type: "finished" }
+  /** The file is of another format and was imported into SIDSource text for this build. */
+  | { type: "imported"; record: ImportRecord }
   | { type: "playback-error"; message: string }
   | { type: "missing"; file: string };
 
 export interface WatchOptions extends Omit<TuneOptions, "file"> {
   /** The score file, absolute or relative to cwd. */
   file: string;
+  /** Registry id of the format of a file that is not a score: it is imported at every save. */
+  from?: string;
   cwd?: string;
   allowDirs?: readonly string[];
   /** The target to play on; without it the score is only checked. */
@@ -131,9 +137,9 @@ export async function watchScore(options: WatchOptions): Promise<WatchSummary> {
   };
 
   const rebuild = async (seen: number): Promise<void> => {
-    let text: string;
+    let bytes: Buffer;
     try {
-      text = readFileSync(path, "utf8");
+      bytes = readFileSync(path);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") emit({ type: "playback-error", message: `cannot read ${file}: ${(error as Error).message}` });
       else {
@@ -143,8 +149,24 @@ export async function watchScore(options: WatchOptions): Promise<WatchSummary> {
       return;
     }
     // A save without a change (or a change of another file in the directory) does not restart the music.
-    if (built.get(path) === hashOf(text) && [...built].every(([watched, content]) => watched === path || contentOf(watched) === content)) return;
-    const reading = new Map([[path, hashOf(text)]]);
+    if (built.get(path) === hashOf(bytes) && [...built].every(([watched, content]) => watched === path || contentOf(watched) === content)) return;
+    const reading = new Map([[path, hashOf(bytes)]]);
+    let text = "", record: ImportRecord | undefined;
+    try {
+      if (options.from === undefined) text = bytes.toString("utf8");
+      else ({ text, record } = await loadScore(bytes, file, { from: options.from, ...(options.song === undefined ? {} : { song: options.song }) }));
+    } catch (error) {
+      for (const [watched, content] of built) if (!reading.has(watched)) reading.set(watched, content);
+      built = reading;
+      summary.errors++;
+      summary.ok = false;
+      const report = classifyError(error);
+      emit({ type: "error", file, message: report.message, category: report.category, keptPlaying: current !== undefined });
+      return;
+    }
+    if (record) emit({ type: "imported", record });
+    // An imported score holds the chosen song only.
+    const song = record ? undefined : options.song;
     for (const library of libraryFiles(text, path, allowDirs)) reading.set(library, note(library));
 
     const start = performance.now();
@@ -161,11 +183,11 @@ export async function watchScore(options: WatchOptions): Promise<WatchSummary> {
           return readFile(name);
         },
       });
-      const selecting = options.solo?.length || options.mute?.length || options.fromBar !== undefined || options.loopSection !== undefined || (options.song ?? 1) !== 1;
+      const selecting = options.solo?.length || options.mute?.length || options.fromBar !== undefined || options.loopSection !== undefined || (song ?? 1) !== 1;
       // The findings are those of the whole score; without a selection the compile for playback provides them.
       const whole = !options.player || selecting || doc.songs ? lintSidSource(doc, options.loop === undefined ? {} : { loop: options.loop }).findings : undefined;
       if (options.player || selecting) {
-        tune = buildPlayTune({ kind: "score", format: "sidsource", doc, notes: [] }, { ...options, target: options.target });
+        tune = buildPlayTune({ kind: "score", format: "sidsource", doc, notes: [] }, { ...options, song, target: options.target });
       }
       built = reading;
       summary.builds++;
@@ -174,18 +196,19 @@ export async function watchScore(options: WatchOptions): Promise<WatchSummary> {
       // The new tune is started first: finding the places of the lint findings would delay the sound.
       const playing = tune && options.player ? await startPlayback(tune, seen) : undefined;
       const findings = whole ?? tune!.compiled!.lint ?? [];
-      const locator = findings.length ? scoreLocator(text) : undefined;
+      // Lines of an imported text would point into a file the user does not have.
+      const locator = findings.length && !record ? scoreLocator(text) : undefined;
       emit({
         type: "ok", file, title: doc.song.title, voices: doc.voices.length, sids: doc.sids.length,
         seconds: tune?.seconds ?? 0, notes: tune?.notes ?? [],
-        findings: findings.map((f) => ({ ...f, info: isInfoCode(f.code), ...(locator!.finding(f.first, doc) ?? {}) })),
+        findings: findings.map((f) => ({ ...f, info: isInfoCode(f.code), ...(locator?.finding(f.first, doc) ?? {}) })),
         buildMs,
       });
       if (playing) emit(playing);
       if (playing?.type === "playing" && current) followEnd(current);
     } catch (error) {
       const report = classifyError(error);
-      const where = error instanceof SidSourceValidationError || report.category === "validation"
+      const where = !record && (error instanceof SidSourceValidationError || report.category === "validation")
         ? scoreLocator(text).path(typeof report.details.path === "string" ? report.details.path : "$") : undefined;
       // After a failure the files of the earlier build still count: the fix may be in one that was not reached.
       for (const [watched, content] of built) if (!reading.has(watched)) reading.set(watched, content === "missing" ? content : contentOf(watched));

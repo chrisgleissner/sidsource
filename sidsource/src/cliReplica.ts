@@ -17,6 +17,8 @@ import { HEARING_RATE } from "./replica/hearing.js";
 import { formatReplica, judgeReplica, type ReplicaInput, type ReplicaReport } from "./replica/replica.js";
 import { DEFAULT_HORIZON_SECONDS } from "./reconstruct/reconstruct.js";
 import { parseSidSource } from "./sidsource.js";
+import { COMPARES_IMPORT } from "./interchange/scoreInput.js";
+import { tuneInput } from "./cliTuneInput.js";
 import { compileSidSourceBytes, confinedReadOptions } from "./sidSourceOps.js";
 import { defaultHorizon, loadTune, readInput } from "./sidSourceTools.js";
 
@@ -24,11 +26,12 @@ export interface ReplicaFlags { abx?: string; corpus?: string; ledger?: string; 
 
 interface Options { positional: string[]; json: boolean; force: boolean; allowDirs: string[]; run: { song?: number; seconds?: number }; analyze: ReplicaFlags }
 
-function read(io: CliIo, options: Options, file: string, song?: number): ReplicaInput {
+async function read(io: CliIo, options: Options, file: string, song?: number): Promise<ReplicaInput & { text?: string; imported: boolean }> {
   const bytes = readInput(file, { cwd: io.cwd });
-  if (/^[PR]SID/.test(Buffer.from(bytes.subarray(0, 4)).toString("latin1"))) return { bytes, ...(song === undefined ? {} : { song }) };
-  const doc = parseSidSource(Buffer.from(bytes).toString("utf8"), confinedReadOptions(io.cwd, options.allowDirs, resolve(io.cwd, file)));
-  return { bytes: new Uint8Array(compileSidSourceBytes(doc, { format: "sid" }).bytes), model: modelOfScore(doc) };
+  const input = await tuneInput(io, bytes, file, song);
+  if (input.text === undefined) return { bytes, ...(song === undefined ? {} : { song }), imported: false };
+  const doc = parseSidSource(input.text, confinedReadOptions(io.cwd, options.allowDirs, resolve(io.cwd, file)));
+  return { bytes: new Uint8Array(compileSidSourceBytes(doc, { format: "sid" }).bytes), model: modelOfScore(doc), text: input.text, imported: input.imported };
 }
 
 export async function replicaCommand(io: CliIo, options: Options): Promise<number> {
@@ -39,9 +42,10 @@ export async function replicaCommand(io: CliIo, options: Options): Promise<numbe
   if (options.positional.length !== 2) throw new UsageError("replica needs the original SID file and the score");
   const [originalFile, scoreFile] = options.positional as [string, string];
   if (abx !== undefined && existsSync(resolve(io.cwd, abx)) && !options.force) throw new SidSourceOperationError("input", `${abx} exists; use --force to replace it`);
-  const original = read(io, options, originalFile, options.run.song);
-  const replica = read(io, options, scoreFile);
-  const seconds = options.run.seconds ?? defaultHorizon(loadTune(scoreFile, { cwd: io.cwd, allowDirs: options.allowDirs }), undefined, undefined);
+  const original = await read(io, options, originalFile, options.run.song);
+  const replica = await read(io, options, scoreFile);
+  if (original.imported || replica.imported) io.err(COMPARES_IMPORT);
+  const seconds = options.run.seconds ?? defaultHorizon(loadTune(scoreFile, { cwd: io.cwd, allowDirs: options.allowDirs, ...(replica.text === undefined ? {} : { text: replica.text }) }), undefined, undefined);
   const { report, original: pcmA, replica: pcmB } = await judgeReplica(original, replica, {
     seconds, engine: createLibsidplayfpEngine({ emulation: "sidlite" }), audioEngine: createLibsidplayfpEngine({ emulation: "residfp" }), ...(io.signal ? { signal: io.signal } : {}),
     ...(options.analyze.registersOnly ? { registersOnly: true } : {}),

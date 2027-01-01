@@ -4,6 +4,7 @@
 // The local target renders in 20 ms slices. Streaming players receive slices on stdin.
 // Built-in macOS and Windows players read bounded WAV files.
 
+import { unflaggedFmOption } from "../sidFm.js";
 import { accessSync, constants, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, isAbsolute, join, resolve } from "node:path";
 import { SidSourceOperationError } from "../cliCore.js";
@@ -143,6 +144,7 @@ export interface LocalPlaybackOptions {
   skipSeconds?: number;
   sampleRate?: number;
   model?: "6581" | "8580";
+  fmChip?: "YM3812" | "YM3526";
   clock?: SidClock;
   engine: SidEngine;
   player: AudioPlayer;
@@ -187,10 +189,11 @@ export function startLocalPlayback(options: LocalPlaybackOptions): Playback {
     if (player.input === "wav") await write(streamingWavHeader(sampleRate));
     const total = skipSeconds + options.seconds;
     try {
+      const fm = await unflaggedFmOption(options.sid, { engine, seconds: total, signal: abort.signal, ...(options.song === undefined ? {} : { song: options.song }), ...(options.clock ? { clock: options.clock } : {}) });
       await engine.render({
         sid: options.sid, seconds: total, maxSeconds: total, sampleRate, channels: 1, signal: abort.signal,
         ...(options.song === undefined ? {} : { song: options.song }),
-        ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}),
+        ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}), ...(options.fmChip ? { oplModel: options.fmChip } : {}), ...fm,
         onSamples: async (samples) => {
           const from = Math.min(skip, samples.length);
           skip -= from;
@@ -282,10 +285,11 @@ function startFilePlayback(options: LocalPlaybackOptions, args: NonNullable<Audi
     let skip = Math.round(skipSeconds * sampleRate);
     const total = skipSeconds + options.seconds;
     try {
+      const fm = await unflaggedFmOption(options.sid, { engine, seconds: total, signal: abort.signal, ...(options.song === undefined ? {} : { song: options.song }), ...(options.clock ? { clock: options.clock } : {}) });
       await engine.render({
         sid: options.sid, seconds: total, maxSeconds: total, sampleRate, channels: 1, signal: abort.signal,
         ...(options.song === undefined ? {} : { song: options.song }),
-        ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}),
+        ...(options.model ? { model: options.model } : {}), ...(options.clock ? { clock: options.clock } : {}), ...(options.fmChip ? { oplModel: options.fmChip } : {}), ...fm,
         onSamples: async (slice) => {
           const from = Math.min(skip, slice.length);
           skip -= from;

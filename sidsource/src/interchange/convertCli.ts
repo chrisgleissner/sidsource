@@ -14,6 +14,7 @@ import { ambiguityMessage, convert, inputFormat, type ConvertResult } from "./co
 import { InterchangeUsageError } from "./errors.js";
 import { decodePacked } from "./packed/index.js";
 import { detectFormat, findFormat, formatDefinitions, listFormats, resolveTarget } from "./registry.js";
+import { sidPlayerName } from "./sidPlayer.js";
 import { lossLines } from "./lossLines.js";
 import { REGISTER_LEVELS } from "../verify/native/compareRegister.js";
 import { GUARANTEES, renderReport, reportJson, type Requirement, type VerificationReport } from "../verify/native/report.js";
@@ -55,7 +56,7 @@ Options:
   --model 6581|8580    SID model of a WAV render (default 6581).
   --method auto|decode|trace
                        How a .sid or .prg input is read. auto (default) and trace: recover a .sid by tracing it.
-                       decode: read the song data of a tune packed by GoatTracker 2: a shorter score with its
+                       decode: read the song data of a tune packed by GoatTracker 2, SID-Wizard or SID Factory II: a shorter score with its
                        patterns and instruments, usually a weaker sound match. A .prg needs decode.
   --driver <file>      Driver for a CheeseCutter or SID Factory II output: an existing song of that format or a driver binary.
   --keep-score <file>  Also write the intermediate SIDSource score.
@@ -434,8 +435,8 @@ function formatsCommand(args: string[], io: CliIo): number {
 }
 
 function infoCommand(args: string[], io: CliIo): number {
-  if (wantsHelp(args)) { io.out("sidsource info <file> [--from <format>] [--json]\n  Detect the format of any supported file and describe it.\n\nExample:\n  sidsource info song.sng\n"); return EXIT_OK; }
-  const a = parseFlags(args, ["--from"], ["--json"]);
+  if (wantsHelp(args)) { io.out("sidsource info <file> [--from <format>] [--sidid <sidid.cfg>] [--json]\n  Detect the format of any supported file and describe it.\n  For a SID file the player is named when SIDSource recognises it, or with --sidid (or SIDID_CFG) when a SIDId signature matches.\n\nExample:\n  sidsource info song.sng\n"); return EXIT_OK; }
+  const a = parseFlags(args, ["--from", "--sidid"], ["--json"]);
   if (a.positional.length !== 1) throw new UsageError("info needs exactly one file");
   const file = a.positional[0]!;
   const { bytes } = readBounded(io, file);
@@ -449,6 +450,7 @@ function infoCommand(args: string[], io: CliIo): number {
     if (error instanceof RangeError || error instanceof SyntaxError) throw new InterchangeUsageError(`${file} is not a valid ${format.id} file: ${error.message}`);
     throw error;
   }
+  if (format.id === "sid") details = { player: sidPlayerName(io, bytes, a.flags.get("--sidid") as string | undefined), ...details };
   const result = {
     file, bytes: bytes.length, format: format.id, name: format.name, confidence: from !== undefined ? 1 : detection.best!.confidence, by: from !== undefined ? "--from" : detection.best!.by,
     readable: format.read !== undefined, writable: format.write !== undefined, details, warnings: detection.warnings, candidates: detection.candidates,

@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // Structured event export: a parsed score as a JSON event list. The MIDI and MusicXML exporters build on it.
 
-import { noteNameToMidi, type ParsedSidSource } from "../sidsource.js";
+import { noteNameToMidi, type ParsedSidSource, type SidSourceSetFields } from "../sidsource.js";
 import { songDoc } from "../sidSourceSongs.js";
 import { arrangeSidSource, type ArrangedNote, type Arrangement, type Instrument } from "../sidSourceCompiler.js";
 import { programFromArrangement } from "./program/fromScore.js";
@@ -67,6 +67,8 @@ export interface ExportedNoteEffects {
   chord?: { offsets: number[]; callsPerStep: number };
   /** `set.slide` changes on the note's ties: from `seconds` after the note start, `add` frequency register units per call (0 stops). */
   slides?: Array<{ seconds: number; add: number }>;
+  /** `set` on the note's ties: the written fields and their start, in seconds after the note start. */
+  sets?: Array<{ seconds: number; fields: SidSourceSetFields }>;
 }
 
 export interface ExportedNote {
@@ -81,6 +83,10 @@ export interface ExportedNote {
   on: { tick: number; time: number };
   off: { tick: number; time: number };
   durationTicks: number;
+  /** Offset of the sounding pitch from the equal-tempered `pitch` in cents (tuning, detune, note cents). */
+  cents?: number;
+  /** Where the gate closes when `gate_off` closes it before `off`. */
+  release?: { tick: number; time: number };
   percussion?: boolean;
   /** Name of the percussion instrument when the note is a drum hit. */
   drum?: string;
@@ -127,6 +133,8 @@ export interface ExportedScore {
   sections: ExportedSection[];
   instruments: ExportedInstrument[];
   voices: ExportedVoice[];
+  /** The loop point, for a score whose `loop_to` names a later section than the first. */
+  loop?: { tick: number; time: number };
   /** All note and meta events in time order (note-offs before note-ons at the same tick). */
   events: ExportedEvent[];
   /** What the export leaves out or approximates for this score. */
@@ -224,6 +232,16 @@ function parseSig(sig: string | undefined, beats: number): { numerator: number; 
   const match = sig === undefined ? null : /^(\d+)\/(\d+)$/.exec(sig);
   if (match) return { numerator: Number(match[1]), denominator: Number(match[2]) };
   return Number.isInteger(beats) ? { numerator: beats, denominator: 4 } : { numerator: Math.round(beats * 2), denominator: 8 };
+}
+
+/** How far the pitch that the player writes for `midi` is from equal temperament at A4 = 440 Hz, in cents. */
+function tuningCents(doc: ParsedSidSource, midi: number): number {
+  const tuning = doc.tuning;
+  if (!tuning) return 0;
+  const exact = tuning.registers.find(([note]) => note === midi)?.[1];
+  if (exact === undefined) return tuning.cents + (tuning.classes?.[midi % 12] ?? 0);
+  const even = 440 * 2 ** ((midi - 69) / 12) * 16_777_216 / (doc.song.mode === "NTSC" ? 1_022_727 : 985_248);
+  return 1200 * Math.log2(exact / even);
 }
 
 function velocityOf(note: ArrangedNote, inst: Instrument): { velocity: number; basis: "sustain" | "default" } {
@@ -342,8 +360,14 @@ function buildEvents(doc: ParsedSidSource, options: EventExportOptions): Exporte
   let hidden = 0;
   let nextId = 0;
   const mirrorTargets = new Set((arr.mirrors ?? []).map(([, target]) => target));
-  for (const voice of doc.voices) {
-    const slot = doc.voiceSlots.get(voice.id)!;
+  // `reverb_sim` writes its echo to a channel of the first SID that no voice declares.
+  const declared = new Set(doc.voices.map((voice) => doc.voiceSlots.get(voice.id)!));
+  const echoes = view.song.global_fx.reverb_sim
+    ? [0, 1, 2].filter((slot) => !declared.has(slot) && arr.voices[slot]?.notes.some((note) => !note.hidden))
+      .map((slot) => ({ id: Math.max(0, ...doc.voices.map((v) => v.id)) + slot + 1, name: "reverb", role: undefined as string | undefined, slot }))
+    : [];
+  for (const voice of [...doc.voices.map((v) => ({ id: v.id, name: v.name, role: v.role, slot: doc.voiceSlots.get(v.id)! })), ...echoes]) {
+    const slot = voice.slot;
     if (mirrorTargets.has(slot)) continue;
     const arranged = arr.voices[slot];
     if (!arranged) continue;
@@ -370,11 +394,16 @@ function buildEvents(doc: ParsedSidSource, options: EventExportOptions): Exporte
         if (next !== add) (effects.slides ??= []).push({ seconds: round6((set.frame - note.start) / fps), add: add = next });
       }
       if (note.gateOff !== undefined) effects.gateOffSeconds = round6(note.gateOff / fps);
+      if (note.setFields?.length) effects.sets = note.setFields.map((set) => ({ seconds: round6(Math.max(0, set.frame - note.start) / fps), fields: set.fields }));
+      const cents = Math.round(((arr.tuning?.[slot] ?? 0) + (note.cents ?? 0) + tuningCents(view, note.midi)) * 100) / 100;
+      const release = note.gateOff ? Math.max(note.start + 1, note.end - note.gateOff) : undefined;
       if (note.chord) effects.chord = { offsets: note.chord.offsets, callsPerStep: note.chord.speed };
       const percussion = !!note.percussion;
       entries.push({
         id: nextId++, voice: voices.length, pitch: note.midi, velocity, velocityBasis: basis, instrument: note.inst,
         on: { tick: on, time: round6(note.start / fps) }, off: { tick: off, time: round6(note.end / fps) }, durationTicks: off - on,
+        ...(cents ? { cents } : {}),
+        ...(release === undefined ? {} : { release: { tick: Math.max(on + 1, tickOf(release)), time: round6(release / fps) } }),
         ...(percussion ? { percussion: true, ...(note.instrumentName ? { drum: note.instrumentName.replace(/^lib:/, "") } : {}) } : {}),
         ...(Object.keys(effects).length ? { effects } : {}),
       });
@@ -445,11 +474,13 @@ function buildEvents(doc: ParsedSidSource, options: EventExportOptions): Exporte
   const rank = (e: ExportedEvent) => e.type === "tempo" ? 0 : e.type === "timeSignature" ? 1 : e.type === "noteOff" ? 2 : 3;
   events.sort((a, b) => a.tick - b.tick || rank(a) - rank(b) || ((a as { voice?: number }).voice ?? 0) - ((b as { voice?: number }).voice ?? 0));
 
+  const loopFrame = arr.clock?.loopFrame;
+  const loopPoint = loopFrame ? { loop: { tick: tickOf(loopFrame), time: round6(loopFrame / fps) } } : {};
   const totalTicks = Math.round(snap(beatAt(arr.totalFrames / fps), halfFrame) * ppq);
   return {
     schema: EVENT_SCHEMA,
     title: doc.song.title, ...(doc.song.author ? { author: doc.song.author } : {}), mode: doc.song.mode, song, ppq,
     callRate: round6(fps), durationSeconds: round6(arr.totalFrames / fps), totalTicks,
-    tempoMap, timeSignatures, sections, instruments, voices, events, losses: [...new Set(losses)],
+    tempoMap, timeSignatures, sections, instruments, voices, ...loopPoint, events, losses: [...new Set(losses)],
   };
 }

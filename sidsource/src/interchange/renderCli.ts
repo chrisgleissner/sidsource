@@ -11,6 +11,7 @@ import type { SidEmulation } from "../engine/types.js";
 import { parseSidSource } from "../sidsource.js";
 import { confinedReadOptions } from "../sidSourceOps.js";
 import { readBounded } from "./cli.js";
+import { loadScore, noteImport } from "./scoreInput.js";
 import { StemsRefusedError } from "./errors.js";
 import { renderStems, stemVoiceGroups, STEM_ENERGY_TOLERANCE } from "./stems.js";
 import { writeWav } from "./wav.js";
@@ -37,8 +38,11 @@ export async function renderStemsCommand(io: CliIo, input: StemsCommandInput): P
   if (input.output === "-") throw new UsageError("render --stems writes a directory; -o - is not possible");
   const { file } = input;
   const { bytes } = readBounded(io, file);
+  const { text, record } = await loadScore(bytes, file, { recording: '"sidsource isolate" renders one voice of a SID file', ...(input.song === undefined ? {} : { song: input.song }) });
+  noteImport(io, record);
+  if (record) input = { ...input, song: undefined };
   const stem = basename(file, extname(file)).replace(/\.(?:sidsource|sidwave)$/i, "");
-  const doc = withFile(file, () => parseSidSource(bytes.toString("utf8"), confinedReadOptions(io.cwd, input.allowDirs)));
+  const doc = withFile(file, () => parseSidSource(text, confinedReadOptions(io.cwd, input.allowDirs)));
   if (input.song !== undefined && !doc.songs) throw new UsageError("--song needs a score with songs; this score has none");
   const dir = input.output ?? `${stem}-stems`;
   // Target names follow from the voices and their dependencies, so existence is checked before any rendering.

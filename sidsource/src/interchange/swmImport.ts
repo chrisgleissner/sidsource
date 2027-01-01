@@ -51,8 +51,8 @@ function waveName(w: number): string {
   const parts = WAVES.filter(([bit]) => w & bit).map(([, n]) => n);
   return parts.length ? parts.join("+") : "tri";
 }
-/** A 3 (low and band pass together) has no SIDSource name and is played as low pass. */
-const FILTER_TYPES = ["", "lowpass", "bandpass", "lowpass", "highpass", "lowpass+highpass", "bandpass+highpass", "all"];
+/** The passbands of bits 4 to 6 of a filter row. */
+const FILTER_TYPES = ["", "lowpass", "bandpass", "lowpass+bandpass", "highpass", "lowpass+highpass", "bandpass+highpass", "all"];
 const signed = (v: number): number => (v > 127 ? v - 256 : v);
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const gcd = (a: number, b: number): number => { while (b) [a, b] = [b, a % b]; return a; };
@@ -66,10 +66,12 @@ function tempoPrograms(table: Uint8Array): number[][] {
   return out;
 }
 
-interface Instr { id: string; yaml: Record<string, unknown>; octave: number; approximated: string[] }
+/** The table positions that the gate-off of an instrument's note jumps to, as steps of the written tables. */
+interface GateOff { wave?: number; waveTable?: string; pulse?: number; filter?: number }
+interface Instr { id: string; yaml: Record<string, unknown>; octave: number; approximated: string[]; gateOff: GateOff; release?: Record<string, unknown> }
 
 /** Maps one SID-Wizard instrument to a SIDSource instrument; what does not map is listed in `approximated`. */
-export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | "NTSC", degrade = 0, callRate = mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095): Instr {
+export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | "NTSC", degrade = 0, callRate = mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095, speed = 1): Instr {
   const d = ins.data;
   const approximated: string[] = [];
   const t = instrumentTables(d, `instrument ${id}`);
@@ -83,10 +85,23 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
   const steps: Array<Record<string, unknown>> = [];
   let loop: number | undefined;
   const indexAt = new Map<number, number>();
+  const gateOff: GateOff = {};
+  // Bytes $C to $E: where the wave, pulse and filter tables continue at a gate-off, as offsets in the instrument (0: none).
+  const [waveOff, pulseOff, filterOff] = [d[12]!, d[13]!, d[14]!];
+  // Rows behind the first jump are reached only through a jump or a gate-off; they are then written with jump steps.
+  const firstJump = t.wf.findIndex((r) => r.a === 0xfe);
+  const sections = firstJump >= 0 && firstJump < t.wf.length - 1 && waveOff !== 0;
+  const jumps: Array<{ at: number; target: number }> = [];
   for (const [i, r] of t.wf.entries()) {
     indexAt.set(16 + i * 3, steps.length);
     if (r.a <= 0x0f) { const last = steps[steps.length - 1]; if (last) last.calls = (last.calls as number) + r.a * callsPerRow; continue; }
-    if (r.a === 0xfe) { const target = indexAt.get(r.b); if (target !== undefined && r.b <= 0x40) loop = target; break; }
+    if (r.a === 0xfe) {
+      // The player ignores a jump target of $80 and above.
+      if (sections) { jumps.push({ at: steps.length, target: r.b }); steps.push({ jump: 0 }); continue; }
+      const target = indexAt.get(r.b);
+      if (target !== undefined && r.b < 0x80) loop = target; else approximated.push("a jump of the waveform table outside its rows is not imported; the last step holds");
+      break;
+    }
     const step: Record<string, unknown> = { wave: waveName(r.a), calls: callsPerRow };
     if (!(r.a & 1)) step.gate = false;
     if (r.a & 4) step.ring = true;
@@ -100,8 +115,29 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
     if (r.c !== 0 && r.c !== 0xff) approximated.push("table detune column is not imported");
     steps.push(step);
   }
+  for (const jump of jumps) {
+    const target = indexAt.get(jump.target);
+    steps[jump.at] = { jump: target ?? Math.max(0, jump.at - 1) };
+    if (target === undefined) approximated.push("a jump of the waveform table outside its rows is not imported");
+  }
   if (degrade >= 3) steps.length = 0;
-  if (steps.length > 1 || steps.some((s) => s.note !== undefined || s.ring || s.sync || s.test || s.gate === false)) {
+  if (waveOff !== 0) {
+    const step = indexAt.get(waveOff);
+    if (step !== undefined && step < steps.length) gateOff.wave = step;
+    else approximated.push("the gate-off position of the waveform table is not imported");
+  }
+  // A `set` cannot move a table to a step behind a jump that playback does not reach, so those rows are the table of a
+  // companion instrument of their own.
+  let gateOffRows: Array<Record<string, unknown>> | undefined;
+  const firstJumpStep = steps.findIndex((s) => s.jump !== undefined);
+  if (gateOff.wave !== undefined && firstJumpStep >= 0 && gateOff.wave > firstJumpStep) {
+    const from = gateOff.wave;
+    gateOffRows = steps.splice(firstJumpStep + 1).slice(from - firstJumpStep - 1);
+    gateOffRows = gateOffRows.map((s) => (s.jump === undefined ? s : { jump: Math.max(0, (s.jump as number) - from) }));
+    delete gateOff.wave;
+    gateOff.waveTable = `${id}_off`;
+  }
+  if (gateOffRows || gateOff.wave !== undefined || steps.length > 1 || steps.some((s) => s.note !== undefined || s.ring || s.sync || s.test || s.gate === false)) {
     if (steps.length > 255) approximated.push("waveform table cut to 255 steps");
     out.wavetable = steps.slice(0, 255) as unknown[];
     if (loop !== undefined && loop < steps.length) out.loop = loop;
@@ -114,32 +150,49 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
     const at = new Map<number, number>();
     for (const [i, r] of pw.entries()) {
       at.set(d[10]! + i * 3, pulse.length);
+      // Bits 6 and 7 of byte 7 run the pulse table on every call of a multispeed tune, otherwise once per frame.
+      const perCall = speed > 1 && (d[7]! & 0xc0) !== 0;
       // The player (player.asm, SETPWID) reads $FE as a jump before $80 to $FD as a set; a sweep row of `a` cycles adds on `a` calls and
       // takes one more call to advance to the next row.
       if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) pwLoop = target; break; }
       else if (r.a & 0x80) pulse.push({ set: clamp(((r.a & 0x0f) << 8) | r.b, 1, 4094), frames: 1 });
-      else if (r.a <= 0x7f) pulse.push({ add: signed(r.b), frames: r.a + 1 });
+      else if (r.a <= 0x7f) pulse.push(perCall ? { add: signed(r.b) * speed, calls: r.a + 1 } : { add: signed(r.b), frames: r.a + 1 });
+    }
+    if (pulseOff !== 0) {
+      const step = at.get(pulseOff);
+      if (step !== undefined && step < pulse.length) gateOff.pulse = step;
+      else approximated.push("the gate-off position of the pulse table is not imported");
     }
     if (pulse.length) {
       const f = pulse[0]!;
       if (f.set !== undefined) out.pulse_width = f.set;
-      out.pulsetable = { steps: pulse.slice(0, 255), ...(pwLoop !== undefined && pwLoop < pulse.length ? { loop: pwLoop } : {}) };
+      // Bit 6 of the control byte: a note does not restart the pulse table.
+      out.pulsetable = { steps: pulse.slice(0, 255), ...(pwLoop !== undefined && pwLoop < pulse.length ? { loop: pwLoop } : {}), ...(d[0]! & 0x40 ? { reset: false } : {}) };
     }
     if (pw.some((r) => r.c !== 0)) approximated.push("pulse keyboard tracking is not imported");
   }
   // Filter table.
   const ft = t.filter;
+  // A first byte of 0 routes the instrument through the filter without running a table of its own.
+  if (ft.length && ft[0]!.a === 0) approximated.push("the instrument is routed through the filter without a table of its own; the routing is not imported");
   if (ft.length && ft[0]!.a !== 0) {
     const steps2: Array<Record<string, unknown>> = [];
     let fLoop: number | undefined;
     const at = new Map<number, number>();
     for (const [i, r] of ft.entries()) {
       at.set(d[11]! + i * 3, steps2.length);
+      const perCall = speed > 1 && (d[7]! & 0x80) !== 0;
       if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) fLoop = target; break; }
       else if (r.a & 0x80) { const type = FILTER_TYPES[(r.a >> 4) & 7]; steps2.push({ cutoff: clamp(r.b << 3, 0, 2047), resonance: r.a & 15, ...(type ? { type } : {}), frames: 1 }); }
-      else if (r.a <= 0x7f) steps2.push({ add: signed(r.b), frames: r.a + 1 });
+      else if (r.a <= 0x7f) steps2.push(perCall ? { add: signed(r.b) * speed, calls: r.a + 1 } : { add: signed(r.b), frames: r.a + 1 });
     }
-    if (steps2.length) out.filtertable = { steps: steps2.slice(0, 255), ...(fLoop !== undefined && fLoop < steps2.length ? { loop: fLoop } : {}) };
+    if (filterOff !== 0) {
+      const step = at.get(filterOff);
+      if (step !== undefined && step < steps2.length) gateOff.filter = step;
+      else approximated.push("the gate-off position of the filter table is not imported");
+    }
+    // Bit 7 of the control byte: a note does not restart the filter table.
+    if (steps2.length) out.filtertable = { steps: steps2.slice(0, 255), ...(fLoop !== undefined && fLoop < steps2.length ? { loop: fLoop } : {}), ...(d[0]! & 0x80 ? { reset: false } : {}) };
     approximated.push("keyboard tracking and the filter switch are not imported");
   }
   // Hard restart.
@@ -159,8 +212,47 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
     if ((d[0]! & 0x30) !== 0) approximated.push("the vibrato type of the instrument (increasing, down or up oriented) is read as a normal vibrato");
   }
   if (d[8]! > 1) approximated.push("default chord is not imported");
+  if (ctrl & 4 && timer !== 0) approximated.push("the hard-restart type of control bit 2 is not imported");
   void mode;
-  return { id, yaml: out, octave: signed(d[9]!), approximated: [...new Set(approximated)] };
+  const release = gateOffRows ? { waveform: out.waveform, adsr: out.adsr, wavetable: gateOffRows } : undefined;
+  return { id, yaml: out, octave: signed(d[9]!), approximated: [...new Set(approximated)], gateOff, ...(release ? { release } : {}) };
+}
+
+/** The instrument of a voice that has no note but changes the filter or the volume. */
+const CARRIER = "swm_silent";
+const CARRIER_DEF = { waveform: "pulse", adsr: [0, 0, 0, 0], wavetable: [{ wave: "none", gate: false, note: "hold", frames: 1 }], hard_restart: { frames: 0 } };
+
+/** A held last step of a wavetable writes its waveform on every call; a step without one behind it keeps a waveform command. */
+function holdWithoutWave(def: Record<string, unknown>): void {
+  const steps = def.wavetable as Array<Record<string, unknown>> | undefined;
+  const last = steps?.[steps.length - 1];
+  if (!steps || def.loop !== undefined || typeof last?.wave !== "string" || steps.length >= 255) return;
+  // A step without a waveform plays the instrument's `waveform` until a command changes it, so that has to be the held one.
+  // With a step that already relies on the field, it cannot be changed.
+  const held = last.wave === "saw" ? "sawtooth" : last.wave === "tri" ? "triangle" : last.wave;
+  if (held !== def.waveform) {
+    if (!["pulse", "sawtooth", "triangle", "noise"].includes(held) || steps.some((step) => step.jump === undefined && step.wave === undefined)) return;
+    def.waveform = held;
+  }
+  // Pitch, gate, ring, sync and test stay those of the held step. A step without `note` plays the written note, so a fixed
+  // pitch (a drum) has to be named again. The same value is written, not `hold`: a relative pitch has to follow a later
+  // legato note or slide.
+  // Variants of an instrument share the array, so a new one is assigned: each needs its own `waveform` set above.
+  def.wavetable = [...steps, { ...Object.fromEntries(["note", "gate", "ring", "sync", "test"].flatMap((key) => (last[key] === undefined ? [] : [[key, last[key]]]))), frames: 1 }];
+}
+
+/** For each row of a track: whether it, or a row after it and before the next note, changes a register. */
+function rowsThatNeedTies(rows: readonly SwmRow[]): boolean[] {
+  const out = new Array<boolean>(rows.length).fill(false);
+  let need = false;
+  for (let k = rows.length - 1; k >= 0; k--) {
+    const { note, fx, inst } = rows[k]!;
+    if (note >= 1 && note <= 95) { need = false; continue; }
+    if (note === SWM_NOTEFX.gateOn || (fx !== undefined && (fx === 4 || fx === 5 || fx === 6 || fx === 0x0f || (fx >= 0x20 && [2, 3, 4, 5, 6, 0xa].includes(fx >> 4))))
+      || (inst !== undefined && inst >= 0x40 && inst < 0x70 && [4, 5, 6].includes(inst >> 4))) need = true;
+    out[k] = need;
+  }
+  return out;
 }
 
 interface TrackEvent { at: number; kind: "note" | "off"; pitch?: number; inst?: number; legato?: boolean }
@@ -265,10 +357,11 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
   if (!durationsOk(base) || lists.some((l) => l.entries.some((e) => e.tempo && !durationsOk(e.tempo)))) return undefined;
   if (framesOf(base).some((f) => f < 1 || f > 255)) return undefined;
 
-  const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode));
+  const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode, 0, undefined, speed));
   const adsrOf = (inst: number): Adsr => { const d = m.instruments[inst - 1]?.data; return d ? [d[3]! >> 4, d[3]! & 15, d[4]! >> 4, d[4]! & 15] : [0, 8, 8, 4]; };
   const fits = (n: number): boolean => n >= 12 && n <= maxMidi;
   const patterns: Record<string, TrackerRow[]> = {};
+  const ends = new Map<string, { sounding: boolean; held: boolean }>();
   const voices: TrackerVoice[] = [];
   const reports: SwmImportReport["tracks"] = [];
   const topPitch = new Map<number, number>();
@@ -283,7 +376,10 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
   const changesTempo = lists.some((l) => l.entries.some((e) => e.tempo));
   for (const [t, list] of lists.entries()) {
     const order: TrackerVoice["order"] = [];
-    let inst = 0, sounding = false, pitch: number | undefined, notes = 0, gateOffs = 0, idx = 0, program = base, running = row16.framesPerRow;
+    let inst = 0, sounding = false, held = false, pitch: number | undefined, notes = 0, gateOffs = 0, idx = 0, program = base, running = row16.framesPerRow;
+    // A release has to stay a tie while a later row changes a register, so that the change can be written (`set`).
+    const tied = rowsThatNeedTies(list.entries.flatMap((entry) => patternOf(entry.ptn)));
+    let flat = 0;
     for (const entry of list.entries) {
       const rows = patternOf(entry.ptn);
       if (entry.tempo) { program = entry.tempo; idx = 0; }
@@ -305,13 +401,16 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
       const lead = firstNote < 0 ? rows : rows.slice(0, firstNote);
       const readsInst = rows.some((row, i) => ((row.note >= 1 && row.note <= 95) || row.note === SWM_NOTEFX.gateOn) && !rows.slice(0, i + 1).some((x) => x.inst !== undefined && x.inst >= 1 && x.inst <= 0x3e));
       const readsPitch = rows.some((row, i) => row.note === SWM_NOTEFX.gateOn && !rows.slice(0, i).some((x) => x.note >= 1 && x.note <= 95));
-      const readsSounding = lead.some((row) => !(row.note >= 1 && row.note <= 95) && row.note !== SWM_NOTEFX.gateOff);
-      const key = `${String(entry.ptn).padStart(2, "0")}${fold ? `t${entry.transpose < 0 ? "m" : ""}${Math.abs(entry.transpose)}` : ""}${inst && readsInst ? `_i${inst}` : ""}${sounding && readsSounding ? "_s" : ""}${pitch !== undefined && readsPitch ? `_${pitch}` : ""}`;
+      const readsSounding = lead.length > 0 || rows[firstNote]?.note === SWM_NOTEFX.gateOff;
+      const needs = rows.map((_, i) => tied[flat + i]!);
+      flat += rows.length;
+      const marks = needs.flatMap((need, i) => (need && !(rows[i]!.note >= 1 && rows[i]!.note <= 95) ? [i] : []));
+      const key: string = `${String(entry.ptn).padStart(2, "0")}${fold ? `t${entry.transpose < 0 ? "m" : ""}${Math.abs(entry.transpose)}` : ""}${inst && (readsInst || readsSounding) ? `_i${inst}` : ""}${sounding && readsSounding ? "_s" : ""}${held && readsSounding ? "_h" : ""}${pitch !== undefined && readsPitch ? `_${pitch}` : ""}${marks.length ? `_r${marks.join(".")}` : ""}`;
       const transpose = fold ? 0 : entry.transpose;
       if (!patterns[key]) {
         const out: TrackerRow[] = [];
-        let i0 = inst, snd = sounding, pv = pitch;
-        for (const row of rows) {
+        let i0 = inst, snd = sounding, hld = held, pv = pitch;
+        for (const [at, row] of rows.entries()) {
           const cell: TrackerRow = { kind: "rest" };
           const isNote = row.note >= 1 && row.note <= 95;
           if (row.inst !== undefined && row.inst >= 1 && row.inst <= 0x3e) i0 = row.inst;
@@ -349,11 +448,35 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
             }
             usedInst.add(insConv[i0 - 1] ? i0 : 1);
             topPitch.set(insConv[i0 - 1] ? i0 : 1, Math.max(topPitch.get(insConv[i0 - 1] ? i0 : 1) ?? 0, p + transpose));
-          } else if (row.note === SWM_NOTEFX.gateOff) snd = false;
-          else if (row.note === SWM_NOTEFX.gateOn && pv !== undefined) {
+            hld = false;
+          } else if (row.note === SWM_NOTEFX.gateOn && !snd && !hld && pv !== undefined) {
             Object.assign(cell, { kind: "note", pitch: pv, level: 15, inst: insConv[i0 - 1] ? `i${i0}` : "i1" });
             snd = true; usedInst.add(insConv[i0 - 1] ? i0 : 1);
-          } else if (snd) { cell.kind = "tie"; if (changed) cell.set = change; }
+          } else {
+            const conv = insConv[i0 - 1];
+            const playing = snd || hld;
+            const release = row.note === SWM_NOTEFX.gateOff && playing;
+            if (release) {
+              const goff = conv?.gateOff ?? {};
+              // A gate-off position of the waveform table takes the place of the gate-off: the table rows set the gate.
+              if (goff.waveTable !== undefined) change.table = { kind: "wave", table: goff.waveTable, step: 0 };
+              else if (goff.wave === undefined) change.gate = false; else change.table = { kind: "wave", table: conv!.id, step: goff.wave };
+              const more = [
+                ...(goff.pulse === undefined ? [] : [{ kind: "pulse" as const, table: conv!.id, step: goff.pulse }]),
+                ...(goff.filter === undefined ? [] : [{ kind: "filter" as const, table: conv!.id, step: goff.filter }]),
+              ];
+              if (more.length) change.tables = more;
+              if (goff.wave !== undefined || goff.waveTable !== undefined || more.length || needs[at] || changed) changed = true; else { snd = false; hld = false; }
+              if (changed) { hld = true; snd = false; }
+            } else if (row.note === SWM_NOTEFX.gateOn && playing) { change.gate = true; changed = true; snd = true; hld = false; }
+            else if (hld && change.wave !== undefined) delete change.gate;
+            if (playing && (snd || hld)) { cell.kind = "tie"; if (changed) cell.set = change; }
+            else if (!playing && (change.filter || change.volume !== undefined)) {
+              // A silent note carries a change of the filter or the volume of the chip.
+              Object.assign(cell, { kind: "note", pitch: 48, level: 15, inst: CARRIER, legato: true, set: change });
+              hld = true;
+            }
+          }
           if (row.note >= 0x60 && row.note <= 0x6f) lose("note-column vibrato effects are not imported");
           else if (row.note >= 0x78 && row.note !== SWM_NOTEFX.gateOn && row.note !== SWM_NOTEFX.gateOff) lose("note-column effects other than gate on and gate off (portamento, sync, ring) are not imported");
           if (fx === 0x1d || fx === 0x1e) lose("track and note delay effects are not imported");
@@ -363,12 +486,14 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
           out.push(cell);
         }
         patterns[key] = out;
+        ends.set(key, { sounding: snd, held: hld });
       }
       for (const row of rows) {
         if (row.inst !== undefined && row.inst >= 1 && row.inst <= 0x3e) inst = row.inst;
-        if (row.note >= 1 && row.note <= 95) { sounding = true; pitch = row.note + 11 + octave(inst) + 0; notes++; if (fold) pitch = undefined; }
-        else if (row.note === SWM_NOTEFX.gateOff) { sounding = false; gateOffs++; }
+        if (row.note >= 1 && row.note <= 95) { pitch = row.note + 11 + octave(inst) + 0; notes++; if (fold) pitch = undefined; }
+        else if (row.note === SWM_NOTEFX.gateOff) gateOffs++;
       }
+      ({ sounding, held } = ends.get(key)!);
       order.push({ pattern: key, transpose, repeat: 1, ...(tempo ? { tempo } : {}) });
     }
     if (list.ended) {
@@ -385,7 +510,7 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
     const ins = m.instruments[n - 1];
     if (!ins) continue;
     for (let degrade = 0; degrade <= 3; degrade++) {
-      const candidate = convertInstrument(ins, `i${n}`, mode, degrade);
+      const candidate = convertInstrument(ins, `i${n}`, mode, degrade, undefined, speed);
       if (instrumentFits(candidate.yaml, topPitch.get(n) ?? 60, mode)) {
         if (degrade > 0) { candidate.approximated.push(["", "relative pitch steps of the waveform table are dropped", "all pitch steps of the waveform table are dropped", "the waveform table is dropped"][degrade]! + " because they leave the SID's playable range at the highest note played with this instrument"); insConv[n - 1] = candidate; }
         break;
@@ -399,6 +524,7 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
     const conv = insConv[n - 1];
     if (!conv) { warnings.push(`instrument ${n} is used but not defined; notes with it use instrument 1`); continue; }
     defs[conv.id] = conv.yaml;
+    if (conv.release) defs[`${conv.id}_off`] = conv.release;
     instReports.push({ number: n, name: m.instruments[n - 1]!.name.trim(), id: conv.id, approximated: conv.approximated });
     for (const a of conv.approximated) lose(`instrument ${n} (${m.instruments[n - 1]!.name.trim() || "unnamed"}): ${a}`);
   }
@@ -407,6 +533,8 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
     if (conv) defs[v.name] = { ...conv.yaml, ...(v.adsr ? { adsr: v.adsr } : {}), ...(v.wave ? { waveform: v.wave } : {}) };
   }
   if (shiftedTotal) lose(`${shiftedTotal} notes are outside the SIDSource range and were moved by octaves`);
+  if (Object.values(patterns).some((rows) => rows.some((row) => row.set?.wave !== undefined))) Object.values(defs).forEach(holdWithoutWave);
+  if (Object.values(patterns).some((rows) => rows.some((row) => row.inst === CARRIER))) defs[CARRIER] = structuredClone(CARRIER_DEF);
   const authorTitle = m.author.includes(":") ? m.author.split(":").slice(1).join(":").trim() : "";
   const title = (options.title ?? (authorTitle || "Imported SID-Wizard module")).slice(0, 80);
   const author = (m.author.includes(":") ? m.author.split(":")[0]!.trim() : m.author.trim()).slice(0, 80);
@@ -465,7 +593,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
   const tempos: Tempo[] = seqs.map(() => ({ entries: [...base], idx: 0 }));
   const durations = new Set<number>();
   let durationSum = 0, durationCount = 0;
-  const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode, 0, callRate));
+  const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode, 0, callRate, m.speed));
 
   const results: TrackResult[] = [];
   // Per-track state, advanced in order of call time.
@@ -600,7 +728,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
     const ins = m.instruments[n - 1];
     if (!ins) continue;
     for (let degrade = 0; degrade <= 3; degrade++) {
-      const candidate = convertInstrument(ins, `i${n}`, mode, degrade, callRate);
+      const candidate = convertInstrument(ins, `i${n}`, mode, degrade, callRate, m.speed);
       if (instrumentFits(candidate.yaml, topPitch.get(n)!, mode)) {
         if (degrade > 0) { candidate.approximated.push(["", "relative pitch steps of the waveform table are dropped", "all pitch steps of the waveform table are dropped", "the waveform table is dropped"][degrade]! + " because they leave the SID's playable range at the highest note played with this instrument"); insConv[n - 1] = candidate; }
         break;
@@ -615,6 +743,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
     instruments[conv.id] = conv.yaml;
     instReports.push({ number: n, name: m.instruments[n - 1]!.name.trim(), id: conv.id, approximated: conv.approximated });
     for (const a of conv.approximated) lose(`instrument ${n} (${m.instruments[n - 1]!.name.trim() || "unnamed"}): ${a}`);
+    if (Object.keys(conv.gateOff).length) lose(`instrument ${n} (${m.instruments[n - 1]!.name.trim() || "unnamed"}): the gate-off positions of its tables are not imported in this layout; a gate-off only releases`);
   }
   const defaultInst = (cells: Cell[]): number => {
     const count = new Map<number, number>();

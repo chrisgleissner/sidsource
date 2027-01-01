@@ -11,6 +11,7 @@ import { diffSidSource, type ChangeClass, type SemanticChange } from "../format/
 import { REGISTER_CLASSES } from "../reconstruct/fdiff.js";
 import { isInitCall } from "../reconstruct/recover.js";
 import { bestFdiff, irOfTrace, stateOnlyIr, type FDiffSummary } from "../reconstruct/reconstruct.js";
+import { compareFm, fmDifferenceDetail, type FmComparison } from "../sidFm.js";
 import { md5ForSonglengths, parseSidFile } from "../sidFile.js";
 import { parseSidSource } from "../sidsource.js";
 import { compileSidSourceBytes } from "../sidSourceOps.js";
@@ -45,8 +46,13 @@ export interface CompareReport {
   a: { kind: "score" | "sid"; source: string; sha256: string; md5: string };
   b: { kind: "score" | "sid"; source: string; sha256: string; md5: string };
   horizon: { seconds: number; callsA: number; callsB: number; clock: string };
-  /** True when the complete F-diff (register state, in-call control order, call timing) shows no difference. */
+  /**
+   * True when the complete F-diff (register state, in-call control order, call timing) shows no difference and, when
+   * either input has a part on the FM chip, the FM register writes are equal too.
+   */
   equal: boolean;
+  /** Present when either input has a part on the FM chip, which the F-diff does not cover. */
+  fm?: FmComparison & { detail: string };
   fdiff: FDiffSummary;
   /** F-diff of the register state after each call only. */
   fdiffState: FDiffSummary;
@@ -95,12 +101,15 @@ export async function compare(a: CompareInput, b: CompareInput, options: Compare
       ...(s.first ? { first: { class: s.first.class, call: s.first.call, timeSeconds: s.first.timeSeconds, register: s.first.register, expected: s.first.expected, observed: s.first.observed } } : {}),
     });
   }
+  const song = options.song === undefined ? {} : { song: options.song };
+  const fm = await compareFm({ bytes: left.bytes, ...song }, { bytes: right.bytes, ...song }, { engine, seconds, clock, ...(options.signal ? { signal: options.signal } : {}) });
   const report: CompareReport = {
     schema: "sidsource-compare/1",
     a: { kind: left.kind, source: left.source, sha256: sha256(left.bytes), md5: left.md5 },
     b: { kind: right.kind, source: right.source, sha256: sha256(right.bytes), md5: right.md5 },
     horizon: { seconds, callsA: ira.calls.length, callsB: irb.calls.length, clock: ta.clock },
-    equal: fd.equal && fd.standardAlignment && !fd.callCountMismatch,
+    equal: fd.equal && fd.standardAlignment && !fd.callCountMismatch && fm?.equal !== false,
+    ...(fm ? { fm: { ...fm, detail: fm.equal ? "FM chip: the FM register writes are equal." : fmDifferenceDetail(fm, "a", "b") } } : {}),
     fdiff: fd, fdiffState: fs, voices,
   };
   if (!options.noLadder) {
@@ -132,6 +141,7 @@ export function formatCompare(r: CompareReport): string {
   L.push(`a: ${r.a.source} (${r.a.kind}), b: ${r.b.source} (${r.b.kind})`);
   L.push(`Horizon: ${r.horizon.seconds} s, ${r.horizon.callsA} and ${r.horizon.callsB} player calls, ${r.horizon.clock}`);
   L.push(`F-diff: ${r.equal ? "equal" : "different"} (${r.fdiff.differingCalls} differing calls of ${r.fdiff.comparedCalls} compared; register state alone: ${r.fdiffState.differingCalls})`);
+  if (r.fm) L.push(r.fm.detail);
   for (const c of REGISTER_CLASSES) {
     const s = r.fdiff.classes[c];
     if (s.differingCalls) L.push(`  ${c}: ${s.differingCalls} differing calls, match ${(s.matchShare * 100).toFixed(1)}%${s.first ? `, first at call ${s.first.call} (${s.first.timeSeconds.toFixed(3)} s)` : ""}`);

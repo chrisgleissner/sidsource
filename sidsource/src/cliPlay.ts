@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { EXIT_CODES, EXIT_INPUT, EXIT_OK, SidSourceOperationError, UsageError, classifyError, envelope, type CliIo } from "./cliCore.js";
 import { last, parseFlags, parseInteger, parseNumber, plainMessage, fileMessage, usageHint, splitList, type ParsedFlags } from "./cliAuthoring.js";
 import { confinedReadOptions } from "./sidSourceOps.js";
+import { importLine, isPlainScore } from "./interchange/lazyScore.js";
 import { isAdvice } from "./sidSourceLint.js";
 import { readInput } from "./sidSourceTools.js";
 import { openPlayTarget, type PlayTargetHandle, type TargetOptions } from "./play/session.js";
@@ -22,6 +23,7 @@ const SHARED_OPTIONS = `Targets:
       --player <name|path>       Use this player (or SIDSOURCE_PLAYER). A program with another name gets a WAV stream on
                                  standard input.
       --model 6581|8580          Force the SID model.
+      --fm-chip YM3812|YM3526    FM chip of a .sid with an FM part (default YM3812).
       --engine residfp|sidlite   Emulation (default residfp; sidlite needs less CPU).
       --rate <hz>                Sample rate (default 44100).
   --target vice              VICE as a child process without a window: vsid for SID files, x64sc or x64 for the PRG of
@@ -46,9 +48,10 @@ export const PLAY_HELP = `sidsource play: play a score, a SID file or any file t
 Usage:
   sidsource play <file> [--target local|vice|u64] [options]
 
-A SIDSource score is compiled and played once. A SID file (PSID or RSID) plays until Ctrl-C. Other files (MIDI,
-MusicXML, ABC, GoatTracker, Furnace, SID-Wizard, MOD, ...) are imported as by "sidsource convert" and then played. Ctrl-C
-stops the sound, ends the player or VICE and exits with status 0.
+A SIDSource score is compiled and played once. A SID file (PSID or RSID) plays until Ctrl-C. Other files (GoatTracker,
+Furnace, SID-Wizard, MOD, MIDI, MusicXML, ABC, ...) are imported as by "sidsource convert": what plays is SIDSource's
+playback of the imported text, not the tracker's own player, and standard error names the losses. Ctrl-C stops the
+sound, ends the player or VICE and exits with status 0.
 
 ${SHARED_OPTIONS}  --from-bar <n>             Start at bar <n> of a score. The local target starts exactly there; VICE and the
                              Ultimate start at the first bar of the section that contains it.
@@ -71,10 +74,14 @@ Exit codes: 0 played or stopped; 2 usage; 3 unreadable or invalid input; 4 no pl
 accept the tune; 5 a limit was exceeded.
 `;
 
-export const WATCH_HELP = `sidsource watch: compile a score on every save, report problems and restart playback
+export const WATCH_HELP = `sidsource watch: compile a score or tracker file on every save, report problems and restart playback
 
 Usage:
-  sidsource watch <score> [--target local|vice|u64] [options]
+  sidsource watch <score|tracker file> [--target local|vice|u64] [options]
+
+A tracker file, or any other file that "sidsource convert" reads except a SID file, is imported into SIDSource text at
+every save, and what plays is SIDSource's playback of that text. Each import is reported on standard error with its
+losses. A file that cannot be read at the start ends the command; a failed import later keeps the last version playing.
 
 The score, the samples it reads and the libraries it imports are watched, also when an editor saves by renaming a new
 file over the old one. A valid version restarts playback; an invalid one is reported with file:line:column and the last
@@ -98,7 +105,7 @@ Exit codes: 0 stopped with Ctrl-C (--no-play: 3 when the last version was invali
 read; 4 no player, no VICE.
 `;
 
-const VALUE_FLAGS = ["--target", "--host", "--player", "--model", "--engine", "--rate", "--vice", "--vice-arg", "--song", "--solo", "--mute",
+const VALUE_FLAGS = ["--target", "--host", "--player", "--model", "--fm-chip", "--engine", "--rate", "--vice", "--vice-arg", "--song", "--solo", "--mute",
   "--from-bar", "--loop-section", "--allow-dir"];
 
 export function oneOf<T extends string>(flag: string, text: string, values: readonly T[]): T {
@@ -126,7 +133,7 @@ function sharedOptions(io: CliIo, p: ParsedFlags): Selected {
     }
   };
   only("u64", ["--host", "--detach"]);
-  only("local", ["--player", "--model", "--engine", "--rate"]);
+  only("local", ["--player", "--model", "--fm-chip", "--engine", "--rate"]);
   only("vice", ["--vice", "--vice-arg"]);
   const host = last(p, "--host");
   if (kind === "u64" && !host) throw new UsageError("--target u64 needs --host <name or address>");
@@ -151,10 +158,11 @@ function sharedOptions(io: CliIo, p: ParsedFlags): Selected {
       const password = process.env[ULTIMATE_PASSWORD_VARIABLE] || process.env.SIDWAVE_U64_PASSWORD;
       return { kind, device: { host: host!, ...(password ? { password } : {}) }, detach: p.flags.has("--detach") };
     }
-    const player = last(p, "--player"), model = last(p, "--model"), engine = last(p, "--engine"), rate = last(p, "--rate");
+    const player = last(p, "--player"), model = last(p, "--model"), fmChip = last(p, "--fm-chip"), engine = last(p, "--engine"), rate = last(p, "--rate");
     return {
       kind, ...(player === undefined ? {} : { player }),
       ...(model === undefined ? {} : { model: oneOf("--model", model, ["6581", "8580"] as const) }),
+      ...(fmChip === undefined ? {} : { fmChip: oneOf("--fm-chip", fmChip, ["YM3812", "YM3526"] as const) }),
       ...(engine === undefined ? {} : { emulation: oneOf("--engine", engine, ["residfp", "sidlite"] as const) }),
       ...(rate === undefined ? {} : { sampleRate: parseInteger("--rate", rate, 4000, 192_000) }),
       ...(io.createEngine ? { createEngine: io.createEngine } : {}),
@@ -217,6 +225,8 @@ export function runPlayCli(args: string[], io: CliIo): Promise<number> {
         notice: (message) => io.err(`${message}\n`), ...(options.tune.song === undefined ? {} : { song: options.tune.song }),
         ...(io.createEngine ? { createEngine: io.createEngine } : {}), ...(last(p, "--from") === undefined ? {} : { from: last(p, "--from")! }),
       });
+      // The note about the import is one of the notes of the tune, printed below.
+      if (source.kind === "score" && source.imported) io.imports?.push(source.imported);
       const tune = buildPlayTune(source, { ...options.tune, loop: p.flags.has("--loop"), file });
       for (const note of tune.notes) io.err(`note: ${note}\n`);
       if (stop.signal.aborted) return EXIT_OK;
@@ -256,7 +266,7 @@ export function runPlayCli(args: string[], io: CliIo): Promise<number> {
 
 export const clock = (): string => new Date().toTimeString().slice(0, 8);
 
-function watchLines(file: string, event: WatchEvent, playing: boolean): string {
+function watchLines(file: string, event: Exclude<WatchEvent, { type: "imported" }>, playing: boolean): string {
   const place = (line?: number, column?: number) => (line === undefined ? file : `${file}:${line}:${column}`);
   switch (event.type) {
     case "ok": {
@@ -280,6 +290,21 @@ function watchLines(file: string, event: WatchEvent, playing: boolean): string {
   }
 }
 
+/**
+ * For watch and live: the registry id of the format of a file that is imported at every save, else undefined. A file that
+ * is neither a score nor readable, or whose first import fails, ends the command here; a score with mistakes does not.
+ */
+export async function watchedFormat(io: CliIo, command: "watch" | "live", file: string, song: number | undefined): Promise<string | undefined> {
+  const bytes = readInput(file, { cwd: io.cwd });
+  if (isPlainScore(bytes, file)) return undefined;
+  const { classifyScoreInput, loadScore } = await import("./interchange/scoreInput.js");
+  const input = classifyScoreInput(bytes, file);
+  if (input.kind === "score") return undefined;
+  if (input.kind === "recording") throw new SidSourceOperationError("input", `${command} needs a SIDSource score or a tracker file; ${file} is a ${input.format.name}: use "sidsource play"`, { file });
+  await loadScore(bytes, file, song === undefined ? {} : { song });
+  return input.format.id;
+}
+
 /** `sidsource watch`. `args` excludes the command name. */
 export function runWatchCli(args: string[], io: CliIo): Promise<number> {
   return report("watch", args, io, async () => {
@@ -292,16 +317,18 @@ export function runWatchCli(args: string[], io: CliIo): Promise<number> {
     const debounceMs = p.values.has("--debounce") ? parseInteger("--debounce", last(p, "--debounce")!, 0, 60_000) : undefined;
     let player: PlayTargetHandle | undefined;
     if (!noPlay) player = openPlayTarget(options.target(), io.cwd);
-    const first = readInput(file, { cwd: io.cwd });
-    const head = Buffer.from(first.subarray(0, 4)).toString("latin1");
-    if (head === "PSID" || head === "RSID" || head === "MThd") throw new SidSourceOperationError("input", `watch needs a SIDSource score; ${file} is not one (use "sidsource play", or import it with "sidsource convert")`, { file });
+    const format = await watchedFormat(io, "watch", file, options.tune.song);
     const stop = stopSignal(io);
     try {
       if (!p.json) io.err(`watching ${file}${noPlay ? " (checking only)" : ""}; Ctrl-C stops\n`);
       const summary = await watchScore({
         ...options.tune, file, cwd: io.cwd, allowDirs: options.allowDirs, signal: stop.signal, loop: !p.flags.has("--no-loop"),
-        ...(player ? { player } : {}), ...(debounceMs === undefined ? {} : { debounceMs }),
-        onEvent: (event) => io.out(p.json ? `${JSON.stringify(event)}\n` : `${watchLines(file, event, player !== undefined)}\n`),
+        ...(player ? { player } : {}), ...(debounceMs === undefined ? {} : { debounceMs }), ...(format ? { from: format } : {}),
+        onEvent: (event) => {
+          if (event.type === "imported") io.err(`${importLine(event.record)}\n`);
+          if (p.json) io.out(`${JSON.stringify(event)}\n`);
+          else if (event.type !== "imported") io.out(`${watchLines(file, event, player !== undefined)}\n`);
+        },
       });
       if (p.json) io.out(`${JSON.stringify(envelope("watch", summary.ok || !noPlay, { result: { file, ...summary } }))}\n`);
       return noPlay && !summary.ok ? EXIT_INPUT : EXIT_OK;

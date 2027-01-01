@@ -11,7 +11,8 @@ import { normalizeScoreText } from "../scoreVersionKey.js";
 import { parseSidSource } from "../sidsource.js";
 import { sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { reconstructSid, type ReconstructReport } from "../reconstruct/reconstruct.js";
-import { parseSidFile } from "../sidFile.js";
+import { fmHint, parseSidFile } from "../sidFile.js";
+import { fmVoices, type FmReport } from "../sidFm.js";
 import { compileSidSourceBytes, describeSidSource } from "../sidSourceOps.js";
 import { InterchangeUsageError } from "./errors.js";
 import { exportEvents } from "./events.js";
@@ -29,6 +30,7 @@ import { parseSmf } from "./smf.js";
 import { exportMusicXml } from "./musicxmlExport.js";
 import { importMusicXml } from "./musicxmlImport.js";
 import { writeWav } from "./wav.js";
+import { unheldLosses } from "./unheld.js";
 import type { FormatDefinition, ReadContext } from "./formatTypes.js";
 import { isTypedLoss, lossText, lossesFromText, type Loss, type LossStage, type TypedLoss } from "./loss.js";
 
@@ -94,11 +96,11 @@ export const EVENTS: FormatDefinition = {
   id: "events", name: "Event list (JSON)", extensions: [".json"], aliases: ["json"],
   magic: (bytes) => (/"schema"\s*:\s*"(?:sidsource|sidwave)\.events\/1"/.test(head(bytes, 4096)) ? 1 : 0),
   detection: "the JSON key schema: sidsource.events/1",
-  caps: { kind: "events", tempo: "map", instruments: "native", expression: "none", loop: false, metadata: true },
+  caps: { kind: "events", tempo: "map", instruments: "native", expression: "exact", loop: true, metadata: true },
   lossSummary: "write only: a lossy view (notes, tempo map, instrument descriptions); filters, pulse modulation, samples are not exported",
   write: ({ doc, plan }) => {
     const events = rangeToUsage(() => exportEvents(doc, plan.exportOptions));
-    return { bytes: `${JSON.stringify(events, null, 2)}\n`, losses: lossesFromText("write", events.losses) };
+    return { bytes: `${JSON.stringify(events, null, 2)}\n`, losses: lossesFromText("write", [...events.losses, ...unheldLosses(doc, "events", events)]) };
   },
   describe: (bytes) => { const e = JSON.parse(Buffer.from(bytes).toString("utf8")) as { title?: string; durationSeconds?: number; voices?: unknown[] }; return { title: e.title, seconds: e.durationSeconds, voices: e.voices?.length }; },
 };
@@ -146,7 +148,7 @@ export const MIDI: FormatDefinition = {
   read: (bytes, ctx) => fromImport(rangeToUsage(() => importMidi(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }), ...(ctx.sids === undefined ? {} : { sids: ctx.sids }) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportMidi(doc, plan.exportOptions));
-    const out = fromExport(result, { report: { ppq: result.ppq, tracks: result.tracks } });
+    const out = fromExport({ ...result, losses: [...result.losses, ...result.typed] }, { report: { ppq: result.ppq, tracks: result.tracks } });
     return { bytes: result.bytes, losses: out.losses, report: out.report };
   },
   sourceNotes: (bytes) => midiNotes(bytes),
@@ -167,7 +169,7 @@ export const MUSICXML: FormatDefinition = {
   read: (bytes, ctx) => fromImport(rangeToUsage(() => importMusicXml(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }), ...(ctx.sids === undefined ? {} : { sids: ctx.sids }) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportMusicXml(doc, plan.exportOptions));
-    const out = fromExport(result);
+    const out = fromExport({ ...result, losses: [...result.losses, ...result.typed] });
     return { bytes: result.xml, losses: out.losses };
   },
   describe: (bytes) => {
@@ -180,7 +182,7 @@ export const GOATTRACKER: FormatDefinition = {
   songs: true, id: "goattracker", name: "GoatTracker song", extensions: [".sng"], aliases: ["gt", "gt2", "goat", "sng"],
   magic: (bytes) => (["GTS!", "GTS2", "GTS3", "GTS4", "GTS5"].includes(head(bytes, 4)) ? 1 : 0),
   detection: "the magic GTS!, GTS2, GTS3, GTS4 or GTS5",
-  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", loop: false, metadata: true },
+  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", loop: true, metadata: true },
   lossSummary: "three channels, or six on two SIDs for GoatTracker Stereo and GTUltra when more than three voices are written; export writes wave, pulse and filter tables, vibrato and hard restart, with row lengths that keep the beat; levels, volume, portamento and the static filter are not written; the speed multiplier and hard-restart ADSR are player settings outside the file; import maps commands it knows and reports the rest",
   read: (bytes, ctx) => {
     const result = rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }), ...(ctx.drumHits === false ? { drumHits: false } : {}) }));
@@ -212,7 +214,7 @@ export const FURNACE: FormatDefinition = {
   songs: true, id: "furnace", name: "Furnace module", extensions: [".fur"], aliases: ["fur"],
   magic: furnaceMagic,
   detection: "the header -Furnace module- (also inside a zlib stream)",
-  caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "partial", drumHits: false, loop: false, metadata: true },
+  caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "partial", drumHits: false, loop: true, metadata: true },
   lossSummary: "C64 (SID) chip only, three channels; export has no filter, PWM, vibrato or slides; import drops effect commands and macros it cannot map",
   read: (bytes, ctx) => {
     const result = rangeToUsage(() => importFurnace(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }) }));
@@ -258,9 +260,9 @@ function packedPrgMagic(bytes: Uint8Array): number {
 export const PRG: FormatDefinition = {
   id: "prg", name: "C64 program (PRG)", extensions: [".prg"],
   magic: packedPrgMagic,
-  detection: "extension only (a PRG has no header), or the player of a tune that GoatTracker 2 packed",
+  detection: "extension only (a PRG has no header), or the player of a tune that GoatTracker 2, SID-Wizard or SID Factory II packed",
   caps: { kind: "program", tempo: "exact", instruments: "native", expression: "exact", loop: true, metadata: false },
-  lossSummary: "write only: the compiled player and score; the title and author are not stored; only a tune that GoatTracker 2 packed can be read",
+  lossSummary: "write only: the compiled player and score; the title and author are not stored; only a tune that GoatTracker 2, SID-Wizard or SID Factory II packed can be read",
   write: ({ doc, song }) => {
     const { bytes, summary } = compileSidSourceBytes(doc, { format: "prg", song });
     return { bytes, losses: lossesFromText("write", summary.warnings), report: summary };
@@ -268,13 +270,23 @@ export const PRG: FormatDefinition = {
 };
 
 /** Losses of a reconstruct (from a PSID or from an imported trace), as structured losses of the read stage. */
-export function reconstructLosses(report: ReconstructReport, what: string): Loss[] {
+export function reconstructLosses(report: ReconstructReport, what: string, fm?: FmReport): Loss[] {
   const losses: Loss[] = [
     { stage: "read", code: "reconstruct.horizon", severity: "approx", count: report.horizon.calls, message: `Only the first ${report.horizon.seconds} s (${report.horizon.calls} player calls) of ${what} were analysed.` },
   ];
-  for (const u of report.unsupported) losses.push({ stage: "read", code: `reconstruct.${u.kind}`, severity: "lost", count: 1, message: u.detail });
+  for (const u of report.unsupported) {
+    const loss: Loss = { stage: "read", code: `reconstruct.${u.kind}`, severity: "lost", count: 1, message: u.detail };
+    const voices = u.kind === "fm" && fm ? fmVoices(fm) : [];
+    if (voices.length) {
+      loss.count = fm!.noteCount + fm!.percussionCount || voices.length;
+      loss.where = voices.map((voice) => voice.name).join(",");
+      loss.message += ` ${voices.length} FM voice${voices.length === 1 ? " is" : "s are"} lost: ${voices.map((voice) => `${voice.name} (${voice.detail})`).join(", ")}.`;
+    }
+    losses.push(loss);
+  }
   if (report.languageExtensions.length) losses.push({ stage: "read", code: "reconstruct.extensions", severity: "info", count: report.languageExtensions.length, message: `${report.languageExtensions.length} constructs of the tune have no SIDSource equivalent and were approximated.` });
-  if (!report.strictExact) {
+  // A tune with an FM part is never strictly exact; its SID part can still be without a difference.
+  if (!report.strictExact && !(report.fm && report.fdiff.equal)) {
     losses.push({ stage: "read", code: "reconstruct.fdiff", severity: "approx", count: report.fdiff.differingCalls, message: `F-diff: the recovered score differs from the tune in ${report.fdiff.differingCalls} register-class differences over ${report.fdiff.comparedCalls} compared player calls (a call can differ in several classes).` });
   }
   return losses;
@@ -283,7 +295,7 @@ export function reconstructLosses(report: ReconstructReport, what: string): Loss
 /** What `info` says about a tune that an editor packed. */
 function packedFacts(packed: PackedAttempt): Record<string, unknown> {
   if (packed.ok) return { packed: { ...packed.song.facts, decodes: true } };
-  return packed.recognised ? { packed: { player: "GoatTracker 2", decodes: false, reason: packed.reason } } : {};
+  return packed.recognised ? { packed: { player: packed.player, decodes: false, reason: packed.reason } } : {};
 }
 
 export const SID: FormatDefinition = {
@@ -309,14 +321,14 @@ export const SID: FormatDefinition = {
       throw error;
     }
     const { score, report } = recovered;
-    const losses = reconstructLosses(report, `subtune ${song}`);
+    const losses = reconstructLosses(report, `subtune ${song}`, recovered.fm);
     return { yaml: score, losses, report, approximate: true, fdiff: { equal: report.strictExact, differingCalls: report.fdiff.differingCalls, comparedCalls: report.fdiff.comparedCalls } };
   },
   write: ({ doc, song }) => {
     const { bytes, summary } = compileSidSourceBytes(doc, { format: "sid", song });
     return { bytes, losses: lossesFromText("write", summary.warnings), report: summary };
   },
-  describe: (bytes) => { const s = parseSidFile(bytes); const packed = decodePacked(bytes, "sid"); return { ...packedFacts(packed), magic: String.fromCharCode(...bytes.subarray(0, 4)), version: s.version, title: s.name, author: s.author, released: s.released, songs: s.songs, startSong: s.startSong, clock: s.clock, loadAddress: s.loadAddress, initAddress: s.initAddress, playAddress: s.playAddress }; },
+  describe: (bytes) => { const s = parseSidFile(bytes); const packed = decodePacked(bytes, "sid"); return { ...packedFacts(packed), magic: String.fromCharCode(...bytes.subarray(0, 4)), version: s.version, title: s.name, author: s.author, released: s.released, songs: s.songs, startSong: s.startSong, clock: s.clock, loadAddress: s.loadAddress, initAddress: s.initAddress, playAddress: s.playAddress, ...(fmHint(s) ? { fm: fmHint(s) } : {}) }; },
 };
 
 export const BUILTIN_FORMATS: FormatDefinition[] = [SIDSOURCE_SCORE, SID, MIDI, MUSICXML, GOATTRACKER, FURNACE, WAV, PRG, EVENTS];

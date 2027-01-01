@@ -18,7 +18,8 @@ export const speedNote = (settings: PackedSettings): PackedNote | undefined => (
  * GoatTracker plays with the same register values as a PAL one.
  */
 export function tunedScore(yaml: string, settings: PackedSettings, mode: string): string {
-  if (settings.tuningHz === undefined && !settings.customTuning && mode !== "NTSC") return yaml;
+  // A decoder that does not read the pitch table gives none; it reports what that loses.
+  if (!settings.pitches.values.length || (settings.tuningHz === undefined && !settings.customTuning && mode !== "NTSC")) return yaml;
   const { first, values } = settings.pitches;
   const rows = values.slice(0, 96 - first).map((value, i) => `    "${NOTE_NAMES[(first + i) % 12]}${Math.floor((first + i) / 12)}": ${value}`);
   return `${yaml.replace(/\n*$/, "")}\ntuning:\n  registers:\n${rows.join("\n")}\n`;
@@ -51,4 +52,10 @@ export function settingNotes(settings: PackedSettings, target: { id: string; kin
   } else if (off) add("unpack.player-optimization", `Not stored: start GoatTracker or gt2reloc with ${off}.`);
   if (settings.olderPlayer) add("unpack.write-order", "Older GoatTracker player: its register write order is not kept.");
   return notes;
+}
+
+/** What an output cannot store of the settings of a SID-Wizard tune; its module holds speed and hard restart itself. */
+export function moduleSettingNotes(settings: PackedSettings, kind: string): PackedNote[] {
+  if (["score", "program", "audio", "trace"].includes(kind) || (settings.tuningHz === undefined && !settings.customTuning)) return [];
+  return [{ severity: "approx", code: "unpack.pitch", message: "The tune's own frequency table is not stored; the module's tuning setting of SID-Maker is not written." }];
 }

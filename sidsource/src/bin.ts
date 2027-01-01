@@ -49,8 +49,8 @@ if (first === "--version" || first === "-V") {
   process.exitCode = 0;
 } else if (first !== undefined && Object.prototype.hasOwnProperty.call(FAST, first)) {
   // Loaded here, so that --version stays free of the error classes and what they import.
-  const [run, { relativePaths }] = await Promise.all([FAST[first]!(), import("./cliCore.js")]);
-  process.exitCode = await run(args.slice(1), relativePaths(io, args));
+  const [run, { relativePaths }, { recordImports }] = await Promise.all([FAST[first]!(), import("./cliCore.js"), import("./interchange/lazyScore.js")]);
+  process.exitCode = await run(args.slice(1), recordImports(relativePaths(io, args)));
 } else {
   const { runCli } = await import("./cli.js");
   process.exitCode = await runCli(args, io);

@@ -5,9 +5,9 @@
 
 import { EXIT_OK, SidSourceOperationError, UsageError, envelope, type CliIo } from "./cliCore.js";
 import { last, parseFlags, parseInteger, plainMessage, splitList } from "./cliAuthoring.js";
-import { checkValues, clock, oneOf, report, stopSignal } from "./cliPlay.js";
+import { checkValues, clock, oneOf, report, stopSignal, watchedFormat } from "./cliPlay.js";
+import { importLine } from "./interchange/lazyScore.js";
 import { isAdvice } from "./sidSourceLint.js";
-import { readInput } from "./sidSourceTools.js";
 import { findAudioPlayer, findOnPath } from "./play/local.js";
 import { playLive, type LiveEvent } from "./play/live/live.js";
 import { openProgramOutput, type LiveOutput } from "./play/live/output.js";
@@ -16,7 +16,11 @@ import { openBrowser, openPageOutput, type PageOutput } from "./play/live/page.j
 export const LIVE_HELP = `sidsource live: play a score and hear every save at once, at the same bar and beat
 
 Usage:
-  sidsource live <score> [options]
+  sidsource live <score|tracker file> [options]
+
+A tracker file, or any other file that "sidsource convert" reads except a SID file, is imported into SIDSource text at
+every save, and what sounds is SIDSource's playback of that text. Each import is reported on standard error with its
+losses. A file that cannot be read at the start ends the command.
 
 The score plays in a loop. When you save it, the new version takes over within a fraction of a second, at the bar and
 beat that is playing, also after a change of the tempo. The sound does not stop in between, and a held note sounds on.
@@ -60,7 +64,7 @@ Examples:
 Exit codes: 0 stopped with Ctrl-C; 2 usage; 3 the score cannot be read; 4 no sound output or no sound engine.
 `;
 
-function lines(file: string, event: LiveEvent): string {
+function lines(file: string, event: Exclude<LiveEvent, { type: "imported" }>): string {
   const place = (line?: number, column?: number) => (line === undefined ? file : `${file}:${line}:${column}`);
   switch (event.type) {
     case "playing": return [
@@ -103,8 +107,7 @@ export function runLiveCli(args: string[], io: CliIo): Promise<number> {
     const emulation = p.values.has("--engine") ? oneOf("--engine", last(p, "--engine")!, ["residfp", "sidlite"] as const) : undefined;
     const rate = p.values.has("--rate") ? parseInteger("--rate", last(p, "--rate")!, 8000, 96_000) : 44_100;
     const port = p.values.has("--port") ? parseInteger("--port", last(p, "--port")!, 1, 65_535) : 0;
-    const head = Buffer.from(readInput(file, { cwd: io.cwd }).subarray(0, 4)).toString("latin1");
-    if (head === "PSID" || head === "RSID" || head === "MThd") throw new SidSourceOperationError("input", `live needs a SIDSource score; ${file} is not one (use "sidsource play", or import it with "sidsource convert")`, { file });
+    const format = await watchedFormat(io, "live", file, song);
 
     const say = (event: object, text: string) => (p.json ? io.out(`${JSON.stringify(event)}\n`) : io.err(`${text}\n`));
     const page = async (): Promise<PageOutput> => {
@@ -126,12 +129,13 @@ export function runLiveCli(args: string[], io: CliIo): Promise<number> {
     const run = async (output: LiveOutput) => {
       try {
         return await playLive({
-          file, cwd: io.cwd, allowDirs: p.values.get("--allow-dir") ?? [], output, signal: stop.signal, loop: !p.flags.has("--no-loop"),
+          file, ...(format ? { from: format } : {}), cwd: io.cwd, allowDirs: p.values.get("--allow-dir") ?? [], output, signal: stop.signal, loop: !p.flags.has("--no-loop"),
           ...(song === undefined ? {} : { song }), ...(fromBar === undefined ? {} : { fromBar }), ...(loopSection === undefined ? {} : { loopSection }),
           ...(p.values.has("--solo") ? { solo: list("--solo") } : {}), ...(p.values.has("--mute") ? { mute: list("--mute") } : {}),
           ...(model ? { model } : {}), ...(emulation ? { emulation } : {}),
           onEvent: (event) => {
-            const text = p.json ? JSON.stringify(event) : lines(file, event);
+            if (event.type === "imported") io.err(`${importLine(event.record)}\n`);
+            const text = p.json ? JSON.stringify(event) : event.type === "imported" ? "" : lines(file, event);
             if (text) io.out(`${text}\n`);
           },
         });

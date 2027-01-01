@@ -5,11 +5,11 @@
 // GPL-2.0-or-later) builds it, and compared with the file byte by byte. The values that the packer derives from the song and
 // writes into the player code are computed from the decoded song here, not taken from the image.
 
+import { hex } from "./run.js";
 import { GT, parseGoatTracker, type GtSong } from "../goattracker.js";
 import { frequencyTable, packSections, type DecodedData, type PackOptions, type Sections } from "./goattrackerData.js";
 import { verifyPlayer, type PlayerMatch, type PlayerTemplate } from "./playerTemplate.js";
 
-const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
 /** Every option of -I0 switched off: the packer then fixes no instrument parameter and counts at least one legato instrument. */
 const unoptimised = (symbols: ReadonlyMap<string, number>): boolean =>

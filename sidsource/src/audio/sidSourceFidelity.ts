@@ -2,7 +2,7 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 
-import { midiToHz, type ParsedSidSource, type SidSourceVoice } from "../sidsource.js";
+import { midiToHz, type ParsedSidSource, type SidSourceRegisterTable, type SidSourceVoice } from "../sidsource.js";
 import { arrangeSidSource, OP, type Arrangement, type ArrangedNote } from "../sidSourceCompiler.js";
 import { RELEASE_MS } from "../sidSourceLint.js";
 import { digiSpans } from "../sidSourceDigi.js";
@@ -141,6 +141,7 @@ interface TableCursor { step: number; wait: number }
 function scheduleTableChanges(notes: ArrangedNote[], arr: Arrangement, changes: Set<number>, stops: boolean): void {
   let lastInst = -1;
   let pulse: TableCursor | undefined, filter: TableCursor | undefined;
+  let lasting: SidSourceRegisterTable | undefined;
   const report = (frame: number) => changes.add(frame / arr.fps);
   for (let i = 0; i < notes.length;) {
     const first = notes[i++]!;
@@ -157,9 +158,12 @@ function scheduleTableChanges(notes: ArrangedNote[], arr: Arrangement, changes: 
     pulse = pt && addTableChanges(pt.steps, pt.loop, first.start,
       keepPulse ? notes[i]?.start ?? arr.totalFrames : gate, report, (step) => !step.add,
       keepPulse && same ? pulse : undefined);
-    filter = ft && addTableChanges(ft.steps, ft.loop, first.start, stops ? gate : notes[i]?.start ?? arr.totalFrames, report,
+    // A filter table that names channels in `route` also goes on through the notes of its voice without a filter table.
+    const table = ft ?? lasting;
+    filter = table && addTableChanges(table.steps, table.loop, first.start, stops ? gate : notes[i]?.start ?? arr.totalFrames, report,
       (step) => !step.add || step.resonance !== undefined || step.type !== undefined,
-      keepFilter && same ? filter : undefined);
+      !ft || (keepFilter && same) ? filter : undefined);
+    lasting = !stops && table?.steps.some((step) => step.route?.length) ? table : undefined;
     lastInst = first.inst;
   }
 }

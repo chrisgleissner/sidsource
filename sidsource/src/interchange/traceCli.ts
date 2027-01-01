@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { EXIT_FAILED, EXIT_OK, UsageError, envelope, type CliIo } from "../cliCore.js";
 import { createLibsidplayfpEngine } from "../engine/libsidplayfp.js";
 import { parseSidSource } from "../sidsource.js";
+import { loadScore, noteImport } from "./scoreInput.js";
 import { compileSidSourceBytes, confinedReadOptions } from "../sidSourceOps.js";
 import { withFile } from "../cliCore.js";
 import { InterchangeUsageError } from "./errors.js";
@@ -91,9 +92,12 @@ export async function reconstructFromTraceCommand(args: string[], io: CliIo): Pr
 /** `sidsource export <score> --format vice-dump`: the SID writes of the compiled score, as VICE's `-sounddev dump` writes them. */
 async function exportViceDumpCommand(file: string, a: ReturnType<typeof parseFlags>, io: CliIo, json: boolean): Promise<number> {
   const { bytes, path } = readBounded(io, file);
-  const song = numberFlag(a, "--song");
+  const asked = numberFlag(a, "--song");
+  const { text: scoreText, record } = await loadScore(bytes, file, { recording: '"sidsource convert" writes a dump of a SID file through a recovered score', ...(asked === undefined ? {} : { song: asked }) });
+  noteImport(io, record);
+  const song = record ? undefined : asked;
   const requested = numberFlag(a, "--seconds");
-  const doc = withFile(file, () => parseSidSource(bytes.toString("utf8"), confinedReadOptions(io.cwd, a.allowDirs)));
+  const doc = withFile(file, () => parseSidSource(scoreText, confinedReadOptions(io.cwd, a.allowDirs)));
   const compiled = compileSidSourceBytes(doc, { format: "sid", loop: false, ...(song === undefined ? {} : { song }) });
   const seconds = requested ?? Math.min(600, Math.max(1, Math.ceil(compiled.summary.durationSeconds)));
   if (!(seconds > 0 && seconds <= 600)) throw new UsageError("--seconds must be above 0 and at most 600");

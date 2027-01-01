@@ -15,6 +15,7 @@ import { SidSourceOperationError } from "../cliCore.js";
 import { psidClock, type SidEngine, type SystemRoms } from "../engine/libsidplayfp.js";
 import { IR_CODE_VERSION, type FrameIr } from "../reconstruct/ir.js";
 import { DEFAULT_HORIZON_SECONDS, bestFdiff, irOfTrace, stateOnlyIr, reconstructSid, type ReconstructReport } from "../reconstruct/reconstruct.js";
+import { analyzeFm } from "../sidFm.js";
 import { parseSidFile, songSpeed } from "../sidFile.js";
 import { parseSidSource } from "../sidsource.js";
 import { compileSidSourceBytes } from "../sidSourceOps.js";
@@ -424,10 +425,12 @@ export async function verifyPreservation(dir: string, options: VerifyPreservatio
       if (original) {
         const refIr = irOfTrace(await engine.trace({ sid: original, song: manifest.horizon.song, seconds: manifest.horizon.seconds, clock }));
         const summary = bestFdiff(refIr, ir, f.referenceFirstCall);
-        const strict = summary.equal && summary.standardAlignment && !summary.callCountMismatch;
+        // The score holds no FM part, so a tune with one is not reproduced even when the SID registers are equal.
+        const fm = await analyzeFm(original, { engine, song: manifest.horizon.song, seconds: manifest.horizon.seconds, clock });
+        const strict = summary.equal && summary.standardAlignment && !summary.callCountMismatch && !fm;
         add("verdict re-derived", strict === manifest.verdict.strict, `strict ${strict} from the original and the recompiled score, manifest ${manifest.verdict.strict}`);
         const state = bestFdiff(stateOnlyIr(refIr), stateOnlyIr(ir), f.referenceFirstCall);
-        const registerState = state.standardAlignment && !state.callCountMismatch && state.differingCalls - state.classes.timing.differingCalls === 0;
+        const registerState = !fm && state.standardAlignment && !state.callCountMismatch && state.differingCalls - state.classes.timing.differingCalls === 0;
         add("differing calls re-derived", summary.differingCalls === manifest.verdict.differingCalls && JSON.stringify(summary.callCountMismatch ?? null) === JSON.stringify(manifest.verdict.callCountMismatch ?? null), `${summary.differingCalls} differing calls and call-count mismatch ${JSON.stringify(summary.callCountMismatch ?? null)} from the original, manifest ${manifest.verdict.differingCalls} and ${JSON.stringify(manifest.verdict.callCountMismatch ?? null)}`);
         add("registerStateExact re-derived", registerState === manifest.verdict.registerStateExact, `register state exact ${registerState} from the original, manifest ${manifest.verdict.registerStateExact}`);
         add("original SID count", refIr.sidCount === cfg.sidCount, `the original trace has ${refIr.sidCount} SID(s), the manifest ${cfg.sidCount}`);

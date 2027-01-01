@@ -3,8 +3,9 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 
 import { EXIT_FAILED, EXIT_OK, UsageError, type CliIo } from "./cliCore.js";
-import { brief, emit, guard, last, readText, runAuthoring, writeOutput } from "./cliAuthoring.js";
+import { brief, emit, guard, last, readRaw, readText, runAuthoring, writeOutput } from "./cliAuthoring.js";
 import { mergeSidSource, type Conflict } from "./format/sidSourceFormat.js";
+import { requireScoreFile } from "./interchange/lazyScore.js";
 import { confinedReadOptions } from "./sidSourceOps.js";
 
 export const MERGE_HELP = `sidsource merge: three-way merge of SIDSource scores
@@ -65,6 +66,7 @@ export function runMergeCli(args: string[], io: CliIo): number {
   return runAuthoring("merge", MERGE_HELP, { value: ["-o", "--allow-dir"], bool: ["--force"] }, args, io, (p, { json }) => {
     if (p.positional.length !== 3) throw new UsageError("merge needs three score files: sidsource merge <base> <ours> <theirs>");
     const [base, ours, theirs] = p.positional as [string, string, string];
+    for (const file of [base, ours, theirs]) requireScoreFile(readRaw(io, file).bytes, file, "merge", `make a score first: sidsource convert ${file} score.yaml`);
     const B = readText(io, base), O = readText(io, ours), T = readText(io, theirs);
     const output = last(p, "-o");
     const read = confinedReadOptions(io.cwd, p.values.get("--allow-dir") ?? [], O.path);

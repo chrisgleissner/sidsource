@@ -22,6 +22,10 @@ export interface RenderRequest {
   model?: "6581" | "8580";
   /** Defaults to the clock flag in the PSID header (PAL when the header does not say). */
   clock?: SidClock;
+  /** FM chip of a tune that uses an SFX Sound Expander or FM-YAM. Default "YM3812". */
+  oplModel?: "YM3812" | "YM3526";
+  /** Installs the FM chip for a tune whose header does not ask for it. Default: false, the header decides. */
+  forceOpl?: boolean;
   roms?: SystemRoms;
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
