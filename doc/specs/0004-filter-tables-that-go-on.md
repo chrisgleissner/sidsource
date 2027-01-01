@@ -18,9 +18,9 @@ A filter table of a new note starts from fixed values: cutoff 0, resonance 8, lo
 | Start later than the gate | In 9 of 20 GoatTracker songs of a model this alone is enough to fall below 99.5 % |
 | A cutoff that runs through the end of its range | 6 of 240 |
 | A table of another voice goes on with the voices that are in the filter, and its own voice is not among them | 9 of 336, model of the player, 3,000 calls |
-| A voice in the filter and no mode | 7 of 435 SID Factory II songs, 2 of 78 SID-Wizard songs; in four of them the own table of the voice runs |
+| A voice in the filter and no mode | 7 of 435 SID Factory II songs, 2 of 78 SID-Wizard songs; in four of them the first row of the note's own filter program has no mode |
 
-**No mode.** In the traces of four SID Factory II songs, 3,000 calls each, the mode is off for one call 169, 260, 223 and 70 times. Each time it is the call of an attack of a voice that is in the filter, and the mode returns in the next call without another attack. So it is the first step of the filter program of the note. In all but the first of these places in each song the same voice was in the sounding filter in the call before. In the other five the mode is off in one to five single calls, or for longer stretches of which the cause was not examined.
+**No mode.** In the traces of four SID Factory II songs, 3,000 calls each, the mode is off for one call 169, 260, 223 and 70 times. Each time the gate of a voice that is in the filter rises one call earlier, and the mode returns one call later. The decoded modules show what writes it. In each of the 722 calls the cutoff, the resonance and the routing are those of one filter row that names no passband, and the next row names one. This row is the first one of the filter program of one instrument in two of the songs, of two in the third and of three in the fourth. So the own table of the voice runs when the mode is off. SID Factory II plays the first row one call after the gate. In SIDSource the first step comes in the call of the gate, and `delay: 1` gives the later start. In the other five songs the mode is off in one to five single calls, or for longer stretches of which the cause was not examined.
 
 ## What was tried
 
@@ -28,7 +28,7 @@ SIDSource 1.8 refuses `continue`, `wrap` and `delay` in a filter table, and `typ
 
 - **Present values.** An importer can write them as a first step. That needs an instrument for each state that can come before the note, and it cannot be done where the value depends on the order of the patterns.
 - **Later start.** A waiting first step (`{ add: 0, frames: 1 }`) takes the filter from the table before, which then misses its last move. For a pulse table the waiting step is exact, because the old pulse table ends with the attack, so the pulse table gets no `delay`.
-- **No mode.** In 1.8 a `set` that names `cutoff` and `route` and no `type` switches the mode off, but only in a voice without a filter table, and it then holds the filter. While the own table runs, `set` changes only what it names, and the mode stays: the compiler plays cutoff 508, `$D417` $82 and band-pass. A table cannot say it in a step.
+- **No mode.** In 1.8 a `set` that names `cutoff` and `route` and no `type` switches the mode off, but only in a voice without a filter table, and it then holds the filter. While the own table runs, `set` changes only what it names, and the mode stays: the compiler plays cutoff 508, `$D417` $82 and band-pass. Where the SID has a `filter_env`, the mode of that stays too, also in a voice without a filter table. A table cannot say it in a step.
 - **Wrap.** `cutoff` steps can set the value behind the end, when the start value is known and the sweep meets its start again after a few rounds.
 
 ## Scenarios
@@ -78,6 +78,11 @@ Scenario: no mode while the own table runs
   Given a tie in call 8 with set: { type: none } in the voice of a
   Then the cutoff from call 8 on is 464, 472, without a mode
 
+Scenario: a new table has its own mode
+  Given voice 2 with [{ cutoff: 400, type: none, route: [2] }, { add: 8, frames: 80 }], and in call 8 a note of an instrument with [{ cutoff: 700, route: [2] }]
+  Then the mode is none in call 7 and low-pass in call 8, with cutoff 700 and voice 2 in the filter
+  And when the new table has continue: true and steps: [{ add: 3, frames: 80 }], the cutoff in call 8 is 459, without a mode
+
 Scenario: set beside a table that waits
   Given a first note with filtertable: { delay: 1, steps: [{ cutoff: 900, type: lowpass }, { add: 8, frames: 60 }] } and set: { cutoff: 500, route: [1] }
   Then the cutoff from call 0 on is 500, 900, 908, and the mode is on from call 1
@@ -85,6 +90,16 @@ Scenario: set beside a table that waits
 Scenario: the voices in the filter are taken over
   Given voice 1 with [{ cutoff: 400 }, { add: 8, frames: 80 }], without route, and in call 8 a note in voice 2 with { continue: true, steps: [{ add: 3, frames: 80 }] }
   Then the cutoff from call 7 on is 456, 459, 462, and only voice 1 is in the filter
+
+Scenario: a table that a rest hands back is the source
+  Given voice 1 with a held note and [{ cutoff: 800, type: highpass, resonance: 5 }, { add: -6, frames: 80 }]
+  And voice 2 with a note in call 4 and [{ cutoff: 400, type: bandpass, resonance: 3, route: [2] }, { add: 8, frames: 80 }], and a rest in call 8
+  And voice 3 with a note in call 8 and { continue: true, steps: [{ add: 3, frames: 80 }] }
+  Then the cutoff from call 7 on is 424, 761, 764, 767, and from call 8 on the filter is high-pass with resonance 5 and only voice 1 in it
+
+Scenario: a table that starts in the same call is not the source
+  Given the routing scenario above, and in call 8 also a note in voice 1 with [{ cutoff: 900, type: bandpass }, { add: 8, frames: 80 }]
+  Then the cutoff from call 7 on is 456, 459, 462, low-pass, and only voice 1 is in the filter
 
 Scenario: the last table has gone
   Given the same, and in call 8 also a note without a filter table in voice 1
@@ -120,6 +135,6 @@ The words that pulse tables and vibrato already have, for the filter table.
 - **`delay` for all tables:** nothing needs it for pulse and wave tables.
 - **A delay in the reference (`{ use, step, delay }`)** would be a second place for the same value.
 
-- **The routing of `continue` as the absence of `route`**, so that the new voice would be filtered too: the trackers keep the voices that are in the filter.
+- **The routing of `continue` as the absence of `route`**, so that the new voice would be filtered too: the model of the GoatTracker player keeps the voices that are in the filter. Other trackers were not tested for this.
 
 Left out: SID Factory II holds the filter in call 0. With `continue: true` a waiting first step says this.

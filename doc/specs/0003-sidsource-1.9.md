@@ -35,10 +35,10 @@ GT: GoatTracker, 336 songs, of which 240 or 323 were counted where the table say
 | Filter table from the present values; one call after the gate; through the end of its range | 47 of 240; 9 of 20; 6 of 240 GT | `continue`, `delay`, `wrap` of the filter table |
 | A voice in the filter without a mode | 7 of 435 SF2, 2 of 78 SW, 0 of 336 GT | `type: none` |
 | Filter or volume change on a new note, on a rest, before the first note | 55, 33 and 36 of 323 GT | `set` on new notes and rests |
-| Filter change by a voice while the table of another one moves the filter | 9 of 336 GT | the same `set` in the voice whose table runs: an existing form on a held note, new in 1.9 on a note and a rest |
+| Filter change by a voice while the table of another one moves the filter | 9 of 336 GT | the same `set` in the voice whose table runs: an existing form on a held note, new in 1.9 on a note and a rest. This voice must still have the table after the release and the new note of its entry ([0006](0006-changes-on-every-entry.md#decision)) |
 | Rest that begins before its pattern | 80 of 240 GT | `late` on rests |
 | Vibrato: period in calls; above 12 Hz; to one side | 164 of 336 GT; 42 of 323 GT and 20 of 117 SW; 12 of 117 SW | `period`, `rise` |
-| Vibrato that grows | 11 of 117 SW | existing form: `add` steps in a wavetable, when it has no pitch program |
+| Vibrato that grows | 11 of 117 SW | existing form: `add` steps in a wavetable. A pitch program of the instrument is rewritten with them, and may need a version for some pitches where a `note` step resets the pitch |
 | Envelope in a wavetable | 15 of 336 GT (613 places) | existing form: a tie with `set: { adsr }` |
 | Key tracking | 60 of 117 SW play a note with it | existing form: an instrument for each pitch |
 | Copyright line | 231 of 231 GT | `copyright` |
@@ -307,11 +307,11 @@ The three forms that keep something:
 Which table drives the filter, who is routed, and what a release does is the section "Filter" of "When things happen" in the text of 1.8. New are:
 
 - **`tables_end`.** `filtertable: hard_restart` and `next_attack` leave out the release: the filter is not handed back. With `hard_restart` the table stands still from the first call of the restart.
-- **`continue: true`** starts the table from the present filter: the cutoff, resonance and mode that the table which drives the filter had last, and the voices that were in the filter with it. If it had no `route`, these are the voices that 1.8 filters then, and they stay the only ones: the new voice is not among them unless `route` names it. A `set` of a lower voice in the same call counts. When no table drives the filter any more, the last one that did is the source. Before any table it is cutoff 1024, resonance 8, low-pass and no `route`. Offsets of a section or of `filter_mod` do not belong to it. Copied voices do not keep a table as a written `route` does.
+- **`continue: true`** starts the table from the present filter. The source is the table that drives the filter at the moment of the start: after the entries of the lower voices in this call, including a filter that they handed back and their `set`, and before the filter steps of the call. The cutoff, resonance, mode and voices in the filter all come from this one table. If it has no `route`, its voices are those that 1.8 filters at that moment. They stay the only ones: the new voice is added only when `route` names it, and it stays when it was among them. When no table drives the filter any more, or the one that does starts in this same call and has no values yet, the source is what the last driving table had. Before any table it is cutoff 1024, resonance 8, low-pass and no `route`. Offsets of a section or of `filter_mod` do not belong to it. Copied voices do not keep a table as a written `route` does.
 - **`delay`** counts from the attack; until it is over the older tables go on, and the present filter is read when it is over. A waiting table is cancelled by the next attack of its voice, by the first call of the hard restart before it, and by a `set.filtertable` of its voice. A rest does not cancel it.
 - A table with `delay` is refused in `set.filtertable`, because `set` starts a table in the call of its entry.
 - **`wrap: true`** counts modulo 2048 instead of stopping at 0 and 2047.
-- **`type: none`** in a step and in `set` switches the mode off. A voice in the filter is then silent. It counts as a named type: it stays until a step or a `set` names another one.
+- **`type: none`** in a step and in `set` switches the mode off. A voice in the filter is then silent. It belongs to its table, or to the voice that holds the filter by `set`, and stays there until a step or a `set` names another type. A new table, or one that gets the filter back, has its own type, which is low-pass when none is named. `continue` copies `none` like any other mode.
 
 ### `set` on new notes and rests, `late` on rests
 
@@ -350,11 +350,11 @@ An older score is always read by the rules of its own version and never has to b
 
 The reference is a program of about 200 lines without a 6502 player. What was measured with it:
 
-- **Against the compiler of 1.8, small scores.** 666 scores written by a program or by hand, 60 or 150 calls, the 25 registers of each SID at the end of each call, among them 17 scores of a reviewer. Registers of a voice before its first note are left out. All but one are equal; in that one a wrapping slide that `set` replaces below 0 differs. The same scores with 1.9 in the first line give the same result.
+- **Against the compiler of 1.8, small scores.** 666 scores written by a program or by hand, 90 of them with 59 calls and 576 with 151, the 25 registers of each SID at the end of each call, among them 17 scores of a reviewer. Registers of a voice before its first note are left out. All but one are equal; in that one a wrapping slide that `set` replaces below 0 differs. The same scores with 1.9 in the first line give the same result.
 - **Not covered by the reference:** `bend` in beats, `alternate` pulse tables, a vibrato with `fade`, copies (echo, unison, follow), volume and filter of a section; `filter_env`, `filter_mod`, effects, samples, several songs, and the writes inside a call. It refuses the first five of these groups. For these only the text of 1.8 speaks, and a player has to show that their bytes stay.
 - **Against the compiler of 1.8, real songs.** 101 converted GoatTracker songs, 2,000 calls: 100 are equal. In one the text holds lengths with 8 digits, which are one call short at the end of a long track.
-- **Against hand calculations.** 116 scenarios of this version, calculated by hand or from the source of a tracker. 22 of them are refusals.
-- **Broken on purpose.** 98 copies of the reference with one broken rule each, 21 of them planted by two reviewers: all are found by the scores and scenarios above. This says that these rules are tested, and not that every rule is. Each review so far planted faults that the scenarios of its time missed: 13 of 20, and then 6 of 12.
+- **Against hand calculations.** 121 scenarios of this version, calculated by hand or from the source of a tracker. 22 of them are refusals.
+- **Broken on purpose.** 102 copies of the reference with one broken rule each, 21 of them planted by two reviewers: all are found by the scores and scenarios above. This says that these rules are tested, and not that every rule is. Each review so far planted faults that the scenarios of its time missed: 13 of 20, and then 6 of 12.
 - **Known difference.** A written `hard_restart` freezes a pulse table with `reset: false` in the player of 1.8, against its text. The reference follows the text. This is a defect of its own and does not belong to 1.9.
 - **Not shown.** There is no player for 1.9, except the prototypes of 0001, 0002 and 0011. Copies and section volumes were played with the compiler of 1.8 only.
 
@@ -364,12 +364,12 @@ Every field is absent by default, and the program then does what 1.8 does. Nothi
 
 ### Breaking changes for a later major version
 
-These would make the language shorter or clearer, and each has a workaround, so they do not justify a new major version now ([ADR-0021](../adr/0021-changes-before-version-1.md)). Scores: committed (of 159) / converted texts (of 322). "-": not counted.
+These would make the language shorter or clearer. All but one have a workaround or need none; for `reset: false` the later form is not decided. So they do not justify a new major version now ([ADR-0021](../adr/0021-changes-before-version-1.md)). Scores: committed (of 159) / converted texts (of 322). "-": not counted.
 
 | Today | Later | Benefit | Workaround in 1.9 | Scores |
 | --- | --- | --- | --- | --- |
-| `set: { cutoff: 600 }` of a voice without a filter table takes the filter over | changes what it names in the filter that sounds | a filter command stands in the voice where the composer hears it | the same `set` in the voice whose table runs | 1 / 67 |
-| a `set` of the filter without `type`, in a voice without a filter table, switches the mode off | only `type: none` does | a voice without a mode is written, not implied | write `type: none` | - |
+| `set: { cutoff: 600 }` of a voice without a filter table takes the filter over | changes what it names in the filter that sounds | a filter command stands in the voice where the composer hears it | the same `set` in the voice whose table runs, when it still has the table after the release and the new note of its entry | 1 / 67 |
+| a `set` of the filter without `type`, in a voice without a filter table and on a SID without `filter_env`, switches the mode off | only `type: none` does | a voice without a mode is written, not implied | write `type: none` | - |
 | `waveform` in an instrument, `wave` in a step | `wave` | one word | none needed | 146 / 322 |
 | `sawtooth`, `triangle`; `.`, `r`, `rest`; `_`; chord aliases; layer keys `2`, `voice2` | one spelling each | fewer spellings to read | the formatter writes one | 33 / 1, 2 / 0, - |
 | `calls`, and `late`, `row_pause`, `wait` in calls | frames with fractions | one unit for short times | fractions in new fields | 8 / 12 |
