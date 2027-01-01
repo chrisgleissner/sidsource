@@ -34,7 +34,7 @@ GT: GoatTracker, 336 songs, of which 240 or 323 were counted where the table say
 | Rows of a part of a frame | 11 of 336 GT | fraction in `tempo.frames` |
 | Filter table from the present values; one call after the gate; through the end of its range | 47 of 240; 9 of 20; 6 of 240 GT | `continue`, `delay`, `wrap` of the filter table |
 | A voice in the filter without a mode | 7 of 435 SF2, 2 of 78 SW, 0 of 336 GT | `type: none` |
-| Filter or volume change on a new note, on a rest, before the first note | 55, 33 and 36 of 323 GT | `set` on new notes and rests |
+| Filter change on a new note; volume change on a new note; either of them before the first note | 55, 33 and 36 of 323 GT | `set` on new notes and rests |
 | Filter change by a voice while the table of another one moves the filter | 9 of 336 GT | the same `set` in the voice whose table runs: an existing form on a held note, new in 1.9 on a note and a rest. This voice must still have the table after the release and the new note of its entry ([0006](0006-changes-on-every-entry.md#decision)) |
 | Rest that begins before its pattern | 80 of 240 GT | `late` on rests |
 | Vibrato: period in calls; above 12 Hz; to one side | 164 of 336 GT; 42 of 323 GT and 20 of 117 SW; 12 of 117 SW | `period`, `rise` |

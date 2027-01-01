@@ -6,6 +6,8 @@ Status: Rejected. An instrument for each pitch says it, and no original song was
 
 Decision record: [ADR-0028](../adr/0028-key-tracking.md).
 
+**Not part of 1.9.** The field was looked at and left out.
+
 ## Need
 
 Synthesizers open the filter for high notes and close it for low ones. This is called keyboard tracking or key tracking. SIDSource gives every note of an instrument the same cutoff and the same width.

@@ -43,13 +43,9 @@ These figures say what the movement of the table needs. They say nothing about t
 
 The packed player of GoatTracker can store the width in one byte, when all widths and speeds of its pulse tables are multiples of 16, and then writes this byte to both registers. So the low digit of the width repeats its high digit: 512 sounds as 514. When a sweep passes the end of the range, the carry goes round into the byte, and the width is 16 units further than in two bytes. Within the range the distance to the table is 0 to 15 units and does not grow.
 
-The converter writes the widths of the table. 1.8 can say the widths that sound:
+The converter writes the widths of the table, so these are differences of the text and not of the language. With the widths rewritten to those that sound, 207 of the 276 songs have no difference from the model, and 221 have at most 15 differences above 15 units (3,000 calls, voices with a pulse waveform, played by the reference). Plain `set` and `add` steps of 1.8 were enough for this. The compiler of 1.8 accepts the rewritten pulse tables; the whole texts need 1.9.
 
-- `set`, `add` and `pulse_width` times 257/256, such as `{ set: 803.125 }, { add: 32.125, frames: 60 }`. The compiler of 1.8 plays this example with the widths of the one-byte model in all 40 calls that were compared.
-- `set` and `pulse_width` end at 4094, and 4080 times 257/256 is 4095.9375. Such a `set` has to be 4094, which is one unit off, and the next `add` takes the other 1.9375. No song of the sample has this value.
-- In the call in which a sweep passes the end, `add` gets 1/16 more upwards and 1/16 less downwards. Without it the width can be one unit off behind the end.
-
-With the widths rewritten in this way, 39 of the songs that differ have no difference from the model in 3,000 calls, so 207 of 276 have none. 221 then have at most 15 differences above 15 units. The compiler of 1.8 accepts the rewritten pulse tables of the 39 songs; the whole texts need 1.9 and were played by the reference. The converter does not rewrite the widths yet. It has to read from the packed player whether it uses one byte: three songs have only multiples of 16 and use two.
+Three songs have only multiples of 16 and are stored in two bytes.
 
 Of the ten songs with other differences, two pass the end, one is 9 units ahead in 2,235 places, three are 1 unit away in 70 to 162, and four differ in 1 to 51 places. The causes of the last eight were not examined to the end.
 

@@ -6,6 +6,8 @@ Topic: Language
 
 Status: Rejected. Sections and tracks say it, and the text is not longer
 
+**Not part of 1.9.** The field was looked at and left out.
+
 ## Context
 
 Trackers change the length of the rows in the song: 91 of 336 GoatTracker songs do so. A song with order lists has one tempo for each voice. The texts of these songs had a length on each entry.

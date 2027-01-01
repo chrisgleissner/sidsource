@@ -8,7 +8,7 @@ Status: Proposed
 
 ## Context
 
-The filter and the volume belong to the SID, and trackers change them in any row: beside a new note (55 and 33 of 323 songs), in a rest, and before the first note (36 songs). 80 of 240 songs have a rest that begins before its pattern. SIDSource accepts these changes on ties and legato notes only.
+The filter and the volume belong to the SID, and trackers change them in any row: the filter or the volume beside a new note (55 and 33 of 323 songs), in a rest, and before the first note (36 songs). 80 of 240 songs have a rest that begins before its pattern. SIDSource accepts these changes on ties and legato notes only.
 
 ## Decision
 

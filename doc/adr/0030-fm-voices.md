@@ -6,6 +6,8 @@ Topic: Language
 
 Status: Proposed
 
+**Not part of 1.9.** The record is a draft for a later version, and its spec lists the open points.
+
 ## Context
 
 17 of 61,722 files of HVSC use the FM chip of a sound expander, 14 of them with notes. SIDSource plays their FM part and cannot write it. No existing construct reaches the chip, so every conversion loses it.
@@ -22,8 +24,6 @@ Status: Proposed
 - The work is about as much as all other parts of 1.9 together, for 17 files.
 - No exporter for another tracker can take the part. Each names it as lost.
 - Up to 4 of the 14 files with notes will not match in every register.
-
-**Not part of 1.9**, and not complete: the spec lists the open points of the review.
 
 **Not met yet:** there is no prototype, and no test of the emulator for the chip.
 

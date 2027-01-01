@@ -6,6 +6,8 @@ Topic: Language
 
 Status: Rejected. An instrument for each pitch says it, and no original song was compared
 
+**Not part of 1.9.** The field was looked at and left out.
+
 ## Context
 
 Synthesizers open the filter for high notes. 60 of 117 decoded SID-Wizard songs play a note with such a key tracking. SIDSource 1.8 says it with an instrument for each pitch.

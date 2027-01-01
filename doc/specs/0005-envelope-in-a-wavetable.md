@@ -6,6 +6,8 @@ Status: Rejected. Ties say it in 1.8, and a shorter text is shown for one song
 
 Decision record: [ADR-0025](../adr/0025-envelope-in-a-wavetable.md).
 
+**Not part of 1.9.** The field was looked at and left out.
+
 ## Need
 
 A drum often starts with a burst of noise at full level and goes on with a quieter body. Trackers write another envelope from the wavetable for this. In SIDSource a wavetable step sets every register of the voice except the envelope and the pulse width.

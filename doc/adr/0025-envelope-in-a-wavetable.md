@@ -6,6 +6,8 @@ Topic: Language
 
 Status: Rejected. Ties say it, and a shorter text is shown for one song
 
+**Not part of 1.9.** The field was looked at and left out.
+
 ## Context
 
 Trackers give a drum another envelope from the wavetable, for example after a burst of noise. 15 of 336 converted GoatTracker songs do so, in 613 places. SIDSource 1.8 says it with a second entry for each hit.

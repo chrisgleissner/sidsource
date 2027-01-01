@@ -6,6 +6,8 @@ Status: Rejected
 
 Decision record: [ADR-0031](../adr/0031-tempo-of-a-pattern.md). The rules are in [spec 0003](0003-sidsource-1.9.md#songs).
 
+**Not part of 1.9.** The field was looked at and left out.
+
 ## Need
 
 In a tracker, a command in any row changes the length of the rows that follow. SIDSource has a tempo for the song, a section and a track.
