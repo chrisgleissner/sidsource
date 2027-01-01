@@ -38,8 +38,7 @@ files are never overwritten without --force.
 Examples:
   sidsource convert song.sng song.mid                 GoatTracker song to MIDI
   sidsource convert tune.mid tune.sid                 MIDI to a playable SID file
-  sidsource convert tune.sid tune.sng                 SID to a GoatTracker song: decoded when GoatTracker packed it, else traced
-  sidsource convert tune.sid tune.sidsource           SID Factory II tune: its song data as SIDSource text
+  sidsource convert tune.sid tune.sng                 SID to a GoatTracker song, by tracing
   sidsource convert score.yaml --to musicxml          SIDSource score to MusicXML, written to score.musicxml
   sidsource convert song.fur song.sng --dry-run       show the detection, the chain and the expected losses, write nothing
   sidsource convert unknown.bin out.mid --from sidsource  name the input format when it cannot be detected
@@ -55,9 +54,9 @@ Options:
   --seconds <s>        Horizon of a .sid read, length of a WAV render, end of a BASIC program.
   --model 6581|8580    SID model of a WAV render (default 6581).
   --method auto|decode|trace
-                       How a .sid or .prg input is read. decode: read the song data of a tune packed by GoatTracker 2 or SID Factory II into a score,
-                       or fail. trace: recover a .sid by tracing it. auto (default): decode when the result is exact,
-                       else trace; a .prg or .wav output is traced.
+                       How a .sid or .prg input is read. auto (default) and trace: recover a .sid by tracing it.
+                       decode: read the song data of a tune packed by GoatTracker 2, SID-Wizard or SID Factory II: a shorter score with its
+                       patterns and instruments, usually a weaker sound match. A .prg needs decode.
   --driver <file>      Driver for a CheeseCutter or SID Factory II output: an existing song of that format or a driver binary.
   --keep-score <file>  Also write the intermediate SIDSource score.
   --report <file>|-    Write the full report (detection, chain, losses, metrics) as JSON; - prints it.
@@ -298,7 +297,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   // A dry run of a .sid input shows the plan without tracing the tune.
   if (dryRun && !verification && !explain) {
     const probe = inputFormat(bytes, options);
-    const decodes = probe.format.id === "sid" && method !== "trace" && target.id !== "prg" && target.id !== "wav" && decodePacked(bytes, "sid").ok;
+    const decodes = probe.format.id === "sid" && method === "decode" && decodePacked(bytes, "sid", { unverifiedEntry: true }).ok;
     if (probe.format.readIsApproximate && !decodes && method !== "decode") {
       const plan = { dryRun: true, traced: false, from: probe.format.id, to: target.id, detected: { format: probe.format.id, by: probe.viaFrom ? "--from" : probe.detection.best?.by, candidates: probe.detection.candidates, warnings: probe.detection.warnings },
         chain: [`read:${probe.format.id}`, "normalise", `plan:${target.id}`, `write:${target.id}`],

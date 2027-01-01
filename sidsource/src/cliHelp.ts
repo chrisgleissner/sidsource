@@ -318,7 +318,7 @@ ${exits("0 written, 2 usage, 3 invalid input, 4 no engine, 5 limit.")}`,
 
 Read a tracker or notation file into a score (default <name>.yaml). The format is detected:
 midi, musicxml, goattracker, furnace, cheesecutter, sf2, mod, jch, swm, swi, and sid or prg
-(a tune packed by GoatTracker 2; "convert" also traces other .sid files).
+(a tune packed by GoatTracker 2 or SID Factory II, or saved by SID-Maker; "convert" also traces other .sid files).
 
   --format <format>   Skip detection.
   --force             Overwrite the score.

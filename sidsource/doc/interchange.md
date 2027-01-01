@@ -232,31 +232,32 @@ The 14 example songs of GoatTracker 2.77 (all `GTS5`) import without error (not 
 
 ## Packed tunes (`.sid` and `.prg`)
 
-A tune that GoatTracker 2 (`gt2reloc` or the packer of the editor) or SID Factory II packed is decoded into its song instead of being traced. `convert`, `import` and `info` use this. The decoded song is only read: every output is written from the SIDSource score that the GoatTracker importer makes of it, which holds one song (`--song`, default the start song of the file). The byte comparison below proves the decoding, not the score or the output. The next paragraphs describe GoatTracker; see [SID Factory II tunes](#sid-factory-ii-tunes).
+A tune that GoatTracker 2 packed (`gt2reloc` or the packer of the editor) holds its song data, and SIDSource can read it. `auto` (the default) does not use this: it traces a `.sid`, as before. `--method decode` reads the song data. It gives a shorter score with the song's own patterns and instruments, which is easier to edit, and it usually sounds less like the tune than the traced score.
 
 ```
-sidsource convert tune.sid tune.sng                   # the start song, through the score
-sidsource convert tune.prg tune.sng                   # a relocated PRG
-sidsource convert tune.sid tune.mid                   # the same, to MIDI
-sidsource convert tune.sid tune.sng --method decode   # fail instead of tracing
-sidsource convert tune.sid tune.sng --method trace    # trace also a tune that could be decoded
-sidsource info tune.sid                               # player, build options, whether it decodes
+sidsource convert tune.sid tune.sng                        # traced
+sidsource convert tune.sid tune.yaml --method decode       # the start song, from its song data
+sidsource convert tune.prg tune.sng --method decode        # a relocated PRG: it cannot be traced
+sidsource import tune.sid                                  # always reads the song data
+sidsource info tune.sid                                    # player, build options, whether it decodes
 ```
 
-`--method auto` (the default) decodes when the result is verified and traces otherwise; the JSON report names the method in `result.method`. A `.prg` or `.wav` output is traced, because it plays the tune rather than edits it. When the player is recognised but the tune is not decoded, a notice gives the reason. A `.sid` whose decoded song cannot become the target format is also traced, with a notice; `import` does not trace and says to use `convert`. `--seconds` does not shorten a decoded song.
+The decoded song is only read: every output is written from the SIDSource score that the GoatTracker importer makes of it, which holds one song (`--song`, default the start song of the file). The byte comparison below proves the decoding, not the score or the output. `--method decode` fails with a reason when the tune cannot be decoded or its song cannot become a score. `--seconds` does not shorten a decoded song.
 
-Decoding uses at most about 2 s of CPU time per file; a file that needs more is not decoded.
+Decoding is limited to 100 million emulated CPU cycles and 30 million steps of matching the player, so the same file gives the same result on every machine.
 
 How it works:
 
 1. The player is found by its code, at any address. The player sources of GoatTracker 2.65 to 2.77 (`data/goattracker-player/`) are matched against the image instruction by instruction; the match yields the build options, the parameters and the address of every table.
 2. The arrays behind the player are read: frequency table, order lists, patterns, instruments, and the wave, pulse, filter and speed tables. The packer's transformations are reversed.
-3. Self-check: the image is built again from the decoded song and compared with the file byte for byte, from the first byte of the player to the last pattern. The data arrays and their pointer tables are built from the song. The player code is assembled with the build options of the image, the addresses of the rebuilt data, and the values that the packer derives from the song (instrument counts per hard restart kind, fixed instrument parameters, start tempo), computed from the decoded song. A file with a byte that is not reproduced is traced, and the notice names the byte. The check uses no external tool.
+3. Self-check: the image is built again from the decoded song and compared with the file byte for byte, from the first byte of the player to the last pattern. The data arrays and their pointer tables are built from the song. The player code is assembled with the build options of the image, the addresses of the rebuilt data, and the values that the packer derives from the song (instrument counts per hard restart kind, fixed instrument parameters, start tempo), computed from the decoded song. A file with a byte that is not reproduced is not decoded, and the message names the byte. The check uses no external tool.
 
    The check proves that packing the decoded song with the reported settings gives these bytes. It does not cover: the build options and the hard restart ADSR (read from the code and reported), a custom frequency table (copied), the player's channel variables (step 5), the author's name in a player built with author info, operands that the player stores into itself (step 5), the timer code in front of a multispeed tune, and bytes before the player or after the last pattern. It does not show that the file's player behaves as the current GoatTracker player does.
-4. A PSID whose init and play addresses do not enter the player directly is run next to the player's own entry points for 3000 calls of each song. It is decoded only when both write the same values to the SID in every call. The speed flag of the header decides how often the tune is played: without the flag once per frame, with it from the CIA timer. A PAL tune with the flag and no timer code would run 60 times a second, which no speed multiplier gives, so it is traced. A tune with play address 0 installs its own interrupt and cannot be compared; `--method decode` decodes its song data and reports this as an `approx` loss.
+4. A PSID whose init and play addresses do not enter the player directly is run next to the player's own entry points for 3000 calls of each song. The speed flag of the header decides how often the tune is played: without the flag once per frame, with it from the CIA timer. When the two write different values to the SID, when the tune installs its own interrupt, or when a PAL tune has the flag and no timer code (60 calls a second, which no speed multiplier gives), only the song data is verified and the report has an `approx` loss `unpack.entry`.
 
 5. Channel variables and operands that the player stores into itself can hold values left by an earlier run. When one differs from the player's source, the file and a copy with the source values are played for 1000 calls of each song. When they write different SID values, the report has an `approx` loss `unpack.leftovers` that names the register.
+
+The importer also translates the defaults `-O1` and `-R1`, which leave out the pulse table on one call of each row and slides, vibrato and portamento on the first: pulse sweeps and slides are slowed to match. A `.sng` file imported by itself is read as before. The effect of this translation on the sound match has not been measured.
 
 What a song file does not hold:
 
@@ -271,28 +272,39 @@ What a song file does not hold:
 | Hard restart ADSR (`-A`) | stored (instruments) | loss with the option |
 | NTSC | stored (`mode`, `tuning.registers`) | loss (`goattrk2 -N`) |
 | Another pitch of A-4 (`-G`) or own frequency table | stored (`tuning.registers`) | loss (also for MIDI and MusicXML) |
+| `-O0` (pulse on every call), `-R0` (effects on every call) | translated by the importer, `approx` loss | loss with the option |
 | AD written before SR (`-A` of `F000` and above), buffered writes (`-B1`), write order of players before 2.73 | loss | loss |
 
 A PRG holds no speed multiplier: it is taken from the start tempo and the player, else 1, and reported as `unpack.speed-unknown`.
 
 Not decoded: tunes packed by GoatTracker 1.x or by 2.x releases before 2.65, stereo (two SID) tunes, players that were changed after packing, and data that was compressed or moved.
 
-### SID Factory II tunes
+### SID-Wizard
 
-```
-sidsource convert tune.sid tune.sidsource             # song 1 as SIDSource text
-sidsource convert tune.sid tune.sf2 --driver sf2driver11_05.prg   # written from the text
-```
+A tune that SID-Maker (the exporter of SID-Wizard) saved as `.sid` or `.prg` can be read in the same way, on request (`--method decode`; `import` always reads it): the data behind the player is read into an SWM module, and every output is written from the score that the SID-Wizard importer makes of that module. The module itself is never written out. `auto` traces, as for GoatTracker. How close the decoded score sounds to the tune has not been measured.
 
-A packed tune is the driver of the song followed by its data without gaps. The driver is found by a hash of its code (the addresses that the packer moves left out; immediate values and I/O addresses are part of it) among the builds listed in `data/sidfactory2-drivers.json`: drivers 11 to 16 of the SID Factory II distribution, its example songs and the history of `Chordian/sidfactory2`. The file holds addresses, sizes and hashes, and no driver code; `scripts/make-sf2-driver-layouts.mjs` writes it. The `.sf2` file is built from the driver code of the tune, moved back to `$1000`, header blocks made from the list, and the data put back where the editor keeps it.
+1. The player is found by its code, at any page. Known are the players of releases 1.6 to 1.9 (all player types, one to three SIDs), the variant that reports 1.5 and the 1.9 builds of the 1.8 player that differ from the release in two bytes (`data/sidwizard-player/players.json`, hashes and offsets only, no player code). Releases 1.2 and 1.4, 4SID players and builds with no published source are not recognised.
+2. The data is read: order lists, patterns, instruments, chord and tempo tables and subtunes.
+3. Self-check: the data area is built again from the written module and compared with the file byte for byte, together with the address slots of the player, the frame speed and the SID addresses; the header's speed flag must fit the timer code. A tune that differs is not decoded, and the message names the difference. Player variables that were saved after the tune had played are an `approx` loss (`unpack.player-variables`); they are not part of the song, and that the player sets all of them when it starts is not checked.
 
-Self-check: the `.sf2` song is packed again by the rules of the editor's packer (`packer.cpp`), including the relocation of code and pointers, the zero page and the song selection code of a file with several songs. The tune is decoded only when the result equals the file byte for byte. The driver code is copied, so the check does not show that the driver is an unchanged one.
+The module is read as SID-Wizard 1.8 and 1.9 play it; a tune with an older player has an `approx` loss `unpack.older-player`, because what is heard can differ. A tune with the `medium`, `light`, `extra`, `bare` or `demo` player has an `approx` loss `unpack.player-type` for the same reason: the importer follows the normal player and takes no player type.
 
-The decoded song is the song of the editor, which the tune does not always play: the packer keeps each table only up to its last used row, and a tune that reads behind it gets the data that follows. The decoder runs both for 1500 calls (up to 8 songs) and reports `unpack.plays-differently` as an `approx` loss when the writes to the SID differ. The work of that comparison is bounded by player calls and emulated cycles, not by time. `--method trace` recovers what the tune plays.
+The frame speed of the tune is the speed of the score. A file with a timer whose header lacks the speed bit is called once per frame, and is converted at that speed; a single-speed file with the speed bit runs at the timer's default rate, which the score cannot state. Both are an `approx` loss `unpack.timing`, and `import` refuses such a file.
 
-Not stored in a packed tune: names of instruments and songs, table rows after the last used one, the colour and edit rules of the editor's header blocks, and the song that was selected. The rebuilt header blocks have not been tried in the SID Factory II editor.
+A packed tune holds no instrument names, instrument sizes or unused parts. The player's own note table gives the pitches (`tuning.registers` in the score when they differ from the standard).
 
-Not decoded, and traced instead: files whose play address is not the driver's or whose PSID header asks for the CIA timer on PAL, driver builds that are not in the list (among them builds with a jump table of three entries in front of the player) and files that were changed or added to after packing.
+### SID Factory II
+
+A tune that SID Factory II packed can be read in the same way, on request (`--method decode`; `import` always reads it): the driver and the song data are turned back into an `.sf2` song, and every output is written from the score that the SID Factory II importer makes of it. The `.sf2` song itself is never written out. `auto` traces. How close the decoded score sounds to the tune has not been measured.
+
+1. A packed tune is the driver of the song followed by its data without gaps. The driver is found by a hash of its code among the builds listed in `data/sidfactory2-drivers.json`: drivers 11 to 16 of the SID Factory II distribution, its example songs and the history of `Chordian/sidfactory2`. The addresses that the packer moves and the player's variables are left out of the hash; immediate values and I/O addresses are part of it. The file holds addresses, sizes and hashes, and no driver code; `scripts/make-sf2-driver-layouts.mjs` writes it.
+2. The `.sf2` song is built from the driver code of the tune, moved back to `$1000`, header blocks made from the list, and the data put back where the editor keeps it.
+3. Self-check: that song is packed again by the rules of the editor's packer (`packer.cpp`), including the relocation of code and pointers, the zero page and the song selection code of a file with several songs. A tune is decoded only when the result equals the file byte for byte, its init and play addresses are the driver's, and a PAL tune is not called from the CIA timer.
+4. The packer keeps each table only up to its last used row, and a tune that reads behind it gets the data that follows. The tune and the `.sf2` song are played for 1500 calls each (up to 8 songs); when the SID writes differ, the report has an `approx` loss `unpack.plays-differently`.
+
+Other `approx` losses: `unpack.early-packer` (the file was made by the first packer, and step 4 is not run), `unpack.pitch` (NTSC: the driver plays the same register values as on PAL, the score has the standard pitches) and `unpack.start-song` (the tune starts with another song than the first, which is the one read).
+
+A packed tune holds no names of instruments and songs and no table rows after the last used one. Not decoded: driver builds that are not in the list, among them builds with a jump table of three entries in front of the player.
 
 ## Furnace
 
@@ -632,11 +644,11 @@ sidsource info unknown.bin                   # detect and describe any supported
 | `mod` | yes | no | `.mod` | signature at offset 1080; a 15-sample module needs the extension `.mod` |
 | `jch` | yes | no | none | load address `$0F00` and a version mark at `$0FEE` (only `20.G` is read) |
 | `mus` | yes | no | `.mus` `.str` | three voice streams that each end with the halt command `01 4F` |
-| `prg` | packed GoatTracker tunes only | yes | `.prg` | extension only |
+| `prg` | packed GoatTracker and SID-Wizard tunes only | yes | `.prg` | extension only |
 | `events` | no | yes (lossy JSON view) | `.json` | JSON key `schema: sidsource.events/1` |
 
 `sidsource formats` prints the same table with a loss summary per format. Reading events JSON, WAV and PRG is not
-supported by design or not yet: events are a lossy view, a PRG has no score (only a tune packed by GoatTracker 2 is read, see [Packed tunes](#packed-tunes-sid-and-prg)), and audio transcription is planned.
+supported by design or not yet: events are a lossy view, a PRG has no score (only a tune packed by GoatTracker 2 or saved by SID-Maker is read, see [Packed tunes](#packed-tunes-sid-and-prg)), and audio transcription is planned.
 
 ### Native verification (`--verify-native`, `--require`, `--lossless`, `--explain`)
 

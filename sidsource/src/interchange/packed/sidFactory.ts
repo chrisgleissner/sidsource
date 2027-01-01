@@ -6,10 +6,10 @@
 // in sidFactoryLayout.ts.
 
 import { readFileSync } from "node:fs";
-import { captureExecution, FRAME_CYCLES } from "../../verify/native/execution.js";
 import { parseSf2 } from "../sf2.js";
+import { hex, runner, sameWrites } from "./run.js";
 import { codeHash, dataStart, isIo, operands, type DriverLayout } from "./sidFactoryLayout.js";
-import { PackedError, type PackedFormat, type PackedImage, type PackedNote, type PackedSong } from "./types.js";
+import { PackedError, type DecodeOptions, type PackedFormat, type PackedImage, type PackedNote, type PackedSong, type WorkBudget } from "./types.js";
 
 /** Every SID Factory II driver is assembled for $1000. */
 const CODE_TOP = 0x1000;
@@ -335,22 +335,15 @@ export function packSf2(bytes: Uint8Array, layout: DriverLayout, load: number, z
   return out;
 }
 
-/**
- * The work of the comparison is bounded by emulated amounts, not by time: player calls, songs, and cycles of an init
- * routine. The same file gives the same result on every machine.
- */
-const COMPARED_CALLS = 1500, COMPARED_SONGS = 8, INIT_CYCLES = 2_000_000;
+/** Player calls, and songs, that are compared between the tune and its .sf2 song. */
+const COMPARED_CALLS = 1500, COMPARED_SONGS = 8;
 
 /**
  * The first song whose writes to the SID differ between the tune and the .sf2 song in the same driver, or undefined. The
  * packer drops the rows behind the last used one of each table, and a song that plays such a row reads other data then.
  */
-function differingSong(image: PackedImage, sf2: Uint8Array, layout: DriverLayout, songs: number): number | undefined {
+function differingSong(image: PackedImage, sf2: Uint8Array, layout: DriverLayout, songs: number, budget: WorkBudget): number | undefined {
   const song = parseSf2(sf2), m = layout.music;
-  const clock = image.sid?.clock === "NTSC" ? "NTSC" : "PAL";
-  const run = (memory: Array<{ address: number; data: Uint8Array }>, initAddress: number, playAddress: number, a: number) => captureExecution({
-    memory, initAddress, playAddress, a, x: 0, y: 0, clock, cyclesPerCall: FRAME_CYCLES[clock], sidAddresses: [0xd400], bankRegister: 0x35,
-  }, { maxCalls: COMPARED_CALLS, initBudget: INIT_CYCLES });
   for (let s = 0; s < Math.min(songs, COMPARED_SONGS); s++) {
     // The editor selects a song by the order list pointers.
     const memory = song.image.slice();
@@ -359,14 +352,14 @@ function differingSong(image: PackedImage, sf2: Uint8Array, layout: DriverLayout
       memory[m.orderPointersLow + t] = address & 255;
       memory[m.orderPointersHigh + t] = address >> 8;
     }
-    const editor = run([{ address: 0, data: memory }], song.common.init, song.common.update, s);
-    const tune = run([{ address: image.load, data: image.data }], image.load, (image.load + song.common.update - CODE_TOP) & 0xffff, s);
-    if (editor.failure || tune.failure || editor.value.length !== tune.value.length || !editor.value.every((v, i) => v === tune.value[i] && editor.register[i] === tune.register[i])) return s + 1;
+    const editor = runner(image, memory, budget, 0)(song.common.init, song.common.update, s, COMPARED_CALLS);
+    const tune = runner(image, image.data, budget)(image.load, (image.load + song.common.update - CODE_TOP) & 0xffff, s, COMPARED_CALLS);
+    if (editor.failure || tune.failure || !sameWrites(editor, tune)) return s + 1;
   }
   return undefined;
 }
 
-function decode(image: PackedImage, layout: DriverLayout): PackedSong {
+function decode(image: PackedImage, layout: DriverLayout, _options: DecodeOptions, budget: WorkBudget): PackedSong {
   if (image.sid && image.sid.init !== image.load) throw new PackedError("the file is not entered at the driver");
   const code = image.data.subarray(0, layout.codeSize);
   const zeroPages = operands(code).filter((o) => o.kind === "zeroPage").map((o) => code[o.at]!);
@@ -378,7 +371,7 @@ function decode(image: PackedImage, layout: DriverLayout): PackedSong {
   };
   const differs = difference(false);
   const early = differs >= 0 && difference(true) < 0;
-  if (differs >= 0 && !early) throw new PackedError(`packing the decoded song again differs at $${((image.load + differs) & 0xffff).toString(16).toUpperCase().padStart(4, "0")}`);
+  if (differs >= 0 && !early) throw new PackedError(`packing the decoded song again differs at ${hex((image.load + differs) & 0xffff)}`);
   if (image.sid) {
     const update = (image.load + layout.common[2]! - CODE_TOP) & 0xffff;
     if (image.sid.play !== update) throw new PackedError("the file does not call the driver to play it, so it can be played differently from the song");
@@ -388,23 +381,25 @@ function decode(image: PackedImage, layout: DriverLayout): PackedSong {
   const notes: PackedNote[] = [{ severity: "info", code: "unpack.names", message: "A packed tune holds no names of instruments, songs or table rows, and no editor settings." }];
   if (early) notes.push({ severity: "approx", code: "unpack.early-packer", message: "The tune was packed by the first packer of SID Factory II, which left addresses inside a table unmoved; the tune can play differently from the .sf2 song." });
   // The compared drivers drive one SID.
-  const differing = layout.music.tracks === 3 && !early ? differingSong(image, sf2, layout, songs) : undefined;
+  const differing = layout.music.tracks === 3 && !early ? differingSong(image, sf2, layout, songs, budget) : undefined;
   if (differing !== undefined) notes.push({ severity: "approx", code: "unpack.plays-differently", message: `Song ${differing} of the .sf2 file writes other values to the SID than the tune within ${COMPARED_CALLS} player calls; the packer drops table rows that such a tune reads.` });
+  // The driver's pitch table is made for PAL and is not changed for NTSC; a score takes the standard pitches of its clock.
+  if (image.sid?.clock === "NTSC") notes.push({ severity: "approx", code: "unpack.pitch", message: "The driver plays the same register values on NTSC as on PAL; the score's pitches are the standard ones." });
   const startSong = image.sid?.startSong ?? 1;
   if (startSong > 1) notes.push({ severity: "approx", code: "unpack.start-song", message: `The tune starts with song ${startSong}; song 1 is read.` });
   return {
     bytes: sf2,
     player: `SID Factory II driver ${versionText(layout.version)}`,
     notes,
-    // The clock selects the frame rate of the import. The other settings are GoatTracker's and are not used.
-    settings: { speed: 1, hardRestartAdsr: 0, pitches: { first: 0, values: [] }, alternative: false, buffered: false, ...(image.sid ? { clock: image.sid.clock, model: image.sid.model } : {}) },
+    // The clock selects the frame rate of the import; the pitch table is not read. The other settings are GoatTracker's.
+    settings: { speed: 1, hardRestartAdsr: 0, pitches: { first: 0, values: [] }, alternative: false, buffered: false, pulseOptimization: false, realtimeOptimization: false, ...(image.sid ? { clock: image.sid.clock, model: image.sid.model } : {}) },
     facts: { driver: versionText(layout.version), tracks: layout.music.tracks, songs, sequences },
   };
 }
 
 /** The decoder for the driver builds that `builds` returns. */
 export const sidFactoryFormat = (builds: () => readonly DriverLayout[]): PackedFormat<DriverLayout> => ({
-  id: "sidfactory2", name: "SID Factory II", target: "sf2", recognise: (image) => recognise(image, builds()), decode,
+  id: "sidfactory2-packed", name: "SID Factory II", target: "sf2", recognise: (image) => recognise(image, builds()), decode,
 });
 
 export const SID_FACTORY_PACKED = sidFactoryFormat(driverLayouts);

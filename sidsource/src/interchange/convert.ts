@@ -12,7 +12,7 @@ import { preferredScoreVersion } from "../scoreVersion.js";
 import type { SidSourceReadOptions } from "../sidSourcePcm.js";
 import { SidSourceOperationError, UsageError } from "../cliCore.js";
 import { parseSidFile } from "../sidFile.js";
-import { InterchangeLimitError, InterchangeInputError, InterchangeUsageError } from "./errors.js";
+import { InterchangeLimitError, InterchangeUsageError } from "./errors.js";
 import { exportEvents, type ExportedScore } from "./events.js";
 import { detectFormat, formatDefinitions, getFormat, resolveTarget, type Detection, type FormatDefinition } from "./registry.js";
 import { groupLosses, LossCode, maxSeverity, type Loss, type LossSeverity } from "./loss.js";
@@ -20,8 +20,8 @@ import { planScore, type ScorePlanResult } from "./scorePlan.js";
 import { verifyOutput, type ConvertMetrics } from "./convertMetrics.js";
 import { classificationLosses } from "./project/classification.js";
 import { selectSubtune, type TrackerProject } from "./project/model.js";
-import { decodePacked, type PackedNote, type PackedSettings, type PackedSong } from "./packed/index.js";
-import { scoreSpeed, settingNotes, speedNote, tunedScore } from "./packed/settings.js";
+import { decodePacked, packedImage, recognisePacked, type PackedNote, type PackedSettings, type PackedSong, PackedError, type PackedFormat } from "./packed/index.js";
+import { moduleSettingNotes, scoreSpeed, settingNotes, speedNote, tunedScore } from "./packed/settings.js";
 export type { ConvertMetrics } from "./convertMetrics.js";
 
 export interface ConvertOptions {
@@ -63,9 +63,8 @@ export interface ConvertOptions {
   signal?: AbortSignal;
   notice?: (message: string) => void;
   /**
-   * How a .sid or .prg input is read. `decode` turns a packed tune back into its editor's song, or fails; `trace`
-   * recovers a .sid by tracing it. Default `auto`: decode when the player is recognised and the result is exact, else trace.
-   * `auto` traces when the output is a .prg or .wav, which play the tune rather than edit it.
+   * How a .sid or .prg input is read. `decode` reads the song data of a packed tune, or fails; `auto` (the default) and
+   * `trace` recover a .sid by tracing it.
    */
   method?: InputMethod;
 }
@@ -163,15 +162,13 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const detectStart = now();
   const { format: source, detection, viaFrom } = inputFormat(bytes, options);
   const detectMs = now() - detectStart;
-  const packed = unpack(bytes, options, source, target, notice);
-  if (packed) {
-    try {
-      return await decodedResult(packed, { bytes, options, source, target, songNumber: options.song, notice }, { detection, viaFrom, detectMs, t0, notices });
-    } catch (error) {
-      // The decoded song is exact, but the target's import or export of it can still fail: a .sid can then be traced.
-      if (source.id !== "sid" || (options.method ?? "auto") !== "auto" || options.signal?.aborted || error instanceof UsageError || (error instanceof InterchangeUsageError && !(error instanceof InterchangeInputError))) throw error;
-      notice(`${options.inputName ?? "the input"} was decoded, but the decoded song could not be converted (${error instanceof Error ? error.message : String(error)}); it is traced instead`);
-    }
+  const packed = unpack(bytes, options, source, target);
+  if (packed) return decodedResult(packed, { bytes, options, source, target, songNumber: options.song, notice }, { detection, viaFrom, detectMs, t0, notices });
+  const prgPacker = source.id === "prg" && !source.read ? packedBy(bytes, "prg") : undefined;
+  if (prgPacker) throw new InterchangeUsageError(`${options.inputName ?? "the input"} is a tune packed by ${prgPacker.name}, which cannot be traced; --method decode reads its song data`);
+  const sidPacker = source.id === "sid" && (options.method ?? "auto") === "auto" && !PLAYBACK_TARGETS.has(target.id) && target.id !== "sid" ? packedBy(bytes, "sid") : undefined;
+  if (sidPacker) {
+    notice(`${options.inputName ?? "the input"} was packed by ${sidPacker.name}; it is traced. --method decode reads its song data instead: a shorter score with the song's patterns and instruments, ${sidPacker.target === "goattracker" ? "usually a weaker sound match" : "whose sound match has not been measured"}`);
   }
   if (!source.read) {
     throw new InterchangeUsageError(`${source.id} cannot be read: ${source.lossSummary}. The readable formats are ${readable()}`);
@@ -187,55 +184,58 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   return source.id === "sid" ? { ...result, method: "trace" } : result;
 }
 
-/** A decoded song, the decoder that read it and the format it is a song of. */
-interface Decoded { song: PackedSong; editor: string; format: string }
+interface Unpacked { song: PackedSong; format: string }
 
-/** The decoded song of a .sid or .prg input, or nothing when the input is to be read in the usual way. */
-function unpack(bytes: Uint8Array, options: ConvertOptions, source: FormatDefinition, target: FormatDefinition, notice: (message: string) => void): Decoded | undefined {
-  const method = options.method ?? "auto";
+/** The editor that packed the input, when its player is recognised. */
+function packedBy(bytes: Uint8Array, kind: "sid" | "prg"): PackedFormat<never> | undefined {
+  const image = packedImage(bytes, kind);
+  try { return image && recognisePacked(image)?.format; } catch (error) {
+    if (!(error instanceof PackedError)) throw error;
+    return undefined;
+  }
+}
+
+/** The decoded song of a .sid or .prg input, on request: `auto` reads the input in the usual way. */
+function unpack(bytes: Uint8Array, options: ConvertOptions, source: FormatDefinition, target: FormatDefinition): Unpacked | undefined {
   if (source.id !== "sid" && source.id !== "prg") {
     if (options.method !== undefined) throw new UsageError(`--method applies to a .sid or .prg input; the input is ${source.id}`);
     return undefined;
   }
-  if (method === "trace" || (method === "auto" && source.id === "sid" && PLAYBACK_TARGETS.has(target.id))) return undefined;
-  if (source.id === target.id) return undefined;
-  const attempt = decodePacked(bytes, source.id, { unverifiedEntry: method === "decode" });
-  if (attempt.ok) return { song: attempt.song, editor: attempt.format.id, format: attempt.format.target };
-  const name = options.inputName ?? "the input";
-  if (method === "decode") throw new InterchangeUsageError(`cannot decode ${name}: ${attempt.reason}`);
-  if (attempt.recognised) notice(`${name} was not decoded (${attempt.reason})${source.id === "sid" ? "; it is traced instead" : ""}`);
-  return undefined;
+  if (options.method !== "decode" || source.id === target.id) return undefined;
+  const attempt = decodePacked(bytes, source.id, { unverifiedEntry: true });
+  if (attempt.ok) return { song: attempt.song, format: attempt.format.target };
+  throw new InterchangeUsageError(`cannot decode ${options.inputName ?? "the input"}: ${attempt.reason}`);
 }
 
 /** Converts a decoded song as the editor's format, and reports it as the input it came from. */
-async function decodedResult({ song, editor, format: decoded }: Decoded, request: Request, done: Done): Promise<ConvertResult> {
+async function decodedResult({ song, format: decodedFormat }: Unpacked, request: Request, done: Done): Promise<ConvertResult> {
   const { options, source, target, notice } = request;
-  const format = getFormat(decoded);
+  const format = getFormat(decodedFormat);
   const { settings } = song;
-  // The speed, hard restart and tuning settings are GoatTracker's; a SID Factory II song holds its own.
-  const goattracker = decoded === "goattracker";
-  const clamped = goattracker ? speedNote(settings) : undefined;
+  // A SID-Wizard or SID Factory II song holds its speed and hard restart itself; only pitches and clock are settings.
+  const gt = decodedFormat === "goattracker";
+  const clamped = gt ? speedNote(settings) : undefined;
   const toLoss = (stage: "read") => ({ severity, code, message }: PackedNote): Loss => ({ stage, code, severity, count: 1, message });
   // "read": what the file holds; the settings that the output cannot store are the same stage, so the text output shows them.
-  const notes: Loss[] = [...song.notes, ...(clamped ? [clamped] : []), ...(goattracker ? settingNotes(settings, { id: target.id, kind: target.caps.kind }) : [])].map(toLoss("read"));
+  const notes: Loss[] = [...song.notes, ...(clamped ? [clamped] : []), ...(gt ? settingNotes(settings, { id: target.id, kind: target.caps.kind }) : moduleSettingNotes(settings, target.caps.kind))].map(toLoss("read"));
   const mode = options.mode ?? (settings.clock === "NTSC" ? "NTSC" : "PAL");
   if (options.seconds !== undefined && !["audio", "trace"].includes(target.caps.kind) && target.id !== "basic") notice("--seconds has no effect on a decoded tune: the whole song is converted");
-  // The decoded song is only read: every output, one in the editor's own format included, is written from the score it imports as.
+  // The decoded .sng is only read: every output, another .sng included, is written from the score it imports as.
   const inner: Request = {
     ...request, bytes: song.bytes, source: format, options: { ...options, mode }, textOnly: true,
     // A score holds one song: the start song of the file.
     songNumber: request.songNumber,
-    ...(goattracker ? { readSettings: { speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, packed: settings } } : {}),
+    readSettings: { speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, pulseOptimization: settings.pulseOptimization, realtimeOptimization: settings.realtimeOptimization, packed: settings },
   };
   // The SID Factory II importer reads the song that the file selects, which is the first one here.
-  if (goattracker && inner.songNumber === undefined) {
+  if (decodedFormat !== "sf2" && inner.songNumber === undefined) {
     const start = packedStartSong(request.bytes, source);
     if (start > 1) inner.songNumber = start;
   }
   const result = await convertSource(inner, done);
-  notice(`decoded the ${song.player} song data; the tune was not traced`);
+  notice(`decoded the ${song.player} song data: patterns and instruments as written, ${gt ? "but the score usually sounds less like the tune than a traced one" : "the sound match of the score has not been measured"}`);
   const losses = groupLosses([...notes, ...result.losses]);
-  const chain = [`read:${source.id}`, `unpack:${editor}`, ...result.chain.filter((step) => !step.startsWith("read:"))];
+  const chain = [`read:${source.id}`, `unpack:${decodedFormat}`, ...result.chain.filter((step) => !step.startsWith("read:"))];
   return {
     ...result, from: source.id, losses, severity: maxSeverity(losses), chain, method: "decode",
     detected: { ...result.detected, format: source.id }, reports: { ...result.reports, read: { ...song.facts, decoded: true } },
@@ -298,7 +298,7 @@ interface Request {
   /** Write from the score only, never from a tracker project of the input. */
   textOnly?: boolean;
   /** Player settings of a decoded song, which its file does not hold. */
-  readSettings?: { speed: number; hardRestartAdsr: number; packed: PackedSettings };
+  readSettings?: { speed: number; hardRestartAdsr: number; pulseOptimization: boolean; realtimeOptimization: boolean; packed: PackedSettings };
 }
 interface Done { detection: Detection; viaFrom: boolean; detectMs: number; t0: number; notices: string[] }
 

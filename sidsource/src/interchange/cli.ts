@@ -19,7 +19,8 @@ import { importSf2 } from "./sf2Import.js";
 import { exportFurnace } from "./furnaceExport.js";
 import { importFurnace } from "./furnaceImport.js";
 import { importGoatTracker } from "./goattrackerImport.js";
-import { decodePacked, packedImage, recognisePacked } from "./packed/index.js";
+import { decodePacked, packedImage, recognisePacked, type PackedNote } from "./packed/index.js";
+import { loss, type LossCode } from "./loss.js";
 import { scoreSpeed, settingNotes, speedNote, tunedScore } from "./packed/settings.js";
 import { parseSidFile } from "../sidFile.js";
 import { importMod } from "./modImport.js";
@@ -325,26 +326,45 @@ importers.set("goattracker", (bytes, a) => {
 for (const kind of ["sid", "prg"] as const) {
   importers.set(kind, (bytes, a) => {
     const attempt = decodePacked(bytes, kind);
-    if (!attempt.ok) throw new UsageError(`cannot decode this .${kind} (${attempt.reason}). import reads a tune packed by GoatTracker 2 or SID Factory II only${kind === "sid" ? "; \"sidsource convert\" recovers other tunes by tracing them" : ""}`);
+    if (!attempt.ok) throw new UsageError(`cannot decode this .${kind} (${attempt.reason}). import reads a tune packed by GoatTracker 2, SID-Wizard or SID Factory II only${kind === "sid" ? "; \"sidsource convert\" recovers other tunes by tracing them" : ""}`);
     const { settings, notes } = attempt.song;
-    if (attempt.format.target === "sf2") {
-      // The clock of the tune's header is the frame rate of the score, unless --mode says otherwise.
-      const flags = a.flags.has("--mode") || settings.clock !== "NTSC" ? a.flags : new Map(a.flags).set("--mode", "NTSC");
-      const result = importers.get("sf2")!(Buffer.from(attempt.song.bytes), { ...a, flags }) as ReturnType<typeof importSf2>;
-      result.report.warnings.push(...notes.map((note) => note.message));
-      return result;
-    }
     const header = kind === "sid" ? parseSidFile(bytes) : undefined;
     const song = numberFlag(a, "--song") ?? header?.startSong;
     const mode = (a.flags.get("--mode") as string | undefined) ?? (settings.clock === "NTSC" ? "NTSC" : "PAL");
     if (mode !== "PAL" && mode !== "NTSC") throw new UsageError("--mode must be PAL or NTSC");
     try {
+      if (attempt.format.target === "sf2") {
+        // The rebuilt file selects song 1; the start song of the header is reported by the decoder.
+        const chosen = numberFlag(a, "--song"), title = a.flags.get("--title") ?? header?.name;
+        const result = importSf2(attempt.song.bytes, {
+          mode, validate: !a.flags.has("--no-validate"),
+          ...(chosen === undefined ? {} : { song: chosen }), ...(typeof title === "string" && title ? { title } : {}),
+        });
+        const said: PackedNote[] = [...notes, { severity: "approx", code: "unpack.sound", message: `Decoded song data: the sound match of the score has not been measured.${kind === "sid" ? " \"sidsource convert\" traces it." : ""}` }];
+        result.report.warnings.push(...said.map((note) => loss(note.code as LossCode, note.severity, note.message) as unknown as string));
+        return result;
+      }
+      if (attempt.format.target === "sidwizard") {
+        const title = a.flags.get("--title") ?? header?.name;
+        const result = importSwm(attempt.song.bytes, {
+          mode, validate: !a.flags.has("--no-validate"),
+          ...(song === undefined ? {} : { subtune: song }), ...(typeof title === "string" && title ? { title } : {}),
+        });
+        const said: PackedNote[] = [...notes, { severity: "approx", code: "unpack.sound", message: "Decoded song data: the sound match of the score has not been measured." }];
+        result.report.warnings.push(...said.map((note) => loss(note.code as LossCode, note.severity, note.message) as unknown as string));
+        return { ...result, yaml: tunedScore(result.yaml, settings, mode) };
+      }
       const result = importGoatTracker(attempt.song.bytes, {
-        speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, mode, validate: !a.flags.has("--no-validate"),
+        speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, pulseOptimization: settings.pulseOptimization, realtimeOptimization: settings.realtimeOptimization, mode, validate: !a.flags.has("--no-validate"),
         ...(song === undefined ? {} : { song }), ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}),
       });
       const clamped = speedNote(settings);
-      result.report.warnings.push(...[...(clamped ? [clamped] : []), ...notes, ...settingNotes(settings, { id: "sidsource", kind: "score" })].map((note) => note.message));
+      // Each note keeps its code, so the text output shows every one of them.
+      const said: PackedNote[] = [
+        ...(clamped ? [clamped] : []), ...settingNotes(settings, { id: "sidsource", kind: "score" }), ...notes,
+        { severity: "approx", code: "unpack.sound", message: "Decoded song data: the score usually sounds less like the tune than a traced one." },
+      ];
+      result.report.warnings.push(...said.map((note) => loss(note.code as LossCode, note.severity, note.message) as unknown as string));
       return { ...result, yaml: tunedScore(result.yaml, settings, mode) };
     } catch (error) {
       if (kind === "sid" && error instanceof InterchangeInputError) throw new InterchangeInputError(`the song was decoded, but it cannot become a score (${error.message}); "sidsource convert" traces it instead`);

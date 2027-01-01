@@ -8,6 +8,7 @@ import path from "node:path";
 import os from "node:os";
 import { codeHash, driverLayout } from "../src/interchange/packed/sidFactoryLayout.ts";
 import { runCli } from "../src/cli.js";
+import { workBudget } from "../src/interchange/packed/types.ts";
 import { packSf2, sidFactoryFormat, SID_FACTORY_PACKED } from "../src/interchange/packed/sidFactory.ts";
 import { cell, parseSf2, tableOf } from "../src/interchange/sf2.ts";
 import { convert } from "../src/interchange/convert.ts";
@@ -86,13 +87,21 @@ function packedTune(extra = []) {
 }
 const FIXTURE = packedTune();
 const image = (data, load = 0x2000) => ({ data, load });
-const format = sidFactoryFormat(() => [LAYOUT]);
+const decoderFor = (layout) => {
+  const format = sidFactoryFormat(() => [layout]);
+  return { recognise: (tune) => format.recognise(tune, workBudget()), decode: (tune, match) => format.decode(tune, match, {}, workBudget()) };
+};
+const format = decoderFor(LAYOUT);
+const decodeTune = (tune) => {
+  const match = SID_FACTORY_PACKED.recognise(tune, workBudget());
+  return match && SID_FACTORY_PACKED.decode(tune, match, {}, workBudget());
+};
 
 test("a packed tune is turned back into its song", () => {
   assert.deepEqual([LAYOUT.size, LAYOUT.codeSize, LAYOUT.zeroPage, LAYOUT.refs.length], [0x30, 0x24, 2, 8]);
   const found = format.recognise(image(FIXTURE));
   assert.ok(found);
-  const song = format.decode(image(FIXTURE), found, {});
+  const song = format.decode(image(FIXTURE), found);
   assert.equal(song.player, "SID Factory II driver 12.00.1");
   const out = parseSf2(song.bytes), m = out.music;
   assert.deepEqual([out.driver.major, out.driver.minor, out.driver.revision], [12, 0, 1]);
@@ -111,30 +120,30 @@ test("a tune of the first packer, which moved only operands that name the start 
   // $1045 is row 1 of the second column of the instrument table, which starts at $1044. The first packer left such an operand alone.
   const layout = driverLayout(fakeDriverFile([0x1045]));
   const tune = packedTune([0x2045]);
-  const song = sidFactoryFormat(() => [layout]).decode(image(tune), layout, {});
+  const song = decoderFor(layout).decode(image(tune), layout);
   assert.ok(song.notes.some((n) => n.code === "unpack.early-packer" && n.severity === "approx"));
   // The editor's packer of today moves it with its column: $1037 after trimming, $2037 after the move. That tune is decoded without the note.
   const today = packedTune([0x2037]);
-  assert.ok(!sidFactoryFormat(() => [layout]).decode(image(today), layout, {}).notes.some((n) => n.code === "unpack.early-packer"));
+  assert.ok(!decoderFor(layout).decode(image(today), layout).notes.some((n) => n.code === "unpack.early-packer"));
 });
 
 test("a tune with a byte that packing the song does not give is refused", () => {
   // A byte behind the code, in the driver's variables, is copied; one in the data is not.
   const extra = Uint8Array.from([...FIXTURE, 0]);
-  assert.throws(() => format.decode(image(extra), LAYOUT, {}), /1 bytes after the song data that the packer does not write/);
+  assert.throws(() => format.decode(image(extra), LAYOUT), /1 bytes after the song data that the packer does not write/);
   const stale = Uint8Array.from(FIXTURE);
   stale[0x3e] ^= 1; // the low byte of the first order list pointer
-  assert.throws(() => format.decode(image(stale), LAYOUT, {}), /do not follow the pointer tables/);
+  assert.throws(() => format.decode(image(stale), LAYOUT), /do not follow the pointer tables/);
   // The second sequence pointer is read from nowhere: only packing the decoded song again shows that it is wrong.
   const pointer = Uint8Array.from(FIXTURE);
   pointer[0x45] ^= 1;
-  assert.throws(() => format.decode(image(pointer), LAYOUT, {}), /packing the decoded song again differs at \$2045/);
+  assert.throws(() => format.decode(image(pointer), LAYOUT), /packing the decoded song again differs at \$2045/);
   assert.equal(format.recognise(image(Uint8Array.from(FIXTURE, (v, i) => (i === 9 ? 0xb9 : v)))), undefined);
 });
 
 /** Header fields of a PSID that enters the fake driver as the packer's files do. */
 const header = (changes = {}) => ({ init: 0x2000, play: 0x2006, songs: 1, startSong: 1, clock: "PAL", model: "6581", cia: [false], ...changes });
-const withHeader = (changes) => format.decode({ ...image(FIXTURE), sid: header(changes) }, LAYOUT, {});
+const withHeader = (changes) => format.decode({ ...image(FIXTURE), sid: header(changes) }, LAYOUT);
 
 test("a tune that its header does not play through the driver once per frame is refused", () => {
   assert.equal(withHeader({}).player, "SID Factory II driver 12.00.1");
@@ -216,9 +225,9 @@ test("the driver plays a packed tune as it plays the song, and the tune decodes 
     const bytes = Uint8Array.from(sf2), origin = bytes[0] | (bytes[1] << 8);
     const memory = new Uint8Array(0x10000);
     memory.set(bytes.subarray(2), origin);
-    const decoded = SID_FACTORY_PACKED.recognise(image(data, load));
+    const decoded = SID_FACTORY_PACKED.recognise(image(data, load), workBudget());
     assert.ok(decoded, file);
-    const song = SID_FACTORY_PACKED.decode(image(data, load), decoded, {});
+    const song = decodeTune(image(data, load));
     assert.equal(song.facts.songs, songs);
     for (let s = 0; s < songs; s++) {
       // The editor selects a song by the order list pointers.
@@ -237,7 +246,7 @@ test("the driver plays a packed tune as it plays the song, and the tune decodes 
 test("a song that plays a table row which the packer drops is reported", { skip: noDriver }, () => {
   const notes = (sf2) => {
     const data = packSf2(sf2, driverLayout(sf2), 0x1000, 2, 1);
-    return SID_FACTORY_PACKED.decode(image(data, 0x1000), SID_FACTORY_PACKED.recognise(image(data, 0x1000)), {}).notes.map((n) => n.code);
+    return decodeTune(image(data, 0x1000)).notes.map((n) => n.code);
   };
   assert.ok(!notes(songFor("11_00")).includes("unpack.plays-differently"));
   // Wave row 40 is empty, so the packer drops it; the tune then reads the data that follows the wave table.
@@ -247,24 +256,28 @@ test("a song that plays a table row which the packer drops is reported", { skip:
 test("convert reads a packed .prg and writes every target from the SIDSource text", { skip: noDriver }, async () => {
   const sf2 = songFor("11_00");
   const prg = Uint8Array.from([0x00, 0x10, ...packSf2(sf2, driverLayout(sf2), 0x1000, 2, 1)]);
-  const through = (target) => ["read:prg", "unpack:sidfactory2", "normalise", `plan:${target}`, `write:${target}`];
-  const text = await convert(prg, { inputName: "tune.prg", to: "sidsource" });
+  const through = (target) => ["read:prg", "unpack:sf2", "normalise", `plan:${target}`, `write:${target}`];
+  const text = await convert(prg, { inputName: "tune.prg", to: "sidsource", method: "decode" });
   assert.deepEqual([text.method, text.chain], ["decode", through("sidsource")]);
   // Back into the editor's own format: written from the text with the driver that is given, not the decoded file.
-  const back = await convert(prg, { inputName: "tune.prg", to: "sf2", driver: fs.readFileSync(path.join(DRIVERS, "sf2driver11_00.prg")) });
+  const back = await convert(prg, { inputName: "tune.prg", to: "sf2", method: "decode", driver: fs.readFileSync(path.join(DRIVERS, "sf2driver11_00.prg")) });
   assert.deepEqual(back.chain, through("sf2"));
-  await assert.rejects(() => convert(prg, { inputName: "tune.prg", to: "sf2" }), /--driver/);
+  await assert.rejects(() => convert(prg, { inputName: "tune.prg", to: "sf2", method: "decode" }), /--driver/);
   assert.ok(text.losses.some((loss) => loss.code === "unpack.names"));
   // An NTSC header gives an NTSC score, in convert and in import.
+  // Without --method decode nothing is read from the song data: a .prg cannot be traced.
+  await assert.rejects(() => convert(prg, { inputName: "tune.prg", to: "sidsource" }), /packed by SID Factory II, which cannot be traced/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "packed-sf2-"));
   const tune = packSf2(sf2, driverLayout(sf2), 0x1000, 2, 1);
   const psid = Buffer.alloc(0x7c);
   psid.write("PSID", 0);
   for (const [at, value] of [[4, 2], [6, 0x7c], [8, 0x1000], [10, 0x1000], [12, 0x1006], [14, 1], [16, 1], [0x76, 0x0018]]) psid.writeUInt16BE(value, at);
   const sid = Buffer.concat([psid, Buffer.from(tune)]);
-  assert.match(String.fromCharCode(...(await convert(sid, { inputName: "tune.sid", to: "sidsource" })).output), /mode: NTSC/);
+  assert.match(String.fromCharCode(...(await convert(sid, { inputName: "tune.sid", to: "sidsource", method: "decode" })).output), /mode: NTSC/);
   fs.writeFileSync(path.join(dir, "tune.sid"), sid);
   let err = "";
   assert.equal(await runCli(["import", "tune.sid", "-o", "tune.yaml"], { cwd: dir, env: {}, out: () => {}, err: (s) => { err += s; }, outBytes: () => {} }), 0, err);
   assert.match(fs.readFileSync(path.join(dir, "tune.yaml"), "utf8"), /mode: NTSC/);
+  assert.match(err, /"sidsource convert" traces it/);
+  assert.match(err, /same register values on NTSC/);
 });

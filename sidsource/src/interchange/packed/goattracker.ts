@@ -6,12 +6,13 @@
 
 import { readFileSync } from "node:fs";
 import { decodeSections, FREQUENCIES, frequencyTable, packOptions, readSections, type DecodedData, type Sections, type SongTexts } from "./goattrackerData.js";
-import { captureExecution, FRAME_CYCLES } from "../../verify/native/execution.js";
+import { FRAME_CYCLES } from "../../verify/native/execution.js";
 import type { Execution } from "../../verify/native/types.js";
 import { gtText } from "../goattracker.js";
 import { rebuildDifference } from "./goattrackerVerify.js";
+import { hex, memoryOf, runner, sameWrites } from "./run.js";
 import { matchPlayer, parsePlayerTemplate, type PlayerMatch, type PlayerTemplate } from "./playerTemplate.js";
-import { PackedError, type CpuBudget, type DecodeOptions, type PackedFormat, type PackedImage, type PackedNote, type PackedSong } from "./types.js";
+import { PackedError, type WorkBudget, type DecodeOptions, type PackedFormat, type PackedImage, type PackedNote, type PackedSong } from "./types.js";
 
 /** The player sources that differ, newest first: the source version and the releases that ship it. */
 const SOURCES = [["2.76", "2.76 to 2.77"], ["2.73", "2.73 to 2.75"], ["2.68", "2.68 to 2.72"], ["2.63", "2.65 to 2.67"]] as const;
@@ -30,20 +31,11 @@ export interface GoatTrackerMatch {
   start: number;
 }
 
-const hex = (value: number, digits = 4): string => `$${value.toString(16).toUpperCase().padStart(digits, "0")}`;
-
-function memoryOf(image: PackedImage): { memory: Uint8Array; end: number } {
-  const memory = new Uint8Array(0x10000);
-  const end = Math.min(0x10000, image.load + image.data.length);
-  memory.set(image.data.subarray(0, end - image.load), image.load);
-  return { memory, end };
-}
-
 /** Places that are tried against the player sources: a file holds a few, and the bound keeps a crafted one fast. */
 const MAX_CANDIDATES = 256;
 
 /** Every GoatTracker player starts with `jmp mt_init` and `jmp mt_play`, two places in the code that follows. */
-function recognise(image: PackedImage, budget: CpuBudget): GoatTrackerMatch | undefined {
+function recognise(image: PackedImage, budget: WorkBudget): GoatTrackerMatch | undefined {
   const { memory, end } = memoryOf(image);
   let tried = 0;
   const inside = (start: number, at: number): boolean => at > start + 5 && at < Math.min(end, start + 0x1000);
@@ -52,7 +44,7 @@ function recognise(image: PackedImage, budget: CpuBudget): GoatTrackerMatch | un
     const init = memory[start + 1]! | (memory[start + 2]! << 8), play = memory[start + 4]! | (memory[start + 5]! << 8);
     if (init === play || !inside(start, init) || !inside(start, play)) continue;
     tried++;
-    const readings = playerTemplates().filter(({ template }) => { budget.check(); return matchPlayer(template, memory, start, end, () => true); });
+    const readings = playerTemplates().filter(({ template }) => { budget.check(); return matchPlayer(template, memory, start, end, () => true, budget.steps); });
     if (readings.length) return { readings, start };
   }
   return undefined;
@@ -98,28 +90,12 @@ interface Entry {
   mixedTiming?: boolean;
 }
 
-/** Init routines of packed tunes copy or relocate at most 64 KiB. */
-const INIT_CYCLES = 2_000_000;
-
-function runner(image: PackedImage, data: Uint8Array, budget: CpuBudget) {
-  const clock = image.sid?.clock === "NTSC" ? "NTSC" : "PAL";
-  return (initAddress: number, playAddress: number, song: number, maxCalls: number): Execution => {
-    budget.check();
-    const result = captureExecution({
-      memory: [{ address: image.load, data }], initAddress, playAddress, a: song, x: 0, y: 0, clock,
-      cyclesPerCall: FRAME_CYCLES[clock], sidAddresses: [0xd400], bankRegister: 0x35,
-    }, { maxCalls, initBudget: INIT_CYCLES, expired: budget.expired });
-    budget.check();
-    return result;
-  };
-}
-
 /**
  * A packed tune is entered at the player: `jmp init`, `jmp play`. Other entry points are run next to the player's own, and
  * accepted when both write the same values to the SID in every call. The speed flags of the header say whether the player
  * is called once per video frame or from the CIA timer.
  */
-function entryPoints(image: PackedImage, memory: Uint8Array, match: PlayerMatch, budget: CpuBudget): Entry {
+function entryPoints(image: PackedImage, memory: Uint8Array, match: PlayerMatch, budget: WorkBudget): Entry {
   const sid = image.sid;
   if (!sid) return {};
   const { start } = match;
@@ -154,11 +130,6 @@ function entryPoints(image: PackedImage, memory: Uint8Array, match: PlayerMatch,
   return entry;
 }
 
-function sameWrites(a: Execution, b: Execution): boolean {
-  if (a.calls !== b.calls || a.value.length !== b.value.length) return false;
-  return a.value.every((value, i) => value === b.value[i] && a.register[i] === b.register[i]) && a.first.every((from, i) => from === b.first[i]);
-}
-
 interface Reading { match: PlayerMatch; sections: Sections; data: DecodedData; entry: Entry; multiplier: number; releases: string; alternative: boolean }
 
 /**
@@ -170,7 +141,7 @@ function prgMultipliers(tempo: number | undefined): number[] {
   return Number.isInteger(m) && m > 1 && m <= 16 ? [m, 1] : [1, 2];
 }
 
-function decode(image: PackedImage, found: GoatTrackerMatch, options: DecodeOptions, budget: CpuBudget): PackedSong {
+function decode(image: PackedImage, found: GoatTrackerMatch, options: DecodeOptions, budget: WorkBudget): PackedSong {
   const { memory, end } = memoryOf(image);
   const timer = timerCode(memory, found.start, image.load);
   const { multiplier: timed, ntsc } = multiplierOf(timer);
@@ -230,7 +201,7 @@ const REGISTERS = ["frequency", "frequency", "pulse width", "pulse width", "cont
  * The player stores into some of its own operands and variables. A file saved after it had run starts with the values of
  * that run; the song starts with the player's own. Both are played to see whether that changes what the SID gets.
  */
-function leftovers(image: PackedImage, reading: Reading, budget: CpuBudget): PackedNote | undefined {
+function leftovers(image: PackedImage, reading: Reading, budget: WorkBudget): PackedNote | undefined {
   const { match } = reading;
   if (!match.dirtyVariables.length) return undefined;
   const clean = Uint8Array.from(image.data);
@@ -285,6 +256,7 @@ function describe(image: PackedImage, memory: Uint8Array, end: number, reading: 
     [flag("NOPULSE"), "no pulse"], [flag("NOFILTER"), "no filter"], [flag("SIMPLEPULSE") && !flag("NOPULSE"), "simple pulse"],
     [match.symbols.has("FIRSTWAVEPARAM") || match.symbols.has("GATETIMERPARAM"), "fixed instrument parameters"], [flag("NOEFFECTS"), "no pattern commands"],
     [reading.alternative, "hard restart writes AD before SR"],
+    [match.symbols.get("PULSEOPTIMIZATION") === 0, "pulse on every call (-O0)"], [match.symbols.get("REALTIMEOPTIMIZATION") === 0, "effects on every call (-R0)"],
   ].flatMap(([on, name]) => (on ? [name as string] : []));
   const ad = match.symbols.get("ADPARAM"), sr = match.symbols.get("SRPARAM");
   const hardRestartAdsr = ad === undefined || sr === undefined ? 0x0f00 : (ad << 8) | sr;
@@ -295,7 +267,7 @@ function describe(image: PackedImage, memory: Uint8Array, end: number, reading: 
     severity: "info", code: "unpack.not-stored",
     message: `A packed tune does not hold instrument names, unused patterns, instruments and table rows, or editor settings. Decoded: ${data.songs} song${data.songs === 1 ? "" : "s"}, ${data.patterns} patterns, ${data.instruments} instruments, ${data.tableRows.join("/")} rows of the wave, pulse, filter and speed tables. Instruments and patterns are numbered as the player numbers them, and equal table parts are stored once.`,
   }];
-  const settings = [`-S${packedFor}`, `-A${hardRestartAdsr.toString(16).toUpperCase().padStart(4, "0")}`];
+  const settings = [`-O${match.symbols.get("PULSEOPTIMIZATION") === 0 ? 0 : 1}`, `-R${match.symbols.get("REALTIMEOPTIMIZATION") === 0 ? 0 : 1}`, `-S${packedFor}`, `-A${hardRestartAdsr.toString(16).toUpperCase().padStart(4, "0")}`];
   notes.push({ severity: "info", code: "unpack.player-settings", message: `The song file has no speed multiplier, hard restart ADSR, SID model or clock. This tune was packed with ${settings.join(" ")}${packedFor === 1 ? "" : ` (${packedFor === 0 ? "half speed" : `${packedFor} player calls per frame`})`}${clock ? `, ${clock}` : ""}${sid && sid.model !== "unknown" ? `, ${sid.model}` : ""}.` });
   if (!sid && timerCode(memory, match.start, image.load) === undefined) notes.push({ severity: "approx", code: "unpack.speed-unknown", message: `A PRG does not hold the speed multiplier. ${multiplier === 1 ? "1 is assumed" : `${multiplier} is taken from the start tempo and the player`}.` });
   if (tuning.kind === "pitch") notes.push({ severity: "info", code: "unpack.tuning", message: `The tune is tuned to A-4 = ${tuning.hz} Hz (GoatTracker -G${tuning.hz}), which a song file does not hold.` });
@@ -317,7 +289,8 @@ function describe(image: PackedImage, memory: Uint8Array, end: number, reading: 
     settings: {
       speed: multiplier, hardRestartAdsr, ...(tuning.kind === "pitch" ? { tuningHz: tuning.hz } : {}), ...(tuning.kind === "custom" ? { customTuning: true } : {}),
       ...(clock ? { clock } : {}), ...(sid ? { model: sid.model } : {}), pitches: pitchesOf(memory, match, sections),
-      alternative: reading.alternative, buffered: flag("BUFFEREDWRITES"), ...(["2.67", "2.72"].includes(last) ? { olderPlayer: player } : {}),
+      alternative: reading.alternative, buffered: flag("BUFFEREDWRITES"),
+      pulseOptimization: match.symbols.get("PULSEOPTIMIZATION") !== 0, realtimeOptimization: match.symbols.get("REALTIMEOPTIMIZATION") !== 0, ...(["2.67", "2.72"].includes(last) ? { olderPlayer: player } : {}),
     },
     facts: {
       player, playerAddress: hex(match.start), songs: data.songs, patterns: data.patterns, instruments: data.instruments,
@@ -326,4 +299,4 @@ function describe(image: PackedImage, memory: Uint8Array, end: number, reading: 
   };
 }
 
-export const GOATTRACKER_PACKED: PackedFormat<GoatTrackerMatch> = { id: "goattracker", name: "GoatTracker 2 packed tune", target: "goattracker", recognise, decode };
+export const GOATTRACKER_PACKED: PackedFormat<GoatTrackerMatch> = { id: "goattracker", name: "GoatTracker 2", target: "goattracker", recognise, decode };

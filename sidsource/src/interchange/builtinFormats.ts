@@ -183,7 +183,7 @@ export const GOATTRACKER: FormatDefinition = {
   caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", loop: false, metadata: true },
   lossSummary: "three channels, or six on two SIDs for GoatTracker Stereo and GTUltra when more than three voices are written; export writes wave, pulse and filter tables, vibrato and hard restart, with row lengths that keep the beat; levels, volume, portamento and the static filter are not written; the speed multiplier and hard-restart ADSR are player settings outside the file; import maps commands it knows and reports the rest",
   read: (bytes, ctx) => {
-    const result = rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }), ...(ctx.drumHits === false ? { drumHits: false } : {}) }));
+    const result = rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.pulseOptimization ? { pulseOptimization: true } : {}), ...(ctx.realtimeOptimization ? { realtimeOptimization: true } : {}), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }), ...(ctx.drumHits === false ? { drumHits: false } : {}) }));
     return { ...fromImport(result), subtuneCount: result.report.songs };
   },
   write: ({ doc, plan }) => {
@@ -258,9 +258,9 @@ function packedPrgMagic(bytes: Uint8Array): number {
 export const PRG: FormatDefinition = {
   id: "prg", name: "C64 program (PRG)", extensions: [".prg"],
   magic: packedPrgMagic,
-  detection: "extension only (a PRG has no header), or the player of a tune that GoatTracker 2 or SID Factory II packed",
+  detection: "extension only (a PRG has no header), or the player of a tune that GoatTracker 2, SID-Wizard or SID Factory II packed",
   caps: { kind: "program", tempo: "exact", instruments: "native", expression: "exact", loop: true, metadata: false },
-  lossSummary: "write only: the compiled player and score; the title and author are not stored; only a tune that GoatTracker 2 or SID Factory II packed can be read",
+  lossSummary: "write only: the compiled player and score; the title and author are not stored; only a tune that GoatTracker 2, SID-Wizard or SID Factory II packed can be read",
   write: ({ doc, song }) => {
     const { bytes, summary } = compileSidSourceBytes(doc, { format: "prg", song });
     return { bytes, losses: lossesFromText("write", summary.warnings), report: summary };

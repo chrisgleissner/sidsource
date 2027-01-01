@@ -40,6 +40,9 @@ export interface PackedSettings {
   /** The player writes AD before SR at hard restart. */
   alternative: boolean;
   buffered: boolean;
+  /** gt2reloc -O and -R: the player leaves out pulse or realtime effects on some calls. */
+  pulseOptimization: boolean;
+  realtimeOptimization: boolean;
   /** An older player that writes the registers of a call in another order than GoatTracker 2.77. */
   olderPlayer?: string;
 }
@@ -62,19 +65,32 @@ export interface DecodeOptions {
   unverifiedEntry?: boolean;
 }
 
-/** CPU time that decoding one file may take; `info` calls it on files of unknown origin. */
-export const DECODE_CPU_MS = 2000;
+/**
+ * The work that decoding one file may take, as amounts and not as time (ADR-0013): `info` calls it on files of unknown
+ * origin, and the same file has to give the same result on every machine.
+ */
+export const DECODE_CYCLES = 100_000_000;
+export const DECODE_MATCH_STEPS = 30_000_000;
 
-export interface CpuBudget {
-  expired(): boolean;
-  /** Throws `PackedError` once the time is used up. */
+export interface WorkBudget {
+  /** Counts emulated CPU cycles; true once they are used up. */
+  cycles(count: number): boolean;
+  /** Counts steps of the player matcher. */
+  steps(count: number): void;
+  /** Throws `PackedError` once either limit is passed. */
   check(): void;
 }
 
-export function cpuBudget(ms = DECODE_CPU_MS): CpuBudget {
-  const from = process.cpuUsage();
-  const expired = (): boolean => { const used = process.cpuUsage(from); return (used.user + used.system) / 1000 > ms; };
-  return { expired, check: () => { if (expired()) throw new PackedError(`decoding needs more than ${ms / 1000} s of CPU time`); } };
+export function workBudget(maxCycles = DECODE_CYCLES, maxSteps = DECODE_MATCH_STEPS): WorkBudget {
+  let cycles = 0, steps = 0;
+  return {
+    cycles: (count) => (cycles += count) > maxCycles,
+    steps: (count) => { steps += count; },
+    check: () => {
+      if (cycles > maxCycles) throw new PackedError(`decoding needs more than ${maxCycles} emulated CPU cycles`);
+      if (steps > maxSteps) throw new PackedError(`decoding needs more than ${maxSteps} steps to match the player`);
+    },
+  };
 }
 
 export interface PackedFormat<Match = unknown> {
@@ -83,9 +99,9 @@ export interface PackedFormat<Match = unknown> {
   /** Format id of the decoded song. */
   target: string;
   /** Finds the player by its code; undefined when the image does not hold it. */
-  recognise(image: PackedImage, budget: CpuBudget): Match | undefined;
+  recognise(image: PackedImage, budget: WorkBudget): Match | undefined;
   /** Decodes the song; throws `PackedError` when the result cannot be shown to be exact. */
-  decode(image: PackedImage, match: Match, options: DecodeOptions, budget: CpuBudget): PackedSong;
+  decode(image: PackedImage, match: Match, options: DecodeOptions, budget: WorkBudget): PackedSong;
 }
 
 /** A recognised tune that cannot be decoded exactly; the message is the reason. */
