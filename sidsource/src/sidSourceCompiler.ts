@@ -1832,6 +1832,8 @@ export interface StreamEvent {
   omitted?: boolean;
   /** A legato glide of a voice with a free slide: the player adds the slid distance to the glide. */
   foldsSlide?: boolean;
+  /** A written hard restart of a note whose pulse table has `reset: false`. */
+  keepsPulse?: boolean;
   /** The pitch of a note command whose table index (`bytes[1]`) is assigned once all notes are known. */
   fine?: FinePitch;
 }
@@ -3258,7 +3260,9 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
         ? [OP.GATEOFF] : [OP.RESTART, restart.ad, restart.sr, (restart.test ? 8 : 0) | (restart.silent ? RESTART_SILENT : restart.wave ? RESTART_WAVE | restart.wave : 0)];
       // Behind the loop target the note before the next one writes the same restart.
       const written = hr > total && tieEnd !== undefined && !!target && notes[0] !== target;
-      if (!restart?.regate && !written) events.push({ frame: at(hr), order: ORDER.gate, bytes });
+      // The restart meets a pulse table that does not stop.
+      const keepsPulse = bytes[0] === OP.RESTART && noteInstruments(n).some((inst) => instruments[inst]!.pulsetable?.reset === false);
+      if (!restart?.regate && !written) events.push({ frame: at(hr), order: ORDER.gate, bytes, ...(keepsPulse ? { keepsPulse } : {}) });
     } else if (!continues) {
       events.push({ frame: at(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
@@ -4763,10 +4767,10 @@ function clearsARoute(arr: Pick<Arrangement, "instruments" | "voices">): boolean
 /** The start of a filter table ends the table of a released voice. */
 const FILTER_ALONE = "  lda g_ftalone\n  beq ft_join\n  lda #0\n  sta g_ftalone\n  sta g_ftactive\nft_join:\n";
 
-function customRestartCode(wave: boolean, pulse: boolean, filter: string | undefined, silent: boolean, given: boolean): string {
+function customRestartCode(wave: boolean, pulse: "pt_stop" | "pt_maybe_stop" | undefined, filter: string | undefined, silent: boolean, given: boolean): string {
   return `
 c_restart:
-${pulse ? "  jsr pt_stop" : ""}
+${pulse ? `  jsr ${pulse}` : ""}
 ${filter ? `  jsr ${filter}` : ""}
 ${wave ? "  lda #0\n  sta v_wtleft,x" : ""}
   jsr fetch
@@ -5401,7 +5405,7 @@ vr_wt_integer:
   if (hasRestart) {
     const restarts = arr.voices.flatMap(({ events }) => events.filter(({ bytes }) => bytes[0] === OP.RESTART).map(({ bytes }) => bytes[3]! as number));
     const givenWave = restarts.some((bits) => bits & RESTART_WAVE);
-    playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), filterEnd?.restart,
+    playerCode += customRestartCode(Boolean(hasWavetable), hasPulseTable ? (arr.voices.some(({ events }) => events.some(({ keepsPulse }) => keepsPulse)) ? "pt_maybe_stop" : "pt_stop") : undefined, filterEnd?.restart,
       restarts.some((bits) => !(bits & RESTART_WAVE) && bits & RESTART_SILENT), givenWave);
     if (hasWavetable) {
       // A gate-off keeps the TEST bit of the row that is due; the control register can still hold the bit of the row before.
