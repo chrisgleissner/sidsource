@@ -133,7 +133,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in a MIDI file."
    },
@@ -252,7 +252,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in MusicXML."
    },
@@ -322,7 +322,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in a GoatTracker song."
    },
@@ -507,7 +507,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in the event list."
    }
@@ -568,7 +568,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in the BASIC program."
    },

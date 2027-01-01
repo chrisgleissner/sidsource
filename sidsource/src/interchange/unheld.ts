@@ -115,7 +115,8 @@ const RULES: Rule[] = [
   scoreRule("The pan of a SID", (doc) => doc.sids.some((sid) => (sid as { pan?: unknown }).pan !== undefined)),
   scoreRule("The address of a further SID", (doc) => doc.sids.slice(1).some((sid) => sid.address !== 0xd420)),
   scoreRule("The filter routing of a SID (sids filter route)", (doc) => doc.sids.some((sid) => (sid.filter as { route?: unknown } | undefined)?.route !== undefined), ["events", "midi", "musicxml", "sidwizard"], LossCode.FILTER_DROPPED),
-  scoreRule("The SID model", (doc) => doc.sids.some((sid) => sid.model !== undefined), ["cheesecutter", "sf2", "furnace"]),
+  // Every note is in the output; only the sound of the filter and of combined waveforms can differ, as with a missing envelope.
+  { ...scoreRule("The SID model", (doc) => doc.sids.some((sid) => sid.model !== undefined), ["cheesecutter", "sf2", "furnace"]), severity: "approx" },
   scoreRule("The Ultimate Audio sampler (sampler)", (doc) => doc.sampler !== undefined, [], LossCode.SAMPLES_DIGI),
 
   instrumentRule("release_start", (i) => i.release_start !== undefined),
@@ -191,7 +192,7 @@ function settingLosses(instruments: Context["instruments"], target: ExportTarget
  */
 export function sidModelLosses(doc: ParsedSidSource, target: ExportTarget, written: (sid: number) => "6581" | "8580" | undefined): TypedLoss[] {
   const other = doc.sids.flatMap((sid, i) => (sid.model !== undefined && sid.model !== written(i) ? [`${sid.id} (${sid.model})`] : []));
-  return other.length ? [loss(LossCode.PLAYER_DROPPED, "lost", `The SID model of ${other.length} SID(s): not stored in ${NAMES[target]}, which holds a different model.`, { count: other.length, where: list(other) })] : [];
+  return other.length ? [loss(LossCode.PLAYER_DROPPED, "approx", `The SID model of ${other.length} SID(s): not stored in ${NAMES[target]}, which holds a different model.`, { count: other.length, where: list(other) })] : [];
 }
 
 /** The note about a model that the file stores although the score names none: on import it is the score's own. */

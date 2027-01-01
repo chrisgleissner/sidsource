@@ -103,6 +103,9 @@ test("the loss of a model or of NTSC is named only for a target that cannot stor
   const swm = exportSwm(doc).report.losses.map((l) => l.message ?? l).join("\n");
   assert.match(swm, /The SID model: not stored in an SWM module/);
   assert.match(swm, /The NTSC mode: not stored in an SWM module/);
+  // NTSC changes tempo and pitch; the model changes the sound of notes that are all there.
+  const severity = (text) => exportSwm(doc).report.losses.find((l) => l.message.includes(text)).severity;
+  assert.deepEqual([severity("SID model"), severity("NTSC mode")], ["approx", "lost"]);
   for (const out of [sf2(doc), ct(doc), fur(doc)]) assert.doesNotMatch(out.losses.map((l) => l.message ?? l).join("\n"), /SID model|NTSC mode/);
 });
 
