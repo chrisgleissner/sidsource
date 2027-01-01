@@ -17,7 +17,7 @@ The gaps of SIDSource 1.8 were found one by one in several reports. Extensions t
 - This release line reads 1.7, 1.8 and 1.9. The maintainer decided this on 2027-01-01.
 - A song has the text field `copyright`, which goes into the SID file. Every length in beats and every new time in frames can be a fraction. A time in frames has to come to a whole number of player calls.
 - Changes that would break a score are collected in the spec with their workarounds, for a later major version ([ADR-0021](0021-changes-before-version-1.md)).
-- What 1.8 can say stays out, unless several real songs show a clearly shorter text with equal registers. So a tempo of a pattern ([ADR-0031](0031-tempo-of-a-pattern.md)), an envelope in a wavetable step ([ADR-0025](0025-envelope-in-a-wavetable.md)) and key tracking ([ADR-0028](0028-key-tracking.md)) are refused.
+- What 1.8 can say exactly stays out, unless several real songs show a clearly shorter text with equal registers. So a tempo of a pattern ([ADR-0031](0031-tempo-of-a-pattern.md)), an envelope in a wavetable step ([ADR-0025](0025-envelope-in-a-wavetable.md)) and key tracking ([ADR-0028](0028-key-tracking.md)) are refused.
 - A combination of fields that no song needs is refused with a message, and not defined. FM voices ([ADR-0030](0030-fm-voices.md)) come in the version after 1.9.
 
 ## Consequences

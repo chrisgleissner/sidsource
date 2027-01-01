@@ -1,4 +1,4 @@
-# 0004. A filter table can go on from the present filter, start later and wrap
+# 0004. A filter table can go on from the present filter, start later, wrap and run without a mode
 
 Date: 2027-01-01
 
@@ -17,13 +17,18 @@ A filter table of a new note starts from fixed values: cutoff 0, resonance 8, lo
 | Start from the present cutoff, resonance, mode and routing | 47 of 240 converted GoatTracker songs |
 | Start later than the gate | In 9 of 20 GoatTracker songs of a model this alone is enough to fall below 99.5 % |
 | A cutoff that runs through the end of its range | 6 of 240 |
+| A table of another voice goes on with the voices that are in the filter, and its own voice is not among them | 9 of 336, model of the player, 3,000 calls |
+| A voice in the filter and no mode | 7 of 435 SID Factory II songs, 2 of 78 SID-Wizard songs; in four of them the own table of the voice runs |
+
+**No mode.** In the traces of four SID Factory II songs, 3,000 calls each, the mode is off for one call 169, 260, 223 and 70 times. Each time it is the call of an attack of a voice that is in the filter, and the mode returns in the next call without another attack. So it is the first step of the filter program of the note. In all but the first of these places in each song the same voice was in the sounding filter in the call before. In the other five the mode is off in one to five single calls, or for longer stretches of which the cause was not examined.
 
 ## What was tried
 
-SIDSource 1.8 refuses `continue`, `wrap` and `delay` in a filter table.
+SIDSource 1.8 refuses `continue`, `wrap` and `delay` in a filter table, and `type: none`.
 
 - **Present values.** An importer can write them as a first step. That needs an instrument for each state that can come before the note, and it cannot be done where the value depends on the order of the patterns.
 - **Later start.** A waiting first step (`{ add: 0, frames: 1 }`) takes the filter from the table before, which then misses its last move. For a pulse table the waiting step is exact, because the old pulse table ends with the attack, so the pulse table gets no `delay`.
+- **No mode.** In 1.8 a `set` that names `cutoff` and `route` and no `type` switches the mode off, but only in a voice without a filter table, and it then holds the filter. While the own table runs, `set` changes only what it names, and the mode stays: the compiler plays cutoff 508, `$D417` $82 and band-pass. A table cannot say it in a step.
 - **Wrap.** `cutoff` steps can set the value behind the end, when the start value is known and the sweep meets its start again after a few rounds.
 
 ## Scenarios
@@ -64,6 +69,26 @@ Scenario: set starts a table in its own call
 Scenario: a sweep through the end
   Given filtertable: { wrap: true, steps: [{ cutoff: 2040 }, { add: 16, frames: 30 }] }
   Then the cutoff is 2040, 8, 24
+
+Scenario: no mode in the first step
+  Given filtertable: [{ cutoff: 500, type: none, route: [1] }, { type: lowpass, add: 8, frames: 30 }] and two notes
+  Then the mode is low-pass in call 7, none in call 8 and low-pass in call 9, and voice 1 is in the filter in all three
+
+Scenario: no mode while the own table runs
+  Given a tie in call 8 with set: { type: none } in the voice of a
+  Then the cutoff from call 8 on is 464, 472, without a mode
+
+Scenario: set beside a table that waits
+  Given a first note with filtertable: { delay: 1, steps: [{ cutoff: 900, type: lowpass }, { add: 8, frames: 60 }] } and set: { cutoff: 500, route: [1] }
+  Then the cutoff from call 0 on is 500, 900, 908, and the mode is on from call 1
+
+Scenario: the voices in the filter are taken over
+  Given voice 1 with [{ cutoff: 400 }, { add: 8, frames: 80 }], without route, and in call 8 a note in voice 2 with { continue: true, steps: [{ add: 3, frames: 80 }] }
+  Then the cutoff from call 7 on is 456, 459, 462, and only voice 1 is in the filter
+
+Scenario: the last table has gone
+  Given the same, and in call 8 also a note without a filter table in voice 1
+  Then the cutoff from call 7 on is 456, 459, 462, low-pass, and only voice 1 is in the filter
 ```
 
 ## Text
@@ -95,6 +120,6 @@ The words that pulse tables and vibrato already have, for the filter table.
 - **`delay` for all tables:** nothing needs it for pulse and wave tables.
 - **A delay in the reference (`{ use, step, delay }`)** would be a second place for the same value.
 
-- **`type: none` in a step**, as in an earlier version of this spec: a voice in the filter without a mode is silent. 7 of 435 SID Factory II songs and 2 of 78 SID-Wizard songs play it, and no GoatTracker song of 336. 1.8 says it with a `set` that names `cutoff` and `route` and no `type`: the compiler plays cutoff 500, `$D417` $82 and no mode from the call of the entry on. With [0006](0006-changes-on-every-entry.md) this `set` can stand on the note itself. The word is clearer, so it is in the [list for a later major version](0003-sidsource-1.9.md#breaking-changes-for-a-later-major-version). The nine songs were not compared with their originals.
+- **The routing of `continue` as the absence of `route`**, so that the new voice would be filtered too: the trackers keep the voices that are in the filter.
 
 Left out: SID Factory II holds the filter in call 0. With `continue: true` a waiting first step says this.

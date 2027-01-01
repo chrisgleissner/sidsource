@@ -45,6 +45,8 @@ Five of the songs that stay wrong were looked at, up to the first call that diff
 
 The first four are faults of the converter. The fifth is a limit of the language that one song shows, so it gets no form. An importer has to write `wrap: true` on each pulse table of GoatTracker, because its width counts through 4095.
 
+**Songs that give no text today.** The converter writes each place at which a continued sweep arrives as a table and an instrument of its own. Two GoatTracker songs need 668 and 884 stored instruments for it, and the player holds 481. Joined by the loop in which their tables end, about 138 and 226 would be enough. This is an estimate, and no such text was built. `pulsetable: continue` is this case: the note of another instrument without a pulse program goes on with the running table, at its step, and the table stands still in the call of the attack, as in the source of the GoatTracker player. The instrument before needs `tables_end: next_attack`, because its table otherwise stands still from the restart on. Both songs also do not fit into the memory today.
+
 A pulse table that stands still in one call of each row is not special to GoatTracker. Register traces show it in 37 of 117 tunes of DMC, 83 of 114 of GoatTracker 1, 20 of 115 of JCH NewPlayer, 20 of 116 of John Player and 10 of 114 of Music Assembler. Players without it show about 4 % false pauses.
 
 ## What was tried
@@ -59,7 +61,15 @@ A pulse table that stands still in one call of each row is not special to GoatTr
 | both texts play the same registers | 37 |
 | the text with jumps differs in 3 to 7,320 calls | 11 |
 
-In three of the 11 the song meets a pause at another place of the table in each pass of its loop, which a text of one pass cannot hold. The cause in the other eight was not examined.
+**What the jump cannot say.** In three of the 11 a pause meets another place of the table in each pass of the loop. A jump goes to a fixed step, so a text of one pass cannot hold it. Played for 10,000 calls against the model of the original player:
+
+| Song | Calls with a wrong pulse width, `pause` | Calls in which the jump text differs from it |
+| --- | --- | --- |
+| 1 | 0 | 5,262 |
+| 2 | 0 | 7,320 |
+| 3 | 18 | 582 |
+
+The cause in the other eight was not examined.
 
 | In the 37 songs | median | range |
 | --- | --- | --- |
@@ -138,7 +148,7 @@ Absent: a pulse table moves in every call and ends at the attack, as today.
 `row_pause` in the instrument, beside that of the tempo, the word `pause` in `set`, and the word `continue` in place of a table.
 
 - **`row_pause` inside the table**, as in an earlier version: with an instrument that keeps the table of another one, the pause has to be that of the new instrument. In one of six songs tried, the pause of the table gives 635 wrong calls and that of the instrument 360; the other five do not differ.
-- **The jump instead of `pause`:** exact where a song meets each pause at a known place of the table. Its text depends on the sweep and on the length of the notes before it, so a change of either changes the tails and the copies. The word is accepted for this, and the lines that it saves are few: 4.7 % in the median, 10 % or more in 5 of 37 songs.
+- **The jump instead of `pause`:** exact where a song meets each pause at a known place of the table. Its text depends on the sweep and on the length of the notes before it, so a change of either changes the tails and the copies. Where the place differs in each pass, as in three of 48 songs, it is not exact. The word is proposed for this precision. That it saves 4.7 % of the lines in the median is a side effect.
 - **A pause in every tie:** `C3*2` and `C3 ~` would sound different.
 - **A pause in every n-th call of a note:** 227 of 288 songs, because the rows change under held notes.
 - **One `row_pause` for pitch and tables, or one for all instruments:** 81 of 288 and 307 of 336 songs.

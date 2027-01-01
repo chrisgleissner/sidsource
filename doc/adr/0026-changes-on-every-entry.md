@@ -13,7 +13,7 @@ The filter and the volume belong to the SID, and trackers change them in any row
 ## Decision
 
 - On new notes and rests `set` takes its filter fields, `filtertable` and `volume`, with the meaning that they have on a tie. Fields of the voice stay refused there.
-- There is no second form for a change of the filter that another voice drives. 9 of 336 songs need it, and the `set` in the voice whose table runs says it.
+- There is no second form for a change of the filter that another voice drives. 9 of 336 songs have such a change. The `set` in the voice whose table runs changes the same table, as long as this voice still has it after the release of its entry.
 - `late` is allowed on rests.
 
 ## Consequences

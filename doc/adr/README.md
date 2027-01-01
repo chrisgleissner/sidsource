@@ -29,7 +29,7 @@ The topics go from the core of the product to the work on the project. Start wit
 | [0021](0021-changes-before-version-1.md) | The version of the language follows semantic versioning. A breaking change needs a demonstrated benefit, and breaking changes are collected. | 2027-01-01 | Accepted |
 | [0022](0022-reasons-for-an-extension.md) | The language is extended for precision or for a clearly more readable text. | 2027-01-01 | Accepted |
 | [0023](0023-sidsource-1.9.md) | SIDSource 1.9 adds its parts at once; they share words, clocks and one order of a call. | 2027-01-01 | Proposed |
-| [0024](0024-filter-tables-that-go-on.md) | A filter table can go on from the present filter, start later, and wrap. | 2027-01-01 | Proposed |
+| [0024](0024-filter-tables-that-go-on.md) | A filter table can go on from the present filter, start later, wrap, and have no mode. | 2027-01-01 | Proposed |
 | [0025](0025-envelope-in-a-wavetable.md) | A wavetable step cannot set the envelope; a tie says it. | 2027-01-01 | Rejected |
 | [0026](0026-changes-on-every-entry.md) | Filter and volume can change on every entry, and a rest can start early or late. | 2027-01-01 | Proposed |
 | [0027](0027-exact-vibrato.md) | A vibrato can name its period in frames and its first rise. | 2027-01-01 | Proposed |

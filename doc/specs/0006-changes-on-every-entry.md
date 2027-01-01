@@ -37,8 +37,14 @@ Rows of 8 calls. Voice 2 plays a band-pass table from 400 that adds 8 in each ca
 
 ```gherkin
 Scenario: the voice whose table runs
+  Given no older filter table in another voice
   When voice 2 itself has a rest or a tie with set: { cutoff: 600 } in call 8
   Then the cutoff from call 8 on is 608, 616, still band-pass, resonance 3
+
+Scenario: a rest that hands the filter back
+  Given voice 1 with a high-pass table that began before that of voice 2, and no tables_end
+  When voice 2 has a rest with set: { cutoff: 600 } in call 8
+  Then its table ends first, and set takes the filter over: the cutoff from call 7 on is 456, 600, 600, without a mode and with no voice in the filter
 
 Scenario: another voice takes the filter over, as in 1.8
   When voice 1 has a note, a rest or a tie with set: { cutoff: 600 } in call 8
@@ -93,7 +99,7 @@ Estimates: no player code when the score already has a `set`; otherwise about 90
 
 The existing field, with its existing meaning, on the entries that refuse it today, for the values that belong to the SID.
 
-- **`set: { filter: {...} }` that changes the filter that sounds, whoever drives it**, as in an earlier version of this spec: a second spelling beside an old form, which [ADR-0021](../adr/0021-changes-before-version-1.md) excludes. 9 of 336 songs change the filter in a voice that does not drive it. The `set` in the voice whose table runs says the same: on a tie, on a rest, or on a new note without a table of its own. The cost is that the change stands in another voice than in the tracker, and a held note there gets a tie.
+- **`set: { filter: {...} }` that changes the filter that sounds, whoever drives it**, as in an earlier version of this spec: a second spelling beside an old form, which [ADR-0021](../adr/0021-changes-before-version-1.md) excludes. 9 of 336 songs change the filter in a voice that does not drive it. The `set` in the voice whose table runs changes the same table: on a tie, as in 1.8, and since 1.9 on a rest and on a new note. It holds under two conditions: after the release and the new note of its entry the voice still has this table, so on a rest no older table may take the filter back, or `tables_end` keeps it; and a new note without a filter table needs a `route` in the running one. In the model, the voice of the table holds a note at all these commands in one of the nine songs, holds or is released in two, is released in one, and attacks in the same call in five. No pair of texts was played for the nine, so they are not shown to be equal. The cost is that the change stands in another voice than in the tracker, and a held note there gets a tie.
 - **The flat fields with that meaning:** it would change valid scores: 1 committed score and 67 of 322 converted texts have flat filter fields in `set`. It is in the [list for a later major version](0003-sidsource-1.9.md#breaking-changes-for-a-later-major-version).
 - **`late` on ties:** no song of the sample was found that needs it. A tie of a shorter length says it.
 - **Voice fields on a new note too:** `with` says this.

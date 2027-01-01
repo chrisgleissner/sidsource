@@ -20,7 +20,9 @@ In GoatTracker a pulse table stands still in one call of each row, and once wher
 
 - In an exact model 335 of 336 songs pass with the pauses, 134 without.
 - In the texts of 276 songs, played by the reference against a model of the original player, the pulse width is right in all but 0.5 % of the calls in 221. Without the fields it is in 70.
-- A jump into the rest of the table says `pause` too. In 37 of 48 songs both texts play the same for 10,000 calls, and `pause` saves 4.7 % of the lines in the median and up to 25 %. In the other 11 the text with jumps plays something else. The text with `pause` does not depend on the sweep.
+- The reason for `pause` is precision ([ADR-0022](0022-reasons-for-an-extension.md)). A jump into the rest of the table says it only where a pause always meets the same place of the table. In three of 48 songs it meets another place in each pass of the loop. With `pause` two of them play the pulse width of the original in all of 10,000 calls and the third in all but 18; the jump text differs in 5,262, 7,320 and 582 calls.
+- As a side effect `pause` saves 4.7 % of the lines in the median of the 37 songs whose two texts sound the same.
+- `pulsetable: continue` also says what two songs need that give no text today, because each place of a continued sweep takes an instrument.
 
 **Not met yet:** the prototype has the pause in the table instead of the instrument, and it has no `pulsetable: continue`.
 
