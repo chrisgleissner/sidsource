@@ -23,7 +23,7 @@ import { AssemblyError } from "6502-toolkit/assembler";
 import { planSidV5, SID_PAN_LAYOUTS, SID_PAN_MODES, SID_V5_PRIMARY, type SidExportNote, type SidExportOptions, type SidV5Plan } from "./sidV5.js";
 import { sectionBarBeats, tickShare, type GlobalTable, type SidSourceSetFields } from "./sidsource.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidsource16/index.js";
-import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, NAMED_ROUTE_VARIABLE, readLastingFilterTables } from "./sidsource16/tables.js";
+import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, holdSetFilterValues, holdsFilterSteps, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, NAMED_ROUTE_VARIABLE, readLastingFilterTables, SET_HOLD_CYCLES, SET_HOLD_VARIABLE, SET_VALUE_BITS } from "./sidsource16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidsource18/finePitch.js";
 import { compactInstrumentColumns } from "./sidsource18/compactColumns.js";
 import { flattenVoices } from "./sidsource18/flatVoices.js";
@@ -34,7 +34,7 @@ import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAG
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidsource16/instruments.js";
 import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles, regateWaitCycles, REGATEX_BURST_CYCLES, REGATE_LOOP_CYCLES } from "./sidsource18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, numberInstruments, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, tableIdentities, type InstrumentSelection } from "./sidsource18/instrumentRecords.js";
-import { addPlayerFeatureCode, addSetCommand, applySet, clearsRoute, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
+import { addPlayerFeatureCode, addSetCommand, applySet, clearsRoute, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, filterMaskOf, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
 import { Cpu6502 } from "./sidSourceEmulator.js";
 import { SIDSOURCE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidSourceEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidSourceSongs.js";
@@ -363,6 +363,23 @@ function voiceLoop(arr: Arrangement, voice: Arrangement["voices"][number], loop:
   return { total: arr.totalFrames, loopFrame: loop ? arr.clock?.loopFrame : undefined };
 }
 
+/**
+ * The events of one voice as its stream holds them. A glide on the first note of a loop starts at another note in the
+ * later rounds (`again`). The stream then writes the calls from the loop target up to that note a second time, with that
+ * glide, and loops behind them. The length of a round does not change.
+ */
+function voiceStream(arr: Arrangement, voice: Arrangement["voices"][number], loop: boolean): { events: StreamEvent[]; total: number; loopFrame?: number } {
+  const { total, loopFrame } = voiceLoop(arr, voice, loop);
+  const first = loopFrame === undefined ? undefined : voice.events.find(({ again }) => again);
+  if (!first) return { events: voice.events, total, loopFrame };
+  const shift = first.frame + 1 - loopFrame!;
+  const repeated = voice.events.filter(({ frame }) => frame >= loopFrame! && frame <= first.frame).map((event) => ({
+    ...event, frame: event.frame - loopFrame! + total,
+    ...(event === first ? { bytes: [...event.bytes.slice(0, first.again!.keep), ...first.again!.glide] } : {}),
+  }));
+  return { events: [...voice.events, ...repeated], total: total + shift, loopFrame: loopFrame! + shift };
+}
+
 /** Finishes the instruments of a 1.8 score: first the steps that still change them, then their numbers in the player. */
 function finishInstruments(parts: Arrangement[], instruments: Instrument[]): void {
   const finePitches = assignFinePitches(parts, instruments, true);
@@ -397,12 +414,12 @@ function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true,
   };
   let previous: { events: StreamEvent[]; total: number; loopFrame?: number; bytes: number } | undefined;
   const packVoice = (v: Arrangement["voices"][number], i: number, part: Arrangement) => {
-    const { total, loopFrame } = voiceLoop(part, v, loop);
+    const { events, total, loopFrame } = voiceStream(part, v, loop);
     // Identical timed events produce the same packed size. If that size
     // would already exceed the remaining space, avoid packing the copy.
     if (previous && streamBytes + previous.bytes > streamLimit && total === previous.total &&
-      loopFrame === previous.loopFrame && sameStreamEvents(v.events, previous.events)) rejectOversize();
-    const tokens = encodeVoiceTokens(v.events, total, loopFrame);
+      loopFrame === previous.loopFrame && sameStreamEvents(events, previous.events)) rejectOversize();
+    const tokens = encodeVoiceTokens(events, total, loopFrame);
     let bytes: StreamByte[];
     if (!compress) {
       bytes = [];
@@ -414,7 +431,7 @@ function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true,
     }
     streamBytes += bytes.length;
     if (streamBytes > streamLimit) rejectOversize();
-    previous = { events: v.events, total, loopFrame, bytes: bytes.length };
+    previous = { events, total, loopFrame, bytes: bytes.length };
     streams[i] = bytes;
   };
   // Plain multi-SID scores can be packed and checked one chip at a time. A
@@ -481,8 +498,8 @@ function prepareSongs(doc: ParsedSidSource, { loop = true, compress = true, song
     const loopOffsets: number[] = [];
     const streams: StreamByte[][] = [];
     arrangement.voices.forEach((voice, i) => {
-      const { total, loopFrame } = voiceLoop(arrangement, voice, songLoop);
-      const tokens = encodeVoiceTokens(voice.events, total, loopFrame);
+      const { events, total, loopFrame } = voiceStream(arrangement, voice, songLoop);
+      const tokens = encodeVoiceTokens(events, total, loopFrame);
       let bytes: StreamByte[];
       if (!compress) {
         bytes = [];
@@ -1674,6 +1691,16 @@ export interface ArrangedNote {
   instrumentGateOff?: number;
   gateOff?: number;
   releaseFrame?: number;
+  /** The `gate_off` that was cut to the note's length, which a tie behind the end of the round makes longer. */
+  unshortenedGateOff?: number;
+  /** A legato note directly behind a tie that is a rest in the first round. */
+  legatoBehindRestTie?: boolean;
+  /** The early release that the note writes for `release_start: at_once`. */
+  settle?: { frame: number; bytes: number[] };
+  /** A legato note without an instrument of its own: it takes the one that sounds. */
+  inheritsInstrument?: boolean;
+  /** Why the rounds of the loop cannot be played as written (`LOOP-TIE`). */
+  loopTie?: string;
   sustain?: number;
   /** Silent note that only drives a sync or ring source oscillator (source_note). */
   hidden?: boolean;
@@ -1822,6 +1849,8 @@ export interface StreamEvent {
   omitted?: boolean;
   /** A legato glide of a voice with a free slide: the player adds the slid distance to the glide. */
   foldsSlide?: boolean;
+  /** The glide of the later rounds of a loop: it replaces the bytes behind the first `keep` (`voiceStream`). */
+  again?: { keep: number; glide: number[] };
   /** The pitch of a note command whose table index (`bytes[1]`) is assigned once all notes are known. */
   fine?: FinePitch;
 }
@@ -2380,6 +2409,8 @@ function arrangeChip(
     ? [...(idByChannel ?? [])].find(([, voiceId]) => voiceId === sid.filter!.owner)?.[0] : undefined;
   const ownerRoute = ownerChannel === undefined ? undefined : (sid!.filter!.route ?? [ownerChannel]).map((slot) => slot);
   const notes: ArrangedNote[][] = [[], [], []];
+  // Where a voice has a rest before the loop target and a tie on it: the last call of that tie, by voice.
+  const restTies: Array<number | undefined> = [];
   // Length checks of notes whose own entry is too short; ties may still extend them, so they run after arranging.
   const lengthChecks = new Map<ArrangedNote, LengthCheck>();
   const globals: GlobalEvent[] = [];
@@ -2485,7 +2516,8 @@ function arrangeChip(
               if (entry.set) applySet(last, f0, entry.set, setContext(last.midi, last.cents), `${patPath}.groove[${k}]`);
             } else if (entry.set) {
               throw new SidSourceValidationError(`${patPath}.groove[${k}]`, "set on a tie after a rest: there is no sounding note");
-            }
+            // At the very start of the song a tie is a rest in every round, so only a target behind the start counts.
+            } else if ((f0 > 0 && f0 === clock?.loopFrame) || f0 === restTies[id - 1]) restTies[id - 1] = f1;
             continue;
           }
           if (entry.late || entry.late_beats !== undefined) {
@@ -2670,6 +2702,8 @@ function arrangeChip(
             start: f0, end: f1, midi,
             inst: legato ? effectiveInstrument(previous!) : instIndex(inst, instrumentName),
             legato,
+            ...(legato && entry.instrument === undefined ? { inheritsInstrument: true } : {}),
+            ...(!legato && (entry.legato ?? namedInstrument?.legato) && f0 === restTies[id - 1] ? { legatoBehindRestTie: true } : {}),
             percussion,
             portamento, glideFrom, gateOff, ...(instrumentGateOff === undefined ? {} : { instrumentGateOff }),
             ...(cents ? { cents } : {}),
@@ -2785,7 +2819,7 @@ function arrangeChip(
     if (glide && note.portamento! >= length) {
       throw new SidSourceValidationError(path, "bend or slide_from must reach its target during the note");
     }
-    if (shorten && gateOff !== undefined && gateOff >= length) { note.gateOff = length - 1; continue; }
+    if (shorten && gateOff !== undefined && gateOff >= length) { note.gateOff = length - 1; note.unshortenedGateOff = gateOff; continue; }
     if (gateOff !== undefined && gateOff >= length) throw new SidSourceValidationError(path, "gate_off must leave at least one sounding frame");
   }
   let tail = 0;
@@ -2801,7 +2835,7 @@ function arrangeChip(
   }
   const voices = notes.map((list, v) => ({
     notes: list,
-    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes, doc.version === "1.8", fps),
+    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes, doc.version === "1.8", fps, restTies[v]),
   }));
 
   if (fenv && typeof fenv.cutoff_base === "string" && !sid?.model) {
@@ -3107,7 +3141,32 @@ function gateStep({ wavetable }: Instrument): number | undefined {
   return step < 1 ? undefined : wavetable!.slice(0, step).reduce((calls, { frames }) => calls + Number(frames ?? 1), 0);
 }
 
-function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false, fps = 50): StreamEvent[] {
+/**
+ * Whether a legato note sounds otherwise with the instrument `first` than with `later`: what the player reads from the
+ * instrument while a note runs. The waveform and the envelope are those of the note's attack.
+ */
+function legatoSoundsOtherwise(first: Instrument, later: Instrument, gateOffs: boolean): boolean {
+  const moving = ({ vibRate, vibUp, vibDown, vibDelay, vibFade, vibRegDepth, arp, slideAdd, slideSemis, pwStep }: Instrument) =>
+    JSON.stringify([vibRate, vibUp, vibDown, vibDelay, vibFade, vibRegDepth, arp, slideAdd, slideSemis, pwStep]);
+  const other = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+  return gateOffs || moving(first) !== moving(later) || (!!first.wavetable?.length && other(first.wavetable, later.wavetable))
+    || (!!first.pulsetable && !!later.pulsetable && other(first.pulsetable, later.pulsetable));
+}
+
+/**
+ * Whether the legato notes from `from` on close their gate otherwise with the gate_off `later` than with `first`. The
+ * hard restart of the note behind them closes it no later than that restart begins.
+ */
+function legatoGateOffDiffers(notes: ArrangedNote[], from: number, instruments: Instrument[], first = 0, later = 0): boolean {
+  let end = from;
+  while (notes[end + 1]?.inheritsInstrument && notes[end + 1]!.start === notes[end]!.end) end += 1;
+  const after = notes[end + 1];
+  // Behind a rest the restart lies past their end. A restart of 0 frames closes the gate in the call before the attack.
+  const restart = after && after.start === notes[end]!.end ? Math.max(1, instruments[after.inst]!.restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES) : 0;
+  return (notes[end]!.unshortenedGateOff ?? notes[end]!.gateOff ?? 0) === first && Math.max(restart, first) !== Math.max(restart, later);
+}
+
+function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false, fps = 50, restTie?: number): StreamEvent[] {
   const events: StreamEvent[] = [];
   const wrap = (f: number) => (f >= total && gateFrame === undefined ? f - total + (loopFrame ?? 0) : f);
   // Whether a free slide moves this voice anywhere. The offset is the voice's own.
@@ -3121,17 +3180,47 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const n = notes[i]!;
     const nextNote = notes[i + 1];
     const target = loopFrame === undefined ? notes[0] : notes.find((note) => note.start >= loopFrame);
+    // Behind the last note of a round that loops, a tie at the loop target holds that note, up to `tieEnd` of the next
+    // round. The note that spans the target in the first round is held by the same tie; with a rest there, the
+    // arranger names the end of the tie.
+    const last = !nextNote && gateFrame === undefined, lf = loopFrame ?? 0;
+    const spanning = last ? notes.find((note) => note.start < lf && note.end > lf) : undefined;
+    const tieEnd = last && n.end === total ? spanning?.end ?? restTie : undefined;
+    const end = tieEnd === undefined ? n.end : total + tieEnd - lf;
+    const pitch = (note: ArrangedNote) => note.midi * 100 + (note.cents ?? 0);
     // With a tie at the loop target and then a legato note, no note attacks behind the last one.
-    const tied = !nextNote && gateFrame === undefined && !!target?.legato, loopNote = tied ? undefined : target;
-    // A tie at the loop target holds the last note as well; the gate then closes where it does for the note before the target.
-    const held = !nextNote && gateFrame === undefined && loopFrame !== undefined && notes.some((note) => note !== n && note.start < loopFrame && note.end > loopFrame && note.releaseFrame! >= loopFrame);
-    const next = nextNote?.start ?? (gateFrame === undefined && loopNote ? loopNote.start + total - (loopFrame ?? 0) : total + 256);
+    const tied = last && !!target?.legato, loopNote = tied ? undefined : target;
+    const next = nextNote?.start ?? (gateFrame === undefined && loopNote ? loopNote.start + total - lf : Math.max(total, end) + 256);
     const restart = instruments[(nextNote ?? loopNote ?? n).inst]!.restart;
     const restartFrames = restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES;
     const hr = Math.max(n.start + 1, next - (restart?.regate ? 0 : Math.max(1, restartFrames)));
-    const continues = tied || held ? n.end === total : nextNote?.legato && nextNote.start === n.end;
-    const gateOff = continues ? n.end : Math.max(n.start + 1, Math.min(n.end - (n.gateOff ?? 0), hr));
-    n.releaseFrame = gateOff;
+    // A tie that lasts the whole loop never ends.
+    const continues = tied ? n.end === total : (tieEnd === total && !target) || (nextNote?.legato && nextNote.start === n.end);
+    const gateOff = continues ? end : Math.max(n.start + 1, Math.min(end - ((tieEnd === undefined ? undefined : n.unshortenedGateOff) ?? n.gateOff ?? 0), hr));
+    n.releaseFrame = Math.min(gateOff, total);
+    // Behind `total` lies the next round; its calls are those behind the loop target. A gate-off on `total` itself runs
+    // before the stream goes back, and not in the first round.
+    const at = (f: number) => (tieEnd !== undefined && f === total ? f : wrap(f));
+    if (last) {
+      // The note that spans the target writes its own gate-off or restart behind it, in every round.
+      const first = !spanning || spanning === n ? undefined : spanning.releaseFrame!;
+      const behind = target && notes[notes.indexOf(target) - 1];
+      if (tieEnd !== undefined && first !== undefined && first >= lf && !continues && gateOff > total && at(gateOff) !== first) {
+        n.loopTie = "the note before the loop target and the note before the end release their gate at different places of the tie";
+      } else if (target && restTie !== undefined && !spanning && n.end === total && target.legatoBehindRestTie) {
+        target.loopTie = "the legato note behind the tie attacks in the first round and follows a held note later";
+      } else if (tieEnd === undefined && spanning && target?.legato && target.start === spanning.end) {
+        n.loopTie = "the legato note behind the tie follows a held note in the first round and a rest later, where it stays silent";
+      } else if (tieEnd !== undefined && tied && spanning && spanning !== n && target.inheritsInstrument
+        && legatoSoundsOtherwise(instruments[spanning.inst]!, instruments[n.inst]!,
+          legatoGateOffDiffers(notes, notes.indexOf(target), instruments, spanning.instrumentGateOff, n.instrumentGateOff))) {
+        target.loopTie = "the legato note behind the tie takes the instrument of the note before the loop target in the first round and of the last note later";
+      } else if ((spanning || restTie !== undefined) && target && (target.portamento || target.portamentoAdd) && target.glideFrom === undefined
+        && pitch(behind ?? target) !== pitch(n)) {
+        // A glide starts from the note before it, also behind a rest.
+        target.loopTie = "the glide behind the tie starts from another note in the first round than later";
+      }
+    }
     const inst = instruments[n.inst]!, attack = n.legato ? undefined : inst.restart;
     if (attack?.late) {
       // Before the gate goes on, the counter of the envelope runs at the slowest release until it is past the 9 cycles at
@@ -3147,15 +3236,33 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       const inTable = tabled !== undefined && n.start + tabled < gateOff;
       const off = inTable ? n.start + tabled : gateOff;
       const restarts = !inTable && gateOff === hr;
-      if (inTable || (!continues && (nextNote || gateFrame !== undefined || loopNote) && !(restarts && restart?.regate))) {
+      // A held note that releases in the next round does so where the note that spans the target releases, and that note
+      // has written its own early release there. A second one would undo a `set` on the tie.
+      const early = inst.releaseStart === "late" ? 0 : Math.ceil(RELEASE_SETTLE_SECONDS * fps);
+      const spanned = tieEnd !== undefined && off - early >= total && !!spanning && spanning !== n && spanning.releaseFrame! >= lf;
+      if (!spanned && (inTable || (!continues && (nextNote || gateFrame !== undefined || loopNote) && !(restarts && restart?.regate)))) {
         const release = restarts && restart?.frames ? restart.sr & 15 : inst.sr & 15, decay = inst.ad & 15, settle = Math.ceil(RELEASE_SETTLE_SECONDS * fps);
         if (inst.releaseStart === "late") {
-          if (release <= LATE_RELEASE_RATES) events.push({ frame: wrap(off), order: ORDER.gate - 0.5, bytes: [OP.RELATE, releaseTurns(release)] });
+          if (release <= LATE_RELEASE_RATES) events.push({ frame: at(off), order: ORDER.gate - 0.5, bytes: [OP.RELATE, releaseTurns(release)] });
         } else if (decay > release && !n.sets?.some(({ envelope }) => envelope) && off - settle > n.start + Math.ceil(sustainAfter(inst.ad, inst.sr) / 985_248 * fps)) {
           // The level stays at the sustain, whatever the decay is. With a decay as fast as the release, the counter is never
           // past the period of the release when the gate goes off.
-          events.push({ frame: wrap(off - settle), order: ORDER.set, bytes: [SET_OPCODE, SET_BIT.adsr, (inst.ad & 0xf0) | release, inst.sr] });
+          n.settle = { frame: at(off - settle), bytes: [SET_OPCODE, SET_BIT.adsr, (inst.ad & 0xf0) | release, inst.sr] };
+          events.push({ ...n.settle, order: ORDER.set });
         }
+      }
+    }
+    // Behind the target every round replays the early release of the note that spans it. The written-out rounds have
+    // that of the last note there, which a `set` of the envelope on the tie takes away.
+    if (tieEnd !== undefined && spanning && spanning !== n && spanning.releaseFrame! >= lf) {
+      const first = spanning.settle && spanning.settle.frame >= lf ? spanning.settle : undefined;
+      const release = gateOff === hr && restart?.frames ? restart.sr & 15 : inst.sr & 15;
+      const settle = Math.ceil(RELEASE_SETTLE_SECONDS * fps);
+      const later = inst.releaseStart === "at_once" && !continues && gateOff - settle >= total && (inst.ad & 15) > release
+        && gateOff - settle > n.start + Math.ceil(sustainAfter(inst.ad, inst.sr) / 985_248 * fps)
+        && !spanning.sets?.some(({ envelope, frame }) => envelope && frame >= lf);
+      if ((first || later) && !(first && later && first.frame === wrap(gateOff - settle) && first.bytes[2] === ((inst.ad & 0xf0) | release) && first.bytes[3] === inst.sr)) {
+        n.loopTie = "the early release of the note before the loop target and that of the last note differ";
       }
     }
     if (!continues && (nextNote || (gateFrame === undefined && !!loopNote))) {
@@ -3163,12 +3270,16 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
         throw new SidSourceValidationError("$.timeline", `note on call ${next % total} needs ${restartFrames} hard restart calls after the preceding note`
           + (n.path ? `: ${midiToNoteName(n.midi)} in ${n.path} lasts ${next - n.start} player call${next - n.start === 1 ? "" : "s"}. Lengthen it, slur it to the next note, or give the next note an instrument with a shorter hard_restart` : ""));
       }
-      if (gateOff < hr) events.push({ frame: wrap(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
+      // A held note releases in the next round only where the first round has no gate that this would close early.
+      const closesEarly = gateOff > total && tieEnd !== undefined && !!spanning && spanning !== n && spanning.releaseFrame! >= lf;
+      if (gateOff < hr && !closesEarly) events.push({ frame: at(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
       const bytes = !restart ? [OP.HARDRESTART] : !restart.frames
         ? [OP.GATEOFF] : [OP.RESTART, restart.ad, restart.sr, (restart.test ? 8 : 0) | (restart.silent ? RESTART_SILENT : restart.wave ? RESTART_WAVE | restart.wave : 0)];
-      if (!restart?.regate) events.push({ frame: wrap(hr), order: ORDER.gate, bytes });
+      // Behind the loop target the note before the next one writes the same restart.
+      const written = hr > total && tieEnd !== undefined && !!target && notes[0] !== target;
+      if (!restart?.regate && !written) events.push({ frame: at(hr), order: ORDER.gate, bytes });
     } else if (!continues) {
-      events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
+      events.push({ frame: at(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
     if (n.inst !== currentInst || (loopFrame !== undefined && (i === 0 || notes[i - 1]!.start < loopFrame) && n.start >= loopFrame)) {
       events.push({ frame: n.start, order: ORDER.inst, bytes: instrumentBytes(n.inst), ...(records ? { select: { part: "select", instrument: n.inst } } : {}) });
@@ -3178,41 +3289,54 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     // The table index of a pitch with cents follows in assignFinePitches.
     const bytes = n.legato && i > 0 && notes[i - 1]!.end === n.start ? [OP.LEGATO, note] : n.cents ? [OP.NOTEX, note] : [OP.NOTE + note];
     const previous = notes[i - 1];
-    const origin = n.glideFrom ?? previous?.midi;
-    const originCents = cents + (n.glideFrom === undefined ? previous?.cents ?? 0 : n.glideFromCents ?? 0) + (classes?.[(origin ?? 0) % 12] ?? 0);
     const noteCents = cents + (n.cents ?? 0) + (classes?.[n.midi % 12] ?? 0);
     if (bytes[0] !== OP.LEGATO) slid.PAL = slid.NTSC = { fso: 0, wrap: false };
     // `slide_from` and `bend` name the pitch that they start at. Behind a free slide the player drops the distance there
     // (bit 2 of the direction); a `portamento` starts where the voice sounds.
     const named = slides && bytes[0] === OP.LEGATO && n.glideFrom !== undefined ? 4 : 0;
-    if (n.portamento && origin !== undefined) {
-      bytes.push(OP.PORTAMENTO, n.portamento, Number(origin + originCents / 100 > n.midi + noteCents / 100) | named);
-      for (const system of ["PAL", "NTSC"] as const) {
-        const magnitude = Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system));
-        const step = Math.floor((magnitude * 256) / n.portamento);
-        bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
+    const glideFrom = (from: ArrangedNote | undefined): number[] => {
+      const out: number[] = [];
+      const origin = n.glideFrom ?? from?.midi;
+      const originCents = cents + (n.glideFrom === undefined ? from?.cents ?? 0 : n.glideFromCents ?? 0) + (classes?.[(origin ?? 0) % 12] ?? 0);
+      if (n.portamento && origin !== undefined) {
+        out.push(OP.PORTAMENTO, n.portamento, Number(origin + originCents / 100 > n.midi + noteCents / 100) | named);
+        for (const system of ["PAL", "NTSC"] as const) {
+          const magnitude = Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system));
+          const step = Math.floor((magnitude * 256) / n.portamento);
+          out.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
+        }
+      } else if (n.portamentoAdd && origin !== undefined) {
+        // `portamento: { add }`: the PORTAMENTO command with a step of exactly `add` units per call. The
+        // offset clamps at zero, so the glide ends exactly on the note; the count covers the longer of the two clocks.
+        const systems = ["PAL", "NTSC"] as const;
+        const pitches = systems.map((system) => [hzToSidFrequency(midiToHz(origin + originCents / 100), system), hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system)] as const);
+        const magnitudes = pitches.map(([from, to]) => Math.abs(from - to));
+        const calls = Math.max(...magnitudes.map((magnitude) => Math.ceil(magnitude / n.portamentoAdd!)));
+        // Behind a free slide the glide starts where the voice sounds, which can be further from the note.
+        const needed = named ? calls : Math.max(calls, ...systems.map((system, k) => {
+          const [from, to] = pitches[k]!, { fso, wrap } = slid[system];
+          const heard = wrap ? (((from + fso) % 65536) + 65536) % 65536 : Math.min(65535, Math.max(0, from + fso));
+          return Math.ceil(Math.abs(heard - to) / n.portamentoAdd!);
+        }));
+        if (needed > 255) throw new SidSourceValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${needed} calls to reach the note; the player counts at most 255`);
+        const step = n.portamentoAdd * 256;
+        // Behind a free slide the player goes on until the note is reached; bit 1 of the direction says so.
+        const rate = bytes[0] === OP.LEGATO && slides ? 2 : 0;
+        out.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100) | rate | named);
+        for (const magnitude of magnitudes) out.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
       }
-    } else if (n.portamentoAdd && origin !== undefined) {
-      // `portamento: { add }`: the PORTAMENTO command with a step of exactly `add` units per call. The
-      // offset clamps at zero, so the glide ends exactly on the note; the count covers the longer of the two clocks.
-      const systems = ["PAL", "NTSC"] as const;
-      const pitches = systems.map((system) => [hzToSidFrequency(midiToHz(origin + originCents / 100), system), hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system)] as const);
-      const magnitudes = pitches.map(([from, to]) => Math.abs(from - to));
-      const calls = Math.max(...magnitudes.map((magnitude) => Math.ceil(magnitude / n.portamentoAdd!)));
-      // Behind a free slide the glide starts where the voice sounds, which can be further from the note.
-      const needed = named ? calls : Math.max(calls, ...systems.map((system, k) => {
-        const [from, to] = pitches[k]!, { fso, wrap } = slid[system];
-        const heard = wrap ? (((from + fso) % 65536) + 65536) % 65536 : Math.min(65535, Math.max(0, from + fso));
-        return Math.ceil(Math.abs(heard - to) / n.portamentoAdd!);
-      }));
-      if (needed > 255) throw new SidSourceValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${needed} calls to reach the note; the player counts at most 255`);
-      const step = n.portamentoAdd * 256;
-      // Behind a free slide the player goes on until the note is reached; bit 1 of the direction says so.
-      const rate = bytes[0] === OP.LEGATO && slides ? 2 : 0;
-      bytes.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100) | rate | named);
-      for (const magnitude of magnitudes) bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
-    }
-    events.push({ frame: n.start, order: ORDER.note, bytes, ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}),
+      return out;
+    };
+    const head = bytes.length;
+    bytes.push(...glideFrom(previous));
+    // Behind the loop target the first note follows the last note in every later round. A tie at the target holds the
+    // last note instead, and `LOOP-TIE` names the glide behind it.
+    const lastNote = notes[notes.length - 1]!;
+    const again = loopFrame && gateFrame === undefined && previous && previous.start < loopFrame && n.start >= loopFrame
+      && restTie === undefined && !notes.some((note) => note.start < loopFrame && note.end > loopFrame)
+      && head < bytes.length && n.glideFrom === undefined && pitch(previous) !== pitch(lastNote)
+      ? { keep: head, glide: glideFrom(lastNote) } : undefined;
+    events.push({ frame: n.start, order: ORDER.note, bytes, ...(again ? { again } : {}), ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}),
       ...(slides && bytes[0] === OP.LEGATO && bytes.length > 2 ? { foldsSlide: true } : {}) });
     if (slides) {
       const until = nextNote?.start ?? total;
@@ -3430,6 +3554,8 @@ export function compressVoiceTokens(tokens: number[][], voice: number, setLoopOf
 // paths are charged only when the corresponding feature is in the score.
 /** Per-voice cycles per call, measured on the bundled emulator (see the cost table of the specification). */
 const PLAYER16_CYCLES = { regVibrato: 150, slideAdd: 120, hold: 40, ctrlOverride: 75 } as const;
+// `ft_offset` (five shifts of three bytes and the clamp), the section resonance and `ft_ramp`.
+const FILTER_OFFSET_CYCLES = 300;
 
 interface VoiceCycleCost { slot: number; cycles: number; tables: string[] }
 
@@ -3451,6 +3577,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
   };
   const routeSet = arr.voices.some(({ events }) => events.some(({ bytes }) => setsRoute(bytes)));
   const lastingFilter = (routeSet || filterStepExtensions(arr.instruments.map((inst) => inst.filtertable)).route) && filterRelease(arr).release === "ft_release";
+  const holdSetValues = holdsFilterSteps(arr.instruments.map((inst) => inst.filtertable)) && arr.voices.some(({ events }) => events.some(({ bytes }) =>
+    bytes[0] === SET_OPCODE && !!(bytes[1]! & SET_BIT.filter) && !!(filterMaskOf(bytes) & SET_VALUE_BITS)));
   let bursts = new Map<number, number>();
   let voicePeaks = 0;
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
@@ -3469,6 +3597,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
       if (hasSweep || !arr.chips) regular += arr.chips ? 165 : 85; // sweep and chip state copy
       if (chip.hasFilterTable) regular += 135; // ownership and winning chip's four filter writes
       if (("owner" in chip && chip.owner !== undefined) && chip.hasFilterTable) regular += 190; // owner offset sum, shift and clamp, ramp
+      else if (chip.hasFilterTable && "hasOffset" in chip && (chip.hasFilterMod || chip.hasOffset)) regular += FILTER_OFFSET_CYCLES;
       if ("hasOffset" in chip && chip.hasOffset) regular += 80; // section offset added to the cutoff and the resonance override
     }
   }
@@ -3510,6 +3639,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     if (pulseAlternate) regular += 39;
     if (hasPulse) regular += used.some((inst) => inst.pulsetable) ? 145 : 25;
     if (hasFilter) regular += used.some((inst) => inst.filtertable) ? 190 : 25;
+    if (holdSetValues && used.some((inst) => inst.filtertable)) regular += SET_HOLD_CYCLES;
     for (const [has, name] of [[hasWave, "wavetable"], [hasPulse, "pulsetable"], [hasFilter, "filtertable"]] as const) {
       if (has && pagedKinds[name]) regular += PAGED_TABLE_CYCLES;
       // The dictionary of a large wavetable kind can have pages of its own.
@@ -3636,6 +3766,9 @@ function multiplexSids(
     .replace("  dey\n  bpl ft_mark_newer", "  cpy chip_first\n  beq ft_mark_done\n  dey\n  bpl ft_mark_newer\nft_mark_done:")
     .replace("  ldy #2\nset_ft_newer:", "  ldy chip_last\nset_ft_newer:")
     .replace("  dey\n  bpl set_ft_newer", "  cpy chip_first\n  beq set_ft_newest\n  dey\n  bpl set_ft_newer\nset_ft_newest:");
+  // A score whose owners are the only chips with tables has no newest-voice routine to change.
+  const newest = !owners || code.includes("\nft_shared:\n");
+  if (hasFilterTable && (hasMod || offsets) && newest) code = addFilterOffsets(code, hasMod, offsets, owners);
   if (owners) {
     // Static routing: an owner chip writes its route bits from a constant instead of the sounding instruments.
     code = code.replace("  lda #0\n  sta tmp\n  ldx chip_last\ngl_route:", `  ldy chip_index
@@ -3890,17 +4023,16 @@ ${filterState.map((name) => `chip_${name}: .res ${count}`).join("\n")}
 }
 
 /**
- * filter.owner: only the owner's table runs, and while the owner is silent the filter keeps the last table
- * value. The section offset (g_so, cutoff x 32) and the filter_mod offset are added to the table value.
+ * `ft_offset` puts the cutoff of the table of voice X, plus the filter_mod offset and the section offset, into t_lo and
+ * t_hi. `ft_ramp` moves the filter_mod offset on by one call.
  */
-function ownerFilterCode(code: string, hasMod: boolean, offsets: boolean, unownedTables: boolean): string {
-  const sum = (hasMod: boolean) => [0, 1, 2].map((i) => {
+function filterOffsetCode(hasMod: boolean, offsets: boolean): { offset: string; ramp: string } {
+  const sum = [0, 1, 2].map((i) => {
     const reg = ["t_lo", "t_hi", "t_xx"][i]!;
     const mod = ["g_mofflo", "g_moffmd", "g_moffhi"][i]!;
     const so = offsets ? `g_so${i}` : "";
-    const first = i === 0;
     if (!hasMod && !so) return `  lda #0\n  sta ${reg}`;
-    return (first ? "  clc\n" : "") + `  lda ${hasMod ? mod : so}\n${hasMod && so ? `  adc ${so}\n` : ""}  sta ${reg}`;
+    return (i === 0 ? "  clc\n" : "") + `  lda ${hasMod ? mod : so}\n${hasMod && so ? `  adc ${so}\n` : ""}  sta ${reg}`;
   }).join("\n");
   const ramp = hasMod ? `ft_ramp:
   lda g_mcntlo
@@ -3924,6 +4056,75 @@ ft_ramp_dec:
 ft_ramp_done:
   rts
 ` : "";
+  const offset = `; t = clamp(v_cut + ((filter_mod offset + section offset) >> 5), 0, 2047)
+ft_offset:
+${sum}
+  ldy #5
+ft_off_shift:
+  lda t_xx
+  cmp #$80
+  ror t_xx
+  ror t_hi
+  ror t_lo
+  dey
+  bne ft_off_shift
+  clc
+  lda t_lo
+  adc v_cutlo,x
+  sta t_lo
+  lda t_hi
+  adc v_cuthi,x
+  sta t_hi
+  bmi ft_off_neg
+  cmp #8
+  bcc ft_off_done
+  lda #$FF
+  sta t_lo
+  lda #7
+  sta t_hi
+  rts
+ft_off_neg:
+  lda #0
+  sta t_lo
+  sta t_hi
+ft_off_done:
+  rts
+`;
+  return { offset, ramp };
+}
+
+/**
+ * Adds the filter_mod and section offsets to what the newest-voice filter routine writes, and moves the filter_mod ramp
+ * on in the calls in which a filter table drives the filter.
+ */
+function addFilterOffsets(code: string, hasMod: boolean, offsets: boolean, shared: boolean): string {
+  const patch = (find: string, replace: string): void => {
+    if (!code.includes(find)) throw new Error("SIDSOURCE player code changed: the filter offset patch point was not found");
+    code = code.replace(find, () => replace);
+  };
+  patch("  lda v_cutlo,x\n  and #7\n  sta $D415\n  lda v_cutlo,x\n  sta t_lo\n  lda v_cuthi,x\n",
+    "  jsr ft_offset\n  lda t_lo\n  and #7\n  sta $D415\n  lda t_hi\n");
+  // A section resonance replaces that of the table.
+  if (offsets) {
+    patch("  ora g_ftactive\n  sta $D417\n",
+      "  ora g_ftactive\n  ldy g_sres\n  beq ft_res_own\n  and #$0F\n  ora ft_res_section-1,y\nft_res_own:\n  sta $D417\n");
+    code += `\nft_res_section: .byte ${Array.from({ length: 16 }, (_, r) => r * 16).join(", ")}\n`;
+  }
+  if (hasMod) patch("ft_voice_done:\n  rts\n", "ft_voice_done:\n  jmp ft_ramp\n");
+  // With an owner the two routines are there already.
+  if (!shared) {
+    const { offset, ramp } = filterOffsetCode(hasMod, offsets);
+    code += `\n${offset}${ramp}`;
+  }
+  return code;
+}
+
+/**
+ * filter.owner: only the owner's table runs, and while the owner is silent the filter keeps the last table
+ * value. The section offset (g_so, cutoff x 32) and the filter_mod offset are added to the table value.
+ */
+function ownerFilterCode(code: string, hasMod: boolean, offsets: boolean, unownedTables: boolean): string {
+  const { offset, ramp } = filterOffsetCode(hasMod, offsets);
   // Only a score with a filter table on a chip without an owner needs the shared routine; other scores keep their bytes.
   // A chip without filter.owner (for example the SID of a unison or echo follower) keeps the newest-voice routine.
   const sharedGuard = unownedTables ? [
@@ -3969,40 +4170,7 @@ ft_res_set:
   ora g_vol
   sta $D418
 ${hasMod ? "  jmp ft_ramp" : "  rts"}
-; t = clamp(v_cut + ((filter_mod offset + section offset) >> 5), 0, 2047)
-ft_offset:
-${sum(hasMod)}
-  ldy #5
-ft_off_shift:
-  lda t_xx
-  cmp #$80
-  ror t_xx
-  ror t_hi
-  ror t_lo
-  dey
-  bne ft_off_shift
-  clc
-  lda t_lo
-  adc v_cutlo,x
-  sta t_lo
-  lda t_hi
-  adc v_cuthi,x
-  sta t_hi
-  bmi ft_off_neg
-  cmp #8
-  bcc ft_off_done
-  lda #$FF
-  sta t_lo
-  lda #7
-  sta t_hi
-  rts
-ft_off_neg:
-  lda #0
-  sta t_lo
-  sta t_hi
-ft_off_done:
-  rts
-${ramp}`;
+${offset}${ramp}`;
   const next = /ft_globals:\n[\s\S]*?ft_next_voice:\n  dex\n  bpl ft_voice\n  rts\n/;
   if (!next.test(code)) throw new Error("SIDSOURCE player code changed: the filter owner patch point was not found");
   return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  lda i_ftlen,y\n  beq ft_stop\n", "  lda i_ftlen,y\n  beq ft_stop\n  lda #1\n  sta g_fthold\n")
@@ -5096,7 +5264,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   };
   const lastingFilter = Boolean(filterAlone) && filterSteps.route;
   const clearedRoute = lastingFilter && clearsARoute(arr);
-  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : []), ...(clearedRoute ? [NAMED_ROUTE_VARIABLE] : [])] : [];
+  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : []), ...(clearedRoute ? [NAMED_ROUTE_VARIABLE] : []), ...(use16.holdSetValues ? [SET_HOLD_VARIABLE] : [])] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
   const hasInstf = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTF));
   const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX || bytes[0] === OP.RELATE));
@@ -5213,9 +5381,9 @@ ${identity}
 pt_maybe_stop:
   ldy v_inst,x
   lda i_ptreset,y
-  beq pt_keep
+  beq pt_goes_on
   jmp pt_stop
-pt_keep:
+pt_goes_on:
   rts
 `;
   }
@@ -5500,6 +5668,7 @@ pt_alternate:
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);
   if (hasFilterTable) playerCode = addFilterStepExtensions(playerCode, filterSteps);
   if (lastingFilter) playerCode = addLastingFilterTables(playerCode, filterEnd!.restart !== undefined, clearedRoute);
+  if (use16.holdSetValues) playerCode = holdSetFilterValues(playerCode, filterSteps.voice3Off);
   if (hasInstx) playerCode += INSTX_CODE;
   if (hasNotex) playerCode += NOTEX_CODE;
   if (arr.finePitches) playerCode = extendPitchTable(playerCode, SEMITONES + arr.finePitches.length);

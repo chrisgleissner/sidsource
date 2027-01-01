@@ -72,6 +72,10 @@ Read the `groove` line like a lead sheet: note names play, `~` holds, `-` rests 
 </tr>
 </table>
 
+## Supported trackers
+
+Read and write songs of **GoatTracker 2**, **SID-Wizard**, **SID Factory II**, **CheeseCutter 2** and **Furnace**. Read GoatTracker 1 songs and JCH editor images. The first three made 74 % of the HVSC tunes of the 2020s. [Versions, packed tunes and limits](sidsource/doc/interchange.md#supported-trackers).
+
 ## Play it on your computer
 
 Open a terminal. You need [Node.js](https://nodejs.org/) 22.12 or later. On Linux, if you have no audio player, install `aplay` (the `alsa-utils` package).
