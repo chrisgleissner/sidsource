@@ -37,11 +37,11 @@ These figures say what the movement of the table needs. They say nothing about t
 | | songs |
 | --- | --- |
 | no difference at all | 165 |
-| differences, all of them from the one-byte width of the packed player | 48 |
+| differences, all of them from the one-byte width of the packed player, in the text as the converter writes it today | 48 |
 | other differences, at most 15 of them above 15 units | 8 |
 | more than 15 differences above 15 units | 55 |
 
-The packed player of GoatTracker stores the width in one byte when every value of the pulse tables is a multiple of 16, and writes this byte to both registers. So the low digit of the width repeats its high digit: 512 sounds as 514, and the distance is 0 to 15 units, the same each time the width is the same. It does not grow, so the sweep does not drift. The text has the widths of the table. No form of 1.9 says the low digit, and this spec proposes none. Of the eight other songs, one is 9 units ahead in 2,235 places, three are 1 unit away in 70 to 162, and four differ in 1 to 51 places. Their causes were not examined to the end.
+The packed player of GoatTracker stores the width in one byte when every value of the pulse tables is a multiple of 16, and writes this byte to both registers. So the low digit of the width repeats its high digit: 512 sounds as 514, and the distance is 0 to 15 units, the same each time the width is the same. It does not grow, so the sweep does not drift. The converter writes the widths of the table, so this is its difference and not one of the language. 1.8 can say the widths that sound: `set` and `add` times 257/256, such as `{ set: 803.125 }, { add: 32.125, frames: 60 }`, which its compiler plays exactly, and 16 units less in the call in which a sweep passes the upper end, 16 more at the lower. With the widths rewritten in this way, songs 1 and 2 of the table [below](#what-was-tried) have no difference in 10,000 calls, and 39 of the 48 have none in 3,000 calls. Nine still differ. All differences there are at least 16 units. In the one that was looked at, the loop of the table ends at another width in each round, so the sweep passes the end at changing steps, which a fixed correction misses. These nine are not shown to be equal. The converter does not do this yet. Of the eight other songs, one is 9 units ahead in 2,235 places, three are 1 unit away in 70 to 162, and four differ in 1 to 51 places. Their causes were not examined to the end.
 
 55 songs stay wrong. In 19 of them more than 15 calls also have another gate or waveform.
 
@@ -80,7 +80,7 @@ A pulse table that stands still in one call of each row is not special to GoatTr
 | 2 | 9,729 | 6 to 14 | 0 | 7,320 |
 | 3 | 18 | 53 | 18 | 582 |
 
-In songs 1 and 2 the one-byte width of the packed player explains every difference, so the pauses are at the right calls. The 18 calls of song 3 are not explained.
+In songs 1 and 2 the one-byte width of the packed player explains every difference, and the text with the rewritten widths has none, so the pauses are at the right calls. The 18 calls of song 3 are not explained.
 
 The cause in the other eight was not examined.
 

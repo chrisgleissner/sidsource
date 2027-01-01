@@ -15,7 +15,7 @@ The filter belongs to the SID, and trackers let a new filter table start from wh
 - A filter table gets `continue`, `delay` and `wrap`, with the words and units that pulse tables and vibrato have.
 - `continue` copies the values and the voices of the table that drives the filter when the new one starts. It copies the voices, not the rule by which they came there.
 - A table with `delay` cannot be started by `set`, and a `set` of filter values does not cancel a waiting one.
-- `type` gets the value `none`, in a step and in `set`. It belongs to the table in which it stands.
+- `type` gets the value `none`, in a step and in `set`. It belongs to the table in which it stands, and `set.filtertable` moves this table without changing it.
 - During a delay the filter does what it would do without the new note.
 - Pulse and wave tables get no `delay`: a waiting first step says the same exactly.
 

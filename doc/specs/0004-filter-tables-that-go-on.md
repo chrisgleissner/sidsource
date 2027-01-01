@@ -18,9 +18,9 @@ A filter table of a new note starts from fixed values: cutoff 0, resonance 8, lo
 | Start later than the gate | In 9 of 20 GoatTracker songs of a model this alone is enough to fall below 99.5 % |
 | A cutoff that runs through the end of its range | 6 of 240 |
 | A table of another voice goes on with the voices that are in the filter, and its own voice is not among them | 9 of 336, model of the player, 3,000 calls |
-| A voice in the filter and no mode | 7 of 435 SID Factory II songs, 2 of 78 SID-Wizard songs; in four of them the first row of the note's own filter program has no mode |
+| A voice in the filter and no mode | 7 of 435 SID Factory II songs, 2 of 78 SID-Wizard songs; in four of them the first row of an instrument's filter program has no mode |
 
-**No mode.** In the traces of four SID Factory II songs, 3,000 calls each, the mode is off for one call 169, 260, 223 and 70 times. Each time the gate of a voice that is in the filter rises one call earlier, and the mode returns one call later. The decoded modules show what writes it. In each of the 722 calls the cutoff, the resonance and the routing are those of one filter row that names no passband, and the next row names one. This row is the first one of the filter program of one instrument in two of the songs, of two in the third and of three in the fourth. So the own table of the voice runs when the mode is off. SID Factory II plays the first row one call after the gate. In SIDSource the first step comes in the call of the gate, and `delay: 1` gives the later start. In the other five songs the mode is off in one to five single calls, or for longer stretches of which the cause was not examined.
+**No mode.** In the traces of four SID Factory II songs, 3,000 calls each, the mode is off for one call 169, 260, 223 and 70 times. Each time the gate of a voice that is in the filter rises one call earlier, and the mode returns one call later. The decoded modules show what writes it. In each of the 722 calls the cutoff, the resonance and the routing are those of one filter row that names no passband, and the next row names one. This row is the first one of the filter program of one instrument in two of the songs, of two in the third and of three in the fourth. So the row of the instrument's program sounds when the mode is off. Its place in the program does not prove what started it. With the filter start of these instruments switched off in the decoded modules, 718 of the mutes are gone. At the other four, in the first song, a filter command in the pattern starts the same row as well. SID Factory II plays the first row one call after the gate. In SIDSource the first step comes in the call of the gate, and `delay: 1` gives the later start. In the other five songs the mode is off in one to five single calls, or for longer stretches of which the cause was not examined.
 
 ## What was tried
 
@@ -100,6 +100,22 @@ Scenario: a table that a rest hands back is the source
 Scenario: a table that starts in the same call is not the source
   Given the routing scenario above, and in call 8 also a note in voice 1 with [{ cutoff: 900, type: bandpass }, { add: 8, frames: 80 }]
   Then the cutoff from call 7 on is 456, 459, 462, low-pass, and only voice 1 is in the filter
+
+Scenario: a set gives the new table its first values
+  Given voice 1 with [{ cutoff: 400, resonance: 3, type: bandpass }, { add: 8, frames: 80 }], in call 8 a note there with [{ add: 8, frames: 80 }] and set: { cutoff: 610, resonance: 7, type: highpass, route: [2] }
+  And in call 8 a note in voice 2 with { continue: true, steps: [{ add: 3, frames: 80 }] }
+  Then the cutoff from call 7 on is 456, 613, 616, and from call 8 on high-pass with resonance 7 and only voice 2 in the filter
+  And with set: { cutoff: 610 } the cutoff is the same, band-pass with resonance 3 and only voice 1 in the filter
+
+Scenario: a handback that wrote nothing is not the source
+  Given voice 2 with a note in call 0 and [{ cutoff: 800, type: highpass, resonance: 5 }, { add: -6, frames: 80 }] and tables_end: { filtertable: next_attack }
+  And voice 1 with a note in call 4 and [{ cutoff: 400, type: bandpass, resonance: 3, route: [1] }, { add: 8, frames: 80 }], and a rest in call 8
+  And in call 8 a note in voice 2 with [{ cutoff: 900, type: lowpass }] and one in voice 3 with { continue: true, steps: [{ add: 3, frames: 80 }] }
+  Then the cutoff from call 7 on is 424, 427, 430, band-pass with resonance 3 and only voice 1 in the filter
+
+Scenario: set.filtertable keeps the mode
+  Given voice 2 with [{ cutoff: 400, type: none, route: [2] }, { add: 8, frames: 80 }], and in call 8 a tie with set: { filtertable: { use: t } } where t is [{ cutoff: 700, route: [2] }]
+  Then the cutoff in calls 7 and 8 is 456 and 700, without a mode in both
 
 Scenario: the last table has gone
   Given the same, and in call 8 also a note without a filter table in voice 1
