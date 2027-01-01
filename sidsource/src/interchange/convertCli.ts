@@ -435,7 +435,7 @@ function formatsCommand(args: string[], io: CliIo): number {
 }
 
 function infoCommand(args: string[], io: CliIo): number {
-  if (wantsHelp(args)) { io.out("sidsource info <file> [--from <format>] [--sidid <sidid.cfg>] [--json]\n  Detect the format of any supported file and describe it. For a SID file the player is named when SIDSource\n  recognises it, or with --sidid (or SIDID_CFG) when a SIDId signature matches.\n\nExample:\n  sidsource info song.sng\n"); return EXIT_OK; }
+  if (wantsHelp(args)) { io.out("sidsource info <file> [--from <format>] [--sidid <sidid.cfg>] [--json]\n  Detect the format of any supported file and describe it.\n  For a SID file the player is named when SIDSource recognises it, or with --sidid (or SIDID_CFG) when a SIDId signature matches.\n\nExample:\n  sidsource info song.sng\n"); return EXIT_OK; }
   const a = parseFlags(args, ["--from", "--sidid"], ["--json"]);
   if (a.positional.length !== 1) throw new UsageError("info needs exactly one file");
   const file = a.positional[0]!;

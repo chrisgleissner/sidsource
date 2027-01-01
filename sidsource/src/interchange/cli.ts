@@ -512,8 +512,12 @@ function importCommand(args: string[], io: CliIo): number {
   const file = a.positional[0]!;
   const { bytes, path } = readBounded(io, file);
   const magic = bytes.subarray(0, 4).toString("latin1");
-  if (magic === "PSID" || magic === "RSID") throw new SidSourceOperationError("input", `${file} is a SID file, which "import" does not read; "sidsource reconstruct ${file} -o score.yaml" recovers an approximate score`, { file });
-  const format = (a.flags.get("--format") as string | undefined) ?? detect(file, bytes);
+  const explicit = a.flags.get("--format") as string | undefined;
+  if ((magic === "PSID" || magic === "RSID") && explicit === undefined) {
+    const image = packedImage(bytes, "sid");
+    if (!image || !recognisePacked(image)) throw new SidSourceOperationError("input", `${file} is a SID file without a player that "import" reads (GoatTracker 2, SID-Wizard, SID Factory II); "sidsource reconstruct ${file} -o score.yaml" recovers an approximate score`, { file });
+  }
+  const format = explicit ?? detect(file, bytes);
   if (format === undefined) throw new UsageError(`cannot tell the format of ${file}; pass --format midi, musicxml, goattracker, furnace, cheesecutter, sf2, mod, jch, swm, swi, sid or prg`);
   if (a.flags.get("-o") === "-" || a.flags.get("--output") === "-") {
     if (a.flags.has("--json")) throw new UsageError("import -o - writes the YAML to stdout; --json cannot be combined with it");
