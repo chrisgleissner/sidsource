@@ -59,6 +59,17 @@ function wrap(value: object, indent: number, lead: number, tail: number): string
     const space = line.length === 1 && line !== " " ? 0 : 1;
     if (used() + space + text.length + closing <= WIDTH) { line += space ? ` ${text}` : text; return; }
     if (line.trim().length > 1) { lines.push(pad + line); line = " "; }
+    if (typeof v === "string" && used() + 1 + text.length + closing > WIDTH) {
+      // A quoted string may run over lines; each line break reads as the space it stands for.
+      const words = (key + JSON.stringify(v) + comma).split(" ");
+      line += line === " " ? " " : space ? " " : "";
+      words.forEach((word, w) => {
+        const after = w === words.length - 1 ? closing : 0;
+        if (w && used() + 1 + word.length + after > WIDTH) { lines.push(pad + line); line = `  ${word}`; }
+        else line += w ? ` ${word}` : word;
+      });
+      return;
+    }
     if (used() + 1 + text.length + closing <= WIDTH || typeof v !== "object" || v === null) { line += line === " " ? ` ${text}` : text; return; }
     const opening = (line === " " ? "  " : `${line} `) + key;
     const inner = wrap(v as object, indent + 2, opening.length - 2 + (lines.length ? 0 : lead), last ? 2 + tail : 1);
