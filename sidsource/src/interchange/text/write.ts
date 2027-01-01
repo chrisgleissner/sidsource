@@ -4,7 +4,7 @@
 // Every text returned has passed the parser and the compiler (doc/adr/0009). What the language cannot say is brought
 // into its range and returned as a loss; what has no place at all is returned as a loss too.
 import { parseSidSource, SIDSOURCE_LATEST_VERSION, type SidSourceTempoGrid } from "../../sidsource.js";
-import { checkSidSourceCompiles } from "../../sidSourceCompiler.js";
+import { checkSidSourceCompiles, compileSidSourceToPrg } from "../../sidSourceCompiler.js";
 import { addLoss, type Entry, type Loss, type Meaning, type OrderItem, type Pattern, type Section, type SongForm, type Sound, type TableKind, type Tempo, type VoicePart } from "./meaning.js";
 import { canonical, noteName, stable } from "./canonical.js";
 import { emit, scalar } from "./yaml.js";
@@ -289,7 +289,8 @@ const orderText = (items: OrderItem[]): string => items.map(itemText).join(" ");
 
 function tempoOut(tempo: Tempo | undefined): unknown {
   if (!isGrid(tempo)) return tempo;
-  return clean({ frames: tempo.frames, row: tempo.row === 0.25 ? undefined : beats(tempo.row) });
+  // `row` is a number in the language: no fraction text.
+  return clean({ frames: tempo.frames, row: tempo.row === 0.25 ? undefined : tempo.row });
 }
 
 const ramps = (record: Record<string, unknown> | undefined) => record && (Object.keys(record).length ? record : undefined);
@@ -362,6 +363,93 @@ function voice(v: VoicePart, m: Meaning, ctx: Omit<VoiceContext, "voiceSound" | 
     echo: v.echo && clean(v.echo as any), unison: v.unison && clean(v.unison as any), follow: v.follow && clean(v.follow as any),
     patterns: Object.keys(patterns).length ? patterns : undefined,
   });
+}
+
+/**
+ * `set` needs a note that sounds. A change that follows a rest, also across patterns, becomes part of the rest and is a
+ * loss with its length; a pattern that is also played after a note gets a second form.
+ */
+function settle(meaning: Meaning, losses: Loss[]): Meaning {
+  const calls = (length: number, tempo: Tempo) => isGrid(tempo)
+    ? Math.round(length / tempo.row * tempo.frames.reduce((a, b) => a + b, 0) / tempo.frames.length * meaning.speed) : 0;
+  /** The pattern with the changes that reach no note made rests; `state` is what sounds before and after it. */
+  const quiet = (pattern: Pattern, state: { sounding: boolean }, place: string, tempo: Tempo): Pattern => {
+    let dropped = 0, length = 0;
+    const entries = pattern.entries.map((e): Entry => {
+      if (e.kind === "attack" || e.kind === "legato") state.sounding = true;
+      else if (e.kind === "rest") state.sounding = false;
+      else if (!state.sounding && e.change) {
+        dropped++; length += e.length;
+        return { kind: "rest", length: e.length };
+      }
+      return e;
+    });
+    if (pattern.arpeggio) state.sounding = true;
+    if (!dropped) return pattern;
+    addLoss(losses, place, "change where no note sounds", dropped, calls(length, tempo));
+    return { ...pattern, entries };
+  };
+  // A rest inside the pattern itself: this holds wherever the pattern is played.
+  const m = { ...meaning, voices: meaning.voices.map((v) => ({
+    ...v, patterns: new Map([...v.patterns].map(([name, p]) => [name, quiet(p, { sounding: true }, `voices[${v.id}].patterns.${name}`, v.tempo ?? meaning.tempo)])),
+  })) };
+  const variants = m.voices.map((v) => new Map(v.patterns));
+  const play = (index: number, items: OrderItem[], tempo: Tempo, state: { sounding: boolean }): OrderItem[] => items.flatMap((item) => {
+    const voice = m.voices[index]!;
+    if (item.pattern === null) { state.sounding = false; return [item]; }
+    const source = voice.patterns.get(item.pattern)!;
+    const passes: OrderItem[] = [];
+    for (let pass = 0; pass < item.count; pass++) {
+      let name = item.pattern;
+      const changed = quiet(source, state, `voices[${voice.id}].patterns.${item.pattern}`, tempo);
+      if (changed !== source) {
+        const wanted = stable(changed);
+        const made = [...variants[index]!].find(([, p]) => stable(p) === wanted)?.[0];
+        if (made) name = made;
+        else {
+          for (let n = 2; variants[index]!.has(name); n++) name = `${item.pattern}_${n}`;
+          variants[index]!.set(name, changed);
+        }
+      }
+      const last = passes[passes.length - 1];
+      if (last?.pattern === name) last.count++;
+      else passes.push({ ...item, pattern: name, count: 1 });
+    }
+    return passes;
+  });
+  const orders = m.voices.map((v, i) => {
+    // The order list is the voice's part only where no sections say what it plays.
+    if (m.songs.some((s) => s.sections)) return { order: v.order, loopTo: v.loopTo };
+    const state = { sounding: false };
+    const head = play(i, v.order.slice(0, v.loopTo ?? 0), v.tempo ?? m.tempo, state);
+    const tail = play(i, v.order.slice(v.loopTo ?? 0), v.tempo ?? m.tempo, state);
+    return { order: [...head, ...tail], loopTo: v.loopTo === undefined ? undefined : head.length };
+  });
+  const songs = m.songs.map((song) => {
+    if (!song.sections) return song;
+    const states = m.voices.map(() => ({ sounding: false }));
+    return {
+      ...song,
+      sections: song.sections.map((section) => {
+        const out = { ...section.play };
+        m.voices.forEach((v, i) => {
+          const items = section.play[`v${v.id}`];
+          if (items) out[`v${v.id}`] = play(i, items, section.tempo ?? song.tempo ?? m.tempo, states[i]!);
+          else states[i]!.sounding = false;
+        });
+        return { ...section, play: out };
+      }),
+    };
+  });
+  // A pattern that only its second form replaced everywhere is not kept.
+  const used = m.voices.map((v, i) => new Set([...orders[i]!.order, ...songs.flatMap((s) => (s.sections ?? []).flatMap((x) => x.play[`v${v.id}`] ?? []))].map((item) => item.pattern)));
+  const voices = m.voices.map((v, i) => {
+    const added = variants[i]!.size > v.patterns.size;
+    const patterns = added ? new Map([...variants[i]!].filter(([name]) => used[i]!.has(name) || !v.patterns.has(name))) : v.patterns;
+    const { loopTo, order } = orders[i]!;
+    return { ...v, patterns, order, ...(loopTo === undefined ? {} : { loopTo }) };
+  });
+  return { ...m, voices, songs };
 }
 
 /** A grid of one or two frames a row is not a tempo: its rows are made shorter in beats, which keeps every call. */
@@ -482,10 +570,13 @@ function compose(m: Meaning, range: Range): string {
 export function writeText(meaning: Meaning): Written {
   if (!meaning.voices.length) throw new Error("no SID voice to write: the song has none that a Meaning holds");
   const range: Range = { top: meaning.mode === "NTSC" ? 107 : 106, losses: meaning.losses.map((l) => ({ ...l })) };
-  const m = canonical(beatTempo(meaning));
+  const m = canonical(settle(canonical(beatTempo(meaning)), range.losses));
   if (m.copyright) addLoss(range.losses, "copyright", "copyright line", 1);
   const text = compose(m, range);
-  checkSidSourceCompiles(parseSidSource(text));
+  const score = parseSidSource(text);
+  // A score that times its writes by the raster exists only as a PRG.
+  if (score.player?.rasterLine !== undefined || score.player?.fastIrq) compileSidSourceToPrg(score);
+  else checkSidSourceCompiles(score);
   const stats = textStats(text, m.sids.length);
   return { text, losses: range.losses, stats };
 }

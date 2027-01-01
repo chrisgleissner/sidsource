@@ -10,7 +10,7 @@ const SHORT: Record<TableKind, string> = { wavetable: "wave", pulsetable: "pulse
 
 const defined = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 
-/** Instrument tables become named tables; equal ones are one table. Returns how a `use` of the score is now named. */
+/** Instrument tables become named tables (equal ones are one table: `canonical`). Returns how a `use` of the score is now named. */
 /** The parser names the variants it makes of an instrument with signs that a score would read again: plain names instead. */
 function plainNames(doc: ParsedSidSource): ParsedSidSource {
   const names = new Map<string, string>();
@@ -42,7 +42,6 @@ function plainNames(doc: ParsedSidSource): ParsedSidSource {
 function readTables(doc: ParsedSidSource): { tables: Tables; instruments: Map<string, Sound>; rename: (kind: TableKind, use: string) => string } {
   const tables = emptyTables();
   const own = new Map<string, string>();
-  const contents = new Map<string, string>();
   for (const kind of KINDS) for (const [name, table] of Object.entries(doc.tables?.[kind] ?? {})) tables[kind].set(name, defined(table as any));
   const rename = (kind: TableKind, use: string) => own.get(`${kind}:${use}`) ?? use;
   const refs: Array<[TableKind, string]> = [];
@@ -52,16 +51,10 @@ function readTables(doc: ParsedSidSource): { tables: Tables; instruments: Map<st
       if (field === undefined) continue;
       if (!Array.isArray(field) && field.use !== undefined) { refs.push([kind, name]); continue; }
       const table: any = Array.isArray(field) ? defined({ steps: field, loop: inst.loop }) : defined(field);
-      const key = `${kind}:${stable(table)}`;
-      let as = contents.get(key);
-      if (!as) {
-        // A table name may not be an instrument name.
-        as = `${name}_${SHORT[kind]}`;
-        while (Object.prototype.hasOwnProperty.call(doc.instruments, as) || tables[kind].has(as)) as += "_";
-        tables[kind].set(as, table);
-        // A jump that names its own instrument or table means the same in every copy, so such tables are not shared.
-        if (!table.steps.some((step: any) => step.jump?.use !== undefined)) contents.set(key, as);
-      }
+      // A table name may not be an instrument name.
+      let as = `${name}_${SHORT[kind]}`;
+      while (Object.prototype.hasOwnProperty.call(doc.instruments, as) || tables[kind].has(as)) as += "_";
+      tables[kind].set(as, table);
       own.set(`${kind}:${name}`, as);
     }
   }

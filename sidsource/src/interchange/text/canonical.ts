@@ -1,6 +1,7 @@
 // One shape for one meaning, shared by the reader and the writer: held notes are one entry, a pattern that repeats
 // another (also transposed) is that pattern, and repeated sections carry a name.
-import type { Entry, Meaning, OrderItem, Pattern, Section, VoicePart } from "./meaning.js";
+import type { SidSourceTableRef } from "../../sidsource.js";
+import { emptyTables, type Entry, type Meaning, type OrderItem, type Pattern, type Section, type TableKind, type VoicePart } from "./meaning.js";
 
 const plainHold = (e: Entry): boolean => e.kind === "tie" && e.change === undefined && e.fermata === undefined;
 
@@ -68,7 +69,62 @@ function joinItems(items: OrderItem[], loopTo: number | undefined): { items: Ord
   return { items: out, loopTo: loop };
 }
 
-export function canonical(m: Meaning): Meaning {
+const KINDS: readonly TableKind[] = ["wavetable", "pulsetable", "filtertable"];
+
+/** Tables with equal content are one table. */
+function shareTables(m: Meaning): Meaning {
+  const rename = new Map<string, string>();
+  const tables = emptyTables();
+  for (const kind of KINDS) {
+    const seen = new Map<string, string>();
+    for (const [name, table] of m.tables[kind]) {
+      // A jump that names a table means the same in every copy, so such tables stay apart.
+      const key = (table.steps as any[]).some((s) => s.jump?.use !== undefined) ? `${name}:` : stable(table);
+      const twin = seen.get(key);
+      if (twin) rename.set(`${kind}:${name}`, twin);
+      else { seen.set(key, name); tables[kind].set(name, table as any); }
+    }
+  }
+  if (!rename.size) return m;
+  const use = (kind: TableKind, ref: SidSourceTableRef) => ({ use: rename.get(`${kind}:${ref.use}`) ?? ref.use, step: ref.step });
+  const refs = <T extends object>(holder: T): T => ({ ...holder, ...Object.fromEntries(KINDS.flatMap((kind) => (holder as any)[kind] ? [[kind, use(kind, (holder as any)[kind])]] : [])) });
+  for (const kind of KINDS) {
+    for (const [name, table] of tables[kind]) {
+      tables[kind].set(name, { ...table, steps: (table.steps as any[]).map((s) => s.jump?.use === undefined ? s : { jump: { ...s.jump, use: rename.get(`${kind}:${s.jump.use}`) ?? s.jump.use } }) } as any);
+    }
+  }
+  return {
+    ...m, tables,
+    instruments: new Map([...m.instruments].map(([name, sound]) => [name, refs(sound)])),
+    voices: m.voices.map((v) => ({ ...v, patterns: new Map([...v.patterns].map(([name, p]) => [name, { ...p, entries: p.entries.map((e) => e.change ? { ...e, change: refs(e.change) } : e) }])) })),
+  };
+}
+
+/** A name that a play sequence would read as silence, a count or a transposition gets another one. */
+function safeNames(m: Meaning): Meaning {
+  const voices: VoicePart[] = [];
+  const renames = new Map<string, Map<string, { name: string; by: number }>>();
+  for (const v of m.voices) {
+    const rename = new Map<string, { name: string; by: number }>();
+    for (const name of v.patterns.keys()) {
+      if (!/^(?:-|\.|rest)?$|[\s*()]|[+\-^↑↓–—]\d*$/.test(name)) continue;
+      let as = `${name.replace(/[^\w]+/g, "_") || "p"}_p`;
+      while (v.patterns.has(as)) as += "p";
+      rename.set(name, { name: as, by: 0 });
+    }
+    renames.set(`v${v.id}`, rename);
+    voices.push(rename.size ? { ...v, order: itemsRenamed(v.order, rename), patterns: new Map([...v.patterns].map(([n, p]) => [rename.get(n)?.name ?? n, p])) } : v);
+  }
+  if ([...renames.values()].every((r) => !r.size)) return m;
+  const songs = m.songs.map((song) => song.sections ? {
+    ...song,
+    sections: song.sections.map((s) => ({ ...s, play: Object.fromEntries(Object.entries(s.play).map(([key, items]) => [key, itemsRenamed(items, renames.get(key) ?? new Map())])) })),
+  } : song);
+  return { ...m, voices, songs };
+}
+
+export function canonical(meaning: Meaning): Meaning {
+  const m = safeNames(shareTables(meaning));
   const voices: VoicePart[] = [];
   const renames = new Map<string, Map<string, { name: string; by: number }>>();
   for (const voice of m.voices) {
