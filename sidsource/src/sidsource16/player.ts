@@ -61,6 +61,12 @@ export const SET_FILTER_BIT = {
   type: 0x04,
   /** No bytes: start the new instrument's filter table at its first step. */
   filtertable: 0x08,
+  /** 1 byte: the $D417 bits of `route`. */
+  route: 0x10,
+  /** 1 byte: $80 switches voice 3 off, 0 on. */
+  voice3Off: 0x20,
+  /** No bytes: start the new instrument's filter table first, unless a table of the voice still drives the filter. */
+  startIfIdle: 0x40,
 } as const;
 
 /** What `applySet` needs from the arrangement: the instrument pool and the compiler's instrument field builders. */
@@ -79,6 +85,8 @@ export interface SetContext {
   wave(name: string): number;
   /** The cutoff (0-2047), the $D418 type bits and the resonance that the 1.x filter of the voice's SID writes. */
   filter: { cutoff: number; type: number; resonance: number };
+  /** Something in the score names `route`, so a filter table can still run while its voice plays a note without one. */
+  routed: boolean;
 }
 
 /** The stream events of the `set` of one groove entry, and the instrument index that is in effect after it. */
@@ -109,8 +117,8 @@ const SET_SETVOL = 0xe3;
  * Compiles the `set` of a tie or a legato note at `frame` into stream events and appends them to `note.sets`.
  *
  * Fields that the player keeps per instrument (vibrato, slide, tables, and filter values when no filter table runs)
- * become a variant of the instrument in effect, which the SET selects; adsr, waveform flags, pulse width and the cutoff,
- * resonance and type of a running filter table are written directly; volume is the existing SETVOL opcode.
+ * become a variant of the instrument in effect, which the SET selects; adsr, waveform flags, pulse width and the filter
+ * fields of a running filter table are written directly; volume is the existing SETVOL opcode.
  */
 export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSetFields, ctx: SetContext, path: string): void {
   const currentIndex = effectiveInstrument(note);
@@ -162,8 +170,14 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
     if (fields.filtertable && filterStep) {
       throw new SidSourceValidationError(path + ".set", "set.route and set.voice3_off cannot be combined with set.filtertable; put them on the table's step");
     }
-    if (variant.filtertable && !filterStep) {
-      // A filter table runs: write its state; the table continues from the new values.
+    const runs = variant.filtertable !== undefined;
+    if (!runs) {
+      // The note has no filter table: the voice plays the one-step table, which holds.
+      variant.filtertable = held;
+      filterMask |= ctx.routed ? SET_FILTER_BIT.startIfIdle : SET_FILTER_BIT.filtertable;
+    }
+    if (runs || ctx.routed) {
+      // A filter table runs, or can still run: write its state; the table continues from the new values.
       if (fields.cutoff !== undefined) {
         filterMask |= SET_FILTER_BIT.cutoff;
         operands.cutoff = [held.steps[0]!.value & 255, held.steps[0]!.value >> 8];
@@ -176,10 +190,14 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
         filterMask |= SET_FILTER_BIT.type;
         operands.type = [fields.type];
       }
-    } else {
-      // No filter table runs (or the step needs route or voice3_off): the voice plays the one-step table, which holds.
-      variant.filtertable = held;
-      filterMask |= SET_FILTER_BIT.filtertable;
+      if (fields.route !== undefined) {
+        filterMask |= SET_FILTER_BIT.route;
+        operands.route = [fields.route.reduce((bits, channel) => bits | (1 << (channel - 1)), 0)];
+      }
+      if (fields.voice3_off !== undefined) {
+        filterMask |= SET_FILTER_BIT.voice3Off;
+        operands.voice3Off = [fields.voice3_off ? 0x80 : 0];
+      }
     }
   }
   if (filterMask) mask |= SET_BIT.filter;
@@ -217,7 +235,7 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
     const bytes = [SET_OPCODE, mask];
     if (mask & SET_BIT.inst) bytes.push(index);
     bytes.push(...(operands.adsr ?? []), ...(operands.ctrl ?? []), ...(operands.pw ?? []));
-    if (mask & SET_BIT.filter) bytes.push(filterMask, ...(operands.cutoff ?? []), ...(operands.resonance ?? []), ...(operands.type ?? []));
+    if (mask & SET_BIT.filter) bytes.push(filterMask, ...(operands.cutoff ?? []), ...(operands.resonance ?? []), ...(operands.type ?? []), ...(operands.route ?? []), ...(operands.voice3Off ?? []));
     const envelope = !!fields.adsr || fields.gate !== undefined;
     sets.push({ frame, bytes, ...(mask & SET_BIT.inst ? { inst: index } : {}), ...(envelope ? { path, envelope } : {}) });
   }
@@ -225,6 +243,17 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
 }
 
 /** Play-call cycles of one SET, measured on the bundled emulator (worst case per field, see the spec cost table). */
+/** The filter mask of a SET with SET_BIT.filter. */
+function filterMaskOf(bytes: readonly number[]): number {
+  const mask = bytes[1]!;
+  return bytes[2 + (mask & SET_BIT.inst ? 1 : 0) + (mask & SET_BIT.adsr ? 2 : 0) + (mask & SET_BIT.ctrl ? 2 : 0) + (mask & SET_BIT.pw ? 2 : 0)]!;
+}
+
+/** Whether a SET names `route`. */
+export function setsRoute(bytes: readonly number[]): boolean {
+  return bytes[0] === SET_OPCODE && !!(bytes[1]! & SET_BIT.filter) && !!(filterMaskOf(bytes) & SET_FILTER_BIT.route);
+}
+
 export function setCycles(bytes: readonly number[]): number {
   const mask = bytes[1] ?? 0;
   // Dispatch, mask fetch, mask shifts, the return to v_read and the read of the following wait command.
@@ -240,7 +269,14 @@ export function setCycles(bytes: readonly number[]): number {
   // The table start and its first step on the same call.
   if (mask & SET_BIT.pulsetable) cycles += 130;
   // The filter mask, the field writes, a filter-table start and its first step.
-  if (mask & SET_BIT.filter) cycles += 280;
+  if (mask & SET_BIT.filter) {
+    cycles += 280;
+    const fields = filterMaskOf(bytes);
+    if (fields & SET_FILTER_BIT.route) cycles += 50;
+    if (fields & SET_FILTER_BIT.voice3Off) cycles += 60;
+    // Both the start of the table and the direct writes.
+    if (fields & SET_FILTER_BIT.startIfIdle) cycles += 160;
+  }
   return cycles;
 }
 
@@ -285,7 +321,7 @@ export function playerFeatureUse(instruments: Instrument[], streams: ReadonlyArr
     for (const { bytes } of events) {
       if (bytes[0] !== SET_OPCODE) continue;
       setMask |= bytes[1]!;
-      if (bytes[1]! & SET_BIT.filter) setFilterMask |= bytes[2 + (bytes[1]! & SET_BIT.inst ? 1 : 0) + (bytes[1]! & SET_BIT.adsr ? 2 : 0) + (bytes[1]! & SET_BIT.ctrl ? 2 : 0) + (bytes[1]! & SET_BIT.pw ? 2 : 0)]!;
+      if (bytes[1]! & SET_BIT.filter) setFilterMask |= filterMaskOf(bytes);
     }
   }
   return {
@@ -550,6 +586,10 @@ const SET_FILTER_TYPE = "  bcc set_f4\n  jsr fetch\n  sta v_fttype,x\nset_f4:\n"
 const SET_FILTER_TABLE = "  bcc set_f8\n  lda vbit,x\n  and g_ftactive\n  bne set_ft_running\n  jmp ft_start\nset_ft_running:\n" +
   "  lda #$FF\n  sta v_ftpos,x\n  lda #1\n  sta v_ftleft,x\nset_f8:\n";
 
+const SET_FILTER_START = "  bit set_mask\n  bvc set_f64\n  lda vbit,x\n  and g_ftactive\n  bne set_f64\n  jsr ft_start\nset_f64:\n";
+const SET_FILTER_ROUTE = "  bcc set_f16\n  jsr fetch\n  sta v_ftroute,x\nset_f16:\n";
+const SET_FILTER_VOICE3 = "  bcc set_f32\n  jsr fetch\n  eor g_vol\n  and #$80\n  eor g_vol\n  sta g_vol\nset_f32:\n";
+
 /** Each call stores the frequency it writes; a hold step writes it again. */
 const HOLD_STORE = "vr_held:\n  lda f_lo\n  sta v_lflo,x\n  lda f_hi\n  sta v_lfhi,x\n";
 
@@ -580,10 +620,12 @@ function setCode(use: PlayerFeatureUse, has: { vibrato: boolean; fade: boolean }
   }
   if (use.setMask & SET_BIT.filter) {
     const f = use.setFilterMask;
-    code += "set_filter:\n  jsr fetch\n  sta set_mask\n  lsr set_mask\n" + (f & SET_FILTER_BIT.cutoff ? SET_FILTER_CUTOFF : "") +
+    code += "set_filter:\n  jsr fetch\n  sta set_mask\n" + (f & SET_FILTER_BIT.startIfIdle ? SET_FILTER_START : "") + "  lsr set_mask\n" + (f & SET_FILTER_BIT.cutoff ? SET_FILTER_CUTOFF : "") +
       "  lsr set_mask\n" + (f & SET_FILTER_BIT.resonance ? SET_FILTER_RESONANCE : "") +
       "  lsr set_mask\n" + (f & SET_FILTER_BIT.type ? SET_FILTER_TYPE : "") +
-      "  lsr set_mask\n" + (f & SET_FILTER_BIT.filtertable ? SET_FILTER_TABLE : "") + "  rts\n";
+      "  lsr set_mask\n" + (f & SET_FILTER_BIT.filtertable ? SET_FILTER_TABLE : "") +
+      (f & (SET_FILTER_BIT.route | SET_FILTER_BIT.voice3Off) ? "  lsr set_mask\n" + (f & SET_FILTER_BIT.route ? SET_FILTER_ROUTE : "") : "") +
+      (f & SET_FILTER_BIT.voice3Off ? "  lsr set_mask\n" + SET_FILTER_VOICE3 : "") + "  rts\n";
   }
   return code;
 }

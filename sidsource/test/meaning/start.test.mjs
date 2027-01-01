@@ -74,6 +74,24 @@ test("gate_off: 3 closes the gate three calls before the note ends", () => {
   assert.deepEqual(r.pulse, [512, 528, 544, 560, ...times(6, 576)]);
 });
 
+test("a pulse table with reset: false or alternate goes on through a rest and a hard restart", () => {
+  const instruments = { a: `${PLAIN}, pulsetable: { reset: false, steps: [{ set: 512 }, { add: 16, frames: 200 }] }` };
+  assert.deepEqual(play(score({ instruments, voices: ['"C3", "-", "C3"'] }), 16).pulse, ramp(16, 512, 16));
+  const restart = play(score({ instruments, voices: ['"C3", "E3"'] }), 8);
+  assert.deepEqual([restart.control.slice(5), restart.pulse], [[0x41, 0x40, 0x40], ramp(8, 512, 16)]);
+  // Entries of 5 calls: the first width in call 0, 2 and 4 of the C3, the rest goes on with the second, the next note starts again.
+  const alternate = play(score({ tempo: "{ frames: [5], row: 0.25 }", instruments: { a: `${PLAIN}, pulsetable: { alternate: [820, 2137] }` }, voices: ['"C3", "-", "C3", "~"'] }), 18);
+  assert.deepEqual(alternate.control.slice(4, 11), [0x41, 0x40, 0x40, 0x40, 0x40, 0x40, 0x41]);
+  assert.deepEqual(alternate.pulse, [...Array.from({ length: 10 }, (_, i) => i % 2 ? 2137 : 820), ...Array.from({ length: 8 }, (_, i) => i % 2 ? 2137 : 820)]);
+});
+
+test("set: { gate: false } closes the gate in call 0 and the tables go on", () => {
+  // Square wave for 10 calls, then sawtooth; the gate is closed from call 8.
+  const r = play(score({ instruments: { a: "adsr: [1, 2, 10, 4], waveform: pulse, wavetable: [{ wave: pulse, frames: 10 }, { wave: saw, frames: 50 }], pulsetable: [{ set: 512 }, { add: 16, frames: 200 }]" }, voices: ['"C3", { note: "~", set: { gate: false } }, "~"'] }), 20);
+  assert.deepEqual(r.control, [...times(8, 0x41), ...times(2, 0x40), ...times(10, 0x20)]);
+  assert.deepEqual(r.pulse, ramp(20, 512, 16));
+});
+
 test("a hard restart takes the last calls before the attack: gate off, restart ADSR; the tables stop", () => {
   const r = play(score({
     instruments: { a: `${PLAIN}, ${RESTART}, wavetable: [{ wave: pulse, note: "+0", frames: 5 }, { wave: saw, note: "+12" }, { wave: noise, note: C5 }], pulsetable: [{ set: 512 }, { add: 16, frames: 60 }]` },

@@ -189,6 +189,60 @@ export function filterStepVariables(used: { route: boolean; voice3Off: boolean }
   return used.route ? ["ftroute"] : [];
 }
 
+/** The state of a filter table that goes on while its voice plays another instrument: length, loop, start and page of the table. */
+export const LASTING_FILTER_VARIABLES = ["ftlen", "ftlp", "ftst", "ftpg"] as const;
+/** Cycles that the start of a note needs more for a table that can go on. */
+export const LASTING_FILTER_CYCLES = 75;
+
+/**
+ * A filter table that has named `route` belongs to these channels and not to its note: it goes on when its voice starts a
+ * note without a filter table. `ft_take` therefore copies what the player needs of the instrument, because the voice
+ * plays another one then. With `mixed` some SIDs have a `filter.owner`, whose table ends as before.
+ */
+export function addLastingFilterTables(code: string, mixed: boolean): string {
+  code = patch(code, "  lda i_ftlen,y\n  beq ft_stop\n", "  lda i_ftlen,y\n  beq ft_dry\n  jsr ft_take\n");
+  if (code.includes("set_ft_running:\n")) code = patch(code, "set_ft_running:\n", "set_ft_running:\n  jsr ft_take\n");
+  return patch(code, "ft_stop:\n  lda vbit,x\n  eor #$FF\n  and g_ftactive\n  sta g_ftactive\n  rts\n", `ft_dry:
+${mixed ? "  ldy chip_index\n  lda chip_owner,y\n  cmp #$FF\n  bne ft_stop\n" : ""}  lda vbit,x
+  and g_ftactive
+  beq ft_dry_done
+  lda v_ftroute,x
+  bmi ft_stop
+  ; The voice sounds again, so its table can take the filter back from a newer one.
+  lda #0
+  sta g_ftalone
+ft_dry_done:
+  rts
+ft_stop:
+  lda vbit,x
+  eor #$FF
+  and g_ftactive
+  sta g_ftactive
+  rts
+ft_take:
+  ldy v_inst,x
+  lda i_ftlen,y
+  sta v_ftlen,x
+  lda i_ftlp,y
+  sta v_ftlp,x
+  lda i_ftst,y
+  sta v_ftst,x
+  rts
+`);
+}
+
+/** Makes the tick of the filter table read the copies of `ft_take`. Runs after the page selection, which is part of them. */
+export function readLastingFilterTables(code: string): string {
+  const section = (from: string, to: string, change: (text: string) => string): void => {
+    const start = code.indexOf(from), end = code.indexOf(to, start);
+    if (start < 0 || end < 0) throw new Error("SIDSOURCE player code changed: the filter table tick was not found");
+    code = code.slice(0, start) + change(code.slice(start, end)) + code.slice(end);
+  };
+  section("\nft_take:\n", "  rts\n", (text) => text.replace("  sta g_ftpg\n", "  sta v_ftpg,x\n"));
+  section("\nft_tick:\n", "\nft_write:\n", (text) => text.replace(/\bi_(ftlen|ftlp|ftst|ftpg),y/g, "v_$1,x"));
+  return code;
+}
+
 /**
  * The step columns of the filter-table extensions: `ft_route` holds the `$D417` routing bits of a step with `route`
  * (local channel n is bit n-1) and `ft_v3` the `$D418` bit 7 of a step with `voice3_off`; $FF keeps the previous value.

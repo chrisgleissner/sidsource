@@ -466,7 +466,7 @@ A pulse table overrides `pwm_sweep`. If its first step is an `add`, it starts fr
 | `frames`, `calls` | 1..255 | Duration; default 1 frame. |
 | `resonance` | 0..15 | Carries forward. A note starts with resonance 8. |
 | `type` | `lowpass`, `bandpass`, `highpass`, `lowpass+bandpass`, `lowpass+highpass`, `bandpass+highpass`, `all` | Carries forward. A note starts with `lowpass`. |
-| `route` | list of channels 1..3 | Channels of this SID routed through the filter; carries forward. A note start clears it. |
+| `route` | list of channels 1..3 | Channels of this SID routed through the filter; carries forward. The start of a filter table clears it. With `route` the table can outlast its note ([When things happen](#when-things-happen)). |
 | `voice3_off` | boolean | Sets `$D418` bit 7, which mutes channel 3. It belongs to the SID and keeps its value until a step changes it. |
 
 Who controls the shared filter is described under [Filter](#filter).
@@ -579,7 +579,8 @@ tracks: { v1: { play: p } }
 **Start of a note.** An attack needs one call. Call 0 opens the gate and writes the envelope, the pitch and the first step
 of the wavetable, the pulse table and the filter table. A step of `n` frames holds for `n` calls, and the next step
 follows without a gap. An `add` step adds in its first call already. A legato note changes only the pitch, in call 0; its
-tables, vibrato and `pwm_sweep` go on.
+tables, vibrato, `pwm_sweep` and slides go on. The distance that a `slide: { add }` has covered stays: after 8 calls of
+`add: 50` a legato note starts 400 units above its pitch.
 
 **Movement of the pitch.**
 
@@ -597,27 +598,35 @@ tables, vibrato and `pwm_sweep` go on.
 
 **Release.** A rest closes the gate in call 0. `gate_off: n` closes it `n` calls before the note ends. The
 wavetable takes the step that is due in that call and holds it; the pulse table stops and leaves the width of the call
-before. Vibrato, slides, `pwm_sweep` and the filter go on.
+before. A pulse table with `reset: false` or `alternate` does not stop. Vibrato, slides, `pwm_sweep` and the filter go on.
+`set: { gate: false }` on a tie also closes the gate in call 0, but the note is not released: its tables go on, and the
+filter is not handed back.
 
 **Hard restart.** It takes the last `frames` calls before an attack, from the note or the rest that is there. Its first
 call closes the gate and writes the restart ADSR; the attack writes the ADSR of the instrument. The waveform stays, unless
-`test` or `wave` changes it. The wavetable and the pulse table stop as at a release; vibrato, slides, `pwm_sweep` and the
-filter go on. With
-`frames: 0` it is a release in the last call before the attack. The first note of a voice has no hard restart, because nothing sounds before it, and neither has a legato note or
-a tie.
+`test` or `wave` changes it. Wavetable and pulse table do the same as at a release; vibrato, slides, `pwm_sweep` and the
+filter go on. With `frames: 0` it is a release in the last call before the attack. The first note of a voice has no hard
+restart, because nothing sounds before it, and neither has a legato note or a tie.
 
 **Filter.** The filter belongs to the SID and not to a note. The filter table that started last drives it, and goes on
 through the hard restarts of every voice, after the release of its note, through rests and at the loop of the song, until
 something else takes over:
 
-- A note with a filter table starts on any voice of the SID.
-- The note that drives the filter is released while an older note with a filter table is still held. The older table takes
-  the filter back; it has moved on in the meantime.
-- That note is released, and the SID has a `filter_env` or a `filter_mod`, which goes on.
-- Its own voice starts a note without a filter table, which ends the table.
+- A note with a filter table starts on any voice of the SID. Of two that start in the same call, the one of the higher
+  voice drives the filter.
+- The voice that drives the filter is released while the older filter table of another voice still runs. That table takes
+  the filter back; it has moved on in the meantime. The table of a released voice does not count.
+- That voice is released, and the SID has a `filter_env` or a `filter_mod`, which goes on.
+- Its own voice starts a note without a filter table. This ends the table, unless a step or a `set` has named `route`
+  since the table started: such a table belongs to these channels and not to its note, and goes on.
 
-A `set` of `cutoff`, `resonance`, `type` or `route` on a note without a filter table counts as the start of a table that
-holds these values.
+When a note ends a table, an older table or `filter_env` takes the filter as at a release. Without them the filter is off:
+no voice is routed and no mode is on.
+
+Without `route`, every voice whose filter table runs is filtered, also when the table of another voice drives the filter.
+
+A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` changes these values of the table that runs on its voice,
+and the table goes on from them. Without such a table it counts as the start of one that holds these values.
 
 With `filter.owner` the table stops at the release and at the hard restart, and the filter holds its last value
 ([Filter](#filter)).

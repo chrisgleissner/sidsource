@@ -29,9 +29,9 @@ Call 0 is the call in which the gate opens. `+1` means one call later. Rows mark
 | Hard restart: slide, vibrato | M | go on | a slide goes on when its command is in the row; vibrato not measured | stand still | stand still | go on in the second of the two calls only |
 | **Restart of another voice: filter** | M | goes on | goes on | goes on | goes on | goes on |
 | After a release: filter table | M | goes on | goes on | goes on | goes on | goes on |
-| After a release: pulse table | M | stands still | goes on | goes on | goes on | goes on |
+| After a release: pulse table | M | stands still; with `reset: false` or `alternate` it goes on | goes on | goes on | goes on | goes on |
 | After a release: wavetable | M | holds the step that is due | goes on | goes on | goes on | goes on |
-| Note without a filter table on the voice that drives the filter | M | ends the table; the filter of the voice is off | table goes on, voice stays routed | the table stops, the filter keeps its value, the voice is not routed | table goes on, voice stays routed | table goes on, voice stays routed |
+| Note without a filter table on the voice that drives the filter | M | a table that has named `route` goes on; another one ends, and the filter is off | table goes on, voice stays routed | the table stops, the filter keeps its value, the voice is not routed | table goes on, voice stays routed | table goes on, voice stays routed |
 | Two voices with filter tables | M | the table that started last; when its note is released, a note that is still held takes the filter back | the table that started last, also after the release | not measured | as GoatTracker | as GoatTracker |
 | `filter.owner` | | the filter holds its value from the release or restart to the next attack | no such setting | no such setting | no such setting | no such setting |
 | Slide on the row of a note: first moved pitch | M | +1 | +2 | +2 | +1, the first value of the pitch | +1, the first value of the pitch |
@@ -49,11 +49,13 @@ Call 0 is the call in which the gate opens. `+1` means one call later. Rows mark
 - No player switches the filter off in a hard restart or at a release. SIDSource did until 0.18.1 when no
   other voice or `filter_env` had the filter. All voices of the SID then lost cutoff, resonance, mode and routing.
 - In all four trackers the wavetable and the pulse table go on after a release. In SIDSource they stop. An importer has to
-  account for it where a release tail is heard, for example in an arpeggio. This difference is open.
+  account for it where a release tail is heard, for example in an arpeggio: where a table still moves, it writes
+  `{ note: "~", set: { gate: false } }` instead of a rest. That entry closes the gate and the tables go on. Where no table
+  moves, a rest is right. No entry makes the tables go on in the calls of a hard restart.
 - When the note that drives the filter is released, SIDSource gives the filter back to an older note that is still held, or
   to `filter_env`. The measured trackers go on with the table that started last.
 - In all four trackers the filter stays on when the voice that drives it plays a note without a filter program. In SIDSource
-  such a note ends the table of its voice, and other voices that this table routes lose the filter. This difference is open.
+  it does so when the table names `route`. An importer writes `route` for a filter that belongs to channels.
 
 ## How it was measured
 
