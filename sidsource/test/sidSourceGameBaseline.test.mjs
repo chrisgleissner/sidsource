@@ -15,8 +15,6 @@ import { readSidSourceExample17 } from "./helpers/examples17.mjs";
 // too, as a SIDSource 1.0 score; it has since been ported to 1.7, so its recorded bytes were removed from the fixture.
 // The bytes of ultisid_orchestra and wall_of_sid were recorded again after 0.18.1, because the player no longer switches
 // the filter off at a release or hard restart.
-// Examples with a pulse table with reset: false and a written hard restart were recorded again when the table stopped
-// freezing there.
 // The PSIDs were recorded with the header credits of the former name, so the test asks for those.
 const fixture = JSON.parse(fs.readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "sidsource-s4a", "example-hashes.json"), "utf8"));

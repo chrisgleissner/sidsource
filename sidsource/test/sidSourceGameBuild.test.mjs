@@ -243,8 +243,8 @@ test("cpu: turbo scores build without switching the CPU speed and carry a warnin
 // The measured worst case is exact for a given score, origin and emulator; the estimate is the compiler's upper bound.
 const CYCLES = {
   title_fanfare: { worst: 12243, average: 4595.245762711865, estimatedWorst: 14881, measuredCalls: 944, seconds: 18.83308973984215, stack: 14, perFrame: 1 },
-  chiptune_drive: { worst: 6547, average: 2284.1678285566745, estimatedWorst: 8356, measuredCalls: 15492, seconds: 154.5350774627302, stack: 14, perFrame: 2 },
-  stereo_echo: { worst: 9958, average: 4436.088560045532, estimatedWorst: 11704, measuredCalls: 8785, seconds: 175.26344636071323, stack: 14, perFrame: 1 },
+  chiptune_drive: { worst: 6443, average: 2277.2560676478183, estimatedWorst: 8356, measuredCalls: 15492, seconds: 154.5350774627302, stack: 14, perFrame: 2 },
+  stereo_echo: { worst: 9958, average: 4410.917472965281, estimatedWorst: 11704, measuredCalls: 8785, seconds: 175.26344636071323, stack: 14, perFrame: 1 },
 };
 
 for (const [name, expected] of Object.entries(CYCLES)) {

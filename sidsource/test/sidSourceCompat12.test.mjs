@@ -15,22 +15,20 @@ import { compileSidSourceToPrg } from "../src/sidSourceCompiler.js";
 // on a SID without filter.owner, and the player no longer switches such a filter off at a release or hard restart.
 // stereo_echo was recorded again: its section filter offsets now also act on the filter tables of the SID without
 // filter.owner.
-// chiptune_drive, drum_and_bass, stereo_echo, ultisid_orchestra and wall_of_sid were recorded again: their pulse tables
-// with reset: false no longer stop at a written hard restart.
 const EXPECTED = {
   "acid_line.yaml": ["2414600aecb44fd93ae4fda044f097a2d926f40be3a6f6df33cf94db6bcd2819", "2414600aecb44fd93ae4fda044f097a2d926f40be3a6f6df33cf94db6bcd2819"],
   "ambient_filter.yaml": ["0bc79375688350badc79ee4edf4833ccbfff3b913bd9ecde15caa1245b025ce4", "609bac2cddd44065dacdd502cb7d2149ac000849fa6293dea86c0b7a2f991b4f"],
   "arp_ballad.yaml": ["d49809782792deb939d9bf6e72f1d1855a8dc7170aaf1000e42bcf150fff98b6", "d49809782792deb939d9bf6e72f1d1855a8dc7170aaf1000e42bcf150fff98b6"],
   "chamber_waltz.yaml": ["649e702d028024f8843eea73f6993f0c2591e5ad4eda8cdb1878a8d5f750f168", "649e702d028024f8843eea73f6993f0c2591e5ad4eda8cdb1878a8d5f750f168"],
-  "chiptune_drive.yaml": ["a90a081495b31c0ec228d1f6658747f41899aaa58d5f5d31db6a08a098e01699", "a90a081495b31c0ec228d1f6658747f41899aaa58d5f5d31db6a08a098e01699"],
+  "chiptune_drive.yaml": ["48c9b8612ca6da644e31b4c653c0e5cf9eb70e17bff07533c9e9c76e5c8737cc", "48c9b8612ca6da644e31b4c653c0e5cf9eb70e17bff07533c9e9c76e5c8737cc"],
   "digi_groove.yaml": ["a0cd76e6ea8460af63aab7bbe9cda27d1a4c0d3d5d293d078aa7c57af7f7df95", "a0cd76e6ea8460af63aab7bbe9cda27d1a4c0d3d5d293d078aa7c57af7f7df95"],
-  "drum_and_bass.yaml": ["284f84304fa48363d1f1839c0faecab0e172b684ce030efeb4c967c7f3e2820c", "284f84304fa48363d1f1839c0faecab0e172b684ce030efeb4c967c7f3e2820c"],
+  "drum_and_bass.yaml": ["c3dba7058ba3d04b79a4dcb7a464e7719a9604257859bec30a82548a5b976cc0", "c3dba7058ba3d04b79a4dcb7a464e7719a9604257859bec30a82548a5b976cc0"],
   "funk_bass.yaml": ["a2db313eb381adfe34d3ac4e76c735bd50d091f64a490ee7b9557d2aa4654107", "a2db313eb381adfe34d3ac4e76c735bd50d091f64a490ee7b9557d2aa4654107"],
   "metal_sync.yaml": ["b78a0cdbb4b222c087a9609d5b01abeb5cf10de28cb9f9355791fd2d25ca4d83", "b78a0cdbb4b222c087a9609d5b01abeb5cf10de28cb9f9355791fd2d25ca4d83"],
-  "stereo_echo.yaml": ["58b018296b2217177615fc103f4610706891546611923c4611f81eb7ea719f91", "58b018296b2217177615fc103f4610706891546611923c4611f81eb7ea719f91"],
+  "stereo_echo.yaml": ["1212a066843853e22097a8e80f1083a6c929cffd8e602194a3eaeae88692b4aa", "1212a066843853e22097a8e80f1083a6c929cffd8e602194a3eaeae88692b4aa"],
   "title_fanfare.yaml": ["d09817664c79bee541399040c302748ae84f534a289ac8ccef7e8aba899c1b78", "d09817664c79bee541399040c302748ae84f534a289ac8ccef7e8aba899c1b78"],
-  "ultisid_orchestra.yaml": ["249cf396aa40e0ac8daf88293ff1f38fe2f8aacd5a1a3e99e222a8e33ca11fd6", "249cf396aa40e0ac8daf88293ff1f38fe2f8aacd5a1a3e99e222a8e33ca11fd6"],
-  "wall_of_sid.yaml": ["dcadc7cc7ebd1015c8ac22c512f1e5c2dd730018d52fa587cfccb27bf8e02b3d", "dcadc7cc7ebd1015c8ac22c512f1e5c2dd730018d52fa587cfccb27bf8e02b3d"],
+  "ultisid_orchestra.yaml": ["8e9637e8023a0803e01073f803f901c152da956dc71818d368e359071d7bf389", "8e9637e8023a0803e01073f803f901c152da956dc71818d368e359071d7bf389"],
+  "wall_of_sid.yaml": ["c3ee5e9d4cd9e32d321cfeca61aaaef6ea93b63aa70bd1e619fabfe42d599f0b", "c3ee5e9d4cd9e32d321cfeca61aaaef6ea93b63aa70bd1e619fabfe42d599f0b"],
 };
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "sidsource-1.2");
