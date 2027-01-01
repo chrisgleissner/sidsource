@@ -9,6 +9,7 @@ import { midiToNoteName } from "../sidsource.js";
 import { maxSidSourceMidi, sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { CT, CheeseCutterError, ctFrequencyTable, ctSongCount, isStereoCt, parseCheeseCutter, songOrderLists, type CtSong } from "./cheesecutter.js";
 import { ignoredInstrumentChanges, needsCompile, resolveMotion, type GridCell, type GridVoice } from "./gridScore.js";
+import { type NoteChange } from "./program/model.js";
 import { bestFrameGrid, trackerSongToScore, type TrackerOrderEntry, type TrackerRow, type TrackerTempo, type TrackerVoice } from "./trackerScore.js";
 
 export interface CheeseCutterImportOptions {
@@ -49,6 +50,7 @@ const MAX_ENTRIES = 512;
 /** Instrument variants converted at most; a song with more is treated as above the 63 instruments of a score. */
 const MAX_VARIANTS = 1024;
 
+const NO_PASSBAND = "a filter program row selects no passband (filter off); it is imported as lowpass, because a SIDSource filter table has no such type.";
 const signed8 = (v: number): number => (v < 0x80 ? v : v - 256);
 const slug = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 16);
 
@@ -126,7 +128,28 @@ const wavePart = (wave: number): { name?: string; ring: boolean; sync: boolean; 
   const name = bits & 0x80 ? "noise" : names[bits];
   return { ...(name ? { name } : {}), ring: !!(wave & 4), sync: !!(wave & 2), test: !!(wave & 8), gate: !!(wave & 1), lossy };
 };
-const FILTER_TYPES: Record<number, string> = { 0x10: "lowpass", 0x20: "bandpass", 0x40: "highpass", 0x50: "lowpass+highpass", 0x60: "bandpass+highpass", 0x70: "all", 0x30: "lowpass" };
+const FILTER_TYPES: Record<number, string> = { 0x10: "lowpass", 0x20: "bandpass", 0x40: "highpass", 0x50: "lowpass+highpass", 0x60: "bandpass+highpass", 0x70: "all", 0x30: "lowpass+bandpass" };
+
+/** The instrument of a voice that has no note but changes the volume. */
+const CARRIER = "ct_silent";
+const CARRIER_DEF = { waveform: "pulse", adsr: [0, 0, 0, 0], wavetable: [{ wave: "none", gate: false, note: "hold", frames: 1 }], hard_restart: { frames: 0 } };
+
+/**
+ * For each row of a voice: whether a "gate on" or a volume command follows before the next note. A release is then written as a tie with
+ * `set: {gate: false}`, so that the gate can open again; every other release is a rest, which the exporters write as a
+ * gate off.
+ */
+function rowsBeforeGateOn(rows: readonly CtRow[]): boolean[] {
+  const out = new Array<boolean>(rows.length).fill(false);
+  let need = false;
+  for (let k = rows.length - 1; k >= 0; k--) {
+    const { note, cmd } = rows[k]!;
+    if (note >= 3) { need = false; continue; }
+    if (note === 2 || (cmd >= 0xe0 && cmd < 0xf0)) need = true;
+    out[k] = need;
+  }
+  return out;
+}
 
 /** Per-instrument conversion, shared with the tests. With `firstFrameHold` the restart call keeps the frequency of the previous note (`note: hold`), as the player does. */
 export function convertCtInstrument(song: CtSong, number: number, multiplier: number, range: { low: number; high: number }, maxMidi: number, chordStart?: number, vibrato?: { depth: number; rate: number }, firstFrameHold = false): { def: Record<string, unknown>; notes: string[] } {
@@ -275,6 +298,7 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
       const [d0, b1, init, nxt] = [image[ft + e * 4]!, image[ft + e * 4 + 1]!, image[ft + e * 4 + 2]!, image[ft + e * 4 + 3]!];
       visited.set(e, steps.length);
       if (d0 >= 0x80) {
+        if ((d0 & 0x70) === 0 && !notes.includes(NO_PASSBAND)) notes.push(NO_PASSBAND);
         type = FILTER_TYPES[d0 & 0x70] ?? "lowpass"; resonance = b1 >> 4;
         if (init !== 0xff) cutoff = init << 3;
         steps.push({ cutoff, resonance, type, ...frames(1) });
@@ -390,6 +414,8 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
     return v;
   };
   const voiceReports: CheeseCutterImportReport["voices"] = [];
+  const lost = new Set<"command" | "late">();
+  let onReleased = 0;
   const O = CT.OFS;
   const cmdTable = song.pointers[O.commandTable]!;
   const callRate = fps * m;
@@ -401,6 +427,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   const vibratoOf = (cmd: number, pitch: number): { depth: number; rate: number } | undefined => {
     const c1 = image(cmdTable + cmd), c2 = image(cmdTable + 0x40 + cmd), c3 = image(cmdTable + 0x80 + cmd);
     let frq: number, depth: number;
+    if (c1 === 2 && c2 !== 0) usedFeel.add(cmd);
     if (c1 === 2) { frq = (c3 >> 4) + 1; depth = frq / 2 ** ((c3 & 15) + 1); } else {
       frq = c2;
       depth = frq < 1 ? 0 : (c3 * 4 * (frq / 2)) / (regOf(pitch) * (2 ** (1 / 12) - 1));
@@ -408,6 +435,8 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
     if (frq < 1 || depth <= 0) return undefined;
     return { depth: Math.max(0.03, Math.min(6, Math.round(depth * 100) / 100)), rate: Math.max(0.2, Math.min(12, Math.round((callRate / (2 * frq)) * 100) / 100)) };
   };
+  /** Vibrato commands with a feel value. */
+  const usedFeel = new Set<number>();
   const useVibrato = options.vibrato !== false;
   const useChords = options.chords !== false;
   // One pattern per distinct (sequence, transposition if the notes had to be moved by octaves, rows). The rows of a
@@ -422,6 +451,28 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
     const entryStart: number[] = [];
     let sounding = false, lastPitch = -1, notes = 0, shifted = 0, legatoNotes = 0;
     let chord: number | undefined, vib: { depth: number; rate: number } | undefined, lastInstrument = 0;
+    // `sounding`: a note can be tied. `gate`: its gate is on; a released note stays a tie while later rows change it.
+    let gate = false, ad = 0, sr = 0, pending: NoteChange | undefined;
+    const tied = rowsBeforeGateOn(w.rows);
+    /** The note was released by a rest: a command on it has no place in the score. */
+    let released = false;
+    const byteOf = (instrument: number, column: number): number => image(song.pointers[O.instrumentTable]! + column * CT.INSTRUMENTS + instrument);
+    /** The register change of a command that sets the envelope, the waveform or the volume. */
+    const change = (cmd: number): NoteChange | undefined => {
+      const envelope = (): NoteChange => ({ call: 0, adsr: [ad >> 4, ad & 15, sr >> 4, sr & 15] });
+      if (cmd > 0 && cmd < 0x40) {
+        const type = image(cmdTable + cmd), a = image(cmdTable + 0x40 + cmd), b = image(cmdTable + 0x80 + cmd);
+        if (type === 4) { ad = a; sr = b; return envelope(); }
+        return undefined;
+      }
+      if (cmd >= 0xa0 && cmd < 0xb0) { ad = ((cmd & 15) << 4) | (ad & 15); return envelope(); }
+      if (cmd >= 0xb0 && cmd < 0xc0) { ad = (ad & 0xf0) | (cmd & 15); return envelope(); }
+      if (cmd >= 0xc0 && cmd < 0xd0) { sr = ((cmd & 15) << 4) | (sr & 15); return envelope(); }
+      if (cmd >= 0xd0 && cmd < 0xe0) { sr = (sr & 0xf0) | (cmd & 15); return envelope(); }
+      if (cmd >= 0xe0 && cmd < 0xf0) return { call: 0, volume: cmd & 15 };
+      return undefined;
+    };
+    let rowIndex = 0;
     let slide: number | undefined, porta: number | undefined;
     for (const entry of w.entries) {
       entryStart.push(order.length);
@@ -457,21 +508,24 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
         tick += row.ticks;
         const cmd1 = row.cmd !== 0 && row.cmd < 0x40 ? image(cmdTable + row.cmd) : -1;
         if (row.cmd !== 0) {
-          if (row.cmd < 0x40) { if (!(useVibrato && (cmd1 === 2 || cmd1 === 5)) && !(cmd1 === 0 || cmd1 === 1 || cmd1 === 7 || cmd1 === 8)) count(COMMAND_NAMES[cmd1] ?? `command ${cmd1}`); }
+          if (row.cmd < 0x40) { if (!(useVibrato && (cmd1 === 2 || cmd1 === 5)) && !(cmd1 === 0 || cmd1 === 1 || cmd1 === 4 || cmd1 === 7 || cmd1 === 8)) count(COMMAND_NAMES[cmd1] ?? `command ${cmd1}`); }
           else if (row.cmd < 0x60) count("set pulse pointer");
           else if (row.cmd < 0x80) count("set filter pointer");
-          else if (row.cmd < 0xa0) { if (!useChords || row.note === 1 || row.note === 2 || (row.note === 0 && !sounding)) count("chord on a row without a sounding note"); }
-          else if (row.cmd < 0xb0) count("set attack");
-          else if (row.cmd < 0xc0) count("set decay");
-          else if (row.cmd < 0xd0) count("set sustain");
-          else if (row.cmd < 0xe0) count("set release");
-          else if (row.cmd < 0xf0) count("main volume");
+          else if (row.cmd < 0xa0) { if (!useChords || (row.note < 3 && !sounding)) count("chord on a row without a sounding note"); }
+
           else if ((row.cmd & 15) === 0) count("sync");
         }
         const tickEnd = Math.min(length, tick);
+        const needsTie = tied[rowIndex++]!;
+        const set: NoteChange = { call: 0 };
         const chordCmd = useChords && row.cmd >= 0x80 && row.cmd < 0xa0;
         if (row.note >= 3) {
           slide = undefined;
+          if (pending) { pending = undefined; lost.add("command"); }
+          if (!row.tied || !sounding) { ad = byteOf(row.instrument, 0); sr = byteOf(row.instrument, 1); }
+          const own = row.cmd ? change(row.cmd) : undefined;
+          // A new note takes its envelope and waveform from the instrument, so the command applies from the next row.
+          if (own) pending = own;
           if (!row.tied) { chord = undefined; vib = undefined; }
           if (chordCmd) chord = row.cmd & 0x1f;
           let pitch = 12 + row.note + trans;
@@ -489,9 +543,19 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
             cells[at] = { kind: "note", pitch: pitch - rel, level: 15, inst: emit(pitch, row.instrument, slide !== undefined).name, ...(legato ? { legato: true } : {}), ...(moving ? motion(pitch, lastPitch) : {}) };
             notes++;
           }
-          sounding = true; lastPitch = pitch; lastInstrument = row.instrument;
-        } else if (row.note === 1) sounding = false;
-        else if (row.note === 0 && sounding && lastPitch >= 0 && (chordCmd || (cmd1 >= 0 && ((useVibrato && (cmd1 === 2 || cmd1 === 5)) || cmd1 <= 1 || cmd1 === 7 || cmd1 === 8)))) {
+          sounding = true; gate = true; released = false; lastPitch = pitch; lastInstrument = row.instrument;
+        } else if (row.note === 1 && !needsTie) {
+          if (sounding) released = true;
+          if (released && row.cmd > 0 && (row.cmd >= 0xa0 ? row.cmd < 0xe0 : row.cmd < 0x40 && [0, 1, 2, 4, 5, 7].includes(image(cmdTable + row.cmd)))) onReleased++;
+          sounding = false; gate = false; pending = undefined;
+        } else {
+        if (released && !sounding && row.cmd > 0 && (row.cmd >= 0xa0 ? row.cmd < 0xe0 : row.cmd < 0x40 && [0, 1, 2, 4, 5, 7].includes(image(cmdTable + row.cmd)))) onReleased++;
+        const own = sounding || (row.cmd >= 0xe0 && row.cmd < 0xf0) ? change(row.cmd) : undefined;
+        if (pending && sounding) { Object.assign(set, pending); pending = undefined; lost.add("late"); }
+        if (own) Object.assign(set, own);
+        if (row.note === 1 && sounding && gate) { set.gate = false; gate = false; }
+        else if (row.note === 2 && sounding && !gate) { set.gate = true; gate = true; }
+        if (sounding && lastPitch >= 0 && (chordCmd || (cmd1 >= 0 && ((useVibrato && (cmd1 === 2 || cmd1 === 5)) || cmd1 <= 1 || cmd1 === 7 || cmd1 === 8)))) {
           // A command on a hold row changes the running note: play the same pitch again without a new attack, on the variant that has the effect.
           const before = `${chord}:${vib?.depth}:${vib?.rate}`;
           if (chordCmd) chord = row.cmd & 0x1f;
@@ -502,7 +566,17 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
             cells[at] = { kind: "note", pitch: lastPitch - rel, level: 15, inst: emit(lastPitch, lastInstrument, hold.slideRate !== undefined).name, legato: true, ...hold };
             legatoNotes++;
           } else cells[at] = { kind: "tie" };
-        } else if (row.note === 2) { if (!sounding) count("gate on without a note"); } else if (sounding) cells[at] = { kind: "tie" };
+        } else if (sounding) cells[at] = { kind: "tie" };
+        else if (row.note === 2) count("gate on without a note");
+        if (Object.keys(set).length > 1) {
+          if (cells[at]!.kind === "tie" || cells[at]!.legato) cells[at]!.set = set;
+          else {
+            // A voice without a note changes the volume on a silent note that opens no gate.
+            cells[at] = { kind: "note", pitch: 48, level: 15, inst: CARRIER, legato: true, set };
+            sounding = true; gate = false; lastPitch = -1;
+          }
+        }
+        }
         for (let t = at + 1; t < tickEnd; t++) if (sounding) cells[t] = { kind: "tie" };
       }
       const key = `${entry.sequence}|${folded ? trans : ""}|${JSON.stringify(cells)}`;
@@ -527,6 +601,9 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   const shiftedTotal = voiceReports.reduce((n, v) => n + v.octaveShifted, 0);
   if (shiftedTotal) losses.push(`${shiftedTotal} notes are outside the SIDSource range and were moved by octaves.`);
   for (const [name, n] of commands) losses.push(`Sequence command "${name}" (${n} uses) is not imported.`);
+  if (onReleased) losses.push(`${onReleased} command(s) on a released note (after a gate off) are not imported: the release is written as a rest.`);
+  if (lost.has("late")) losses.push("Envelope, waveform and volume commands on a row with a note apply from the next row, not from the first call of the note.");
+  if (lost.has("command")) losses.push("Envelope, waveform and volume commands on a row with a note are dropped when the next row starts another note.");
   if (m > 1) losses.push(`The song runs the player ${m} times per frame; wave, pulse and filter programs are converted to that rate, sequencing keeps the frame rate.`);
 
   const defs: Record<string, Record<string, unknown>> = {};
@@ -557,6 +634,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   }
   losses.push("The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated.");
 
+  if (Object.values(patterns).some((rows) => rows.some((cell) => cell.inst === CARRIER))) defs[CARRIER] = structuredClone(CARRIER_DEF);
   if (renames.size) for (const rows of Object.values(patterns)) for (const cell of rows) if (cell.inst && renames.has(cell.inst)) cell.inst = renames.get(cell.inst)!;
   let ignored = 0, pitchedBends = 0, tooSmall = 0;
   for (const rows of Object.values(patterns)) {
@@ -570,6 +648,10 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   if (ignored) losses.push(`${ignored} change(s) of chord or vibrato on a continuing note are not heard: a SIDSource legato note keeps its instrument.`);
   if (pitchedBends) losses.push(`${pitchedBends} slide(s) are not imported because SIDSource cannot bend a note of an instrument whose wavetable sets pitches.`);
   if (tooSmall) losses.push(`${tooSmall} slide(s) move the pitch by less than half a semitone and are not imported.`);
+  const longNames = instReports.filter((r) => r.name.trim().length > 16).length;
+  if (longNames) losses.push(`${longNames} instrument name(s) longer than 16 characters are shortened in the score.`);
+  const feel = usedFeel.size;
+  if (feel) losses.push(`${feel} vibrato command(s) have a feel value (the second byte of the command), which SIDSource vibrato does not have; it is not imported.`);
   const title = options.title ?? (song.title || "Imported CheeseCutter song");
   const tuning = ctFrequencyTable(song);
   let yaml: string;
@@ -577,9 +659,10 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
     const built = trackerSongToScore({ tempo: rowTempo, ...(m > 1 ? { speed: Math.min(4, m) } : {}), voices: trackerVoices, patterns }, {
       title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: defs,
       header: [`Imported from a CheeseCutter 2.x song file (revision ${song.version}) by SIDSource.`, `One pattern row is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or dropped.`,
-        ...(song.release ? [`Release text of the source: ${song.release}`] : [])],
+        ...(song.release ? [`Release text of the source: ${song.release}`] : []),
+        ...(song.message ? [`Message of the source: ${song.message.replace(/[\r\n]/g, " ")}`] : [])],
       validate: options.validate === false ? false : needsCompile([{ name: "all", cells: Object.values(patterns).flat() }], defs) ? true : "parse",
-      extra: { ...(isStereoCt(song) ? { sids: [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }] } : {}), ...(tuning ? { tuning: { registers: tuning } } : {}) },
+      extra: { ...(Object.values(patterns).some((rows) => rows.some((row) => row.set?.volume !== undefined)) ? { player: { soft_start: false } } : {}), sids: (isStereoCt(song) ? ["$D400", "$D420"] : ["$D400"]).map((address, i) => ({ id: `sid${i + 1}`, address, model: (i ? song.second?.sidModel ?? song.sidModel : song.sidModel) === 0 ? "6581" : "8580" })), ...(tuning ? { tuning: { registers: tuning } } : {}) },
     });
     yaml = built.yaml;
     for (const loss of built.losses) losses.push(loss.message);

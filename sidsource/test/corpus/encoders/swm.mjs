@@ -39,6 +39,8 @@ export function encodeSidWizard(song) {
     const control = ins.hardRestart ? 0x1a : 0x18;
     const data = [control, 0x0f, 0x00, ins.ad, ins.sr, vib, ins.vibrato?.delay ?? 0, 0, 1, 0, pwAt, ftAt, 0, 0, 0, 0x09, ...wf, ...pw, ...ft];
     if (data.length > 128) unsupported("an instrument holds at most 128 bytes");
+    // A test can set bytes of the instrument that a definition has no form for.
+    for (const [at, value] of Object.entries(ins.bytes ?? {})) data[at] = value;
     return { data, name: ins.name.slice(0, 8).padEnd(8, " ") };
   });
   if (instruments.length > 62) unsupported("SID-Wizard has 62 instruments");
@@ -63,8 +65,8 @@ export function encodeSidWizard(song) {
     if (rows.length > 249) unsupported("a SID-Wizard pattern has at most 249 rows");
     const packed = [];
     for (const r of rows) {
-      const note = r.n === "off" ? 0x7e : r.n === undefined ? 0 : r.n + 1;
-      if (r.n !== "off" && note > 0x5f) unsupported("SID-Wizard's highest note is A#7");
+      const note = r.n === "off" ? 0x7e : r.n === "on" ? 0x7d : r.n === undefined ? 0 : r.n + 1;
+      if (typeof r.n === "number" && note > 0x5f) unsupported("SID-Wizard's highest note is A#7");
       const column = r.tie ? 0x3f : r.i === undefined ? undefined : r.i + 1;
       const fx = r.fx ? effect(r.fx) : undefined;
       if (column === undefined && !fx) { packed.push(note); continue; }

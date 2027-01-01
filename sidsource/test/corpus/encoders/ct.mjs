@@ -56,8 +56,11 @@ export function encodeCheeseCutter(song) {
   if (song.instruments.length > 48) unsupported("CheeseCutter has 48 instruments");
   const instruments = Object.fromEntries(song.instruments.map((ins, n) => {
     if (ins.vibrato) unsupported("a CheeseCutter instrument has no vibrato");
-    return [n, [ins.ad, ins.sr, ins.hardRestart ? 0x80 : 0x40, 0x09, sweepPointer(filter, ins.filter, ins.filterLoop, filterEntry),
-      sweepPointer(pulse, ins.pulse, ins.pulseLoop, pulseEntry), 0x00, wavePointer(ins)]];
+    const columns = [ins.ad, ins.sr, ins.hardRestart ? 0x80 : 0x40, 0x09, sweepPointer(filter, ins.filter, ins.filterLoop, filterEntry),
+      sweepPointer(pulse, ins.pulse, ins.pulseLoop, pulseEntry), 0x00, wavePointer(ins)];
+    // A test can set columns of the instrument table that a definition has no form for.
+    for (const [at, value] of Object.entries(ins.bytes ?? {})) columns[at] = value;
+    return [n, columns];
   }));
   const command = (type, a, b) => {
     const at = Object.keys(cmds).length + 1;
@@ -84,8 +87,8 @@ export function encodeCheeseCutter(song) {
     if (rows.length > 64) unsupported("a CheeseCutter sequence has at most 64 rows");
     const bytes = new Uint8Array(256);
     rows.forEach((r, at) => {
-      const note = r.n === "off" ? 1 : r.n === undefined ? 0 : r.n;
-      if (r.n !== undefined && r.n !== "off" && (note < 3 || note > 0x5e)) unsupported("the note is outside the range");
+      const note = r.n === "off" ? 1 : r.n === "on" ? 2 : r.n === undefined ? 0 : r.n;
+      if (typeof r.n === "number" && (note < 3 || note > 0x5e)) unsupported("the note is outside the range");
       bytes.set([r.i === undefined ? 0xf0 : 0xc0 + r.i, r.tie ? 0x5f : 0xf0, 0x60 + note, r.fx ? effect(r.fx) : 0], at * 4);
     });
     if (rows.length < 64) bytes[rows.length * 4] = 0xbf;

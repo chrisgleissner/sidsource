@@ -519,13 +519,13 @@ export function noteChangeToSet(
   else if (change.slide?.kind === "semitone") w.lose("value", "set.slide", "a semitone slide has no set form (set.slide is { add } in register units); it is left out");
   else if (change.slide) writeSlide({ slide: change.slide } as InstrumentProgram, modulation, w);
   Object.assign(set, modulation);
-  if (change.table) {
-    const kind = `${change.table.kind}table` as SharedTableKind;
-    const index = options.stepIndex?.(kind, change.table.table);
-    const step = index ? index[change.table.step] : change.table.step;
+  for (const move of [...(change.table ? [change.table] : []), ...(change.tables ?? [])]) {
+    const kind = `${move.kind}table` as SharedTableKind;
+    const index = options.stepIndex?.(kind, move.table);
+    const step = index ? index[move.step] : move.step;
     if (step === undefined) {
-      w.lose("value", `set.${kind}.step`, `step ${change.table.step} of ${JSON.stringify(change.table.table)} is not in the written table; the jump is left out`);
-    } else set[kind] = { use: change.table.table, step };
+      w.lose("value", `set.${kind}.step`, `step ${move.step} of ${JSON.stringify(move.table)} is not in the written table; the jump is left out`);
+    } else set[kind] = { use: move.table, step };
   }
   if (change.filter) {
     if (change.filter.cutoff !== undefined) set.cutoff = cutoffValue(change.filter.cutoff, "set.cutoff", w);

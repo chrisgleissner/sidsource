@@ -217,6 +217,8 @@ export interface NoteChange {
   slide?: ProgramSlide | false;
   /** Jumps the voice's running table of `kind` to `step` of `table` (an instrument or shared table name). */
   table?: { kind: "wave" | "pulse" | "filter"; table: string; step: number };
+  /** Further table jumps of the same call, one per other kind. */
+  tables?: ReadonlyArray<{ kind: "wave" | "pulse" | "filter"; table: string; step: number }>;
   filter?: Partial<Omit<FilterStep, "calls" | "add" | "cadence">>;
   /** Chip volume 0..15. */
   volume?: number;

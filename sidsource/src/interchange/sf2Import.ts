@@ -7,7 +7,7 @@
 
 import { midiToNoteName } from "../sidsource.js";
 import { maxSidSourceMidi, sidSourceFrameRate } from "../sidSourceCompiler.js";
-import { SF2, Sf2Error, cell, sf2FrequencyTable, parseSf2, readOrderList, readSequence, requireDriver11Layout, songCount, tableOf, type Sf2Event, type Sf2Song } from "./sf2.js";
+import { SF2, Sf2Error, cell, sf2FrequencyTable, parseSf2, readOrderList, readSequence, requireDriver11Layout, sf2Preferences, songCount, tableOf, type Sf2Event, type Sf2Song } from "./sf2.js";
 import { LossCode, loss, type TypedLoss } from "./loss.js";
 import { driverDescription, importDriverSong } from "./sf2Drivers/index.js";
 import { ROWS_PER_BEAT, readRowClock } from "./sf2Drivers/rowClock.js";
@@ -63,7 +63,7 @@ const wavePart = (wave: number): { name?: string; ring: boolean; sync: boolean; 
   const name = bits & 0x80 ? "noise" : names[bits];
   return { ...(name ? { name } : {}), ring: !!(wave & 4), sync: !!(wave & 2), test: !!(wave & 8), gate: !!(wave & 1), lossy };
 };
-const FILTER_TYPES: Record<number, string> = { 1: "lowpass", 2: "bandpass", 3: "lowpass", 4: "highpass", 5: "lowpass+highpass", 6: "bandpass+highpass", 7: "all" };
+const FILTER_TYPES: Record<number, string> = { 1: "lowpass", 2: "bandpass", 3: "lowpass+bandpass", 4: "highpass", 5: "lowpass+highpass", 6: "bandpass+highpass", 7: "all" };
 
 /** Driver 11 tables of a song, with the accessors the importer needs. */
 export function driver11Tables(song: Sf2Song): Record<"cmd" | "instr" | "wave" | "pulse" | "filter" | "hr" | "arp" | "tempo" | "init", ReturnType<typeof tableOf>> {
@@ -163,7 +163,7 @@ export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2
   def.waveform = baseWave === "tri" ? "triangle" : baseWave === "saw" ? "sawtooth" : baseWave === "noise" ? "noise" : baseWave ?? "pulse";
 
   // Pulse program: rows of three bytes (set 8X XX YY, add 0X XX YY, jump 7F -- XX).
-  if (t.pulse && pulseIdx !== 0) {
+  if (t.pulse) {
     const p = t.pulse!;
     const out: Array<Record<string, unknown>> = [];
     const visited = new Map<number, number>();
@@ -178,7 +178,7 @@ export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2
       r++;
       if (out.length > 250) break;
     }
-    if (out.length && noPulseTable) { if (initial !== undefined) def.pulse_width = Math.max(1, Math.min(4094, initial)); } else if (out.length) { def.pulsetable = { steps: out, ...(loop === undefined || loop >= out.length ? {} : { loop }) }; if (initial !== undefined) def.pulse_width = Math.max(1, Math.min(4094, initial)); }
+    if (out.length && noPulseTable) { if (initial !== undefined) def.pulse_width = Math.max(1, Math.min(4094, initial)); } else if (out.length) { def.pulsetable = { steps: out, ...(loop === undefined || loop >= out.length ? {} : { loop }), ...(flags & 0x08 && song.driver.minor === 5 ? { reset: false } : {}) }; if (initial !== undefined) def.pulse_width = Math.max(1, Math.min(4094, initial)); }
   }
   // Filter program: set (X0.. with X > 8: passband, 12-bit cutoff, resonance and channel mask) and add rows.
   if (t.filter && (flags & 0x40) !== 0 && !noFilterTable) {
@@ -228,7 +228,7 @@ export function sf2Vibrato(xx: number, yy: number, fps: number): { depth: number
 }
 
 /** The `sids` list of a multi-SID score: $D400, $D420, ... in the order of the driver's tracks, three per SID. */
-const sidList = (count: number): Array<{ id: string; address: string }> => Array.from({ length: count }, (_, n) => ({ id: `sid${n + 1}`, address: `$D${(0x400 + n * 0x20).toString(16).toUpperCase()}` }));
+const sidList = (count: number, model?: "6581" | "8580"): Array<{ id: string; address: string; model?: string }> => Array.from({ length: count }, (_, n) => ({ id: `sid${n + 1}`, address: `$D${(0x400 + n * 0x20).toString(16).toUpperCase()}`, ...(model ? { model } : {}) }));
 
 /** Imports one song of an .sf2 file as SIDSource text, by the driver in the file. See doc/interchange.md for the mapping and losses. */
 export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf2ImportResult {
@@ -244,7 +244,8 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
 
 /** Imports one song of a driver 11 file. */
 function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOptions): Sf2ImportResult {
-  const mode = options.mode ?? "PAL";
+  const prefs = sf2Preferences(song);
+  const mode = options.mode ?? prefs.region ?? "PAL";
   const fps = sidSourceFrameRate(mode);
   const maxRows = options.maxRows ?? 100_000;
   requireDriver11Layout(song);
@@ -302,6 +303,7 @@ function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOpti
   const patternNames = new Map<string, string>();
   const versionsOf = new Map<number, number>();
   const trackerVoices: TrackerVoice[] = [];
+  let unglided = 0, onReleased = 0, reopened = 0;
   const voiceReports: Sf2ImportReport["voices"] = [];
   const firstPass: number[] = [], loopOf: number[] = [];
   for (let v = 0; v < song.music.tracks; v++) {
@@ -311,6 +313,8 @@ function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOpti
     let ticks = 0, sounding = false, lastPitch = -1, notes = 0, shifted = 0, legatoNotes = 0, lastInstrument = 0, instrument = 0;
     let arp: Sf2Variant["arp"], vib: Sf2Variant["vibrato"], wave: number | undefined, local: [number, number] | undefined;
     let slide: number | undefined, porta: number | undefined;
+    /** The note was released by a rest: a command on it has no place in the score. */
+    let released = false;
     /** The variant that started the sounding note: a legato slide bends this instrument, so it must stay free of pitch steps. */
     let soundVar: { slides?: boolean } | undefined;
     const noteVariant = <V extends { slides?: boolean }>(variant: V, legato: boolean, slides: boolean): V => {
@@ -378,6 +382,7 @@ function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOpti
             if (ev.instrument !== 0x80 && ev.instrument !== 0x90) { arp = undefined; porta = undefined; }
           }
           if (cmd) apply(cmd);
+          if (cmd?.type === 2 && !sounding) unglided++;
           const moving = porta !== undefined || slide !== undefined;
           if (tied && pitch === lastPitch && effectKey() === before && !cmd) rows[tick] = { kind: "tie" };
           else {
@@ -385,9 +390,15 @@ function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOpti
             rows[tick] = { kind: "note", pitch: pitch - rel, level: 15, inst: noteVariant(variantOf(current(instrument), pitch, slide !== undefined), tied, slide !== undefined).name, ...(tied ? { legato: true } : {}), ...(moving ? motion(pitch, lastPitch) : {}) };
             notes++;
           }
-          sounding = true; lastPitch = pitch; lastInstrument = instrument;
-        } else if (ev.note === 0) sounding = false;
-        else if (ev.note === 0x7e) {
+          sounding = true; released = false; lastPitch = pitch; lastInstrument = instrument;
+        } else if (ev.note === 0) {
+          // $00 releases the gate; it is written as a rest, which every exporter writes as a gate off.
+          if (sounding) released = true;
+          if (released && cmd && [0, 1, 3, 8, 0xb].includes(cmd.type)) onReleased++;
+          sounding = false;
+        } else if (ev.note === 0x7e) {
+          // $7E holds the gate on; after a release it opens it again, which a rest cannot be followed by.
+          if (released) { reopened++; released = false; }
           const before = effectKey();
           if (cmd) apply(cmd);
           if (sounding && cmd) {
@@ -427,6 +438,9 @@ function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOpti
   const barCount = Math.ceil(totalTicks / (4 * rowsPerBeat));
   const clamped = 0;
   const shiftedTotal = voiceReports.reduce((n, x) => n + x.octaveShifted, 0);
+  if (onReleased) losses.push(`${onReleased} command(s) on a released note (after a gate off) are not imported: the release is written as a rest.`);
+  if (reopened) losses.push(`${reopened} "gate on" event(s) after a gate off are not imported: the note stays released.`);
+  if (unglided) losses.push(`${unglided} portamento command(s) on a note that follows no sounding note are not imported.`);
   if (shiftedTotal) losses.push(`${shiftedTotal} notes are outside the SIDSource range and were moved by octaves.`);
   for (const [name, n] of commands) losses.push(`Command "${name}" (${n} uses) is not imported.`);
 
@@ -480,8 +494,10 @@ function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOpti
   if (pitchedBends) losses.push(`${pitchedBends} slide(s) are not imported because SIDSource cannot bend a note of an instrument whose wavetable sets pitches.`);
   if (tooSmall) losses.push(`${tooSmall} slide(s) move the pitch by less than half a semitone and are not imported.`);
   losses.push("Main volume and the global filter are approximated.");
+  if (prefs.tableTexts) losses.push(loss(LossCode.METADATA_DROPPED, "lost", `${prefs.tableTexts} table text(s) (names of instruments and commands) are not imported.`, { count: prefs.tableTexts }));
+  if (prefs.panned) losses.push(loss(LossCode.METADATA_DROPPED, "lost", "The panning of the SIDs is a setting of the SID Factory II editor and is not imported."));
 
-  const title = options.title ?? "Imported SID Factory II song";
+  const title = options.title ?? prefs.songName ?? "Imported SID Factory II song";
   const tuning = sf2FrequencyTable(song);
   const allRows = Object.values(patterns).flat();
   let yaml: string;
@@ -490,7 +506,7 @@ function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOpti
       title, mode, instrumentDefs: defs,
       header: [`Imported from a SID Factory II song file (driver ${song.driver.major}.${song.driver.minor}.${song.driver.revision}) by SIDSource.`, `One pattern row is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or not imported.`],
       validate: options.validate === false ? false : needsCompile([{ name: "all", cells: allRows }], defs) ? true : "parse",
-      extra: { ...(sidCount > 1 ? { sids: sidList(sidCount) } : {}), ...(tuning ? { tuning: { registers: tuning } } : {}) },
+      extra: { ...(sidCount > 1 || prefs.model ? { sids: sidList(sidCount, prefs.model) } : {}), ...(tuning ? { tuning: { registers: tuning } } : {}) },
     });
     yaml = built.yaml;
     for (const loss of built.losses) losses.push(loss.message);

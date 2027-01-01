@@ -166,23 +166,88 @@ export function requireColumns(song: Sf2Song, required: ReadonlyArray<readonly [
 }
 
 /**
- * Number of songs in the file, from the editor's auxiliary data (the pointer at $0FFB; entries of type, version, size and
- * data, ended by type 0; type 5 starts with the song count). 1 when the file has no such data. A driver plays one song at a
- * time: the order list pointers of the file select the song that was current when it was saved.
+ * One block of the editor's auxiliary data: the pointer at $0FFB, then blocks of type, version, size and data, ended by
+ * type 0. The types are 1 editing preferences, 2 hardware preferences, 3 play markers, 4 table text and 5 songs.
  */
-export function songCount(song: Sf2Song): number {
+function auxiliaryBlock(song: Sf2Song, wanted: number): { version: number; data: Uint8Array } | undefined {
   const at = 0x0ffb;
-  if (song.loadAddress > at || song.end < at + 2) return 1;
+  if (song.loadAddress > at || song.end < at + 2) return undefined;
   const word = (a: number): number => song.image[a]! | (song.image[a + 1]! << 8);
   let p = word(at);
-  if (p <= song.loadAddress) return 1;
-  for (let guard = 0; guard < 16 && p + 6 <= song.end; guard++) {
+  if (p <= song.loadAddress) return undefined;
+  for (let guard = 0; guard < 16 && p + 5 <= song.end; guard++) {
     const type = song.image[p]!;
     if (type === 0) break;
-    if (type === 5) return Math.max(1, song.image[p + 5]!);
-    p += 5 + word(p + 3);
+    const size = word(p + 3);
+    if (type === wanted) return { version: word(p + 1), data: song.image.subarray(p + 5, Math.min(song.end, p + 5 + size)) };
+    p += 5 + size;
   }
-  return 1;
+  return undefined;
+}
+
+/**
+ * Number of songs in the file, from the editor's auxiliary data. 1 when the file has no such data. A driver plays one song
+ * at a time: the order list pointers of the file select the song that was current when it was saved.
+ */
+export function songCount(song: Sf2Song): number {
+  return Math.max(1, auxiliaryBlock(song, 5)?.data[0] ?? 1);
+}
+
+/** The strings of the auxiliary data are a length byte and that many characters. */
+function auxiliaryString(data: Uint8Array, at: number): { text: string; next: number } {
+  const length = data[at] ?? 0;
+  return { text: String.fromCharCode(...data.subarray(at + 1, at + 1 + length)), next: at + 1 + length };
+}
+
+export interface Sf2Preferences {
+  /** The chip the editor plays the song on, when the file says so. */
+  model?: "6581" | "8580";
+  /** The clock of the machine the editor plays the song on, when the file says so. */
+  region?: "PAL" | "NTSC";
+  /** The panning of the SIDs differs from the default. */
+  panned: boolean;
+  /** The name of the song that was current when the file was saved. */
+  songName?: string;
+  /** Number of names and descriptions of table rows (instruments, commands). */
+  tableTexts: number;
+}
+
+/** What the editor stores about a song besides its music data. */
+export function sf2Preferences(song: Sf2Song): Sf2Preferences {
+  const hardware = auxiliaryBlock(song, 2);
+  const songs = auxiliaryBlock(song, 5);
+  const text = auxiliaryBlock(song, 4);
+  const out: Sf2Preferences = { panned: false, tableTexts: 0 };
+  if (hardware && hardware.data.length >= 2) {
+    out.model = hardware.data[0] === 0 ? "6581" : "8580";
+    out.region = hardware.data[1] === 1 ? "NTSC" : "PAL";
+    // Version 2 adds the pan layout, the pan mode and the panning of a single SID (1 is the centre).
+    if (hardware.version >= 2 && hardware.data.length >= 5) out.panned = (hardware.data[2]! & 3) !== 0 || (hardware.data[3]! & 3) !== 0 || hardware.data[4] !== 1;
+  }
+  if (songs && songs.version >= 2) {
+    let at = 2;
+    for (let i = 0; i <= (songs.data[1] ?? 0) && at < songs.data.length; i++) {
+      const entry = auxiliaryString(songs.data, at);
+      if (i === songs.data[1]) out.songName = entry.text.trim() || undefined;
+      at = entry.next;
+    }
+  }
+  if (text && text.version === 2) {
+    // A count of lists; each a 4-byte table id and layers of strings, each layer and list with a 2-byte count.
+    let at = 1;
+    const word = (): number => { const v = (text.data[at] ?? 0) | ((text.data[at + 1] ?? 0) << 8); at += 2; return v; };
+    for (let list = 0; list < (text.data[0] ?? 0) && at < text.data.length; list++) {
+      at += 4;
+      for (let layers = word(); layers > 0 && at < text.data.length; layers--) {
+        for (let entries = word(); entries > 0 && at < text.data.length; entries--) {
+          const entry = auxiliaryString(text.data, at);
+          if (entry.text) out.tableTexts++;
+          at = entry.next;
+        }
+      }
+    }
+  }
+  return out;
 }
 
 /** One cell of a table (column-major tables store each column as a run of `rows` bytes). A cell outside the table reads as 0. */

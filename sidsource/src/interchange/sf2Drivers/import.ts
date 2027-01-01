@@ -9,7 +9,7 @@ import { maxSidSourceMidi, sidSourceFrameRate } from "../../sidSourceCompiler.js
 import { registerOfMidi, slideTarget } from "../gridScore.js";
 import { LossCode, loss, type TypedLoss } from "../loss.js";
 import type { FilterStep, InstrumentProgram, NoteChange, ProgramLoss, ProgramVibrato } from "../program/model.js";
-import { Sf2Error, cell, readOrderList, readSequence, requireColumns, sf2FrequencyTable, songCount, type Sf2Event, type Sf2Song } from "../sf2.js";
+import { Sf2Error, cell, readOrderList, readSequence, requireColumns, sf2FrequencyTable, sf2Preferences, songCount, type Sf2Event, type Sf2Song } from "../sf2.js";
 import type { Sf2ImportOptions, Sf2ImportReport, Sf2ImportResult } from "../sf2Import.js";
 import { trackerSongToScore, type TrackerOrderEntry, type TrackerRow, type TrackerVoice } from "../trackerScore.js";
 import { requiredTable, tableRow, type Sf2Command, type Sf2DriverDescription, type Sf2InstrumentUse, type Sf2PitchEffect } from "./model.js";
@@ -90,7 +90,8 @@ export function importDriverSong(song: Sf2Song, driver: Sf2DriverDescription, op
 }
 
 function convert(song: Sf2Song, driver: Sf2DriverDescription, options: Sf2ImportOptions, budget: ScoreBudget, fileSongs: number): Sf2ImportResult {
-  const mode = options.mode ?? "PAL";
+  const prefs = sf2Preferences(song);
+  const mode = options.mode ?? prefs.region ?? "PAL";
   const maxMidi = maxSidSourceMidi(mode);
   const maxRows = options.maxRows ?? 100_000;
   const losses: Array<string | TypedLoss> = [];
@@ -365,12 +366,14 @@ function convert(song: Sf2Song, driver: Sf2DriverDescription, options: Sf2Import
   const { revision, minor } = song.driver;
   const version = `${driver.major}.${String(minor).padStart(2, "0")}`;
   const built = trackerSongToScore({ tempo: clock.tempo, voices, patterns }, {
-    title: options.title ?? "Imported SID Factory II song", mode, instruments,
+    title: options.title ?? prefs.songName ?? "Imported SID Factory II song", mode, instruments,
     header: [`Imported from a SID Factory II song file (driver ${driver.major}.${minor}.${revision}) by SIDSource.`, `One pattern row is one sequence row (${ROWS_PER_BEAT} rows per beat); see the import report for what was approximated or not imported.`],
     validate: options.validate !== false,
-    extra: { ...chipSettings(init, filter), ...(tuning ? { tuning: { registers: tuning } } : {}) },
+    extra: { ...chipSettings(init, filter, prefs.model), ...(tuning ? { tuning: { registers: tuning } } : {}) },
   });
   losses.push(...built.losses.map(programLoss));
+  if (prefs.tableTexts) losses.push(loss(LossCode.METADATA_DROPPED, "lost", `${prefs.tableTexts} table text(s) (names of instruments and commands) are not imported.`, { count: prefs.tableTexts }));
+  if (prefs.panned) losses.push(loss(LossCode.METADATA_DROPPED, "lost", "The panning of the SIDs is a setting of the SID Factory II editor and is not imported."));
   return {
     yaml: built.yaml,
     report: {
@@ -382,11 +385,12 @@ function convert(song: Sf2Song, driver: Sf2DriverDescription, options: Sf2Import
 }
 
 /** Main volume and static filter of the init table: column 2 is $D418, and a table with four columns also holds $D417 and $D416. */
-function chipSettings(init: number[] | undefined, filter: { owner: string; route: number[] } | undefined): Record<string, unknown> {
-  if (init && init.length >= 4 && (init[1]! & 0x70 || init[2])) return { player: { soft_start: false }, global_table: { steps: [{ d415: 0, d416: init[3]!, d417: init[2]!, d418: init[1]! }] } };
+function chipSettings(init: number[] | undefined, filter: { owner: string; route: number[] } | undefined, model?: "6581" | "8580"): Record<string, unknown> {
+  const sid = { id: "sid1", address: "$D400", ...(model ? { model } : {}) };
+  if (init && init.length >= 4 && (init[1]! & 0x70 || init[2])) return { player: { soft_start: false }, global_table: { steps: [{ d415: 0, d416: init[3]!, d417: init[2]!, d418: init[1]! }] }, ...(model ? { sids: [sid] } : {}) };
   const volume = init ? init[1]! & 0x0f : 15;
-  if (volume === 15 && !filter) return {};
-  return { sids: [{ id: "sid1", address: "$D400", ...(volume === 15 ? {} : { volume }), ...(filter ? { filter } : {}) }] };
+  if (volume === 15 && !filter && !model) return {};
+  return { sids: [{ ...sid, ...(volume === 15 ? {} : { volume }), ...(filter ? { filter } : {}) }] };
 }
 
 /**
