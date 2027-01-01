@@ -148,6 +148,23 @@ describe("lift: pulse", () => {
     assert.deepEqual(song.column("width", 19, 22), [1510, 1542, 1574]);
     assert.equal(/voice_2_2/.test(song.text), false, song.text);
   });
+  it("counts the rests of the player while a note without a pulse sounds", () => {
+    const odd = { wave: [wave(0x41), { kind: "end" }, wave(0x81), { kind: "end" }], pulse: [{ kind: "pulse", set: 1030, calls: 1 }, { kind: "pulse", add: 32, calls: 40 }, { kind: "end" }] };
+    const noise = instrument(2, { tables: { wave: { table: 0, position: 2 } } }), song = project({ rows: [[on(48, 1), on(50, 2), held()]], instruments: [swept, noise, instrument(3)], tables: odd });
+    song.patterns.push({ id: 1, rows: [on(48, 3), held()] });
+    song.subtunes[0].channels[0].order.push({ pattern: 1, repeat: 1, transpose: 0 });
+    const calls = registers(writeText(lift(song, GOATTRACKER_RULES)).text).map((r) => Buffer.from(r, "hex")), start = calls.findIndex((r) => r[4] & 1);
+    // Calls 2 to 19 without the attacks (6, 18), the reads of a row (4, 10, 16) and the last row of the pattern (12): 1030 + 12 x 32.
+    assert.deepEqual([19, 20, 21].map((n) => calls[start + n].readUInt16LE(2) & 4095), [1414, 1446, 1478]);
+  });
+  it("catches up with a sweep that has passed the end of the range in the meantime", () => {
+    const fast = { wave: [wave(0x41), { kind: "end" }, wave(0x81), { kind: "end" }], pulse: [{ kind: "pulse", set: 1030, calls: 1 }, { kind: "pulse", add: 200, calls: 14 }, { kind: "end" }] };
+    const noise = instrument(2, { tables: { wave: { table: 0, position: 2 } } });
+    const song = played({ rows: [[on(48, 1), on(50, 2), on(50, 2), on(48, 3), held()]], instruments: [swept, noise, instrument(3)], tables: fast });
+    // All 14 steps are over in call 19: 1030 + 14 x 200 = 3830. The noise has kept a width of at most 1830, and what is
+    // missing from there, more than half of the range, is said as a step down that passes its end.
+    assert.deepEqual(song.column("width", 19, 22), [3830, 3830, 3830]);
+  });
   const standing = (call) => call % 6 === 4, moves = (to) => Array.from({ length: to - 1 }, (_, k) => k + 2).filter((call) => !standing(call)).length;
   it("lets a sweep stand still in the call of each row in which the player reads the next one", () => {
     const song = played({ rows, instruments: [swept], tables: sweep }, GOATTRACKER_RULES);
@@ -272,10 +289,11 @@ describe("lift: filter", () => {
     assert.deepEqual(song.column("cutoff", 7, 11), [32, 32, 32, 32]);
     assert.deepEqual(song.column("resonance", 7, 9), [8, 8]);
   });
-  it("starts a filter table that begins at the first entry from a command", () => {
-    const song = played({ rows: [[on(48, 1), held({ kind: "table", table: "filter", ref: { table: 2, position: 0 } }), held()]], instruments: [instrument(1)], tables: table });
+  it("leaves out a cutoff that the first entry of a table writes over in the same call", () => {
+    const fixed = { filter: [{ kind: "filter", set: 800 }, { kind: "filter", add: 16, calls: 20 }, { kind: "end" }, ...table.filter] }, own = instrument(1, { tables: { wave: { table: 0, position: 0 }, filter: { table: 2, position: 3 } } });
+    const song = played({ rows: [[on(48, 1), held({ kind: "filter", cutoff: 64 }), held()], [on(60, 2), held({ kind: "table", table: "filter", ref: { table: 2, position: 0 } }), held()]], instruments: [own, instrument(2)], tables: fixed });
     assert.deepEqual(song.column("cutoff", 7, 11), [400, 408, 416, 424]);
-    assert.deepEqual(song.column("route", 7, 9), [1, 1]);
+    assert.equal(/cutoff: 32/.test(song.text), false, song.text);
   });
   it("starts again at the other end also after a command has set the cutoff of a sweep", () => {
     const down = { filter: [table.filter[0], { kind: "filter", set: 800 }, { kind: "filter", add: -32, calls: 120 }, { kind: "end" }] };
