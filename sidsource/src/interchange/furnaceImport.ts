@@ -4,6 +4,7 @@
 // Furnace import (C64 SID subset): .fur modules become a SIDSource score plus a report.
 
 import { midiToNoteName } from "../sidsource.js";
+import { LossCode, loss, type TypedLoss } from "./loss.js";
 import { maxSidSourceMidi, sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { CHIP_C64_8580, FurnaceError, parseFurnace, type FurEffect, type FurInstrument, type FurSong } from "./furnace.js";
 import { buildGridScore, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
@@ -28,7 +29,7 @@ export interface FurnaceImportReport {
   voices: Array<{ id: number; notes: number; octaveShifted: number }>;
   instruments: Array<{ number: number; name: string; sidsource: string; notes: number; lost: string[] }>;
   effects: number;
-  losses: string[];
+  losses: Array<string | TypedLoss>;
   warnings: string[];
 }
 export interface FurnaceImportResult { yaml: string; report: FurnaceImportReport }
@@ -156,7 +157,10 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   }
   const mode = options.mode ?? song.clock ?? "PAL";
   const maxRows = options.maxRows ?? 100_000;
-  const losses: string[] = [];
+  const losses: Array<string | TypedLoss> = [];
+  if (song.clock === undefined && options.mode === undefined) {
+    losses.push(loss(LossCode.TIMING_APPROXIMATED, "approx", "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."));
+  }
   const warnings: string[] = [];
   const total = song.ordersLength * song.patternLength;
   if (total > maxRows) throw new FurnaceError(`the song has ${total} rows per channel; the limit is ${maxRows}`);

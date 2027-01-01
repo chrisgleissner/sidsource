@@ -65,6 +65,23 @@ const wavePart = (wave: number): { name?: string; ring: boolean; sync: boolean; 
 };
 const FILTER_TYPES: Record<number, string> = { 1: "lowpass", 2: "bandpass", 3: "lowpass+bandpass", 4: "highpass", 5: "lowpass+highpass", 6: "bandpass+highpass", 7: "all" };
 
+/**
+ * Joins neighbouring table steps that differ only in their length. The step that the table loops to stays the start of
+ * a step. A loop index past the last step is dropped.
+ */
+function joinSteps(steps: Array<Record<string, unknown>>, loop: number | undefined): { steps: Array<Record<string, unknown>>; loop?: number } {
+  const out: Array<Record<string, unknown>> = [];
+  let target: number | undefined;
+  const value = ({ frames: _, ...rest }: Record<string, unknown>): string => JSON.stringify(rest);
+  for (const [i, step] of steps.entries()) {
+    const last = out[out.length - 1], frames = last ? (last.frames as number) + (step.frames as number) : 0;
+    if (i !== loop && last && value(last) === value(step) && frames <= 255) { last.frames = frames; continue; }
+    if (i === loop) target = out.length;
+    out.push({ ...step });
+  }
+  return { steps: out, ...(target === undefined ? {} : { loop: target }) };
+}
+
 /** Driver 11 tables of a song, with the accessors the importer needs. */
 export function driver11Tables(song: Sf2Song): Record<"cmd" | "instr" | "wave" | "pulse" | "filter" | "hr" | "arp" | "tempo" | "init", ReturnType<typeof tableOf>> {
   const T = SF2.TABLE;
@@ -178,7 +195,11 @@ export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2
       r++;
       if (out.length > 250) break;
     }
-    if (out.length && noPulseTable) { if (initial !== undefined) def.pulse_width = Math.max(1, Math.min(4094, initial)); } else if (out.length) { def.pulsetable = { steps: out, ...(loop === undefined || loop >= out.length ? {} : { loop }), ...(flags & 0x08 && song.driver.minor === 5 ? { reset: false } : {}) }; if (initial !== undefined) def.pulse_width = Math.max(1, Math.min(4094, initial)); }
+    // A program that only adds 0 and sets the width that the note starts with anyway does nothing.
+    const width = initial === undefined ? undefined : Math.max(1, Math.min(4094, initial));
+    const idle = out.every((step) => step.add === 0 || (step.set !== undefined && step.set === width));
+    if (width !== undefined && out.length) def.pulse_width = width;
+    if (out.length && !noPulseTable && !idle) def.pulsetable = { ...joinSteps(out, loop), ...(flags & 0x08 && song.driver.minor === 5 ? { reset: false } : {}) };
   }
   // Filter program: set (X0.. with X > 8: passband, 12-bit cutoff, resonance and channel mask) and add rows.
   if (t.filter && (flags & 0x40) !== 0 && !noFilterTable) {
@@ -198,7 +219,7 @@ export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2
       r++;
       if (out.length > 250) break;
     }
-    if (out.length) { def.filtertable = { steps: out, ...(loop === undefined || loop >= out.length ? {} : { loop }) }; notes.push(`the filter program is global in SID Factory II${routed & 7 && (routed & 7) !== 7 ? " and routes a channel mask" : ""}; SIDSource routes only the voice of this instrument through the filter.`); }
+    if (out.some((step) => step.add !== 0)) { def.filtertable = joinSteps(out, loop); notes.push(`the filter program is global in SID Factory II${routed & 7 && (routed & 7) !== 7 ? " and routes a channel mask" : ""}; SIDSource routes only the voice of this instrument through the filter.`); }
   }
   if (variant.vibrato) def.vibrato = { ...variant.vibrato };
   // Hard restart: flag 0x80, ADSR from the HR table row in the low three bits of the flags.

@@ -6,7 +6,7 @@
 // sf2driver11_05.prg from the SID Factory II distribution. The output embeds that driver, so the driver's licence (GPL-2.0)
 // applies to the file, as for every song the editor saves.
 
-import { sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import { sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
@@ -596,6 +596,7 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
   if (model !== undefined || score.mode === "NTSC") {
     if (song.loadAddress > 0x0ffb || end <= 0x0ffc) throw new Sf2Error("the driver has no pointer to the editor's data at $0FFB, so the chip model and the clock cannot be stored");
     end = writeSf2Hardware(song, end, model ?? "8580", score.mode);
+    if (model === undefined) losses.push(sidModelAdded("sf2", "8580"));
   }
   losses.push(...sidModelLosses(doc, "sf2", () => model));
   song.end = end;

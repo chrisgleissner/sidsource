@@ -194,6 +194,11 @@ export function sidModelLosses(doc: ParsedSidSource, target: ExportTarget, writt
   return other.length ? [loss(LossCode.PLAYER_DROPPED, "lost", `The SID model of ${other.length} SID(s): not stored in ${NAMES[target]}, which holds a different model.`, { count: other.length, where: list(other) })] : [];
 }
 
+/** The note about a model that the file stores although the score names none: on import it is the score's own. */
+export function sidModelAdded(target: ExportTarget, model: "6581" | "8580"): TypedLoss {
+  return loss(LossCode.SID_MODEL_ADDED, "info", `The score names no SID model; ${NAMES[target]} stores one, and the ${model} is written.`);
+}
+
 /** Fields of `set` that a target writes; an exporter that writes some of them reports the others itself. */
 const SET_HELD: Partial<Record<ExportTarget, true>> = { events: true, goattracker: true, furnace: true };
 

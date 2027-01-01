@@ -259,6 +259,7 @@ function parseFurnaceUnchecked(input: Uint8Array, subtune: number): FurSong {
     for (const e of elements) {
       if (e.type === 4) insPointers.push(...e.pointers);
       else if (e.type === 7) pattern.push(...e.pointers);
+      else if (e.type === 2) { if (e.pointers[0]) song.clock = chipClock(e.pointers[0]); }
       else if (e.type === 1) {
         song.subsongs = e.pointers.length;
         checkSubtune();

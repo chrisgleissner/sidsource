@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // Furnace export: the first three voices of a score as a Furnace module (format version 228, C64 chip 6581 or 8580).
 
-import { setLosses, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import { setLosses, sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { SidSourceSetFields } from "../sidsource.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { sidSourceFrameRate } from "../sidSourceCompiler.js";
@@ -113,6 +113,7 @@ export function exportFurnace(doc: ParsedSidSource, options: EventExportOptions 
   // The module has one chip; it is the one of the SID that the exported voices play, the 6581 when that SID has no model.
   const model = doc.sids[voices[0]!.sid]?.model;
   losses.push(...sidModelLosses(doc, "furnace", () => model ?? "6581"));
+  if (model === undefined) losses.push(sidModelAdded("furnace", "6581"));
   // Tempo: a module may run at any tick rate, so a row of whole ticks has the exact length of a sixteenth note: the tick rate is the
   // ticks per row divided by the row length in seconds. It is used when it stays near the frame rate and every note start and end
   // is within one tick of a row line; otherwise the module runs one tick per frame and the row length is the best fit.

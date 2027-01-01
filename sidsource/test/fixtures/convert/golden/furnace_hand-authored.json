@@ -25,6 +25,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -35,6 +42,13 @@
  "furnace:hand-authored -> sid": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -68,6 +82,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -130,6 +151,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -201,6 +229,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -255,6 +290,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -295,6 +337,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -312,6 +361,13 @@
  "furnace:hand-authored -> events": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -338,6 +394,13 @@
  "furnace:hand-authored -> basic": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -415,6 +478,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -467,6 +537,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -528,6 +605,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",

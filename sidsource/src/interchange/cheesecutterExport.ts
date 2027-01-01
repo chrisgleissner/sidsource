@@ -6,7 +6,7 @@
 // its song data is cleared) or the raw player binary of CheeseCutter (a PRG with load address $0E00). The output embeds that
 // driver, so it is the driver file's licence (GPL-2.0) that applies to the .ct file, as for any song saved by CheeseCutter.
 
-import { sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import { sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedWaveStep } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
@@ -644,6 +644,9 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   if (chips[first]?.model) song.sidModel = modelByte(chips[first]!.model!);
   if (stereo && chips[1]?.model) song.second!.sidModel = modelByte(chips[1]!.model!);
   const stored = (byte: number): "6581" | "8580" => (byte === 0 ? "6581" : "8580");
+  for (const [chip, byte] of stereo ? [[0, song.sidModel], [1, song.second!.sidModel]] : [[first, song.sidModel]]) {
+    if (!chips[chip!]?.model) losses.push(sidModelAdded("cheesecutter", stored(byte!)));
+  }
   losses.push(...sidModelLosses(doc, "cheesecutter", (i) => stored(stereo && i === 1 ? song.second!.sidModel : song.sidModel)));
   song.title = score.title.slice(0, 32);
   song.author = (score.author ?? "").slice(0, 32);

@@ -313,7 +313,7 @@ A packed tune holds no names of instruments and songs and no table rows after th
 
 ## Furnace
 
-`.fur` modules (C64 chip only: 6581, chip id 0x47, and 8580, 0x07). Import reads zlib-compressed and uncompressed files of format version 157 (Furnace 0.6pre6) and later: the `INFO` header (versions 157 to 239) and the `INF2` header (240 and later). Older versions, other chips (and modules with more than one chip) are errors that say what to change. Export writes format version 228 (Furnace 0.6.8.1), uncompressed, with the chip id of the score's SID model (the 6581 when it has none) and the clock of its `mode` in the chip settings; import reads both back, and uses PAL when the module names no clock. Newer Furnace versions load older formats. The layout is taken from `papers/format.md` and `papers/newIns.md` of the Furnace repository.
+`.fur` modules (C64 chip only: 6581, chip id 0x47, and 8580, 0x07). Import reads zlib-compressed and uncompressed files of format version 157 (Furnace 0.6pre6) and later: the `INFO` header (versions 157 to 239) and the `INF2` header (240 and later). Older versions, other chips (and modules with more than one chip) are errors that say what to change. Export writes format version 228 (Furnace 0.6.8.1), uncompressed, with the chip id of the score's SID model (the 6581 when it has none) and the clock of its `mode` in the chip settings; import reads both back. A module that names neither C64 clock is imported as PAL with an `approx` loss (Furnace plays it at the NTSC clock). Newer Furnace versions load older formats. The layout is taken from `papers/format.md` and `papers/newIns.md` of the Furnace repository.
 
 Input bounds: 16 MiB file, 32 MiB after decompression (`zlib` with `maxOutputLength`; a compression bomb is an error), 256 instruments, 65,536 patterns, 256 rows by 256 order positions, at most 100,000 rows.
 
@@ -593,7 +593,7 @@ Slides and vibratos are checked by the importers of the same formats. The vibrat
 | Furnace | Chip id of the one chip; the 6581 when the score names no model. | Chip setting `clockSel` |
 | GoatTracker (`GTS5`), SWM | Not stored | Not stored |
 
-A model that the file cannot hold (two different models in a format with one) is a loss. GTUltra stores both in its own settings block, which the GoatTracker export does not write.
+A model that the file cannot hold (two different models in a format with one) is a loss. A model that the export writes although the score names none is reported as `info` (`sid-model.added`). GTUltra stores both in its own settings block, which the GoatTracker export does not write.
 
 ## Two SIDs in tracker files
 

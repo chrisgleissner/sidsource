@@ -22,11 +22,27 @@
     "outputUnmatched": 0
    }
   },
-  "losses": []
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   }
+  ]
  },
  "furnace:fuer-elise -> sid": {
   "ok": true,
-  "losses": []
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   }
+  ]
  },
  "furnace:fuer-elise -> midi": {
   "ok": true,
@@ -52,6 +68,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "write",
     "code": "pitch.written",
@@ -107,6 +130,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "write",
     "code": "pitch.written",
@@ -177,6 +207,13 @@
   },
   "losses": [
    {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
     "stage": "write",
     "code": "player.dropped",
     "severity": "lost",
@@ -217,6 +254,13 @@
   },
   "losses": [
    {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
@@ -235,6 +279,13 @@
  "furnace:fuer-elise -> wav": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "plan",
     "code": "metadata.dropped",
@@ -255,6 +306,13 @@
   "ok": true,
   "losses": [
    {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
     "stage": "plan",
     "code": "metadata.dropped",
     "severity": "info",
@@ -266,6 +324,13 @@
  "furnace:fuer-elise -> events": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "write",
     "code": "pitch.written",
@@ -285,6 +350,13 @@
  "furnace:fuer-elise -> basic": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "plan",
     "code": "metadata.dropped",
@@ -347,6 +419,13 @@
   },
   "losses": [
    {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
@@ -386,6 +465,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "plan",
     "code": "metadata.dropped",
@@ -434,6 +520,13 @@
   },
   "losses": [
    {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
     "stage": "write",
     "code": "player.dropped",
     "severity": "lost",
@@ -466,6 +559,13 @@
  "furnace:fuer-elise -> vice-dump": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "plan",
     "code": "metadata.dropped",

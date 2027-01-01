@@ -17,7 +17,8 @@ import { importFurnace } from "../src/interchange/furnaceImport.js";
 import { parseFurnace } from "../src/interchange/furnace.js";
 import { exportSwm } from "../src/interchange/swmExport.js";
 import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
-import { smallSf2 } from "./helpers/sf2Fixtures.mjs";
+import { fur228, fur240 } from "./helpers/furFixtures.mjs";
+import { sf2File, smallSf2 } from "./helpers/sf2Fixtures.mjs";
 import { ctFile, smallSong } from "./helpers/ctFixtures.mjs";
 
 const score = ({ models = [undefined], mode = "PAL" } = {}) => parseSidSource(yaml.stringify({
@@ -30,7 +31,7 @@ const score = ({ models = [undefined], mode = "PAL" } = {}) => parseSidSource(ya
 
 const modelsOf = (result) => (parseSidSource(result.yaml).sids ?? []).map((sid) => sid.model);
 const modeOf = (result) => parseSidSource(result.yaml).song.mode;
-const modelLoss = (result) => result.losses.map((l) => l.message ?? l).filter((m) => /SID model/.test(m));
+const modelLoss = (result) => result.losses.filter((l) => l.code !== "sid-model.added").map((l) => l.message ?? l).filter((m) => /SID model/.test(m));
 
 const sf2Driver = smallSf2();
 const sf2 = (doc) => exportSf2(doc, { driver: sf2Driver });
@@ -112,4 +113,60 @@ test("a file with the editor's data still loads for the SID Factory II native pl
   const project = loadSf2(out);
   assert.equal(project.reason, undefined, project.message);
   assert.deepEqual(sf2Preferences(parseSf2(out)), { model: "6581", region: "NTSC", panned: false, tableTexts: 0 });
+});
+
+const clockLoss = (result) => result.report.losses.filter((l) => /neither the PAL nor the NTSC clock/.test(l.message ?? l));
+
+test("a format 240 module states its clock in the chip settings element", () => {
+  for (const [clock, mode] of [[0, "NTSC"], [1, "PAL"]]) {
+    const back = importFurnace(fur240({ clock }));
+    assert.equal(modeOf(back), mode);
+    assert.deepEqual(clockLoss(back), []);
+  }
+});
+
+test("a module without a clock setting is read as PAL and says so", () => {
+  for (const bytes of [fur228(), fur240()]) {
+    const back = importFurnace(bytes);
+    assert.equal(modeOf(back), "PAL");
+    assert.equal(clockLoss(back).length, 1);
+    assert.deepEqual(clockLoss(importFurnace(bytes, { mode: "NTSC" })), []);
+  }
+});
+
+test("a model that the export adds is named", () => {
+  const added = (out) => out.losses.filter((l) => l.code === "sid-model.added").map((l) => [l.severity, /(6581|8580) is written/.exec(l.message)?.[1]]);
+  assert.deepEqual(added(sf2(score({ mode: "NTSC" }))), [["info", "8580"]]);
+  assert.deepEqual(added(fur(score())), [["info", "6581"]]);
+  const driverValue = parseCheeseCutter(ctFile(smallSong())).sidModel ? "8580" : "6581";
+  assert.deepEqual(added(ct(score())), [["info", driverValue]]);
+  assert.deepEqual(added(sf2(score())), []);
+  for (const out of [sf2, ct, fur]) assert.deepEqual(added(out(score({ models: ["6581"], mode: "NTSC" }))), []);
+});
+
+// Pulse and filter programs of driver 11: three bytes per row, set (8X XX frames), add (0X XX frames), jump (7F -- row).
+const imported = ({ pulse = {}, filter = {} }) => yaml.parse(importSf2(sf2File({
+  // Instrument 1: AD, SR, flags (0x40 runs the filter program), filter row, pulse row, wave row.
+  instruments: { 1: [0x09, 0x00, 0x40, 1, 1, 0] },
+  wave: { 0: [0x41, 0x00], 1: [0x7f, 0x00] }, pulse, filter,
+  sequences: { 0: [0xa1, 0x80, 0x30, 0x7f] }, tracks: [[[0, 0]], [], []],
+})).yaml).instruments;
+const only = (parsed) => Object.values(parsed)[0];
+
+test("equal steps of a pulse program are joined, and the loop target stays a step of its own", () => {
+  const rows = (target) => ({ pulse: { 1: [0x88, 0x00, 0x01], 2: [0x00, 0x10, 0x02], 3: [0x00, 0x10, 0x03], 4: [0x7f, 0x00, target] } });
+  // 2 and 3 frames of +16 are one step of 5 frames.
+  assert.deepEqual(only(imported(rows(2))).pulsetable, { steps: [{ set: 2048, frames: 1 }, { add: 16, frames: 5 }], loop: 1 });
+  assert.deepEqual(only(imported(rows(3))).pulsetable, { steps: [{ set: 2048, frames: 1 }, { add: 16, frames: 2 }, { add: 16, frames: 3 }], loop: 2 });
+});
+
+test("a pulse or filter program that does nothing is not written", () => {
+  // Empty rows are "add 0": 80 of them are read, and none changes the sound.
+  const empty = only(imported({}));
+  assert.equal(empty.pulsetable, undefined);
+  assert.equal(empty.filtertable, undefined);
+  // Setting one width once is the instrument's pulse_width.
+  const constant = only(imported({ pulse: { 1: [0x88, 0x00, 0x01], 2: [0x7f, 0x00, 0x02] } }));
+  assert.equal(constant.pulsetable, undefined);
+  assert.equal(constant.pulse_width, 2048);
 });
