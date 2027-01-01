@@ -146,12 +146,12 @@ describe("lift: pulse", () => {
     assert.deepEqual(codes(song.losses), []);
   });
   it("gives a sweep with more rests than a table should say its mean speed, so that it ends in the same call", () => {
-    const long = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 16, calls: 120 }, { kind: "end" }] };
-    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 29 }, () => held())]], instruments: [swept], tables: long }, GOATTRACKER_RULES);
-    // 120 steps from call 2 on end in call 145 at 1024 + 120 x 16 = $B80, which the player writes as $B8B. The speed of the text is rounded to 1/256 of a unit.
-    assert.equal(Math.abs(song.calls[145].width - 0xb8b) <= 1, true);
-    assert.equal(song.calls[144].width < 0xb80, true);
-    assert.equal(song.calls.slice(2, 145).every(({ width }, n) => Math.abs(width - (1024 + 16 * moves(n + 2)) * 257 / 256) <= 17), true);
+    const long = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 8, calls: 160 }, { kind: "pulse", add: 0, calls: 1 }, { kind: "pulse", add: 8, calls: 160 }, { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 69 }, () => held())]], instruments: [{ ...swept, gateLead: 2 }], tables: { ...long, wave: [wave(0x41), { kind: "end" }] } }, { ...GOATTRACKER_RULES, widthByte: false });
+    // 321 steps from call 2 on end in call 387 at 1024 + 320 x 8 = 3584. The speed of the text is rounded to 1/256 of a unit.
+    assert.equal(Math.abs(song.calls[387].width - 3584) <= 1, true);
+    assert.equal(song.calls[385].width < 3584, true);
+    assert.equal(song.calls.slice(2, 190).every(({ width }, n) => Math.abs(width - (1024 + 8 * moves(n + 2))) <= 9), true);
     assert.deepEqual(codes(song.losses), ["pulse sweep without the rest of each row"]);
   });
   it("lets a sweep that is longer than its note stand still in each row", () => {
@@ -161,6 +161,17 @@ describe("lift: pulse", () => {
     for (const [start, calls] of [[0, 22], [24, 10]]) song.calls.slice(start + 2, start + calls).forEach(({ width }, n) => assert.equal(Math.abs(width - (1024 + 16 * moves(n + 2)) * 257 / 256) <= 1, true, `call ${start + n + 2}`));
     assert.equal(song.text.match(/pulsetable:/g).length, 1, song.text);
     assert.deepEqual(codes(song.losses).filter((code) => /rest of each row/.test(code)), []);
+  });
+  it("takes the rests of a sweep from the lengths of its own rows", () => {
+    const long = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 16, calls: 120 }, { kind: "end" }] }, tempo = (calls) => ({ kind: "tempo", scope: "all", cycle: [calls] });
+    // Rows of 10 and 4 calls in a song whose rows last 6: read in calls 8 and 12, and in calls 8 and 18 of a note with two rows of 10.
+    const ends = [on(48, 1, tempo(6)), held(), held(), held(), held(), on(48, 1), held()];
+    const widths = (rows, rests) => {
+      const song = played({ rows: [[...rows, ...ends]], instruments: [swept], tables: long }, GOATTRACKER_RULES);
+      for (let call = 2, moved = 0; call < 12; call++) { if (!rests.includes(call)) moved++; assert.equal(Math.abs(song.calls[call].width - (1024 + 16 * moved) * 257 / 256) <= 1, true, `call ${call}`); }
+    };
+    widths([on(48, 1, tempo(10)), held(tempo(4))], [8, 12]);
+    widths([on(48, 1, tempo(10)), held()], [8, 18]);
   });
   it("rests once more in the first call of the last row of a pattern", () => {
     const long = { pulse: [{ kind: "pulse", set: 1024, calls: 1 }, { kind: "pulse", add: 16, calls: 120 }, { kind: "end" }] };
