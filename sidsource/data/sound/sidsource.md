@@ -61,9 +61,8 @@ timeline:
 - 1.0 and 1.1 scores used different time units and token rules and are not covered by this rule.
 - Each addition is marked "since 1.x" or stands in a section of its version. Version 1.8 only adds to 1.7.
 - The language version follows semantic versioning. A minor version only adds fields and values. A change that can
-  break a valid score needs a new major version, for example from 1.9 to 2.0. While the npm
-  package is below version 1.0.0, such a version may be made to simplify the language. From package version 1.0.0 on,
-  only a new major version of the language may break scores. A score is never read with a different meaning in silence.
+  break a valid score needs a new major version, for example from 1.9 to 2.0. It needs a
+  demonstrated benefit, and such changes are collected, so that the major version is raised rarely. A score is never read with a different meaning in silence.
 - Retiring a version is a breaking release of the package, and its notes name the last package version that reads the
   retired version.
 

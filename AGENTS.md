@@ -18,7 +18,7 @@ These rules apply to every language model that works in this repository, also to
 - Every conversion goes through the text (0002). Each real song matches by at least 99.5 %, and no loss is silent (0003).
 - A person can read every text. Do not unroll a song to reach a match (0004).
 - Extend the language only for precision or for a clearly more readable text, with a [spec](doc/specs/README.md) and an accepted record (0022).
-- A change that can break a valid score needs a new major version of the language. While the npm package is below 1.0.0, prefer a simpler language to backwards compatibility: no second spelling to protect an old one, and never a changed meaning in silence (0021).
+- A change that can break a valid score needs a new major version of the language and a demonstrated benefit: more accurate songs, or a clearly simpler language. Weigh it against a workaround, and collect breaking changes instead of raising the major version often. While the npm package is below 1.0.0, do not add a second spelling only to protect an old one (0021).
 - Do not loosen a test, a threshold or a measure. State what was not checked.
 
 ## Work

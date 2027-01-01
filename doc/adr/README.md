@@ -26,7 +26,7 @@ The topics go from the core of the product to the work on the project. Start wit
 | [0009](0009-strict-validation.md) | An invalid score is refused with its place; nothing is guessed. | 2026-12-31 | Accepted |
 | [0019](0019-tables-until-the-next-attack.md) | The tables of an instrument can go on until the next attack. | 2027-01-01 | Proposed |
 | [0020](0020-pitch-rests-on-the-row.md) | The pitch can rest in the first call of each row. | 2027-01-01 | Proposed |
-| [0021](0021-changes-before-version-1.md) | The version of the language follows semantic versioning. Before version 1.0.0 of the package, breaking changes are welcome when the language becomes simpler. | 2027-01-01 | Accepted |
+| [0021](0021-changes-before-version-1.md) | The version of the language follows semantic versioning. A breaking change needs a demonstrated benefit, and breaking changes are collected. | 2027-01-01 | Accepted |
 | [0022](0022-reasons-for-an-extension.md) | The language is extended for precision or for a clearly more readable text. | 2027-01-01 | Accepted |
 
 ### Player
@@ -67,7 +67,7 @@ Answer these questions in the pull request when a change touches the language, a
 3. What is the match on real songs, in SIDSource's player and in the target's player? Is every loss shown? (0003)
 4. How long are the texts, and can a person edit them? (0004)
 5. Does the change add to the language? For which reason, and which record accepts it? (0022)
-6. Do existing scores play the same? If not, which form changed, and what does the language gain? (0021)
+6. Do existing scores play the same? If not, which form changed, what is the demonstrated benefit, and why is a workaround not enough? (0021)
 7. Who reviewed it, and what did the reviewer measure? (0016)
 8. Does the change conflict with one of the other records? Name it.
 

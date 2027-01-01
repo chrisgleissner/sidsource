@@ -1,4 +1,4 @@
-# 0021. The language follows semantic versioning, and may break scores to become simpler before version 1.0.0 of the package
+# 0021. The language follows semantic versioning, and a breaking change needs a demonstrated benefit
 
 Date: 2027-01-01
 
@@ -23,9 +23,16 @@ Two version numbers matter: that of the npm package `sidsource`, and that of the
 - The use of a form does not matter for this. A change is breaking even when no known score is affected.
 - The version is not raised without need. All changes of a release are collected, so that the version is raised once.
 
+**A breaking change needs a clear, demonstrated benefit**
+
+- Without such a benefit, the language is not broken, at any version of the package.
+- The benefit is that songs which were not composed with SIDSource are represented more accurately, or that the language becomes shorter, more consistent or easier to understand. Accuracy counts most.
+- Each breaking change is weighed against a workaround that breaks nothing. This applies to small changes in particular, because they can raise the major version for little benefit.
+- A breaking change that does not justify a new major version on its own can be collected in a pull request that describes the future breaking changes. They are applied together when the major version is raised.
+
 **While the npm package is below version 1.0.0**
 
-- A breaking change is welcome when the language becomes shorter, more consistent or easier to understand. A matter of taste is no reason.
+- Backwards compatibility alone is no reason to make the language more complicated. A breaking change with the benefit described above is preferred to that.
 - No second spelling, exception or option is added only to protect the meaning of an old form.
 
 **From version 1.0.0 of the npm package on**
@@ -42,7 +49,7 @@ Two version numbers matter: that of the npm package `sidsource`, and that of the
 
 ## Consequences
 
-- The language can be cleaned up before version 1.0.0 of the package. Release 1.0.0 is a promise to composers that their scores stay valid within a major version of the language.
+- The language can be cleaned up before version 1.0.0 of the package, but the major version is raised rarely. Release 1.0.0 is a promise to composers that their scores stay valid within a major version of the language.
 - The owner of an old score may have to change it for a new major version, or install the older release that reads it.
 - The compiler does not carry the rules of every old version.
 - [ADR-0006](0006-no-register-lists.md) keeps some exceptions because existing scores keep their output. That reason now holds only within a major version of the language.
@@ -50,7 +57,7 @@ Two version numbers matter: that of the npm package `sidsource`, and that of the
 
 ## How it is checked
 
-- Each breaking change is listed in a spec with the old form, the new form, the gain and the number of scores that use it.
+- Each breaking change is listed in a spec with the old form, the new form, the benefit with its figures, the workaround that was considered, and the number of scores that use the form.
 - The scores in the tests and the examples are compiled before and after a change, as PRG, SID and game build. Every difference is explained. For a breaking change, every difference in the register writes is explained.
 - `sidSourceExampleHashes.test.mjs` compares the compiled examples with stored hashes. `sidSourceVersion.test.mjs` checks which versions are read.
 
