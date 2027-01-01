@@ -17,8 +17,16 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `sidsource info` names the player of a SID file when SIDSource recognises it, or with `--sidid`.
 - The package root exports `loadScore`, which gives the SIDSource text of any readable file.
 
+### Changed
+
+- The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
+
 ### Fixed
 
+- Export writes the SID model and `mode` of a score to SID Factory II, CheeseCutter and Furnace files (Furnace import reads both back), names the model as an approximate loss only where a file cannot hold it, because every note stays and only the sound can differ, names a model that it adds as `info`, and names NTSC as lost for SWM.
+- Every PAL export to Furnace changes: the module now names the PAL clock. Without the setting Furnace played it at the NTSC clock, with other frequency register values.
+- Furnace import reads the clock of format 240 and later modules, and reports an `approx` loss for a module without one, which is read as PAL.
+- SF2 import joins equal pulse and filter table steps and writes no table that changes nothing (an empty pulse program was written as about 80 `add: 0` steps).
 - A filter table goes on through hard restarts, releases and rests until something else takes the filter over: another note with a filter table, an older note that is still held, a `filter_env`, or a note without a filter table on the same voice. The player switched the filter off for all voices of the SID when the voice with the table restarted or rested, so a held note on another voice was unfiltered for the two frames of each restart, and so was the release of the filtered note. This changes scores with a `filtertable` on a SID without `filter.owner`, among the shipped examples `wall_of_sid` and `ultisid_orchestra`; only cutoff, resonance, routing and filter mode change. Scores without a filter table and without a `set` of filter fields, and scores in which every voice with one is the `filter.owner` of its SID, compile to the same bytes.
 - A filter table that names channels in `route` goes on when its voice starts a note without a filter table. It ended there, and the other routed voices lost the filter. A table without `route` ends as before.
 - `set` with `route` or `voice3_off` on a note whose filter table runs changes only these values. It replaced the table by one that held cutoff 1024 and resonance 8 without a filter mode, so that the routed voices fell silent.
@@ -65,18 +73,12 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - CheeseCutter import: the note "gate on" no longer cuts a sounding note; envelope, waveform and volume commands on rows without a new note are imported; the chip model is written to the score.
 - SID Factory II import: a pulse program at row 0 of the pulse table is imported; the chip model, clock, song name and "no pulse reset" flag are read; the low-pass plus band-pass filter type is kept.
 - These four imports now report what they cannot write, instead of leaving it out without a notice.
-
-### Changed
-
-- The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
-
-### Fixed
-
 - SWM export reports the losses of the event export (sound effects, samples).
 - Furnace export: the instrument now loads its pulse width.
 - MIDI, MusicXML, event list and BASIC conversions report the subtunes they drop.
 - Exports report what they leave out of a score with a specific code and count, and no longer report losses for features that the score does not use.
 - A song end, a loop point, levels, accents and chip volume changes that a target does not store are now `lost` instead of `approx`, so `convert --strict` refuses such a conversion.
+- `play` and `watch` name a file that they cannot use before they look for an audio program.
 
 ## 0.18.1 - 2026-12-29
 

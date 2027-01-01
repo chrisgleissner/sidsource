@@ -99,7 +99,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in a MIDI file."
    },
@@ -191,7 +191,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in MusicXML."
    },
@@ -255,7 +255,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in a GoatTracker song."
    },
@@ -306,13 +306,6 @@
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
-   },
-   {
-    "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a Furnace module."
    },
    {
     "stage": "write",
@@ -399,7 +392,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in the event list."
    }
@@ -453,7 +446,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in the BASIC program."
    },
@@ -540,13 +533,6 @@
    },
    {
     "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a SID Factory II song."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "approx",
     "count": 2,
@@ -610,7 +596,7 @@
    {
     "stage": "write",
     "code": "player.dropped",
-    "severity": "lost",
+    "severity": "approx",
     "count": 1,
     "message": "The SID model: not stored in an SWM module."
    },

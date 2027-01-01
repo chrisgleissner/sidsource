@@ -322,6 +322,13 @@
    },
    {
     "stage": "write",
+    "code": "sid-model.added",
+    "severity": "info",
+    "count": 1,
+    "message": "The score names no SID model; a Furnace module stores one, and the 6581 is written."
+   },
+   {
+    "stage": "write",
     "code": "bend.approximated",
     "severity": "approx",
     "count": 84,
@@ -514,6 +521,13 @@
     "severity": "info",
     "count": 16,
     "message": "The beat is not a whole number of rows of whole frames: the song uses a speed list of 16 row lengths (6, 5, 6, 6, 5, 6, 6, 6, 5, 6, 6, 5, 6, 6, 5, 6 frames) with the mean 5.688 frames per row."
+   },
+   {
+    "stage": "write",
+    "code": "sid-model.added",
+    "severity": "info",
+    "count": 1,
+    "message": "The score names no SID model; a CheeseCutter song stores one, and the 8580 is written."
    }
   ]
  },

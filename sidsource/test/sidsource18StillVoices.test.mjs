@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // SIDSource 1.8, `player.steady_writes`: the short way through the player for a voice whose tables stand still.
-import test from "node:test";
+import test from "#test/runner";
 import assert from "node:assert/strict";
 import YAML from "yaml";
 import { parseSidSource } from "../src/sidsource.js";
