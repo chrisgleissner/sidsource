@@ -171,6 +171,14 @@ test("the expected changes of the sound contain the steps of a filter table afte
   assert.equal(jump('"-"', "", 'sids: [{ id: s, address: "$D400", filter: { owner: v1 } }]'), false);
 });
 
+test("a filter table that a set starts on a voice whose own one runs drives the filter", () => {
+  // Voice 1 starts a table in call 0 and voice 2 a newer one in call 8. The set of call 16 starts the last one, on voice 1.
+  const set = (table) => `{ note: "~", set: { filtertable: { use: ${table} } } }`;
+  const head = "tables: { filtertable: { one: { steps: [{ cutoff: 300, route: [1], frames: 99 }] }, two: { steps: [{ cutoff: 1000 }, { add: 2, frames: 99 }] } } }";
+  const result = play(score({ head, instruments: { a: ROUTED, dry: PLAIN }, voices: [`"C3@a", "~", ${set("one")}, "~"`, `"C3@dry", ${set("two")}, "~", "~"`] }), 32);
+  assert.deepEqual(result.cutoff, [...ramp(8, 400, 8), ...ramp(8, 1000, 2), ...times(16, 300)]);
+});
+
 test("a table that goes on through a note without one takes the filter back from a newer table", () => {
   // In call 24 the table of voice 1 is at 400 + 24 x 8 = 592, in call 32 at 656.
   const newer = (one, two, n) => play(score({ instruments: { a: ROUTED, dry: PLAIN, b: SECOND }, voices: [one, two] }), n);

@@ -3564,7 +3564,9 @@ function multiplexSids(
     .replace("  ldx #2\nft_voice:", rangeStart("ft_voice"))
     .replace("  dex\n  bpl ft_voice", rangeEnd("ft_voice"))
     .replace("  ldy #2\nft_mark_newer:", "  ldy chip_last\nft_mark_newer:")
-    .replace("  dey\n  bpl ft_mark_newer", "  cpy chip_first\n  beq ft_mark_done\n  dey\n  bpl ft_mark_newer\nft_mark_done:");
+    .replace("  dey\n  bpl ft_mark_newer", "  cpy chip_first\n  beq ft_mark_done\n  dey\n  bpl ft_mark_newer\nft_mark_done:")
+    .replace("  ldy #2\nset_ft_newer:", "  ldy chip_last\nset_ft_newer:")
+    .replace("  dey\n  bpl set_ft_newer", "  cpy chip_first\n  beq set_ft_newest\n  dey\n  bpl set_ft_newer\nset_ft_newest:");
   if (owners) {
     // Static routing: an owner chip writes its route bits from a constant instead of the sounding instruments.
     code = code.replace("  lda #0\n  sta tmp\n  ldx chip_last\ngl_route:", `  ldy chip_index
