@@ -4,6 +4,7 @@
 // How the player of a tracker differs in time from "When things happen" (data/sound/sidsource.md): a column of
 // doc/design/meaning.md as data. `lift` and `lower` read it; the text never holds any of it.
 
+import type { PackedSettings } from "../packed/types.js";
 import type { Adsr } from "../program/model.js";
 
 export interface TimingRules {
@@ -16,6 +17,12 @@ export interface TimingRules {
    * first call of a row.
    */
   rests: { pulse: "fetch" | "none"; pitch: "first" | "none" };
+  /** The clock that the pitch table of the player was made for. */
+  clock: number;
+  /** The player writes one byte to both width registers when every width of the song is a multiple of 16. */
+  widthByte: boolean;
+  /** The player closes the gate before it writes the envelope of the restart. */
+  releaseFirst?: boolean;
   /** The envelope of a hard restart, for a player that has one for the whole song. */
   restart: Adsr;
 }
@@ -25,5 +32,19 @@ export const GOATTRACKER_RULES: TimingRules = {
   starts: { pitch: 1, wave: 1, pulse: 1, filter: 1 },
   release: "lead",
   rests: { pulse: "fetch", pitch: "first" },
+  clock: 985000,
+  widthByte: true,
   restart: [0, 15, 0, 0],
 };
+
+/** The same for a tune that was packed with other options. */
+export function packedRules(settings: PackedSettings): TimingRules {
+  const adsr = settings.hardRestartAdsr;
+  return {
+    ...GOATTRACKER_RULES,
+    rests: { pulse: settings.pulseOptimization ? "fetch" : "none", pitch: settings.realtimeOptimization ? "first" : "none" },
+    // With buffered registers and AD before SR (any -A but $0F00) the control register goes out before both.
+    ...(settings.buffered && settings.alternative ? { releaseFirst: true } : {}),
+    restart: [adsr >> 12, (adsr >> 8) & 15, (adsr >> 4) & 15, adsr & 15],
+  };
+}
