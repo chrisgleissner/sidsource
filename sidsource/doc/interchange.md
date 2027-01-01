@@ -230,6 +230,55 @@ What the results support: on simple songs the gate (rhythm) agrees closely and t
 
 The 14 example songs of GoatTracker 2.77 (all `GTS5`) import without error (not committed; the test reads them from the local tool directory when present).
 
+## Packed tunes (`.sid` and `.prg`)
+
+A tune that GoatTracker 2 packed (`gt2reloc` or the packer of the editor) holds its song data, and SIDSource can read it. `auto` (the default) does not use this: it traces a `.sid`, as before. `--method decode` reads the song data. It gives a shorter score with the song's own patterns and instruments, which is easier to edit, and it usually sounds less like the tune than the traced score.
+
+```
+sidsource convert tune.sid tune.sng                        # traced
+sidsource convert tune.sid tune.yaml --method decode       # the start song, from its song data
+sidsource convert tune.prg tune.sng --method decode        # a relocated PRG: it cannot be traced
+sidsource import tune.sid                                  # always reads the song data
+sidsource info tune.sid                                    # player, build options, whether it decodes
+```
+
+The decoded song is only read: every output is written from the SIDSource score that the GoatTracker importer makes of it, which holds one song (`--song`, default the start song of the file). The byte comparison below proves the decoding, not the score or the output. `--method decode` fails with a reason when the tune cannot be decoded or its song cannot become a score. `--seconds` does not shorten a decoded song.
+
+Decoding is limited to 100 million emulated CPU cycles and 30 million steps of matching the player, so the same file gives the same result on every machine.
+
+How it works:
+
+1. The player is found by its code, at any address. The player sources of GoatTracker 2.65 to 2.77 (`data/goattracker-player/`) are matched against the image instruction by instruction; the match yields the build options, the parameters and the address of every table.
+2. The arrays behind the player are read: frequency table, order lists, patterns, instruments, and the wave, pulse, filter and speed tables. The packer's transformations are reversed.
+3. Self-check: the image is built again from the decoded song and compared with the file byte for byte, from the first byte of the player to the last pattern. The data arrays and their pointer tables are built from the song. The player code is assembled with the build options of the image, the addresses of the rebuilt data, and the values that the packer derives from the song (instrument counts per hard restart kind, fixed instrument parameters, start tempo), computed from the decoded song. A file with a byte that is not reproduced is not decoded, and the message names the byte. The check uses no external tool.
+
+   The check proves that packing the decoded song with the reported settings gives these bytes. It does not cover: the build options and the hard restart ADSR (read from the code and reported), a custom frequency table (copied), the player's channel variables (step 5), the author's name in a player built with author info, operands that the player stores into itself (step 5), the timer code in front of a multispeed tune, and bytes before the player or after the last pattern. It does not show that the file's player behaves as the current GoatTracker player does.
+4. A PSID whose init and play addresses do not enter the player directly is run next to the player's own entry points for 3000 calls of each song. The speed flag of the header decides how often the tune is played: without the flag once per frame, with it from the CIA timer. When the two write different values to the SID, when the tune installs its own interrupt, or when a PAL tune has the flag and no timer code (60 calls a second, which no speed multiplier gives), only the song data is verified and the report has an `approx` loss `unpack.entry`.
+
+5. Channel variables and operands that the player stores into itself can hold values left by an earlier run. When one differs from the player's source, the file and a copy with the source values are played for 1000 calls of each song. When they write different SID values, the report has an `approx` loss `unpack.leftovers` that names the register.
+
+The player options `-O` and `-R` are read from the file and reported. With the defaults `-O1` and `-R1` the GoatTracker player leaves out the pulse table on one call of each row, and slides, vibrato and portamento on the first. A score does not have these rests, and the report has an `approx` loss `unpack.player-optimization` that names them.
+
+What a song file does not hold:
+
+* instrument names, unused patterns, instruments and table rows, the original numbering, and equal table parts that the packer stored once (information);
+* bytes of the file that are neither player nor song data (information);
+* the settings below. Each is an `approx` loss in the text and JSON output when the target cannot store it.
+
+| Setting | SIDSource score | `.sng` and other tracker formats |
+|---|---|---|
+| Speed multiplier 1 to 4 (`-S`) | stored (`speed`) | loss with the option |
+| Speed multiplier 0 or above 4 | converted as 1 or 4, loss | loss with the option |
+| Hard restart ADSR (`-A`) | stored (instruments) | loss with the option |
+| NTSC | stored (`mode`, `tuning.registers`) | loss (`goattrk2 -N`) |
+| Another pitch of A-4 (`-G`) or own frequency table | stored (`tuning.registers`) | loss (also for MIDI and MusicXML) |
+| `-O0` (pulse on every call), `-R0` (effects on every call) | translated by the importer, `approx` loss | loss with the option |
+| AD written before SR (`-A` of `F000` and above), buffered writes (`-B1`), write order of players before 2.73 | loss | loss |
+
+A PRG holds no speed multiplier: it is taken from the start tempo and the player, else 1, and reported as `unpack.speed-unknown`.
+
+Not decoded: tunes packed by GoatTracker 1.x or by 2.x releases before 2.65, stereo (two SID) tunes, players that were changed after packing, and data that was compressed or moved.
+
 ## Furnace
 
 `.fur` modules (C64 chip only: 6581, chip id 0x47, and 8580, 0x07). Import reads zlib-compressed and uncompressed files of format version 157 (Furnace 0.6pre6) and later: the `INFO` header (versions 157 to 239) and the `INF2` header (240 and later). Older versions, other chips (and modules with more than one chip) are errors that say what to change. Export writes format version 228 (Furnace 0.6.8.1), uncompressed; newer Furnace versions load older formats. The layout is taken from `papers/format.md` and `papers/newIns.md` of the Furnace repository.
@@ -537,7 +586,7 @@ A score that exceeds a fixed capacity of the target format (patterns, instrument
 ```
 sidsource convert song.sng song.mid          # GoatTracker song to MIDI
 sidsource convert tune.mid tune.sid          # MIDI to a playable SID file
-sidsource convert tune.sid tune.sng          # SID to GoatTracker (traces the tune: slower, approximate)
+sidsource convert tune.sid tune.sng          # SID to GoatTracker: decoded when GoatTracker packed the tune, else traced
 sidsource convert song.fur song.sng --dry-run --json
 sidsource convert tune.mod tune.yaml --sids 2   # MOD, MIDI and MusicXML input: 1 to 10 SIDs, three voices each
 sidsource convert song.sf2 song.mid          # SID Factory II (drivers 11 to 16) to MIDI
@@ -568,11 +617,11 @@ sidsource info unknown.bin                   # detect and describe any supported
 | `mod` | yes | no | `.mod` | signature at offset 1080; a 15-sample module needs the extension `.mod` |
 | `jch` | yes | no | none | load address `$0F00` and a version mark at `$0FEE` (only `20.G` is read) |
 | `mus` | yes | no | `.mus` `.str` | three voice streams that each end with the halt command `01 4F` |
-| `prg` | no | yes | `.prg` | extension only |
+| `prg` | packed GoatTracker tunes only | yes | `.prg` | extension only |
 | `events` | no | yes (lossy JSON view) | `.json` | JSON key `schema: sidsource.events/1` |
 
 `sidsource formats` prints the same table with a loss summary per format. Reading events JSON, WAV and PRG is not
-supported by design or not yet: events are a lossy view, a PRG has no score, and audio transcription is planned.
+supported by design or not yet: events are a lossy view, a PRG has no score (only a tune packed by GoatTracker 2 is read, see [Packed tunes](#packed-tunes-sid-and-prg)), and audio transcription is planned.
 
 ### Native verification (`--verify-native`, `--require`, `--lossless`, `--explain`)
 

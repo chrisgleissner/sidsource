@@ -8,7 +8,7 @@ import { basename, dirname, extname, resolve } from "node:path";
 import { UsageError, envelope, withFile, type CliIo } from "../cliCore.js";
 import { parseSidSource } from "../sidsource.js";
 import { confinedReadOptions } from "../sidSourceOps.js";
-import { InterchangeUsageError } from "./errors.js";
+import { InterchangeUsageError, InterchangeInputError } from "./errors.js";
 import { exportEvents } from "./events.js";
 import { exportGoatTracker } from "./goattrackerExport.js";
 import { exportMidi } from "./midiExport.js";
@@ -19,6 +19,10 @@ import { importSf2 } from "./sf2Import.js";
 import { exportFurnace } from "./furnaceExport.js";
 import { importFurnace } from "./furnaceImport.js";
 import { importGoatTracker } from "./goattrackerImport.js";
+import { decodePacked, packedImage, recognisePacked, type PackedNote } from "./packed/index.js";
+import { loss, type LossCode } from "./loss.js";
+import { scoreSpeed, settingNotes, speedNote, tunedScore } from "./packed/settings.js";
+import { parseSidFile } from "../sidFile.js";
 import { importMod } from "./modImport.js";
 import { looksLikeMod } from "./mod.js";
 import { looksLikeJch } from "./jch.js";
@@ -319,6 +323,36 @@ importers.set("goattracker", (bytes, a) => {
   }
 });
 
+for (const kind of ["sid", "prg"] as const) {
+  importers.set(kind, (bytes, a) => {
+    const attempt = decodePacked(bytes, kind);
+    if (!attempt.ok) throw new UsageError(`cannot decode this .${kind} (${attempt.reason}). import reads a tune packed by GoatTracker 2 only${kind === "sid" ? "; \"sidsource convert\" recovers other tunes by tracing them" : ""}`);
+    const { settings, notes } = attempt.song;
+    const header = kind === "sid" ? parseSidFile(bytes) : undefined;
+    const song = numberFlag(a, "--song") ?? header?.startSong;
+    const mode = (a.flags.get("--mode") as string | undefined) ?? (settings.clock === "NTSC" ? "NTSC" : "PAL");
+    if (mode !== "PAL" && mode !== "NTSC") throw new UsageError("--mode must be PAL or NTSC");
+    try {
+      const result = importGoatTracker(attempt.song.bytes, {
+        speed: scoreSpeed(settings), hardRestartAdsr: settings.hardRestartAdsr, mode, validate: !a.flags.has("--no-validate"),
+        ...(song === undefined ? {} : { song }), ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}),
+      });
+      const clamped = speedNote(settings);
+      // Each note keeps its code, so the text output shows every one of them.
+      const said: PackedNote[] = [
+        ...(clamped ? [clamped] : []), ...settingNotes(settings, { id: "sidsource", kind: "score" }), ...notes,
+        { severity: "approx", code: "unpack.sound", message: "Decoded song data: the score usually sounds less like the tune than a traced one. \"sidsource convert\" traces it." },
+      ];
+      result.report.warnings.push(...said.map((note) => loss(note.code as LossCode, note.severity, note.message) as unknown as string));
+      return { ...result, yaml: tunedScore(result.yaml, settings, mode) };
+    } catch (error) {
+      if (kind === "sid" && error instanceof InterchangeInputError) throw new InterchangeInputError(`the song was decoded, but it cannot become a score (${error.message}); "sidsource convert" traces it instead`);
+      if (error instanceof RangeError) throw new UsageError(error.message);
+      throw error;
+    }
+  });
+}
+
 importers.set("mod", (bytes, a) => {
   const sids = numberFlag(a, "--sids");
   const transpose = numberFlag(a, "--transpose");
@@ -379,7 +413,17 @@ importers.set("sf2", (bytes, a) => {
   }
 });
 
+/** A .sid or .prg is a packed tune when a packer's player is in it; else it may still be another importer's, such as JCH. */
 const detect = (file: string, bytes: Buffer): string | undefined => {
+  const kind = ["PSID", "RSID"].includes(bytes.subarray(0, 4).toString("latin1")) ? "sid" : extname(file).toLowerCase() === ".prg" ? "prg" : undefined;
+  if (kind) {
+    const image = packedImage(bytes, kind);
+    if (image && recognisePacked(image)) return kind;
+  }
+  return detectByContent(file, bytes) ?? kind;
+};
+
+const detectByContent = (file: string, bytes: Buffer): string | undefined => {
   if ((bytes[2] === 0x37 && bytes[3] === 0x13) || extname(file).toLowerCase() === ".sf2") return "sf2";
   if (bytes.subarray(0, 3).toString("latin1") === "CC2" || extname(file).toLowerCase() === ".ct") return "cheesecutter";
   if (bytes.subarray(0, 4).toString("latin1") === "MThd") return "midi";
@@ -437,7 +481,7 @@ function importCommand(args: string[], io: CliIo): number {
   const file = a.positional[0]!;
   const { bytes, path } = readBounded(io, file);
   const format = (a.flags.get("--format") as string | undefined) ?? detect(file, bytes);
-  if (format === undefined) throw new UsageError(`cannot tell the format of ${file}; pass --format midi, musicxml, goattracker, furnace, cheesecutter, sf2, mod, jch, swm or swi`);
+  if (format === undefined) throw new UsageError(`cannot tell the format of ${file}; pass --format midi, musicxml, goattracker, furnace, cheesecutter, sf2, mod, jch, swm, swi, sid or prg`);
   if (a.flags.get("-o") === "-" || a.flags.get("--output") === "-") {
     if (a.flags.has("--json")) throw new UsageError("import -o - writes the YAML to stdout; --json cannot be combined with it");
   }

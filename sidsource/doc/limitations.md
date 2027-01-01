@@ -9,6 +9,7 @@ The npm package `sidsource` starts at version 0.18.0; earlier releases were publ
 
 ## Conversion
 
+- A packed `.sid` or `.prg` is decoded, only on request (`--method decode`), and only for GoatTracker 2.65 to 2.77 players with one SID. Other tunes are traced, which is approximate ([packed tunes](interchange.md#packed-tunes-sid-and-prg)).
 - SID Factory II import covers drivers 11 to 16 and export driver 11; NP20 is refused. Playback fidelity is partial for driver 11: over its 54 example songs, the median note agreement with the original driver is 0.854 for import and 0.904 for export ([measurements](interchange.md)).
 - JCH NewPlayer 20.G import is approximate: the filter and most commands are not imported.
 - CheeseCutter and SID Factory II export need a driver file that you supply.
