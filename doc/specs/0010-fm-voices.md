@@ -4,7 +4,7 @@ Date: 2027-01-01
 
 Status: Proposed
 
-Decision record: [ADR-0028](../adr/0028-fm-voices.md)
+Decision record: [ADR-0030](../adr/0030-fm-voices.md)
 
 **Not part of 1.9.** The maintainer decided on 2027-01-01 that FM comes in the version after 1.9. The draft is not complete. Open points of the review:
 

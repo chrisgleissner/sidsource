@@ -14,7 +14,7 @@ SIDSource stops the wavetable and the pulse table when the gate closes. In four 
 
 - An instrument gets the field `tables_end`. The value names the event that ends the wavetable and the pulse table: `release` (default), `hard_restart` or `next_attack`.
 - A mapping gives each table its own value. For a filter table, `hard_restart` lets it stand still in the hard restart of its voice, and `hard_restart` and `next_attack` keep the filter at a release. The values of the other two tables do not change who drives the filter.
-- The reason is case 2 of [ADR-0030](0030-readable-text-can-justify-an-extension.md): the ties of today make 47 % of the lines.
+- The reason is the readable text ([ADR-0022](0022-reasons-for-an-extension.md)): without the field a song has twice the lines in the median. 40 of 105 measured songs pass 99.5 % only with it.
 - `next_attack` keeps the wavetable and the pulse table of a note running after its release and through the hard restart, with the gate closed, until the next attack of the voice.
 - The field belongs to the instrument whose tables run, and not to the note that follows.
 - The gate stays closed, whatever a table step says. A waveform or test bit of the restart has priority over the table.
@@ -25,7 +25,7 @@ SIDSource stops the wavetable and the pulse table when the gate closes. In four 
 - An exporter to a tracker whose tables stop in the restart reports the difference.
 - SID-Wizard and SID Factory II stop the pulse table in the restart only. `pulsetable: hard_restart` says this, and no tie is needed.
 
-**Not met yet:** the field exists only in a prototype, without `hard_restart` and the mapping. With it, none of 68 converted songs reaches 99.5 % in SIDSource's own player, because other differences remain.
+**Not met yet:** the field exists only in a prototype, without `hard_restart` and the mapping. In a first measurement none of 68 converted songs reached 99.5 % with it, because of other differences. After corrections of the player and the importer 40 of 105 songs do.
 
 ## How it is checked
 

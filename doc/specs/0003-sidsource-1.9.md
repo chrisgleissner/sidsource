@@ -4,155 +4,119 @@ Date: 2027-01-01
 
 Status: Proposed
 
-Decision record: [ADR-0021](../adr/0021-sidsource-1.9.md)
+Decision record: [ADR-0023](../adr/0023-sidsource-1.9.md)
 
 ## Need
 
-Songs of trackers need several constructs that SIDSource 1.8 does not have. Built one by one they would get different words, units and orders. This spec lists the known gaps, decides each, and defines one mechanism for all parts. The other specs refer to it and do not repeat it.
+Songs of trackers need several constructs that SIDSource 1.8 does not have. Built one by one they would get different words, units and orders. This spec lists the known gaps, decides each, and holds every rule of the version once. The other specs have the need, the figures and the text of one part, and refer to the rules here.
 
 Summary:
 
-- **In 1.9:** [0001](0001-tables-until-the-next-attack.md) `tables_end`, [0002](0002-pitch-rests-on-the-row.md) and [0011](0011-pause-of-a-pulse-table.md) `row_pause`, [0004](0004-filter-tables-that-go-on.md) filter tables that go on, [0006](0006-changes-on-every-entry.md) `set` and `late` on every entry, [0007](0007-exact-vibrato-and-late-slides.md) exact vibrato, and four small parts defined here: copyright line, lengths as fractions, rows of a part of a frame, and what `set` does with filter fields that it does not name.
-- **Not in 1.9:** key tracking ([0008](0008-key-tracking.md)), an envelope in a wavetable step ([0005](0005-envelope-in-a-wavetable.md)), a tempo for a pattern ([0009](0009-tempo-of-a-pattern.md)), `pause` in an entry (0011), `delay` of a slide and `grow` and `direction` of a vibrato (0007). SIDSource 1.8 or another part says each of them, and the gain in readability is below the limit of [ADR-0030](../adr/0030-readable-text-can-justify-an-extension.md).
-- **FM voices** ([0010](0010-fm-voices.md)) come in the version after 1.9, by decision of the maintainer.
-- Nothing is accepted or built, except prototypes of 0001, 0002 and 0011. They differ from these specs where the specs say so.
-- Two decisions are for the maintainer: see [Decision](#decision).
+- **1.9 only adds.** Every form of 1.8 keeps its meaning and its bytes, also with 1.9 in the first line. New behaviour has a new spelling, and 1.8 refuses each of them (22 of 22 tried).
+- **Parts:** `tables_end` ([0001](0001-tables-until-the-next-attack.md)), `row_pause` of the pitch ([0002](0002-pitch-rests-on-the-row.md)) and of pulse tables with `pause` and `continue` ([0011](0011-pause-of-a-pulse-table.md)), filter tables that go on ([0004](0004-filter-tables-that-go-on.md)), an envelope in a wavetable step ([0005](0005-envelope-in-a-wavetable.md)), `set` and `late` on every entry ([0006](0006-changes-on-every-entry.md)), exact vibrato ([0007](0007-exact-vibrato-and-late-slides.md)), key tracking ([0008](0008-key-tracking.md)), and here: copyright, fractions, and rows of a part of a frame.
+- **Not in 1.9:** a tempo of a pattern ([0009](0009-tempo-of-a-pattern.md), refused), FM voices ([0010](0010-fm-voices.md), the version after 1.9).
+- **Changes that would break a score** are not in 1.9. They are [a list](#breaking-changes-for-a-later-major-version) for a later major version.
+- Nothing is accepted or built, except prototypes of 0001, 0002 and 0011.
+
+The rules were written as a program, the reference, which computed every value in the specs of 1.9. [How the reference was checked](#how-the-reference-was-checked) says what this proves and what not.
 
 ## Songs
 
-The sample of GoatTracker songs in an exact model has 336 songs. Earlier numbers come from 288 of them, because 48 songs were left out without a reason; numbers that were not counted again say "of 288". GT: 240 converted or 323 decoded GoatTracker songs. SW, SF2: 117 and 65 decoded songs of SID-Wizard and SID Factory II. The numbers are needs and not gains, and a song can have several.
-
-### Gaps of the language
+GT: GoatTracker, 336 songs, of which 240 or 323 were counted where the table says so. SW, SF2: 117 and 65 decoded songs of SID-Wizard and SID Factory II. The numbers are needs and not gains, and a song can have several.
 
 | Gap | Songs | Decision |
 | --- | --- | --- |
-| Tables go on after the gate closes | 245 of 288 | `tables_end`, 0001 |
-| Pulse or filter table stops in the restart only | 113 and 84 of 117 (SW); 62 of 74 (SF2) | `tables_end` with a mapping, 0001 |
-| Pitch rests in the first call of a row | 65 pass without, 117 with it, of 288 | `tempo.row_pause`, 0002 |
-| Pulse table rests in one call of each row | 335 of 336 pass with both pauses; without them 134 | `row_pause` of the table, 0011 |
-| Pulse table rests once at a place in the notes | the same songs; 233 of 322 texts hold such a place | a jump into the rest of the table, 0011. `pause` is left out |
-| Pulse table goes on across an attack | 40 of 336 fall below the limit without it | `pulsetable: continue`, 0011 |
-| Rows of a part of a frame | 11 of 336 | a fraction in `tempo.frames`, [below](#times-rows-and-lengths) |
-| Filter table from the present values | 47 of 240 (GT) | `continue`, 0004 |
-| Filter table one call after the gate | 9 of 20 (model) fall below 99.5 % by this alone | `delay`, 0004 |
-| Cutoff runs through the end of its range | 6 of 240 (GT) | `wrap`, 0004 |
-| Table step without a filter mode | 10 of 323 (GT), 2 of 117 (SW) | `type: none`, 0004. `set` can say it in 1.8 |
-| Filter or volume change on a new note | 55 and 33 of 323 (GT) | `set` there, 0006 |
-| The same on a rest or before the first note | 36 of 323, 27 of 240 (GT) | `set` there, 0006 |
-| Rest that begins before its pattern | 80 of 240 (GT) | `late` on rests, 0006 |
-| Vibrato period in calls | 102 of 240 (GT) | `period`, 0007 |
-| Vibrato above 12 Hz | 42 of 323 (GT), 20 of 117 (SW) | `period`, 0007 |
-| Vibrato to one side | 12 of 117 (SW) | `rise`, 0007 |
-| Vibrato that grows | 11 of 117 (SW) | `fade` with `period`, 0007 |
-| Key tracking | 60 of 117 (SW) play a note with it | not added: 1.8 says it with an instrument for each pitch. See 0008 |
-| Copyright line | 231 of 231 (GT) | `copyright`, here |
-| Lengths in beats as fractions | every text with twelfths of a beat | fractions in all places, here |
-| Filter step or vibrato, volume or table command in a wavetable | 1, 1, 2 and 2 of 240 (GT) | not added: too few songs. The importer names the loss |
-| Envelope in a wavetable | 15 of 336, 16 of 323 (GT) | not added: 1.8 says it with a tie. See 0005 |
-| Released gate that opens again without an attack | 5 of 65 (SF2) | open: no form is proposed. A tie with `set: { gate: false }` in place of the rest, and `gate: true` later, is exact when the importer sees both |
-| Slide under a wavetable that sets the pitch | 17 of 65 (SF2) | open: whether the slide adds to the pitch of the table was not measured in that player |
-| Envelope in the hard restart; movement under a wavetable command; noise with a second waveform | 11 and 6 of 240, 1 of 322 (GT) | open: reported by the importer, causes not examined |
-| Pause in the call that reads an event (DMC, Music Assembler, Future Composer) | no song counted | not added: no importer reads these formats |
-| FM sound | 17 of 61,722 files of HVSC | 0010, later. Samples, rhythm and changes of operators in a note are open there |
+| Tables go on after the gate closes | 245 of 288 GT; 113 and 84 of 117 SW; 62 of 74 SF2. 40 of 105 measured songs pass only with it | `tables_end` |
+| Pitch rests in the first call of a row | 65 pass without, 117 with it, of 288 GT | `tempo.row_pause` |
+| Pulse table rests in one call of each row, or once | 335 of 336 GT pass in the model with both, 134 without | `row_pause` of the instrument, `set: { pulsetable: pause }` |
+| Pulse table goes on across an attack | 40 of 336 GT fall below the limit without it | `pulsetable: continue` |
+| Rows of a part of a frame | 11 of 336 GT | fraction in `tempo.frames` |
+| Filter table from the present values; one call after the gate; through the end of its range | 47 of 240; 9 of 20; 6 of 240 GT | `continue`, `delay`, `wrap` |
+| A voice in the filter without a mode | 7 of 435 SF2, 2 of 78 SW, 0 of 336 GT | `type: none` |
+| Filter or volume change on a new note, on a rest, before the first note | 55, 33 and 36 of 323 GT | `set` on every entry |
+| Rest that begins before its pattern | 80 of 240 GT | `late` on rests |
+| Vibrato: period in calls; above 12 Hz; to one side; growing | 164 of 336 GT; 42 of 323 GT and 20 of 117 SW; 12 and 11 of 117 SW | `period`, `rise`, `grow` |
+| Envelope in a wavetable | 15 of 336 GT (613 places) | `adsr` in a step |
+| Key tracking | 60 of 117 SW play a note with it | `key_track` |
+| Copyright line | 231 of 231 GT | `copyright` |
+| Released gate that opens again without an attack | 5 of 65 SF2 | existing form: ties with `set: { gate: false }` and `set: { gate: true }` |
+| Slide under a wavetable that sets the pitch | reported for 17 of 65 SF2 | existing form: `set: { slide: { add } }` adds to the steps. The importer's message concerns `bend` |
+| Envelope during the hard restart | 11 of 240 GT | existing form: `with: { hard_restart: { adsr } }` on the next note |
+| Rows that differ between voices | at most 18 of 336 GT | existing form: `tracks.v2.tempo` |
+| Filter, volume, vibrato or table command in a wavetable | 1, 2, 1 and 2 of 240 GT | existing form: `set` on a tie |
+| Noise with a second waveform by a command | 1 of 336 GT | existing form: a wavetable with one step |
+| Rows that change their length in the song | 91 of 336 GT | existing form: sections, and `tracks` for the voices |
+| FM sound | 17 of 61,722 files of HVSC | 0010, later |
 
-### Limits and defects of the player
+Each existing form was played by the compiler of today; the values are in [Scenarios](#scenarios). It is not shown that SID Factory II adds a slide to the pitch of its wave table: in 11 of its songs with slide commands no trace has this movement.
 
-They need no new text. Each is a correction inside the player or the compiler.
+Limits that need no text:
 
-| Limit | Songs |
-| --- | --- |
-| A running filter table ignores `filter_mod` and the section offset. The specification says `clamp(table value + filter_mod offset + section offset)`. Correct this before 0004 is built, as a named defect of [ADR-0007](../adr/0007-existing-scores.md) | not counted |
-| A glide of more than 255 calls is refused | 13 of 337, 9 of 240 |
-| A vibrato with `rate` and `depth_reg` has a period of a multiple of four calls | stays, because of ADR-0007; `period` is exact |
-| B7 is refused on PAL, also when `tuning.registers` gives it a value | 4 of 240 have a note out of range |
-| A grid outside 30 to 900 BPM is refused | 12 scores (SF2). The limit has no reason in the player; the importer can choose another `row` until it is removed |
-| `call_rate` together with `songs` is refused | not counted |
+- **Filter offsets, a defect of the player.** The specification says `clamp(table value + filter_mod offset + section offset)`. The player ignores both offsets while a filter table runs. Record [0021](../adr/0021-changes-before-version-1.md) calls this the correction of a defect. It is a change of its own and not a part of 1.9. It can change scores that have both: `filter_mod` is in 3 committed scores, and 22 of 107 committed score files name a section filter and a filter table (found by text search, so an upper limit).
+- **More than one call a frame.** `slide.add`, `portamento.add` and `add` of a wavetable act in each call at `speed` above 1, and the specification says in each frame. 10 committed and 12 converted scores are written against it. The same change of its own has to decide this.
+- A glide of more than 255 calls is refused (13 of 337 GT). B7 is refused on PAL, also when `tuning.registers` gives it a value. A frame grid outside 30 to 900 BPM is refused (12 SF2). `call_rate` together with `songs` is refused.
 
-The specification says that a score has at most 255 steps for each kind of table. This is out of date: a score with 4,000 pulse steps in 16 tables compiles. Only one table is limited to 255 steps. Numbers in older reports that count songs "over 255 steps" used the total.
-
-### Defects of the importers
-
-The language has the construct already.
-
-| Reported as lost or written at length | Construct |
-| --- | --- |
-| Rows that change their length in the song (91 of 336) | a section with its own grid. In 73 of them all voices change together and loop together; see 0009 |
-| Slide or glide one call late (30 and 26 of 240) | `with: { slide }` on the note moves from call 1. The importer writes the slide in a tie behind the attack |
-| Pulse loop that does not fit the rows (22 of 240) | not needed with `row_pause` |
-| Vibrato inside an arpeggio, slide in a wavetable, vibrato around a fixed pitch (13, 14, 19 of 240) | `add` steps with a loop |
-| Tempo of the second pass differs (6 of 240) | write the first pass and the loop as two parts, with `loop_to` |
-| Waveform set while a wavetable runs (4 of 240) | `set.wavetable` with a step of this waveform |
-| Filter on and no voice routed (51 of 240) | `route: []` |
-| Commands beside a note, envelope or table changes of a held note | `with`, `set` |
-| Wavetable pitch above the highest note (9 of 240) | `reg` |
-| Loop into another subtune (2 of 117 SW) | the order list of the other song behind the own one, and `loop_to` |
-| Tempo change inside a bar moved to the next bar line (MUS) | a section that ends there |
-
-`{ note: C4, legato: true }` after a slide differs from the specification in 52 of 240 songs. This is examined apart from 1.9.
-
-### Left out
-
-| Left out | Reason |
-| --- | --- |
-| Free register writes | [ADR-0006](../adr/0006-no-register-lists.md) |
-| Slides in cents | `add` writes each song exactly, see 0007 |
-| CheeseCutter's pulse table in the second restart call | [ADR-0001](../adr/0001-common-language.md): a rule of one player |
-| External input through the filter (17 of 323) | nothing is connected to the input, so no sound is lost. A SID with a connected input is not covered |
-| Names of instruments, comments of patterns | no sound. YAML comments hold them |
+Left out: free register writes ([ADR-0006](../adr/0006-no-register-lists.md)); slides in cents, because `add` writes each song exactly; external input through the filter (17 of 323 GT), because nothing is connected to it; the pause of DMC, Music Assembler and Future Composer in the call that reads an event, because no importer reads these formats.
 
 ## What was tried
 
-Each spec says why the existing text is not enough. For the parts that are defined here:
-
-- **Copyright.** The program writes a fixed text into the field "released" of a SID file. 1.8 refuses `copyright`.
-- **Lengths.** `length`, `len` and `bend.beats` take `"1/12"` in 1.8. `tempo.row`, `swing_unit`, `delay_beats`, `hold_beats`, `fermata`, `length_beats` and the beats of a filter movement take a number only. A writer has to write `row: 0.08333333333333333`.
-- **Rows of 7 calls at speed 2.** `tempo.frames` takes whole frames. A number tempo puts the notes near the right calls, and it has no rows for `row_pause`.
-- **`set: { cutoff }`.** See [below](#filter-fields-that-set-does-not-name).
+Each spec says why the existing text is not enough. For the parts that are defined here: 1.8 refuses `copyright` and writes a fixed text into the field "released" of a SID file. `length`, `len` and `bend.beats` take `"1/12"` in 1.8, and `tempo.row` and other lengths take a number only, so a writer has to write `row: 0.08333333333333333`. `tempo.frames` takes whole frames, so rows of 7 calls at `speed: 2` cannot be written as a grid.
 
 ## Scenarios
+
+Existing forms, played by the compiler of 1.8:
+
+```gherkin
+Scenario: a gate that opens again
+  Given a pulse table that adds 16, rows of 8 calls, and the entries C3, a tie with set: { gate: false }, a tie with set: { gate: true }
+  Then the gate closes in call 8 and opens in call 16, and the width goes on adding 16 in each call
+
+Scenario: a slide under a wavetable
+  Given the wavetable steps +0, +4, +7 in a loop and a tie with set: { slide: { add: 10 } }
+  Then the steps go on, and each round is 30 units higher
+
+Scenario: an envelope of its own in the restart
+  Given a note with with: { hard_restart: { frames: 2, adsr: [1, 2, 3, 4] } }
+  Then the envelope before it is 1 2 3 4 for two calls
+
+Scenario: noise with a second waveform
+  Given the table n: { steps: [{ wave: noise+saw+pulse, test: true }] } and a tie with set: { wavetable: { use: n, step: 0 } }
+  Then the control register is $E9 from this call on, and the pulse table goes on
+```
+
+Parts of this spec:
 
 ```gherkin
 Scenario: a field of 1.9 in an older score
   Given a score with sidsource: 1.8 and tables_end in an instrument
   Then it is refused with "$.instruments.lead.tables_end: tables_end needs sidsource: 1.9; change the version in the first line"
 
-Scenario: an older score keeps its errors too
-  Given a pattern that begins with { note: "~", set: { volume: 9 } } in a score of version 1.7 or 1.8
-  Then the compile error is that of today
-
 Scenario: only the header changes
-  Given any committed score of version 1.8
+  Given any score of version 1.8
   When its first line says 1.9
   Then it compiles to the same bytes
 
-Scenario: a fraction is the number
-  Given tempo { frames: [1], row: 1/12 } in one score and row: 0.08333333333333333 in another
-  Then both compile to the same bytes
-
 Scenario: rows of half a frame
-  Given speed 2, tempo { frames: [7/2] } and slide { add: 10 } with row_pause { pitch: 0 }
+  Given speed 2, tempo { frames: [7/2], row_pause: { pitch: 0 } } and slide { add: 20 }
   Then the distance from the note in calls 0 to 8 is 0, 10, 20, 30, 40, 50, 60, 60, 70
   And at speed 1 the score is refused with "tempo.frames: 7/2 frames are 3.5 player calls; a time needs a whole number of calls"
 
-Scenario: set changes only what it names
-  Given a voice 2 with a band-pass table that adds 8 in each call, and voice 1 without a filter table
-  When voice 1 has a tie with set: { cutoff: 600 } while the cutoff is 456
-  Then the next values are 608 and 616, still band-pass and voice 2
-  And with sidsource: 1.8 they are 600 and 600, without a mode and without a voice, as today
+Scenario: two releases in one call
+  Given voice 1 with a filter table from 900 and voice 2 with one from 400, both adding 8, and a rest in both voices in call 16
+  Then the table of voice 2 goes on after the release, in whichever order the file names the voices
+
+Scenario: a fraction is the number
+  Given row: 1/12 in one score and row: 0.08333333333333333 in another
+  Then both compile to the same bytes
 
 Scenario: the copyright line
   Given copyright: 2027 Example Label
-  Then the field "released" of the SID file is "2027 Example Label"
-  And the player has the same bytes as without it
+  Then the field "released" of the SID file is "2027 Example Label", and the player has the same bytes as without it
 ```
-
-Each row of [the matrix](#what-happens-together) with numbers needs a test too.
 
 ## Text
 
-Three songs that use the parts. Without the fields of 1.9 they compile with SIDSource 1.8. With them they have never been played.
-
-**A dance track.** The sweep of the lead is tied to the rows, and the last section is faster.
+Three songs that use the parts. They play in the reference.
 
 ```yaml
 sidsource: 1.9
@@ -160,54 +124,46 @@ title: Last Tram
 copyright: 2027 Example Label
 tempo: { frames: [6], row: 1/4, row_pause: { pitch: 0 } }
 instruments:
-  drum: { waveform: pulse, adsr: [0, 9, 0, 0], wavetable: [{ wave: noise, note: C6, frames: 2 }, { wave: pulse, note: G2 }] }
+  drum:
+    waveform: pulse
+    adsr: [0, 9, 15, 0]
+    wavetable: [{ wave: noise, note: C6, frames: 2 }, { wave: pulse, note: G2, adsr: [0, 6, 4, 2] }]
   bass:
     waveform: saw
     adsr: [0, 8, 8, 4]
-    filtertable: [{ cutoff: 360, resonance: 11 }, { add: 18, frames: 30 }]
+    filtertable: [{ cutoff: 360, resonance: 11, key_track: { E1: 0, E3: 240 } }, { add: 18, frames: 30 }]
   lead:
     waveform: pulse
     adsr: [1, 9, 9, 6]
-    pulsetable: { row_pause: 2, steps: [{ set: 700 }, { add: 24, frames: 60 }, { add: -24, frames: 60 }] }
+    pulsetable: [{ set: 700 }, { add: 24, frames: 60 }, { add: -24, frames: 60 }]
+    row_pause: { pulsetable: 2 }
     tables_end: { pulsetable: hard_restart }
-    vibrato: { depth: 0.25, period: 6, delay: 10 }
+    vibrato: { depth_reg: 40, period: 6, delay: 10 }
 voices:
   - id: 1
     instrument: lead
-    patterns:
-      tune: { length: 1/4, groove: ["E4 ~ G4 ~ A4 ~ ~ ~", "G4 ~ E4 ~ D4 ~ ~ ~"] }
-      turn: { length: 1/4, groove: "E4 G4 A4 C5 D5 C5 A4 G4 E4 G4 A4 C5 D5 C5 A4 G4" }
+    patterns: { tune: { length: 1/4, groove: ["E4 ~ G4 ~ A4 ~ ~ ~", "G4 ~ E4 ~ D4 ~ ~ ~"] } }
   - id: 2
     instrument: bass
-    patterns:
-      walk: { length: 1/4, groove: ["A1 - A2 - G1 - G2 -", "E2 - E3 - C2 - D2 -"] }
-      turn: { length: 1/4, groove: "A1 A2 A1 A2 G1 G2 E2 E3 A1 A2 A1 A2 G1 G2 E2 E3" }
+    patterns: { walk: { length: 1/4, groove: ["A1 - A2 - G1 - G2 -", "E2 - E3 - C2 - D2 -"] } }
   - id: 3
     instrument: drum
     patterns: { beat: { length: 1/4, groove: "C4 - - - C4 - C4 - C4 - - - C4 - - C4" } }
 timeline:
   - { bars: 2, layers: { v1: tune, v2: walk, v3: beat } }
-  - { bars: 1, tempo: { frames: [4], row: 1/4, row_pause: { pitch: 0 } }, layers: { v1: turn, v2: turn, v3: beat } }
 ```
-
-**A slow song with sections.** The filter never jumps: each chord goes on from where the last one left it. The volume is set beside the notes.
 
 ```yaml
 sidsource: 1.9
 title: Harbour Fog
-tempo: 72
-swing_unit: 1/4
+tempo: { frames: [12], row: 1/4 }
 instruments:
   pad:
     waveform: pulse
     adsr: [9, 8, 10, 11]
     pulse_width: 1400
     filtertable: { continue: true, steps: [{ add: 2, frames: 120 }, { add: -3, frames: 80 }] }
-  flute:
-    waveform: tri
-    adsr: [4, 6, 11, 8]
-    vibrato: { depth: 0.2, period: 10, delay: 20 }
-  low: { waveform: tri, adsr: [2, 8, 10, 8] }
+  flute: { waveform: tri, adsr: [4, 6, 11, 8], vibrato: { depth_reg: 20, period: 10, delay: 20 } }
 voices:
   - id: 1
     instrument: pad
@@ -215,24 +171,16 @@ voices:
       chords:
         length: 4
         groove:
-          - { note: A3, set: { cutoff: 500, resonance: 6, volume: 10 } }
+          - { note: A3, set: { filter: { cutoff: 500, resonance: 6, route: [1] }, volume: 10 } }
           - F3
           - { note: C4, set: { volume: 13 } }
           - G3
   - id: 2
     instrument: flute
-    patterns:
-      song: { length: 1, groove: ["- - E4 C5", "A4*2 - F4", "G4*3 E4", "D4*2", { note: "-", late: -6 }, "-"] }
-  - id: 3
-    instrument: low
-    patterns:
-      root: { length: 4, groove: "A2 F2 C2 G2" }
+    patterns: { song: { length: 1, groove: ["- - E4 C5", "A4*2 - F4", "G4*3 E4", "D4*2", { note: "-", late: -6 }, "-"] } }
 timeline:
-  - { bars: 4, layers: { v1: chords, v3: root } }
-  - { bars: 4, layers: { v1: chords, v2: song, v3: root } }
+  - { bars: 4, layers: { v1: chords, v2: song } }
 ```
-
-**A short piece for effects.** An alarm above its note, a dive whose filter starts two calls late, and a filter that one voice changes for another.
 
 ```yaml
 sidsource: 1.9
@@ -245,224 +193,192 @@ instruments:
     adsr: [0, 10, 10, 6]
     slide: { add: -60 }
     filtertable: { delay: 2, wrap: true, steps: [{ cutoff: 1800, type: bandpass, resonance: 12 }, { add: 24, frames: 90 }] }
-  tick: { waveform: noise, adsr: [0, 3, 0, 0] }
 voices:
   - { id: 1, instrument: alarm, patterns: { a: { length: 2, groove: ["A4 -"] } } }
-  - { id: 2, instrument: dive, patterns: { a: { length: 2, groove: ["C6 C5"] } } }
-  - id: 3
-    instrument: tick
-    patterns:
-      a: { length: 1/2, groove: [C5, "-", C5, { note: "-", set: { resonance: 15, volume: 9 } }, C5, "-", C5, { note: "-", set: { volume: 15 } }] }
+  - { id: 2, instrument: dive, patterns: { a: { length: 2, groove: ["C6", { note: "-", set: { filter: { resonance: 15 } } }] } } }
 timeline:
-  - { bars: 4, layers: { v1: a, v2: a, v3: a } }
+  - { bars: 1, layers: { v1: a, v2: a } }
 ```
 
 ## Meaning
-
-This section is the only place that defines times, states and the order of a call. It was written as an executable model, which computed every number in the specs of 1.9. The model was compared with the compiler of 1.8 for what both have: 260 random scores with filter and pulse tables, hard restarts, `gate_off`, `late`, legato notes, slides, vibrato and two voices gave the same registers in every compared call.
 
 ### Words
 
 | Word | Idea | Where |
 | --- | --- | --- |
-| `row_pause` | the movement stands still in one call of each row: `n` calls before the next row, 0 is the first call | `tempo` for the pitch, pulse table |
+| `tables_end` | the event that ends a table | instrument |
+| `row_pause` | the movement stands still in one call of each row: `n` calls before the next row, 0 is the first call | `tempo` for the pitch, instrument for the pulse table |
+| `pause` | the pulse table stands still for one call | `set.pulsetable` |
+| `continue` | go on with what is there | filter table (the values); `pulsetable: continue` (the whole table) |
 | `delay` | frames until something starts | vibrato (1.8), filter table |
-| `continue` | go on with what is there | pulse table (1.8), filter table; `pulsetable: continue` for the whole table |
 | `wrap: true` | count through the end of the range | pulse table (1.8), filter table |
-| `set` | change in an entry | every kind of entry |
+| `set.filter` | change the filter that sounds | every kind of entry |
 | `late` | player calls by which an entry moves | every kind of entry |
-| `tables_end` | event that ends a table | instrument |
 
-A field of an instrument is taken over by `extends` and replaced by `with` as a whole, as today. Table steps are lists: a later list replaces the earlier one.
+A field of an instrument is taken over by `extends` and replaced by `with` as a whole, except `vibrato`, whose fields are merged ([below](#vibrato)).
 
-### Times, rows and lengths
+### Times
 
-**Frames.** Every new time (`delay` of a filter table, `period` and `rise` of a vibrato) and each value of `tempo.frames` is a number of frames or a fraction such as `1/2`. Multiplied by `speed` it has to be a whole number of player calls. So one call at `speed: 2` is `delay: 1/2`. `late` and `row_pause` count player calls, as `late` does today.
+- **Frames.** `delay` of a filter table, `period` and `rise` of a vibrato and each value of `tempo.frames` is a whole number or a fraction `a/b` of whole numbers. `a * speed` has to be divisible by `b`. A decimal number is refused. `late` and `row_pause` count player calls.
+- **Beats.** In a 1.9 score every length in beats is a number or `a/b` with whole numbers and `b` above 0, also `row`, `swing_unit`, `delay_beats`, `hold_beats`, `fermata`, `length_beats`, `filter_env.speed`, the beats of `filter_mod`, `beat` and `at_beat`. YAML reads `1/12` as text, so no quotes are needed. A number keeps its meaning.
+- **Rows.** A row is one step of the frame grid that the voice plays: that of its track, else of the section, else of the song. The rows start with row 0 at the start, at each section, and again at the loop target, also in the first pass. A pattern that ends inside a row does not move the rows.
+- **Pauses of rows.** A row of `n` calls or fewer, or of one call, has no pause. A score is refused when no row of a grid can have it, and when the tempo is no frame grid.
 
-**Rows.** A row is one step of the frame grid that the voice plays at that moment. A section, a track and a song can have a grid. `row_pause` is not taken over from another grid. A row that has `n` calls or fewer, or one call only, has no pause. If no row of the grid can have the pause, the score is refused.
-
-**Three clocks.** Every time uses one of them:
+### Three clocks
 
 | Clock | What counts on it |
 | --- | --- |
-| Every call | steps of all tables and their `frames`, `delay` of a filter table, `gate_off`, `hard_restart`, `late`, everything in beats |
-| Calls in which the pitch moves | `delay`, `period`, `rise` and `fade` of a vibrato, `slide`, `portamento`, `glide`. Without `row_pause` these are all calls behind the first call of a note |
-| Calls in which the pulse table moves | with `row_pause`: the steps of this table, so they take longer |
+| Every call | steps of the wavetable and the filter table, `delay` of a filter table, `gate_off`, `hard_restart`, `late`, everything in beats |
+| Calls in which the pitch moves: all calls of a note behind its first one that are no pause | `delay`, `period`, `rise`, `grow` and `fade` of a vibrato, `slide`, `portamento`, `glide`, `bend.frames`, `slide_from` |
+| Calls in which the pulse table moves: all but its pauses | the steps of the pulse table |
 
-So with rows of 4 calls and `row_pause: { pitch: 0 }` a vibrato with `delay: 4` leaves the note in call 6, and a filter table with `delay: 4` starts in call 4.
-
-**Lengths in beats** are a number or `a/b` with whole numbers, `b` above 0. YAML reads `1/12` as text, so no quotes are needed. New in 1.9 for `row`, `swing_unit`, `delay_beats`, `hold_beats`, `fermata`, `length_beats`, `filter_env.speed`, the beats of `filter_mod`, `beat` and `at_beat`. `length`, `len` and `bend.beats` take a fraction in 1.8 already; they are not tied to a version. Counts for each beat (`rate` of a roll) stay numbers. A number keeps its meaning of today: 0.333 as `length` is a third, as `fermata` it is 0.333.
-
-### The states of a filter table
-
-| State | Meaning |
-| --- | --- |
-| pending | the note has started, the `delay` is not over |
-| running | takes steps and drives the filter |
-| shadowed | takes steps, another table drives the filter |
-| frozen | takes no steps and holds its values (`hard_restart` in `tables_end`, or the steps are over) |
-| ended | gone |
-
-- **Who drives.** The table that started last. If two start in one call, that of the higher voice. Running and frozen tables can drive; pending ones cannot.
-- **What is sampled.** `continue` takes cutoff, resonance, mode and routing of the driving table at the end of the call before, without any offset. All tables that start in one call get the same sample.
-- **The remembered filter.** When no table drives the filter any more, the SID gets the values of today. The last cutoff, resonance, mode and routing are remembered for `continue` and `set`. Before the first filter change of a song they are 1024, 8, low-pass and no voice.
-- **While a table is pending** the filter does what it would do without the new note: an older table of the same voice goes on, and a frozen one stays frozen.
-- **Cancelling.** The first call of the next hard restart or the next attack of the voice, and `set.filtertable`, end a pending table. A rest does not.
-- **Release** is an event of the score: a rest, `gate_off`, or the first call of a hard restart. `set: { gate: false }` and `gate: false` in a table step close the gate and are no release.
-- `delay`, `continue` and `wrap` belong to the start of a table. A jump to a table with another `wrap` is refused, as for pulse tables today. A jump starts no new `delay`.
+A glide or a scoop that needs more moving calls than the note has is refused, as today. `bend.beats` is refused beside `tempo.row_pause`, because it counts on the first clock.
 
 ### The order of a call
 
-1. Releases and first calls of hard restarts, for all voices. Tables end or freeze, pending tables are cancelled, and then it is decided which table drives the filter.
-2. Attacks and delayed starts.
-3. `set`, in the order of the voices. The higher voice wins. `set.filtertable` starts a table here and supersedes the one of the instrument.
-4. Every running table takes its step, unless this is its pause.
-5. The pitch moves, unless this is the first call of the note or its pause.
-6. Offsets of the filter: `filter_mod` and the section offset are added to the value of the table, and the result is limited once to 0..2047. `wrap` concerns the table and not the offsets.
-7. Register writes, with the transitions, the order and the gaps that `player` sets today. The values at the end of a call are not enough: two writes of a control register can start a note, and one does not.
+The voices are played in the order of their numbers, whatever the order in the file. Each voice completes its call before the next one:
 
-A player may do the work in another order when every write in step 7 is the same.
+1. the pitch moves, when the call is on the second clock;
+2. a rest, `gate_off` or the first call of a hard restart;
+3. a new note, or a filter table whose `delay` is over;
+4. `set`;
+5. the wavetable and the pulse table take their step.
 
-### Filter fields that `set` does not name
+Then each SID takes the step of its filter tables and writes the filter. So in one call a higher voice wins, and a table of a lower voice has started before the `set` of a higher one. The writes of a call keep the order and the gaps that `player` sets today; the specs of 1.9 name only the values at its end.
 
-Today a `set` with a filter field on a voice without a filter table takes the filter away from the table that drives it, and sets the fields that it does not name to cutoff 1024, resonance 8, no mode and no voice. So `set: { cutoff: 600 }` switches the filter off.
+### Tables and their end
 
-With `sidsource: 1.9`, `set` changes only what it names:
+`tables_end` names the event for the wavetable, the pulse table and the filter table:
 
-- It acts on the own filter table of the voice if there is one, else on the table that drives the filter, whichever voice it belongs to, else on the remembered filter, which then belongs to the SID and stays until a table starts.
-- While the own table is pending it is an error: `the filter table of this note starts later, so set has nothing to change; write the value into its first step`.
-- A `set` never changes the owner of a filter that a table drives.
+| Value | The table stands still from |
+| --- | --- |
+| `release` (default) | the first of: rest, `gate_off`, first call of the hard restart. The filter table goes on through the restart, as today |
+| `hard_restart` | the first call of the hard restart before the next note |
+| `next_attack` | nothing; the next attack replaces it |
 
-| Text | Header 1.8 (today) | Header 1.9 |
-| --- | --- | --- |
-| Voice 2 drives with 456, band-pass, +8 a call. Voice 1: tie with `set: { cutoff: 600 }` | 600, 600; no mode, no voice | 608, 616; band-pass, voice 2 |
-| No table. Tie with `set: { cutoff: 600 }` | 600, no mode, no voice | 600, low-pass, no voice. Without a routed voice nothing is heard; the lint names it |
-| No table. Tie with `set: { cutoff: 600, type: lowpass, route: [1] }` | the same with both headers | |
+- `gate: false` in a step and `set: { gate: false }` are no release.
+- After a release the gate stays closed, also when a step says `gate: true`.
+- `hard_restart.wave` and `hard_restart.test` win over the wavetable during the restart. A written `hard_restart` without `test` clears the test bit of a table that stands still.
+- The instrument of the note that sounds decides, not that of the next note.
 
-A score with an older header keeps its bytes. No committed score has such a `set`, so raising the header changes none of them. It can change a converted text: 67 of 322 texts of the sample change filter fields in an entry, and how many of them do so without a table of their own was not counted. [ADR-0008](../adr/0008-language-versions.md) asks for version 2.0 when a meaning changes. Record 0021 therefore asks for an exception. Without it, 1.9 refuses a tie or a legato note that changes the filter without a table of its own and does not name all four fields.
+### Pulse tables
+
+- A table never moves the width in the call in which a note with `pulsetable: continue` starts; otherwise a table acts in the call in which it starts, and no pause holds that call. A table that `reset: false` keeps does not start, so a pause holds it.
+- `row_pause` is a field of the instrument and counts for the table that runs under its notes, whoever started it.
+- `set: { pulsetable: pause }` holds the table in the call of the entry. If this call is a pause already, it is one pause.
+- `pulsetable: continue` in an instrument keeps the running table with its step, also one that stands still after a release or a restart. Without a running table the width is `pulse_width`, or its default.
+
+### The filter
+
+Each SID has one filter. Every table start puts a table on top of a list; the table that started last drives the filter.
+
+- **End.** A table leaves the list when the next table of its voice starts; when its voice starts a note without a filter table, unless one of its steps or a `set` has named a voice in `route`; and at a release, when another table runs. A table that was released alone goes on until any filter table starts. With two releases in one call the table of the higher voice stays. `filtertable: hard_restart` and `next_attack` leave out the release.
+- **Present filter.** The cutoff, resonance, mode and routing that the driving table had last. At the start: 1024, 8, low-pass, no voice.
+- **`continue: true`** starts the table from the present filter. Without `continue` a table starts from cutoff 0, resonance 8, low-pass and its own voice, as today.
+- **`delay`** waits that many frames; until then the older tables go on. The next attack, and the first call of the next hard restart, cancel a table that waits. A rest does not.
+- **`wrap: true`** counts modulo 2048 instead of stopping at 0 and 2047.
+- **`type: none`** is no mode. A voice in the filter is then silent.
+- **`set: { filter: {...} }`** changes the values that it names and nothing else, in the table that drives the filter, whoever started it. The table goes on from there. Without a driving table the SID holds the present filter with the change until a filter table starts.
+- The flat fields of 1.8 (`set: { cutoff: 600 }`) keep their meaning: the voice takes the filter over, and what it does not name gets a default. They stay refused on new notes and rests.
+
+### `set` and `late` on every entry
+
+- On a new note and on a rest `set` takes `filter`, `filtertable` and `volume`. The fields of the voice stay refused there: on a note `with` says them, and a rest has no sounding note.
+- `set` acts once, at the start of its entry, moved by `late`. An echo, unison or follow voice makes the same change on the SID on which it plays, in the call of its source, as on a tie today.
+- `late` on a rest or a tie moves its start, and with it the end of the entry before. If `gate_off` of the note before is earlier, the gate closes there.
+
+### Vibrato
+
+- `period` is a whole swing and comes to an even number of calls. `rise` is the length of the first rise, from 0 to half of the period. Without it a quarter of the period. 0 begins downwards.
+- With `H` calls in half a period each moving call changes the pitch by `2 * depth_reg / H`, and a first rise of `n + 1/2` calls begins with half a step. The sum is rounded down to a register unit.
+- `grow: g` adds `g` to `depth_reg` in each frame, from the first moving call on.
+- `period` needs `depth_reg`, and excludes `rate` and `fade`. `rise` and `grow` need `period`.
+- A note's vibrato is merged field by field into that of the instrument. Naming `rate` removes `period`, `rise` and `grow`; naming `period` removes `rate` and `fade`; `depth` and `depth_reg` replace each other. The result is validated.
+
+### Envelope steps and key tracking
+
+- `adsr` in a wavetable step is written in the first call of the step, and not during a hard restart. A `set` of the same call that names `adsr` wins.
+- `key_track: { C2: 0, C4: 240 }` stands in a filter step beside `cutoff` or in a pulse step beside `set`. It adds an offset that is linear in semitones between its points, rounded to the nearest unit, half up, and constant outside them. It holds until a step sets another one, follows the written note of the voice whose table it is, also on a legato note, and is added at the output, before the wrap or the limit.
 
 ### What happens together
 
-Values are from the model; the numbers are cutoffs unless another unit is named. "Refused" means an error with the place.
+The reference played every pair of 44 features, and each feature with a loop, a section boundary and a change of the grid: 1,078 combinations. 1,075 play. Three are refused, by two rules:
 
-| No. | Combination | Result |
-| --- | --- | --- |
-| 1 | `tables_end` + a wavetable `gate: false`, or `set: { gate: false }` | No release, so no table ends |
-| 2 | `tables_end: { wavetable: next_attack }` + an older filter table of another voice | At the release the older table gets the filter back, as today. Only `filtertable` changes this |
-| 3 | `tables_end: { filtertable: next_attack }` + an older table | After the release it goes on: 872, 868, 864 and not the 528 of the older one |
-| 4 | `filtertable: hard_restart` + the table is shadowed | It freezes too. If it gets the filter back it holds its value |
-| 5 | `delay` + a rest before its end | The table still starts |
-| 6 | `delay` + hard restart or attack before its end | It does not start |
-| 7 | `continue` + `delay` | 456, then 464 (the old table moves), then 456, 448 |
-| 8 | `filtertable: hard_restart` + `continue` and `delay` of the next note | 440 in the restart and in call 0, then 432 |
-| 9 | `continue` + `set.cutoff: 500` on the same new note, first step `add: 10` | 510: `set` acts after the start and before the step |
-| 10 | `set` with filter fields + `delay` on one note | Refused, see above |
-| 11 | `set.filtertable` + `filtertable` of the instrument | That of `set` runs |
-| 12 | `route` or `voice3_off` + `set.filtertable` in one `set` | Refused, as today |
-| 13 | `wrap` + section offset -300, table at 2040 that adds 16 | 1740, then 0: 2056 wraps to 8, then 8 - 300 is limited |
-| 14 | `row_pause` of the pitch + `bend` | Refused: `bend counts beats; with tempo.row_pause write slide or portamento: { add }` |
-| 15 | `row_pause` of the pitch + `row_pause` of a pulse table | Independent, each with its own number |
-| 16 | `row_pause` + `late` | The rows stay. A note with `late: 1` rests in the same calls as one without |
-| 17 | `row_pause` + a section or a track with its own grid | The rows of that grid count |
-| 18 | `row_pause` + a number tempo or a ramp | Refused: there are no rows |
-| 19 | `row_pause` + the call in which the table starts | The first step acts |
-| 20 | `pulsetable: continue` + `tables_end: next_attack` before it | 608, 624 in the restart, then 640, 656 behind the attack |
-| 21 | `period` + `rate` of the note on top of an instrument | The note replaces `period` and `rise`; then the result is validated |
-| 22 | `rise` + `fade` | Refused, unless `rise` is a quarter of the period rounded down to a call |
-| 23 | `late` on a rest + `gate_off` of the note before | The earlier of both closes the gate |
-| 24 | `late` + `set` in the entry | The change moves with the entry |
-| 25 | `set` + `chord`, `hit`, `with`, `roll`, `ratchet` | Once, at the start of the entry |
-| 26 | `set` on a rest after a rest | Filter and volume change. No register of the voice is written |
-| 27 | `type: none` + `global_table` | Refused, as every filter field there |
-| 28 | vibrato and slide fields + digi and sampler voices | Refused with the message of today |
-| 29 | `tables_end: release` written out | The same bytes as without the field |
-
-Rows that the model cannot decide, because it has one SID and no copies. Each has a proposal and stays open until a prototype shows it:
-
-| Open point | Proposal |
+| Refused | Message |
 | --- | --- |
-| `set.volume` + section `volume` or a ramp in the same call | as on a tie today |
-| `set` + `echo`, `follow` on another SID, or `unison` over two SIDs | each copy changes the SID on which it plays. This is what a `follow` voice does in 1.8 on a tie |
-| A copied rest before the first note of the copy | acts as a rest |
-| `hit` + `tables_end` | the instrument that gives a table also gives its `tables_end` |
-| Loop of a song or track | the state goes through the loop: remembered filter, running tables, and the rows start with the grid |
+| `set.filter` beside `set.filtertable`, or beside flat filter fields | `set.filter changes the filter that sounds; do not write it beside filtertable or the fields of the own table` |
+| A jump between tables with and without `wrap` | as for pulse tables today |
 
-Left out because no counted song needs it: `echo` and `follow` in tracks, `swing` with a frame grid, `fade` beside a vibrato to one side.
+For the others three properties hold: the order of the voices in the file does not matter, `C3*2` plays as `C3 ~`, and a pattern can be cut in two.
 
 ### Copyright
 
-`copyright` is a text at the top level. It is the field "released" of the SID file. Without it the fixed text of today stays. `songs` cannot have their own. Characters and limits are those of `title` and `author`: Latin-1, 32 characters in versions 2 to 4, and longer text is cut with a warning. Version 5 packs the three texts into 96 bytes together. If they do not fit, `copyright` is shortened first, then the author, then the title, each with a warning. Other formats take it where they have a place, or name it as lost.
+`copyright` is a text at the top level, for the field "released" of the SID file. Without it the fixed text of today stays. `songs` cannot have their own. Characters and limits are those of `title` and `author`. SID version 5 packs the three texts into 96 bytes: if they do not fit, `copyright` is shortened first, then the author, then the title, each with a warning. Other formats take it where they have a place, or name it as lost.
+
+### Raising a header
+
+An older score is always read by the rules of its own version and never has to be rewritten. `sidsource upgrade` is an optional command. It changes the version in the first line, rewrites the forms that changed between the two versions, and keeps comments and layout. The result plays the same registers, or the command names the place and writes nothing. For 1.8 to 1.9 it changes the first line only.
+
+### How the reference was checked
+
+- **Against the player of 1.8, generated scores.** 621 scores, all registers in every call: 620 are equal (575 of 576 random scores, 80 of them with absent fields; 45 small ones for single rules). In one, a wrapping slide that `set` replaces below 0 differs. The writes inside a call, effects, samples and several songs are not compared.
+- **Against the player of 1.8, real songs.** 101 converted GoatTracker songs, 2,000 calls: 100 are equal. In one the text holds lengths with 8 digits, which are one call short at the end of a long track.
+- **Errors can be found.** 67 rules were broken one at a time in a copy. All 67 were found: 37 rules of 1.8 by the stored registers, 30 of 1.9 by the scenarios. A wrong order of the voices breaks 210 of the combinations, and a tie that stops a table 339. That the third property, a pattern cut in two, can fail was not shown.
+- **The rules of 1.9 have no player yet.** Their 79 scenarios were calculated by hand or from the source of a tracker, not by the reference.
 
 ## Default
 
-Every field is absent by default, and the program then does what 1.8 does. Scores of 1.7 and 1.8 compile to the same bytes. A score whose header changes to 1.9 does so too, except one with a `set` of filter fields on a voice without a filter table; no committed score has one.
+Every field is absent by default, and the program then does what 1.8 does. Nothing of 1.8 changes, so raising a header changes no byte.
+
+### Breaking changes for a later major version
+
+These would make the language shorter or clearer, and each has a workaround, so they do not justify a new major version now ([ADR-0021](../adr/0021-changes-before-version-1.md)). Scores: committed (of 159) / converted texts (of 322). "-": not counted.
+
+| Today | Later | Benefit | Workaround in 1.9 | Scores |
+| --- | --- | --- | --- | --- |
+| `set: { cutoff: 600 }` takes the filter over | changes what it names; `set.filter` goes | one form instead of two | `set.filter` | 1 / 67 |
+| `waveform` in an instrument, `wave` in a step | `wave` | one word | none needed | 146 / 322 |
+| `sawtooth`, `triangle`; `.`, `r`, `rest`; `_`; chord aliases; layer keys `2`, `voice2` | one spelling each | fewer spellings to read | the formatter writes one | 33 / 1, 2 / 0, - |
+| `calls`, and `late`, `row_pause`, `wait` in calls | frames with fractions | one unit for short times | fractions in new fields | 8 / 12 |
+| vibrato `rate` with `depth_reg`, rounded to four calls | `period` | no hidden rounding | `period` | 1 / 244 |
+| `slide.speed` in frames, `pwm_sweep.speed` in Hz, `filter_env.speed` in beats | `frames`, `rate`, `beats` | a word names its unit | none needed | 2 / 0 (`pwm_sweep`) |
+| `loop` beside the wavetable of an instrument | inside the table | one place | the place inside works too | 20 / 252 |
+| `reset: false` beside `continue` | `continue` | one word | `pulsetable: continue` | 41 / 0 |
+| `set.portamento` | `portamento` of the note | one place | use the second | 0 / 0 |
+| `tables_end: release` as the default | `next_attack` | shorter converted texts | write the field | - / 322 |
+
+**1.9 beside a 2.0 with these changes.** 2.0 would have about ten words and two exceptions less (the two meanings of a filter `set`, the unit of `calls`). The lines of a song hardly change: the word `waveform` is the only frequent one, and `tables_end` takes at most one line for each instrument. No song becomes more exact. The recommendation is 1.9.
 
 ## Validation
 
-**Versions.** `sidsource: 1.9` or `"1.9"`. A field of 1.9 in an older score is refused at its place: `$.voices[0].patterns.a.groove[2].set: set on a new note needs sidsource: 1.9; change the version in the first line`. Forms that an older version refuses at compile time keep that error. Libraries have the rule of 1.8: a library may be older than the score, and its rules are those of its own header. Older programs refuse 1.9 with their list of versions.
-
-**In the program.** Every test for the text `1.8` becomes "1.8 or later", and the two functions that look for newer fields get a counterpart for 1.9. This is the first step of the work.
-
-**In the contract.** The schema gets 1.9 in `languageVersion` and the new fields. `language-fields.json` gets each new field under `extensions` with its record. In `sidsource.md` each new field has "since 1.9".
+- `sidsource: 1.9` or `"1.9"`. A field of 1.9 in an older score is refused at its place with the version that it needs. Forms that an older version refuses keep their error. A library has the rules of its own header.
+- The schema gets 1.9 in `languageVersion` and the new fields, and `language-fields.json` gets each field with its record. `sidsource.md` marks them "since 1.9".
+- YAML reads `1.10` as 1.1. The version after 1.9 needs quotes, or the number 2.0.
 
 ## Cost
 
-Estimates, except those of the prototypes. Each part adds its bytes only to a score that uses it.
+Each part adds its bytes only to a score that uses it. "Measured" is a prototype on one score with three voices; the others are estimates.
 
 | Part | Bytes | Cycles a call, at most |
 | --- | --- | --- |
-| `tables_end` | 90 measured; 20 more for the other values | 225 measured in the mean |
-| `row_pause` of the pitch, of pulse tables | 76 and 86 measured | 105 and 93 measured in the longest call |
-| filter table | 60 | 25 |
+| `tables_end` | 90 measured, 20 more for the other values | 197 measured in the longest call, 225 in the mean |
+| `row_pause` of the pitch, of pulse tables | 76 and 86 measured | 105 and 93 measured |
+| `pause`, `pulsetable: continue` | 15 each | 10 |
+| filter table (`continue`, `delay`, `wrap`) | 60 | 25 |
 | `set`, `late` | 0 to 90 | not estimated |
-| vibrato | 60 | 30 for each voice |
+| vibrato | 70 | 40 for each voice |
+| envelope step | 45, and 2 for each step | 45 |
+| key tracking | 50, and up to 2 for each semitone | 25 for each table |
 | copyright, fractions | 0 | 0 |
 
-The sum says little, because the peaks of the parts fall into different calls. Before a part is accepted, its cost is measured on one fixture: three SIDs at `speed: 4`, nine attacks in one call, every part on every voice, as a game build with `--max-cycles`. A 1.8 score of this kind has a peak of 14,135 cycles already, and the time of a call at speed 4 is 4,914. Baseline, difference, peak and mean are reported separately.
-
-### What the product gate has to show
-
-For each part: real songs converted with and without it and compared with the original player, the figures of [ADR-0004](../adr/0004-readable-text.md), the bytes of all committed scores and game builds, and a broken version that has to fail.
-
-| Part | Measurement | Broken version that has to fail |
-| --- | --- | --- |
-| `tables_end` | match of the 245 songs | the tables stop at the release; `hard_restart` treated as `next_attack` |
-| `row_pause` | match, and the calls without movement in the register trace | the pause one call later; the rows of the song used for a track |
-| `pulsetable: continue` | the 40 songs | the table starts again at the attack |
-| filter `continue`, `delay` | the 47 and 9 songs | sample after the step of the call; old table stopped in the delay |
-| `wrap`, `type: none` | the 6 and 12 songs | limited at 2047; low-pass instead of none |
-| `set`, `late` | the 55, 33, 36 and 80 songs | unnamed fields set to the values of 1.8; the change one call late |
-| `period`, `rise`, `fade` | the register values of 102, 12 and 11 songs | first rise rounded up; limit to multiples of four |
-| fractions, copyright | bytes equal to the decimal form; the field in the file | the fraction rounded to 1/16; the fixed text kept |
-
-Explicit default values (`tables_end: release`) are compared with the absent field and with another value in the same fixture, so that a field that is ignored cannot pass.
-
-### Steps of the work
-
-| Step | Content | After |
-| --- | --- | --- |
-| A | version 1.9, `copyright`, fractions, rule of `set` | |
-| B | 0001, 0002, 0011 | A |
-| C | 0006: parser and compiler | A |
-| D | filter offsets corrected, then 0004 | B |
-| E | 0007 | B |
-| F | text reader and writer, importers, exporters, lint | the part each needs |
-
-D and E change different parts of one player file, so they are merged one after the other. The schema, `language-fields.json` and the list of fields change in every step.
+Before a part is accepted, its bytes and cycles are measured against the same score without it. One score cannot show every peak, so there are four, each with three SIDs at `speed: 4`: nine attacks in one call; nine held notes whose pitch and pulse table move; three filter tables whose `delay` ends in one call; nine rests with `set`. A part passes when the baseline stays inside the time of a call and the score with the part does too. A 1.8 score with nine attacks has a peak of 14,135 cycles and a call at speed 4 has 4,914, so the first score is measured at a speed at which its baseline fits.
 
 ## Decision
 
-One version with all parts, each with its own record, so that the maintainer can accept or refuse each. Parts 0002 and 0004 bring few songs to the limit without 0001.
+One version with all parts, each with its own record, so that each can be accepted or refused.
 
-- **Each part in a version of its own:** scores would lose their version after two parts.
-- **A mode "like a tracker" in the header:** the text would no longer say what sounds (ADR-0001).
-- **A second unit for times (`calls` beside `frames`):** a fraction of a frame says the same and works at every speed.
-
-Decided by the maintainer: 1.9 reads 1.7, 1.8 and 1.9; FM comes in the version after 1.9; a clearly shorter, more readable text also counts as a reason for an extension.
-
-Open for the maintainer:
-
-1. **The limit of readability** in ADR-0030: 10 % fewer lines in the median. Three parts lie between 5 % and this limit: the envelope in a wavetable (9.6 %), `pause` (8.8 %) and key tracking (4 to 7 %, by estimate). A limit of 5 % would take the first two in, and perhaps the third.
-2. **The rule of `set`**, which needs an exception to ADR-0008.
-
-YAML reads `1.10` as 1.1. The version after 1.9 needs quotes or the number 2.0.
+- **Each part in a version of its own:** every client would follow several versions, and the parts would be designed without each other.
+- **Version 2.0 with the breaking changes:** see [above](#breaking-changes-for-a-later-major-version). No song gains by it.
+- **The new meaning on the old form `set: { cutoff }`:** it would change valid scores, among them a complete `set` of all fields.
+- **A mode "like a tracker" in the header:** the text would no longer say what sounds.
+- **`calls` beside `frames` for the new times:** a fraction of a frame says the same at every speed.

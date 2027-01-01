@@ -13,7 +13,7 @@ Module trackers (MOD, XM, S3M, IT) and GoatTracker 1 and 2 move slides only betw
 ## Decision
 
 - A frame grid gets the field `row_pause: { pitch: n }`. In one call of each row, `n` player calls before the next row, vibrato, slides and glides stand still; 0 is the first call of the row. Their delay and duration count only the calls that move.
-- Pulse tables have the same word with the same rule ([ADR-0029](0029-pause-of-a-pulse-table.md)). Their number stands in the table, because the tables of one song can rest in different calls.
+- Pulse tables have the same word with the same rule ([ADR-0029](0029-pause-of-a-pulse-table.md)). Their number stands in the instrument, because the tables of one song can rest in different calls.
 - The rows are those of the grid that the voice plays. A track or a section with a grid of its own has its own value.
 - A `bend` in beats beside it is refused.
 
@@ -22,7 +22,7 @@ Module trackers (MOD, XM, S3M, IT) and GoatTracker 1 and 2 move slides only betw
 - This record is useful only together with ADR-0019, and for most songs with ADR-0029.
 - An earlier draft named the field `pitch_moves: between_rows` and refused a pause for pulse tables. The prototype still has that name.
 
-**Not met yet:** the field exists only in a prototype, which does not follow rows of irregular length. With it, none of 68 converted songs reaches 99.5 % in SIDSource's own player.
+**Not met yet:** the field exists only in a prototype, which does not follow rows of irregular length. In a first measurement none of 68 converted songs reached 99.5 % with it in SIDSource's own player; it was not repeated.
 
 ## How it is checked
 

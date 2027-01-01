@@ -1,4 +1,4 @@
-# 0028. A score can play the FM chip of a sound expander
+# 0030. A score can play the FM chip of a sound expander
 
 Date: 2027-01-01
 
@@ -33,4 +33,4 @@ The scenarios of the spec, the register writes of the 14 files against a prototy
 
 ## Links
 
-[Spec 0010](../specs/0010-fm-voices.md), [ADR-0005](0005-language-extensions.md), [ADR-0010](0010-generated-player.md)
+[Spec 0010](../specs/0010-fm-voices.md), [ADR-0022](0022-reasons-for-an-extension.md), [ADR-0010](0010-generated-player.md)

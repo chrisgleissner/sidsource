@@ -54,7 +54,7 @@ An exact model of the GoatTracker player on 288 songs; "pass" is 99.5 % by sound
 
 ## Scenarios
 
-The prototype ([pull request 146](https://github.com/chrisgleissner/sidsource/pull/146)) has the first rule under the name `pitch_moves: between_rows`. All values come from the model of [spec 0003](0003-sidsource-1.9.md#meaning).
+The prototype ([pull request 146](https://github.com/chrisgleissner/sidsource/pull/146)) has the first rule under the name `pitch_moves: between_rows`. The rules are in [spec 0003](0003-sidsource-1.9.md#three-clocks).
 
 ```gherkin
 Scenario: a slide rests on the row, and the pulse does not
@@ -105,27 +105,13 @@ tempo: { frames: [6], row: 0.25, row_pause: { pitch: 0 } }   # vibrato, slides a
 
 Without it a slide of 50 units a call has to be written as `slide: { add: 42 }` and misses the original by up to 42 units inside each row.
 
-## Meaning
-
-Rows, clocks and the order of a call are those of [spec 0003](0003-sidsource-1.9.md#times-rows-and-lengths). `row_pause` has one meaning in the whole language: **in one call of each row the movement stands still, `n` player calls before the next row; 0 is the first call of the row.**
-
-| Subject | What happens with `row_pause: { pitch: n }` |
-| --- | --- |
-| What rests | `vibrato`, `slide`, `portamento`, `glide` and `slide_from`. The distance from the note that the movement has reached stands still. A note that begins in this call takes its start pitch, and a wavetable step acts as usual. |
-| What goes on | Wavetables with all their steps, also `add` and `reg`; pulse tables, `pwm_sweep`, the filter, and the volume. |
-| `bend` | Refused, because its length is in beats. |
-| Which grid | That of the voice at this moment: song, section or track. The value is not taken over from another grid. |
-| An entry that `late` or `feel` moves | The rows do not move with it. |
-
-**Why the pitch has its number in the tempo, and a pulse table in the table.** The word and its rule are the same. The place differs, because the pitch moves in five fields of instruments, patterns and notes, and all movements of a song rest together. A pulse table is one place, and in 26 of 288 songs the tables of one song rest in different calls: one number for the song gives 307 of 336, a number for each table 335.
-
 ## Default
 
 Absent: the pitch moves in every call, as today. The 107 committed score files keep their bytes.
 
 ## Validation
 
-A mapping with `pitch`, a whole number 0 to 254. It needs a frame grid, and at least one row has to be long enough for the pause. `pitch` is the only name: `row_pause of a pulse table stands in the table`.
+A mapping with `pitch`, a whole number 0 to 254. It needs a frame grid, and at least one row has to be long enough for the pause. `pitch` is the only name: `row_pause of a pulse table stands in the instrument`.
 
 ## Cost
 
@@ -133,7 +119,7 @@ Measured on one score with three voices: 76 bytes, 68 cycles a call in the mean 
 
 ## Decision
 
-One number in the frame grid, for the pitch, with the word that pulse tables have.
+One number in the frame grid, for the pitch, with the word that the instrument has for its pulse table.
 
 - **No change:** 65 instead of 117 of 288 songs in the model, before the pauses of 0011.
 - **A word of its own (`pitch_moves: between_rows`, the first draft):** the same idea would have two names, one a word and one a number.

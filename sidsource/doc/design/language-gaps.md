@@ -4,10 +4,10 @@ State: 2027-01-01, SIDSource 1.8. For everybody who decides about the language o
 
 ## Summary
 
-- **The list of all known gaps, with songs and decisions, is in [spec 0003](../../../doc/specs/0003-sidsource-1.9.md#songs).** It separates gaps of the language, limits of the player and defects of importers, and it names what is left out. This page holds the measurements behind the first extensions.
-- **Nothing is accepted yet.** The maintainer decided on 2027-01-01 that the missing constructs are to be added, within the decision records. All are designed as version 1.9. Only `tables_end` and `row_pause` for the pitch and for pulse tables have a prototype.
+- **The list of all known gaps, with songs and decisions, is in [spec 0003](../../../doc/specs/0003-sidsource-1.9.md#songs).** It separates gaps of the language from forms that exist already and from limits of the player. This page holds the measurements behind the first extensions.
+- **Nothing is accepted yet.** All extensions are designed as version 1.9, which only adds. Only `tables_end` and `row_pause` for the pitch and for pulse tables have a prototype.
 - **In the model `tables_end` and the pause of the pitch raise the number of songs that can reach 99.5 %** by sound and registers from 6 to 117 of 288. With the pauses of pulse tables it is 335 of 336, an upper limit.
-- **In SIDSource's own player 0 of 68 converted songs reach 99.5 %,** with or without them, because other differences remain. Both have to be corrected. [Conditions](#when-an-extension-is-accepted) says what each extension has to show.
+- **In SIDSource's own player** 0 of 68 converted songs reached 99.5 % in the first measurement. After corrections of the player and the importer it is 40 of 105, and only with `tables_end`.
 - **The sample has 336 songs.** 48 of them were missing in the first count. Numbers "of 288" were not counted again. The limit of 99.5 % stays.
 - No part of this page is in the language. The schema, the parser and the player are unchanged.
 
@@ -35,7 +35,7 @@ What the fields mean and cost is in their specs.
 
 **[`row_pause` of the pitch](../../../doc/specs/0002-pitch-rests-on-the-row.md)** (`pitch_moves` in the prototype)
 
-- Rows of irregular length: 84 of the 288 songs have them, and 38 of the 117 that pass. The prototype counts the rows of the grid of the song only. Counted again, 91 of 336 songs change their rows in the song. Sections with their own grid say 73 of them in SIDSource 1.8 ([spec 0009](../../../doc/specs/0009-tempo-of-a-pattern.md)).
+- Rows of irregular length: 84 of the 288 songs have them, and 38 of the 117 that pass. The prototype counts the rows of the grid of the song only. Counted again, 91 of 336 songs change their rows in the song. Sections with their own tempo say 73 of them in SIDSource 1.8 ([spec 0009](../../../doc/specs/0009-tempo-of-a-pattern.md)).
 - Three of the 68 songs get 2 to 5 points worse than with `tables_end` alone. The reason is not known.
 - No MOD, XM, S3M or IT file was measured with the field. The module trackers were read in source code.
 
@@ -55,8 +55,8 @@ What the fields mean and cost is in their specs.
 
 Designed in [spec 0011](../../../doc/specs/0011-pause-of-a-pulse-table.md).
 
-- **In each row.** GoatTracker with its default options leaves out the call that reads the next row, mostly two calls before the row starts. `row_pause: 2` in the table says it. Traces show such a pause in tunes of DMC, JCH NewPlayer, John Player and Music Assembler too.
-- **In each pattern.** GoatTracker's pulse table also rests in the first call of the last row of every pattern. A rule that depends on the end of a pattern is excluded: it would describe one tracker ([ADR-0001](../../../doc/adr/0001-common-language.md)), and a pattern would sound different when a composer divides it. The text jumps into the rest of the table at this place.
+- **In each row.** GoatTracker with its default options leaves out the call that reads the next row, mostly two calls before the row starts. `row_pause: { pulsetable: 2 }` in the instrument says it. Traces show such a pause in tunes of DMC, JCH NewPlayer, John Player and Music Assembler too.
+- **In each pattern.** GoatTracker's pulse table also rests in the first call of the last row of every pattern. A rule that depends on the end of a pattern is excluded: it would describe one tracker ([ADR-0001](../../../doc/adr/0001-common-language.md)), and a pattern would sound different when a composer divides it. `set: { pulsetable: pause }` in the entry says it.
 
 ## Free register writes
 

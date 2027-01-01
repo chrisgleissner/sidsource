@@ -25,7 +25,21 @@ When the gate closes, SIDSource stops the wavetable and the pulse table of the n
 - **Importer and exporter** cannot help: the difference is in SIDSource's own player.
 - **Changing the player for everybody** would change 23 of 51 examined scores, without a gain for the language ([ADR-0021](../adr/0021-changes-before-version-1.md)).
 
-The language can express the songs today. The reason for the field is the length and the structure of the text: the ties make 47 % of the lines in the median of ten songs. This is above the limit of 10 % in [ADR-0030](../adr/0030-readable-text-can-justify-an-extension.md).
+The language can express the songs today. The reason for the field is the length and the structure of the text. Nine of the ten songs, played again by the reference of [spec 0003](0003-sidsource-1.9.md) for 2,000 calls (the tenth has an instrument that the converter did not write):
+
+| Song | With ties: lines, characters, longest line | With the field | Calls with other registers |
+| --- | --- | --- | --- |
+| 1 | 464, 38,738, 119 | 132, 7,586, 118 | 0 |
+| 2 | 2,020, 154,031, 120 | 655, 52,727, 120 | 0 |
+| 3 | 190, 14,935, 120 | 121, 8,423, 120 | 0 |
+| 4 | 795, 64,761, 120 | 615, 36,897, 120 | 0 |
+| 5 | 1,542, 139,227, 120 | 741, 56,319, 120 | 2 |
+| 6 | 528, 39,226, 120 | 287, 21,004, 120 | 12 |
+| 7 | 583, 42,333, 120 | 219, 14,575, 120 | 236 |
+| 8 | 1,586, 120,570, 120 | 836, 66,073, 120 | 389 |
+| 9 | 2,286, 185,896, 120 | 1,187, 100,246, 120 | 410 |
+
+The median saving is 48 % of the lines and 47 % of the characters. In songs 7 to 9 the tie text is not exact, so its length is a lower limit. Of 105 measured songs, 40 pass 99.5 % only with the field.
 
 ## Scenarios
 
@@ -52,7 +66,7 @@ Scenario: an existing score
   Then the compiled bytes are those of today
 
 Scenario: a wavetable step with gate: true in the release
-  # test to be written; the prototype gives these values
+  # test to be written
   Given a wavetable of 4 calls pulse and 4 calls saw with gate: true, in a loop, and tables_end: next_attack
   When a note of 8 calls is followed by a rest of 8 calls
   Then the control register is $41 four times, $21 four times, $40 four times and $20 four times
@@ -64,7 +78,7 @@ Scenario: a restart with a waveform of its own
   And the pulse width still moves in both calls
 ```
 
-## Scenarios of SIDSource 1.9
+The values `hard_restart` and the mapping are not in the prototype:
 
 ```gherkin
 Scenario: the pulse table stops in the restart and goes on after a release
@@ -95,54 +109,15 @@ instruments:
     tables_end: next_attack      # the sweep also moves in the release and in the hard restart
 ```
 
-One word stands for all three tables. For the filter table it matters only when an older table of another voice still runs. A mapping names each table:
+One word stands for all three tables. A mapping names each table:
 
 ```yaml
 tables_end: { wavetable: next_attack, pulsetable: hard_restart, filtertable: hard_restart }
 ```
 
+The rules are in [spec 0003](0003-sidsource-1.9.md#tables-and-their-end).
+
 Today the same sound needs, for each note, `C3*2/3` and `{ note: "~", len: "1/12", set: { gate: false, adsr: [0, 15, 0, 0] } }`.
-
-## Meaning
-
-The value names the event that ends the table. What an ended table holds is the same as at a release today: the wavetable takes the step that is due in that call, the pulse table and the filter keep the value of the call before.
-
-| Value | The table ends |
-| --- | --- |
-| `release` | at a release: a rest, `gate_off`, or the first call of the hard restart. `set: { gate: false }` and a table step with `gate: false` are no release ([spec 0003](0003-sidsource-1.9.md#the-order-of-a-call)) |
-| `hard_restart` | in the first call of the next hard restart. With `hard_restart: { frames: 0 }` there are no such calls, and the table goes on until the attack |
-| `next_attack` | at the next attack |
-
-A mapping names `wavetable`, `pulsetable` and `filtertable`. A table that it leaves out behaves as today.
-
-A filter table does not stop at a release. Today the release hands the filter back to an older table that still runs, and without one the table goes on. So its values mean:
-
-| `filtertable` | At the release | In the hard restart of its voice |
-| --- | --- | --- |
-| `release` | as today: an older table gets the filter back | goes on as today |
-| `hard_restart` | keeps the filter | holds cutoff, resonance, mode and routing from the first call |
-| `next_attack` | keeps the filter | goes on |
-
-After the attack the rules of today decide who drives the filter.
-
-`tables_end` belongs to the instrument of the note whose tables run. The instrument of the next note does not matter.
-
-The next table describes `next_attack`, and `hard_restart` up to the first call of the restart.
-
-| Situation | What happens |
-| --- | --- |
-| Release by a rest or `gate_off` | The gate closes. Wavetable and pulse table go on. |
-| Hard restart of the next note | The gate closes and the restart ADSR is written. Both tables go on until the attack. |
-| A wavetable step with `gate: true` after the release or in the restart | The gate stays closed. The other fields of the step act as usual. |
-| The next note has `hard_restart.wave` or `hard_restart.test` | The restart has the control register until the attack. With `wave` it holds this waveform. With `test` and no `wave` it holds the waveform that sounds when the restart begins, together with the test bit, as today. The pitch steps of the wavetable and the pulse table go on. |
-| `reset: false` on the pulse table | It goes on through release and restart today, and with `release` and `next_attack`. With `hard_restart` it stands still in the restart and goes on from there at the attack. |
-| `alternate` on the pulse table | It goes on with every value, as today. `pulsetable: hard_restart` is refused. |
-| Filter, when only the wavetable or the pulse table goes on after the release | The filter does what it does today. Only `filtertable` changes who drives it. |
-| Next attack, also of another instrument | Both tables of the old note end. Those of the new note start, or go on with `reset: false` and `continue: true` as today. `pulsetable: continue` keeps the pulse table ([0011](0011-pause-of-a-pulse-table.md)). |
-| Legato note or tie | Nothing changes: the gate does not close. |
-| Loop of the song, and no further note | The tables go on, also through the loop, until the voice has an attack. |
-
-The prototype differs in two rows: it keeps the filter when only the other tables go on, and it does not hold the control register for `hard_restart.wave` and `hard_restart.test` of the next note. The product has to do what the table says.
 
 ## Default
 
