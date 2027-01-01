@@ -124,6 +124,14 @@ describe("lift: pulse", () => {
     // The sweep does not rest in the restart: 1030 + 4 x 32 = 1158 in call 5. The attack is call 6, and the next step comes in call 7.
     assert.deepEqual(song.column("width", 6, 10), [1158, 1190, 1222, 1254]);
   });
+  it("keeps the width of a note without a pulse, and gives the next pulse what the table has done by then", () => {
+    const odd = { wave: [wave(0x41), { kind: "end" }, wave(0x81), { kind: "end" }], pulse: [{ kind: "pulse", set: 1030, calls: 1 }, { kind: "pulse", add: 32, calls: 40 }, { kind: "end" }] };
+    const noise = instrument(2, { tables: { wave: { table: 0, position: 2 } } });
+    const song = played({ rows: [[on(48, 1), on(50, 2), on(50, 2), on(48, 3), held()]], instruments: [swept, noise, instrument(3)], tables: odd });
+    // Each attack (calls 6, 12 and 18) rests, every other call adds 32: 1030 + (19 - 1 - 3) x 32 = 1510 in call 19.
+    assert.deepEqual(song.column("width", 19, 22), [1510, 1542, 1574]);
+    assert.equal(/voice_2_2/.test(song.text), false, song.text);
+  });
   it("gives a sweep that rests in each row its mean speed, so that it ends in the same call", () => {
     const song = played({ rows, instruments: [swept], tables: sweep }, GOATTRACKER_RULES);
     // The rows are read in calls 4, 10, 16 ... and the sweep stands there: 40 steps from call 2 on end in call 49.
@@ -185,10 +193,10 @@ describe("lift: filter", () => {
     assert.deepEqual([song.column("cutoff", 5, 9), song.column("route", 5, 9), song.column("resonance", 5, 9)], [[400, 400, 400, 400], [1, 1, 0, 0], [15, 15, 0, 0]]);
   });
   it("gives an instrument a variant for what the filter did before, when that comes in many rows", () => {
-    // Voice 1 starts its filter after three other ones, five times each. The cutoff of the note before stays for the first call.
+    // Voice 1 starts its filter after three other ones, each of them five times or more. The cutoff of the note before stays for the first call.
     const fixed = [800, 400, 600, 1000].flatMap((set, n) => [{ kind: "filter", mode: 0x10, resonance: 15 - n, route: 1, calls: 1 }, { kind: "filter", set }, { kind: "end" }]);
     const instruments = [0, 1, 2, 3].map((n) => instrument(n + 1, { tables: { wave: { table: 0, position: 0 }, filter: { table: 2, position: 3 * n } } }));
-    const round = [1, 2, 1, 3, 1, 4].map((id) => on(48, id)), song = played({ rows: [Array.from({ length: 5 }, () => round).flat()], instruments, tables: { filter: fixed } });
+    const round = [1, 2, 1, 3, 1, 4].map((id) => on(48, id)), song = played({ rows: [Array.from({ length: 6 }, () => round).flat()], instruments, tables: { filter: fixed } });
     assert.deepEqual([6, 12, 18, 24, 30, 36].map((n) => song.column("cutoff", n, n + 2)), [[400, 200], [200, 400], [400, 300], [300, 400], [400, 500], [500, 400]]);
     // Only the first note of the song has another state before it.
     assert.equal(song.text.match(/set:/g)?.length, 1, song.text);

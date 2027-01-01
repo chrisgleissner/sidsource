@@ -47,7 +47,9 @@ function stepOf(fx: Movement, p: Phase): number {
   return p.time & 1 ? -fx.add : fx.add;
 }
 
-interface PulsePlace { at: number; left: number; /** What the calls of the restart before the attack have added, in which the table of SIDSource stands still. */ missed?: number; }
+interface PulsePlace { at: number; left: number; }
+/** What a pulse table has done while that of SIDSource stood still: the width that it has set, and what it has added then. */
+interface PulseMoved { set?: number; add: number }
 interface Steps<S> { steps: S[]; loop?: number }
 
 const controlStep = (control: number): Record<string, unknown> => ({
@@ -56,7 +58,7 @@ const controlStep = (control: number): Record<string, unknown> => ({
 });
 
 /** What a row changes about the instrument of its note. */
-interface Override { adsr?: Adsr; control?: number; wave?: number | null; pulse?: number | null; filter?: number | null; vibrato?: Vibrato | false; /** Where the pulse table of the note before goes on. */ pulseOn?: PulsePlace; /** Calls of the first wait of the wave table that the note before has already counted. */ waited?: number; chip?: FilterStart }
+interface Override { adsr?: Adsr; control?: number; wave?: number | null; pulse?: number | null; filter?: number | null; vibrato?: Vibrato | false; /** Where the pulse table of the note before goes on. */ pulseOn?: PulsePlace; /** What that table has done while the one of SIDSource stood still. */ width?: PulseMoved; /** Calls of the first wait of the wave table that the note before has already counted. */ waited?: number; chip?: FilterStart }
 
 class Lift {
   readonly losses: Loss[] = [];
@@ -76,6 +78,7 @@ class Lift {
     this.entries = { wave: table("wave"), pulse: table("pulse"), filter: table("filter") };
     this.fps = FRAME_RATE[p.clock ?? "PAL"] * p.callsPerFrame;
     this.widthByte = rules.widthByte && (this.entries.pulse as PulseEntry[]).every((e) => !((e.set ?? 0) & 15) && !((e.add ?? 0) & 15));
+    this.widthsGoOn = this.entries.pulse.length > 0 && p.instruments.some((i) => !this.setsWidth(i.tables.pulse?.position) && this.hearsPulse(i, {}, 0, []));
   }
 
   /** The frequency register of a note in the tracker. */
@@ -239,18 +242,50 @@ class Lift {
     return at === null ? undefined : { at, left };
   }
 
-  /** What a pulse table adds in some calls from a place on, or undefined when it also sets the width there. */
-  pulseMoved(from: PulsePlace | undefined, calls: number): number | undefined {
-    let place = from, moved = 0;
-    for (let n = 0; n < calls && place; n++) {
+  /** What a pulse table does to the width in some calls from a place on. */
+  pulseMoved(from: PulsePlace | undefined, calls: number): PulseMoved {
+    const moved: PulseMoved = { add: 0 };
+    for (let n = 0, place = from; n < calls && place; n++, place = this.pulseAfter(place, 1)) {
       const at = this.follow("pulse", place.at);
       if (at === null) break;
       const e = this.entries.pulse[at] as PulseEntry;
-      if (e.set !== undefined) return undefined;
-      moved += e.add ?? 0;
-      place = this.pulseAfter(place, 1);
+      if (e.set !== undefined) { moved.set = e.set; moved.add = 0; } else moved.add += e.add ?? 0;
     }
-    return this.widthByte ? moved + moved / 256 : moved;
+    return moved;
+  }
+
+  /** The first step of a pulse table with what the table before has done in the meantime. */
+  private caughtUp<T extends Steps<RegisterStep>>(table: T, moved: PulseMoved | undefined): T & { wrap?: boolean } {
+    const head = table.steps[0]!, exact = (width: number): number => this.widthByte ? width * 257 / 256 : width;
+    if (!moved || !head.add || head.value) return table;
+    const rest = [...(head.frames! > 1 ? [{ ...head, frames: head.frames! - 1 }] : []), ...table.steps.slice(1)];
+    if (moved.set !== undefined) return { ...table, steps: [{ value: Math.min(4094, Math.floor(exact(moved.set + moved.add & 4095))), add: false, frames: 1 }, ...rest] };
+    const add = ((moved.add + 2048) % 4096 + 4096) % 4096 - 2048;
+    return add ? { ...table, steps: [{ value: Math.round(exact(add) * 256) / 256, add: true, frames: 1 }, ...rest], ...(add === moved.add ? {} : { wrap: true }) } : table;
+  }
+
+  /** Does an instrument play a pulse with the width of the note before? */
+  private readonly widthsGoOn: boolean;
+
+  /** Does a pulse table begin with a width? */
+  setsWidth(from: number | null | undefined): boolean {
+    const at = this.follow("pulse", from ?? null);
+    return at !== null && (this.entries.pulse[at] as PulseEntry).set !== undefined;
+  }
+
+  /** Is a pulse heard in a note: in its own waveforms, or in those that `later` rows give it? */
+  hearsPulse(i: TrackerInstrument, over: Override, before: number, later: readonly Row[]): boolean {
+    const played = (from: number | null): boolean => {
+      const seen = new Set<number>();
+      for (let at = this.follow("wave", from); at !== null && !seen.has(at); at = this.follow("wave", at + 1)) {
+        seen.add(at);
+        const e = this.entries.wave[at]!;
+        if ((e.kind === "wave" && e.control !== null && e.control & 64) || (e.kind === "command" && e.command.kind === "waveform" && e.command.value & 64)) return true;
+      }
+      return false;
+    };
+    return !!((over.control ?? this.firstControl(i, before)) & 64) || played(over.wave === undefined ? i.tables.wave?.position ?? null : over.wave)
+      || later.some(({ commands: [c] }) => c?.kind === "waveform" ? c.value & 64 : c?.kind === "table" && c.table === "wave" && played(c.ref?.position ?? null));
   }
 
   /** The sweeps with every rest, when that takes few steps. */
@@ -678,9 +713,8 @@ class Lift {
     sound.wavetable = { use: this.named("wavetable", { steps, ...("loop" in wave && wave.loop !== undefined ? { loop: wave.loop + (start ? 1 : 0) } : {}) }, name), step: 0 };
     if (pulse?.steps.length) {
       const { sets: _sets, ...table } = pulse;
-      if (on?.missed && !table.steps[0]!.value) table.steps = [{ ...table.steps[0]!, value: on.missed, frames: 1 }, ...(table.steps[0]!.frames! > 1 ? [{ ...table.steps[0]!, frames: table.steps[0]!.frames! - 1 }] : []), ...table.steps.slice(1)];
-      sound.pulsetable = { use: this.named("pulsetable", { ...table, continue: true }, name), step: 0 };
-    } else if (pulses) sound.pulsetable = { use: this.named("pulsetable", { steps: [{ value: 0, add: true, frames: 1 }], continue: true }, name), step: 0 };
+      sound.pulsetable = { use: this.named("pulsetable", { ...this.caughtUp(table, over.width), continue: true }, name), step: 0 };
+    } else if (pulses || this.widthsGoOn) sound.pulsetable = { use: this.named("pulsetable", { ...this.caughtUp({ steps: [{ value: 0, add: true, frames: 1 }] }, over.width), continue: true }, name), step: 0 };
     const filterAt = over.filter === undefined ? i.tables.filter?.position : over.filter;
     const started = over.chip === "later" ? undefined : over.chip, filter = started && this.filterSteps(started.from ?? filterAt ?? null, place, started.state, true);
     if (filter) sound.filtertable = { use: this.named("filtertable", filter, name), step: 0 };
@@ -736,6 +770,11 @@ interface VoiceState {
   waited: number;
   /** Call in which the pulse table stands at that place. */
   pulsed: number;
+  /** Does the table of SIDSource run, and what has that of the tracker done while it did not? */
+  pulseRuns: boolean;
+  width: PulseMoved;
+  /** Call in which a rest began. */
+  restedAt: number;
   /** What the rows do to the pitch, where its vibrato stands, and the length of the row that said so. */
   fx: Movement;
   phase: Phase;
@@ -856,7 +895,7 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
 
 function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: number, base: number, cycle: boolean, loopPlay: number | undefined): VoicePart {
   const place = `voice ${channel}`;
-  const s: VoiceState = { instrument: 1, sounding: false, rested: false, closed: false, control: 0, fixed: false, off: 0, wait: 0, pulsed: 0, fx: { kind: "hold" }, phase: { time: 0, delay: 0 }, rowCalls: base, tabled: false, held: false, waited: 0, pitchEnd: 0, slid: false, native: false, attack: 0, settle: { wave: 0, pulse: 0 } };
+  const s: VoiceState = { instrument: 1, sounding: false, rested: false, closed: false, control: 0, fixed: false, off: 0, wait: 0, pulsed: 0, pulseRuns: false, width: { add: 0 }, restedAt: 0, fx: { kind: "hold" }, phase: { time: 0, delay: 0 }, rowCalls: base, tabled: false, held: false, waited: 0, pitchEnd: 0, slid: false, native: false, attack: 0, settle: { wave: 0, pulse: 0 } };
   const patterns = new Map<string, Pattern>(), names = new Map<string, string>(), order: OrderItem[] = [];
   const row = base, resting = l.rules.rests.pitch !== "none";
   const flat = played.flatMap((play, n) => play.rows.map((r, k) => ({ r, n, k })));
@@ -1006,13 +1045,24 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           default: l.lost(place, `${c!.kind} command on a note`);
         }
         // The pulse table of the note before goes on, after one call without a step.
-        if (i!.tables.pulse || over.pulse !== undefined) s.pulse = (over.pulse === undefined ? i!.tables.pulse!.position : over.pulse) === null ? undefined : { at: over.pulse ?? i!.tables.pulse!.position, left: 0 };
-        else {
-          // The gate is closed for one call at least.
-          const stands = s.sounding && !legatoStart ? Math.max(1, previousLead(l, flat, index, i!)) : 0, ran = Math.max(0, now - s.pulsed - stands);
-          const missed = l.rules.rests.pulse === "none" ? l.pulseMoved(l.pulseAfter(s.pulse, ran), now - s.pulsed - ran) : undefined;
-          s.pulse = l.pulseAfter(s.pulse, now - s.pulsed);
-          if (s.pulse) over.pulseOn = { ...s.pulse, ...(missed ? { missed } : {}) };
+        {
+          const calls = now - s.pulsed, own = over.pulse === undefined ? i!.tables.pulse?.position : over.pulse, exact = l.rules.rests.pulse === "none";
+          if (exact) {
+            // The table of SIDSource stands still in the restart, in which the gate is closed for one call at least, and in a rest.
+            const stands = s.rested ? now - s.restedAt : s.sounding && !legatoStart ? Math.max(1, previousLead(l, flat, index, i!)) : 0;
+            const ran = s.pulseRuns ? Math.min(calls, Math.max(0, calls - stands)) : 0, moved = l.pulseMoved(l.pulseAfter(s.pulse, ran), calls - ran);
+            s.width = moved.set === undefined ? { ...s.width, add: s.width.add + moved.add } : moved;
+          }
+          s.pulse = own === undefined ? l.pulseAfter(s.pulse, calls) : own === null ? undefined : { at: own, left: 0 };
+          let next = index + 1;
+          while (flat[next] && !(flat[next]!.r.note.kind === "on")) next++;
+          // A note without a pulse keeps the width; the next pulse gets what the table has done by then.
+          s.pulseRuns = !exact || (own !== undefined && own !== null) || l.hearsPulse(i!, over, s.control, flat.slice(index + 1, next).map(({ r }) => r));
+          if (s.pulseRuns) {
+            if (s.pulse && own === undefined) over.pulseOn = s.pulse;
+            if ((s.width.add || s.width.set !== undefined) && !l.setsWidth(own)) over.width = s.width;
+            s.width = { add: 0 };
+          }
         }
         s.pulsed = now + 1;
         const lead = previousLead(l, flat, index, i!);
@@ -1189,7 +1239,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
               s.held = false;
               if (s.fx.kind !== "hold") { l.lost(place, "movement under a wavetable command", calls); s.fx = { kind: "hold" }; }
             } else s.settle.pulse = Infinity;
-            if (c.table === "pulse") { const at = waveAt(c); s.pulse = at === null ? undefined : { at, left: 0 }; s.pulsed = now; }
+            if (c.table === "pulse") { const at = waveAt(c); s.pulse = at === null ? undefined : { at, left: 0 }; s.pulsed = now; s.pulseRuns = true; }
             break;
           case "filter": case "volume": case "slide": case "vibrato": case "portamento": case "tempo": case "raw": break;
           default: l.lost(place, `${c.kind} command`);
@@ -1199,7 +1249,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           const until = nextAttack(index);
           const moving = (until > 0) && (s.attack + Math.max(s.settle.wave, s.settle.pulse) > now) && s.sounding;
           if (s.sounding && !s.rested && (moving || holds || changesLater(index + 1) || Object.keys(set).length || Object.keys(move).length)) changes.push({ at: now - (l.rules.release === "lead" ? i?.gateLead ?? 0 : 0), set: { gate: false } });
-          else { entry = { kind: "rest", length: 0 }; s.rested = true; }
+          else { if (!s.rested) s.restedAt = now - (l.rules.release === "lead" ? i?.gateLead ?? 0 : 0); entry = { kind: "rest", length: 0 }; s.rested = true; }
         } else if (r.note.kind === "gate-on") {
           s.closed = false;
           if (s.sounding && !s.rested) changes.push({ at: now - (l.rules.release === "lead" ? i?.gateLead ?? 0 : 0), set: { gate: true } }); else l.lost(place, "gate on without a note");
