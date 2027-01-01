@@ -31,4 +31,4 @@ The scenarios of the spec, the compiled bytes of all committed scores, and the m
 
 ## Links
 
-[Spec 0001](../specs/0001-tables-until-the-next-attack.md), [ADR-0005](0005-language-extensions.md), [ADR-0007](0007-existing-scores.md), [the players of the trackers](../../sidsource/doc/design/meaning.md)
+[Spec 0001](../specs/0001-tables-until-the-next-attack.md), [ADR-0021](0021-changes-before-version-1.md), [ADR-0022](0022-reasons-for-an-extension.md), [the players of the trackers](../../sidsource/doc/design/meaning.md)

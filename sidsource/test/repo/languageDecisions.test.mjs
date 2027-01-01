@@ -1,4 +1,4 @@
-// The language grows only through accepted decision records (doc/adr/0005-language-extensions.md).
+// The language grows only through accepted decision records (doc/adr/0022-reasons-for-an-extension.md).
 import test from "#test/runner";
 import assert from "#test/assert";
 import { createHash } from "node:crypto";

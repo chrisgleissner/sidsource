@@ -1,5 +1,5 @@
-// The shipped example scores compile to the bytes recorded in test/golden/example-hashes.json. A new language
-// version only adds fields, so it must leave these bytes unchanged. A change of the player or the compiler that is
+// The shipped example scores compile to the bytes recorded in test/golden/example-hashes.json. An
+// addition to the language leaves these bytes unchanged (doc/adr/0021). A change of the player or the compiler that is
 // meant to change them updates the file with:
 //   SIDSOURCE_UPDATE_HASHES=1 node --import tsx/esm --test test/sidSourceExampleHashes.test.mjs
 // and the pull request says why the output changed.
