@@ -3137,7 +3137,8 @@ function legatoGateOffDiffers(notes: ArrangedNote[], from: number, instruments: 
   let end = from;
   while (notes[end + 1]?.inheritsInstrument && notes[end + 1]!.start === notes[end]!.end) end += 1;
   const after = notes[end + 1];
-  const restart = after ? instruments[after.inst]!.restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES : 0;
+  // Behind a rest the restart lies past their end. A restart of 0 frames closes the gate in the call before the attack.
+  const restart = after && after.start === notes[end]!.end ? Math.max(1, instruments[after.inst]!.restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES) : 0;
   return (notes[end]!.gateOff ?? 0) === first && Math.max(restart, first) !== Math.max(restart, later);
 }
 

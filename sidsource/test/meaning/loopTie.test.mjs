@@ -44,6 +44,7 @@ test("LOOP-TIE names a loop whose rounds one stream of events cannot play as wri
     ['"C3"', '"~", "C3@b"', /release their gate/],
     ['"C3", "-"', '"~", { note: C3, legato: true }', /attacks in the first round/],
     ['"C3"', '"~", { note: C3, legato: true }, "-"', /stays silent/],
+    ['"C3@b", "-", "C3"', '"~", { note: C3, legato: true }, "-", "C3@b"', /takes the instrument/],
     ['"C3", "-"', '"~", { note: E3, portamento: 4 }, "G3"', /glide/],
   ]) {
     const found = findings(p, q);
