@@ -17,6 +17,24 @@ Library entry point: `sidsource/export` (`exportEvents`, `exportMidi`, `importMi
 
 Speed: every importer and exporter is linear in the input (maps, sorted arrays and one forward pass; no repeated scans). `test/interchangePerformance.test.mjs` bounds the CPU time (`process.cpuUsage`) on large allowed inputs. Measured on a loaded machine: MusicXML export of 1500 bars 0.41 s, MusicXML import of 2.1 MB 0.63 s without validation, a 56 KB file 0.19 s with SIDSource validation; GoatTracker import of 16,256 rows by 3 channels 0.13 s, small song 0.05 s with validation; Furnace import of 16,384 rows by 3 channels 0.11 s, export of 300 bars 0.16 s. Validation (compiling the result) is the largest part of the import time of a very large score; `--no-validate` skips it.
 
+## Supported trackers
+
+| Tracker or player | Song file | Packed `.sid` or `.prg` | Files in HVSC #86 |
+|---|---|---|---:|
+| GoatTracker 2 | read and write `.sng` | read, versions 2.65 to 2.77, one SID | 13.1 % |
+| GoatTracker 1 | read `.sng` | | 2.3 % |
+| SID-Wizard | read and write `.swm`, and `.sws` with two SIDs | read, known SID-Maker builds of 1.6 to 1.9, one to three SIDs | 1.9 % |
+| SID Factory II | read `.sf2` of drivers 11.00 to 11.05 and 12 to 16; write drivers 11.00 to 11.05 | read, known builds of drivers 11 to 16 | 0.8 % |
+| CheeseCutter 2 | read `.ct` of revision 6 or later, except 128; write | | 0.5 % |
+| JCH NewPlayer 20.G | read an unpacked `.sid` or `.prg` editor image loaded at `$0F00` | | part of 6.0 % |
+| Furnace | read `.fur` with one SID, format 157 or later; write format 228 with one SID | | |
+
+Writing `.sf2` or `.ct` needs a matching driver or player file, given with `--driver`. A conversion within one format can reuse the player of a `.ct` file, or the driver of a `.sf2` file with driver 11.00 to 11.05.
+
+These trackers come first because their formats or sources are public and many new tunes are made with them: GoatTracker 2, SID-Wizard and SID Factory II made 74 % of the HVSC tunes of the 2020s. [Players in HVSC](hvsc-players.md) has all shares. `convert --method decode` and `import` read the song data of a known packed tune; some builds and songs cannot be read. By default, `convert` records a playable SID tune, for example one made with DMC, Future Composer or Music Assembler, and writes an approximate score. The sections below have the limits of each format.
+
+A conversion lists the losses that it detects. `convert --verify-native` compares the playback of both files for the formats that have a native check, when the tools it needs are installed.
+
 ## Structured event export
 
 `sidsource export score.yaml` (or `--format events`) writes JSON with the schema `sidsource.events/1`.

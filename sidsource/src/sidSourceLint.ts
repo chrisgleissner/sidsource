@@ -382,15 +382,18 @@ export function lintArrangement(doc: ParsedSidSource, full: Arrangement, finding
       if (++gap === 4) findings.add("HR-GAP", `bar ${barAt(beat - 3)}`, "Stagger attacks or hold one voice with legato so the mix is never silent at once");
     } else gap = 0;
   }
-  // LOOP-TIE: the note spanning the loop target differs from the last note of the loop.
-  if (arr.clock?.loopFrame !== undefined && arr.clock.loopFrame > 0) {
-    const lf = arr.clock.loopFrame;
-    arr.voices.forEach((v, slot) => {
-      const span = v.notes.find((n) => n.start < lf && n.end > lf);
-      const last = v.notes[v.notes.length - 1];
-      if (span && last && (span.midi !== last.midi || span.inst !== last.inst)) findings.add("LOOP-TIE", where(span, slot), "Start the loop target with a note instead of a tie");
-    });
-  }
+  // LOOP-TIE: the rounds of the loop sound different behind a tie, or cannot be played as written.
+  const loopFrame = arr.clock?.loopFrame;
+  // A loop that cannot be played as written comes first: the report keeps the message of the first place.
+  arr.voices.forEach((v, slot) => {
+    const note = v.notes.find((n) => n.loopTie);
+    if (note) findings.add("LOOP-TIE", where(note, slot), `Not played as written: ${note.loopTie}; start the loop target with a note instead of a tie`);
+  });
+  arr.voices.forEach((v, slot) => {
+    const span = loopFrame ? v.notes.find((n) => n.start < loopFrame && n.end > loopFrame) : undefined;
+    const last = v.notes[v.notes.length - 1];
+    if (!v.notes.some((n) => n.loopTie) && span && last && (span.midi !== last.midi || span.inst !== last.inst)) findings.add("LOOP-TIE", where(span, slot), "Start the loop target with a note instead of a tie");
+  });
   // RINGSYNC-SRC: ring or sync without source_note while the source channel changes pitch.
   arr.voices.forEach((voice, slot) => {
     const src = arr.voices[chipOf(slot) * 3 + (slot % 3 + 2) % 3]!;

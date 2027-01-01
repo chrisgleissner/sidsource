@@ -260,6 +260,47 @@ export function filterStepColumns(steps: SidSourceRegisterTable["steps"], used: 
   ];
 }
 
+/** The cycles that `holdSetFilterValues` adds in a call to each voice with a filter table, step entry and `set` included. */
+export const SET_HOLD_CYCLES = 30;
+export const SET_HOLD_VARIABLE = "ftkeep";
+
+/** The bits of a SET filter mask that write a value which a step of a filter table names too. */
+export const SET_VALUE_BITS = 0x37;
+
+/** Whether a step of a filter table holds for more than one call, and so writes its values again. */
+export function holdsFilterSteps(tables: ReadonlyArray<SidSourceRegisterTable | undefined>): boolean {
+  return tables.some((table) => table?.steps.some((step) => (step.frames ?? 1) > 1));
+}
+
+/**
+ * A step writes its values in every call that it lasts. After a `set` of one of them (`v_ftkeep`) the rest of that step
+ * only adds: the next step, and an attack, write their values again. Bit 7 of `v_ftkeep` is a set of `voice3_off`, which
+ * belongs to the SID and not to the voice, so a step writes it again unless this voice has set it.
+ */
+export function holdSetFilterValues(code: string, voice3Off: boolean): string {
+  code = patch(code, "ft_start:\n", "ft_start:\n  lda #0\n  sta v_ftkeep,x\n");
+  code = patch(code, "ft_next:\n  sta v_ftpos,x\n", "ft_next:\n  sta v_ftpos,x\n  lda #0\n  sta v_ftkeep,x\n  lda v_ftpos,x\n");
+  code = patch(code, "ft_step:\n", "ft_step:\n  lda v_ftkeep,x\n  bne ft_kept\n");
+  code = patch(code, "  lda ft_add,y\n  beq ft_set\n", "  lda ft_add,y\n  beq ft_set\nft_adds:\n");
+  return `${code}
+ft_kept:
+${voice3Off ? `  bmi ft_kept_v3
+  lda ft_v3,y
+  cmp #$FF
+  beq ft_kept_v3
+  eor g_vol
+  and #$80
+  eor g_vol
+  sta g_vol
+ft_kept_v3:
+` : ""}  lda ft_add,y
+  bne ft_kept_add
+  rts
+ft_kept_add:
+  jmp ft_adds
+`;
+}
+
 function patch(code: string, find: string, replace: string): string {
   if (!code.includes(find)) throw new Error(`SIDSOURCE player code changed: the filter-table patch point ${JSON.stringify(find.split("\n")[0])} was not found`);
   return code.split(find).join(replace);

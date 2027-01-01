@@ -268,3 +268,23 @@ test("a table that goes on keeps its place among more than 226 instruments and 2
   const at = 242 * 8;
   assert.deepEqual(play(text, at + 40).cutoff.slice(at), Array.from({ length: 40 }, (_, i) => 300 + i * 7));
 });
+
+// "A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` changes these values of the table that runs on its voice,
+// and the table goes on from them." A step that holds does not take them back; the next step writes its own.
+const HELD = `${PLAIN}, filtertable: [{ cutoff: 100, type: lowpass, resonance: 9, frames: 20 }, { add: 8, frames: 4 }, { cutoff: 700, type: highpass, frames: 4 }]`;
+
+test("a set changes the values of a table step that holds, and the next steps go on from them", () => {
+  // The set is in call 8. The step that holds ends after call 19; the ramp adds 8 to the set cutoff in calls 20 to 23, and
+  // the step of call 24 names its own cutoff and type.
+  const r = play(score({ instruments: { a: HELD }, voices: ['"C3", { note: "~", set: { cutoff: 500, resonance: 3, type: bandpass, route: [2] } }, "~", "~"'] }), 28);
+  assert.deepEqual(r.cutoff, [...times(8, 100), ...times(12, 500), ...ramp(4, 508, 8), ...times(4, 700)]);
+  assert.deepEqual(r.resonance, [...times(8, 9), ...times(20, 3)]);
+  assert.deepEqual(r.mode, [...times(8, 1), ...times(16, 2), ...times(4, 4)]);
+  assert.deepEqual(r.route, [...times(8, 1), ...times(20, 2)]);
+});
+
+test("a set of voice3_off changes a table step that names it and holds", () => {
+  const r = play(score({ instruments: { a: `${PLAIN}, filtertable: [{ cutoff: 100, type: lowpass, voice3_off: false, frames: 99 }]` },
+    voices: ['"C3", { note: "~", set: { voice3_off: true } }'] }), 16);
+  assert.deepEqual(r.mode, [...times(8, 1), ...times(8, 9)]);
+});

@@ -1084,7 +1084,7 @@ test("SIDSOURCE filter tables update all filter registers, loop, hold and hand o
   assert.deepEqual(regs.slice(at(4), at(4) + 8), regs.slice(0, 8), "note starts reset filter state on the next song loop");
 });
 
-test("SIDSOURCE filter table suspends the global envelope and ramp, preserving master volume", () => {
+test("SIDSOURCE filter table suspends the global envelope, keeps the filter_mod ramp and preserves master volume", () => {
   const extra = `instruments:
   filtered:
     filtertable: [{ cutoff: 305, resonance: 6, type: highpass }]
@@ -1106,11 +1106,14 @@ global_fx:
   const regs = filterRegisters(states);
   assert.deepEqual(regs.slice(0, at(1)), baseline.slice(0, at(1)));
   for (let f = at(1); f < at(2); f += 1) {
-    assert.deepEqual(regs[f], filterFrame(305, 0x62, 0x40 | (baseline[f][3] & 15)), `filter owned on call ${f}`);
+    // 400 over the 100 calls of the step: 4 more in each call, added to the table value.
+    assert.deepEqual(regs[f], filterFrame(305 + 4 * f, 0x62, 0x40 | (baseline[f][3] & 15)), `filter owned on call ${f}`);
   }
   const paused = at(2) - at(1);
   for (let f = at(2); f < states.length; f += 1) {
-    assert.deepEqual(regs[f].slice(0, 3), baseline[f - paused].slice(0, 3), `global sweep and ramp resume on call ${f}`);
+    // The envelope goes on where it stopped; the ramp is 4 units per paused call ahead of it.
+    const [low, high, route] = baseline[f - paused];
+    assert.deepEqual(regs[f].slice(0, 3), filterFrame(low + 8 * high + 4 * paused, route, 0).slice(0, 3), `global sweep resumes on call ${f}`);
     assert.equal(regs[f][3], baseline[f][3]);
   }
 });

@@ -81,3 +81,20 @@ test("a voice of which only the pulse width moves skips the calculation of its p
   // The sweep costs its addition and two registers, not the calculation of the whole voice (about 330 cycles).
   assert.ok(moving.mean - still.mean < 150, `${moving.mean} and ${still.mean} cycles`);
 });
+
+test("pulse tables with reset: false compile with steady_writes and give the same registers", () => {
+  let seed = 11;
+  const random = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+  for (let round = 0; round < 12; round += 1) {
+    const steps = [{ set: 500 + random(1000), frames: 1 + random(4) }, { add: 1 + random(40), frames: 5 + random(40) }, { add: -1 - random(40), frames: 5 + random(40) }];
+    const lead = { waveform: "pulse", adsr: [0, 4, 12, 4], pulsetable: { reset: false, steps, loop: 1, ...(round % 2 ? { wrap: true } : {}) } };
+    // The second instrument restarts its own table, and both take turns on one voice.
+    const other = { waveform: "pulse", adsr: [0, 4, 12, 4], pulsetable: { steps: [{ set: 2000, frames: 1 }, { add: 10, frames: 90 }] } };
+    const [direct, steady] = [false, true].map((on) => {
+      const document = score(on, { lead, other });
+      document.voices[0].patterns.a.groove = ["C4", "G4", { note: "E4", inst: "other" }, { note: "C5", inst: "lead" }];
+      return play(document);
+    });
+    assert.deepEqual(steady.calls.slice(3), direct.calls.slice(2, -1), JSON.stringify(lead));
+  }
+});

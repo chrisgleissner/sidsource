@@ -1,4 +1,4 @@
-// Lists every field and fixed value of the SIDSource schema, for the check against the decision records (doc/adr/0005).
+// Lists every field and fixed value of the SIDSource schema, for the check against the decision records (doc/adr/0022).
 // Usage: node scripts/language-fields.mjs   prints the fields that doc/adr/language-fields.json does not
 // assign, and the hashes of the schema for a new entry in `changes`.
 import { createHash } from "node:crypto";

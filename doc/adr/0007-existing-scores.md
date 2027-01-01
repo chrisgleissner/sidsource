@@ -4,7 +4,7 @@ Date: 2026-12-31
 
 Topic: Language
 
-Status: Accepted
+Status: Superseded by 0021
 
 ## Context
 

@@ -55,13 +55,17 @@ timeline:
 - This release reads `sidsource: 1.7` and `sidsource: 1.8`. Versions 1.0 to 1.6 are retired; to compile a score written for them, use
   the last package that reads them: `npm i sidwave@0.12.1`.
 - A 1.2 to 1.6 score compiles to the same PRG, PSID and game bytes after its header is changed to `sidsource: 1.7`.
-  The only exception is a 1.2, 1.3 or 1.4 score that those versions rejected because the static cycle estimate
-  exceeded the 1 MHz budget: 1.7 measures the player on the bundled 6502 emulator before it rejects a score (see
+  There are two exceptions. Where the player of an earlier package did not do what this specification says and the
+  defect was corrected, the bytes differ; the changelog says which scores a correction changes. The other exception
+  is a 1.2, 1.3 or 1.4 score that those versions rejected because the static cycle estimate exceeded the 1 MHz budget: 1.7 measures the player on the bundled 6502 emulator before it rejects a score (see
   [CPU budget](#cpu-budget)), so such a score can compile under 1.7.
 - 1.0 and 1.1 scores used different time units and token rules and are not covered by this rule.
-- A minor version only adds fields and values; each addition is marked "since 1.x" or stands in a section
-  of that version. A change of meaning needs version 2.0. Retiring a version is a breaking release of the package, and its
-  notes name the last package version that reads the retired version.
+- Each addition is marked "since 1.x" or stands in a section of its version. Version 1.8 only adds to 1.7.
+- The language version follows semantic versioning. A minor version only adds fields and values. A change that can
+  break a valid score needs a new major version, for example from 1.9 to 2.0. It needs a
+  demonstrated benefit, and such changes are collected, so that the major version is raised rarely. A score is never read with a different meaning in silence.
+- Retiring a version is a breaking release of the package, and its notes name the last package version that reads the
+  retired version.
 
 ## Authoring rules
 
@@ -206,7 +210,7 @@ NOTE     = letter [#|b] octave                       C4, Eb3, F#2 (letter A-G, o
 | --- | --- |
 | `C4`, `Eb3`, `F#2` | A note. |
 | `-` | A rest: the gate is released at its start and the note decays with its release rate. |
-| `~` | A tie: holds the sounding note one more entry without a new attack, also across a section boundary. After a rest or at the start of the song a tie is a rest. |
+| `~` | A tie: holds the sounding note one more entry without a new attack, also across a section boundary. After a rest or at the start of the song a tie is a rest, also when the song loops to its start; for a tie at a later loop target see [end and loop](#end-and-loop). |
 | `@inst` | Plays the note with that instrument (a name or `lib:<name>`). |
 | `!` | Accent: adds the score's `accent` (default 3) to the sustain level of the note. |
 | `/` | Glide: a portamento from the previous note, over the instrument's `portamento` frames or 3. |
@@ -633,7 +637,9 @@ no voice is routed and no mode is on.
 Without `route`, every voice whose filter table runs is filtered, also when the table of another voice drives the filter.
 
 A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` changes these values of the table that runs on its voice,
-and the table goes on from them. Without such a table it counts as the start of one that holds these values. Without
+and the table goes on from them: a step that holds does not write its own values again. The next step writes its values,
+and so does the next new attack on the voice, also one whose instrument has no filter table while the voice's table goes
+on. A legato note is no attack. Without such a table it counts as the start of one that holds these values. Without
 a `type` there and without a `filter_env` no mode is on, and the voice is then not routed unless `route` names it.
 
 With `filter.owner` the table stops at the release and at the hard restart, and the filter holds its last value
@@ -730,8 +736,28 @@ level and in sections, songs and tracks. It costs no player bytes.
 ### End and loop
 
 A song without `end` loops to its start, or to `loop_to` (a section name or a 1-based entry number). The loop target
-restores the levels, volume and filter offset of its entry. `LOOP-TIE` reports a tie at the target whose preceding
-note differs between the first pass and the loop.
+restores the levels, volume and filter offset of its entry.
+
+A tie at the very start of a song that loops to its start (without `loop_to`, or with the first entry as the target) is
+a rest in every round. A tie at a loop target behind the start is a tie like any other. In the first round it holds what sounds before the target, and after a
+rest it is a rest. In every later round it does the same with the end of the round: it holds the last note, which then
+ends with the tie and releases with its own `gate_off`, or it is a rest.
+
+`LOOP-TIE` reports such a tie when the note that it holds in the first round has another pitch or instrument than the
+last note of the round. It also reports the loops that the player cannot play as written, because one stream of events
+serves every round:
+
+- The note before the target and the last note release at different places of the tie, such as with another `gate_off`.
+  The later rounds release where the first round does.
+- The note before the target and the last note write different early releases for `release_start: at_once`, or only
+  one of them writes one. Every round has that of the note before the target.
+- A legato note follows the tie, and only the first round has a rest there. The note attacks in every round.
+- A legato note follows the tie, and only the later rounds have a rest there. The note stays silent in these rounds.
+- A legato note without an instrument of its own follows the tie, and the instruments of the note before the target and
+  of the last note differ in `gate_off`, vibrato or a table. Every round plays it with the former.
+- A glide on the first note behind the tie, where the note before it in the first round has another pitch, cents
+  included, than the last note of the round, whether the tie holds that note or a rest stands there. Every round glides as
+  the first one does.
 
 `end: { hold_beats: 0..64, release: true }` plays the timeline once (`end: true` is `{ hold_beats: 0, release: true }`).
 Notes sounding at the last bar line are held for `hold_beats`, then released. With `release: true` the player keeps
@@ -1732,7 +1758,7 @@ warnings. A lint finding never stops compilation.
 | `CLASH` | Minor second or minor ninth held for an eighth note or longer, starting on a beat. |
 | `FILTER-SHARED` | Several voices with filter tables sound together without an owner. |
 | `FILTER-IGNORED` | A filter table on a voice that is not the SID's filter owner. |
-| `LOOP-TIE` | A tie at the loop target with different preceding notes. |
+| `LOOP-TIE` | A tie at the loop target whose rounds differ or cannot be played as written ([end and loop](#end-and-loop)). |
 | `SEQ-CUT` | A sequence item cut by the end of its entry. |
 | `MOD-DEAD` | Vibrato, slide or portamento on an instrument whose wavetable ends on a fixed pitch (since 1.8). |
 | `VOL-STEP` | A volume ramp with more steps than beats. |
