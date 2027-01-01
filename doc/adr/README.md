@@ -67,7 +67,7 @@ Answer these questions in the pull request when a change touches the language, a
 3. What is the match on real songs, in SIDSource's player and in the target's player? Is every loss shown? (0003)
 4. How long are the texts, and can a person edit them? (0004)
 5. Does the change add to the language? For which reason, and which record accepts it? (0022)
-6. Do existing scores play the same? If not, which form changed, what does the language gain, and how is an old score converted? (0021)
+6. Do existing scores play the same? If not, which form changed, and what does the language gain? (0021)
 7. Who reviewed it, and what did the reviewer measure? (0016)
 8. Does the change conflict with one of the other records? Name it.
 

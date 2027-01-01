@@ -18,16 +18,15 @@ Two version numbers matter: that of the npm package `sidsource`, and that of the
 
 **The version of the language follows semantic versioning, at every version of the package**
 
-- A change that makes a valid score invalid, or changes what it plays, is a breaking change. It needs a new major version of the language, for example from 1.9 to 2.0.
+- A change of the rules that makes a valid score invalid, or changes what it plays, is a breaking change. It needs a new major version of the language, for example from 1.9 to 2.0.
 - An addition that leaves every valid score as it is needs a new minor version, for example from 1.8 to 1.9.
 - The use of a form does not matter for this. A change is breaking even when no known score is affected.
-- The version is raised only for a release, and once for all changes in it. Breaking changes are collected in one major version.
+- The version is not raised without need. All changes of a release are collected, so that the version is raised once.
 
 **While the npm package is below version 1.0.0**
 
 - A breaking change is welcome when the language becomes shorter, more consistent or easier to understand. A matter of taste is no reason.
 - No second spelling, exception or option is added only to protect the meaning of an old form.
-- A new major version needs a gain that a composer notices. If only small or doubtful breaks are left, they are dropped, and the additions become a minor version.
 
 **From version 1.0.0 of the npm package on**
 
@@ -37,24 +36,22 @@ Two version numbers matter: that of the npm package `sidsource`, and that of the
 
 - Every score starts with `sidsource: <version>`.
 - A score is never read with a different meaning in silence. It is read by the rules of its own version, or refused with a message.
-- A form that was changed or removed gives a message that names the new one.
-- A release that changes or removes forms can convert older scores. A converted score plays the same registers. A place where that is not possible is named.
+- An addition to the language does not change the compiled bytes of a score that does not use it. A new field has a default that gives the previous behaviour.
 - A release reads the current language version. It may read older ones, as long as the language and its specification do not become more complicated by it. Retiring a version is a breaking release of the package. Its notes name the last release that reads the version.
-- Within one language version a score keeps its output. A correction of a defect, where the player did not do what the specification says, may change the scores that it affects. It does not change the version of the language. The changelog says which scores change and why.
+- A correction of a defect, where the player did not do what the specification says, is not a change of the language and does not raise its version. It may change the output of the scores that it affects. The changelog says which scores change and why.
 
 ## Consequences
 
 - The language can be cleaned up before version 1.0.0 of the package. Release 1.0.0 is a promise to composers that their scores stay valid within a major version of the language.
-- Composers may have to convert their scores for a new language version.
+- The owner of an old score may have to change it for a new major version, or install the older release that reads it.
 - The compiler does not carry the rules of every old version.
-- Forms that were kept only for existing scores, such as the exceptions in [ADR-0006](0006-no-register-lists.md), can be replaced in a new major version of the language.
-
-**Not met yet:** there is no command that converts a score to a newer language version. It comes with the first version that changes or removes a form.
+- [ADR-0006](0006-no-register-lists.md) keeps some exceptions because existing scores keep their output. That reason now holds only within a major version of the language.
+- Where an accepted record links to ADR-0007 or ADR-0008, this record applies.
 
 ## How it is checked
 
 - Each breaking change is listed in a spec with the old form, the new form, the gain and the number of scores that use it.
-- The scores in the tests and the examples are compiled before and after a change, as PRG, SID and game build. Every difference is explained. For a breaking change, the converted scores are compared call by call with the old ones.
+- The scores in the tests and the examples are compiled before and after a change, as PRG, SID and game build. Every difference is explained. For a breaking change, every difference in the register writes is explained.
 - `sidSourceExampleHashes.test.mjs` compares the compiled examples with stored hashes. `sidSourceVersion.test.mjs` checks which versions are read.
 
 ## Links

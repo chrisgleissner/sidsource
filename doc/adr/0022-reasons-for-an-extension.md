@@ -32,6 +32,8 @@ In both cases the extension
 
 Changing or widening an existing form is preferred to adding a new one.
 
+This also replaces the words "as a last resort" in [ADR-0002](0002-conversion-through-the-text.md). Where an accepted record links to ADR-0005 for the conditions of an extension, this record applies.
+
 ## Consequences
 
 - Each extension has a spec in [doc/specs](../specs/README.md), written from the template, and its own record here that links to it. The spec has the need, the songs and the scenarios before the design. The record has the decision.

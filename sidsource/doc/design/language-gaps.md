@@ -33,7 +33,7 @@ Only the maintainer accepts a record. Before that, all points of [ADR-0022](../.
 
 1. The product does what the spec says in each row of its table "Meaning", and each scenario has a test.
 2. The songs are measured in SIDSource's own player with and without the extension, and the result is published as it is. A gain in the model alone is not enough.
-3. All committed scores compile to the same bytes, or play the same after the conversion of a changed form ([ADR-0021](../../../doc/adr/0021-changes-before-version-1.md)).
+3. All committed scores compile to the same bytes, or each difference belongs to a changed form and is explained ([ADR-0021](../../../doc/adr/0021-changes-before-version-1.md)).
 4. The neutral reviewer has checked it ([ADR-0016](../../../doc/adr/0016-neutral-review.md)).
 
 Then schema, specification, `language-fields.json`, parser, player, importers, exporters and tests change in one pull request.
