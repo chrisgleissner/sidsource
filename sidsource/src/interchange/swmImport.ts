@@ -234,8 +234,11 @@ function holdWithoutWave(def: Record<string, unknown>): void {
     if (!["pulse", "sawtooth", "triangle", "noise"].includes(held) || steps.some((step) => step.jump === undefined && step.wave === undefined)) return;
     def.waveform = held;
   }
-  // Gate, ring, sync and test stay those of the held step.
-  steps.push({ ...Object.fromEntries(["gate", "ring", "sync", "test"].flatMap((key) => (last[key] === undefined ? [] : [[key, last[key]]]))), frames: 1 });
+  // Pitch, gate, ring, sync and test stay those of the held step. A step without `note` plays the written note, so a fixed
+  // pitch (a drum) has to be named again. The same value is written, not `hold`: a relative pitch has to follow a later
+  // legato note or slide.
+  // Variants of an instrument share the array, so a new one is assigned: each needs its own `waveform` set above.
+  def.wavetable = [...steps, { ...Object.fromEntries(["note", "gate", "ring", "sync", "test"].flatMap((key) => (last[key] === undefined ? [] : [[key, last[key]]]))), frames: 1 }];
 }
 
 /** For each row of a track: whether it, or a row after it and before the next note, changes a register. */

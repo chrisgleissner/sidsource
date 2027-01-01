@@ -3,7 +3,10 @@
 import test from "#test/runner";
 import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 import { assertNotSilent, assertPlaysAlike } from "./helpers/importLossKit.mjs";
-import { C4, OFF, ON, REST, put, instrument, sng, row } from "./helpers/gtSongKit.mjs";
+import { C4, OFF, ON, REST, put, instrument, sng, row, rows } from "./helpers/gtSongKit.mjs";
+import assert from "node:assert/strict";
+import { importGoatTracker } from "../src/interchange/goattrackerImport.ts";
+import { lossesFromText } from "../src/interchange/loss.ts";
 import fs from "node:fs";
 
 const gtSkip = skipUnless("GT2RELOC", fs.existsSync(toolPath("GT2RELOC")), "GoatTracker's relocator is not available");
@@ -46,3 +49,31 @@ for (const [name, patch] of [["NTSC", { ntsc: 1 }], ["SID model", { model: 1 }],
     await assertNotSilent("goattracker", sng(settings({})), sng(settings(patch)));
   });
 }
+
+// A waveform command anywhere in the song adds a last step without `wave` to the wavetables. Before that command, the
+// added step has to play the pitch and the waveform of the step before it. Wavetable note $D0 is a fixed high pitch.
+for (const [name, wave] of [
+  ["a fixed pitch", [[0x81, 0xd0], [0xff, 0]]],
+  ["another waveform than the instrument's", [[0x11, 0xd0], [0x81, 0xd0], [0xff, 0]]],
+]) {
+  test(`goattracker: the held wavetable step keeps ${name}`, { skip: gtSkip }, async () => {
+    const bytes = sng((s) => { s.wave = wave; }, put(0, 12, REST, 0, 7, 0x21));
+    await assertPlaysAlike("goattracker", bytes, { registers: [1, CONTROL], from: 14, to: 45 });
+  });
+}
+
+test("goattracker: a stored speed multiplier that the player cannot run is reported and the song is imported at 1", () => {
+  // Three voices with moving pulse and filter tables, vibrato and slides need more than a quarter of a frame per call.
+  const heavy = sng((s) => {
+    s.settings = { multiplier: 4 };
+    s.speed = [[0x03, 0x20], [0x00, 0x40]];
+    Object.assign(s.ins[0], { fp: 1, sp: 1, vd: 1 });
+    s.pulse = [[0x88, 0], [0x7f, 0x10], [0x7f, 0xf0], [0xff, 2]];
+    s.filter = [[0x90, 0xf7], [0x00, 0x20], [0x7f, 0x01], [0x7f, 0xff], [0xff, 3]];
+    s.wave = [[0x41, 0], [0x41, 4], [0x41, 7], [0xff, 1]];
+    for (let v = 0; v < 3; v++) s.patterns[v] = rows(16, { 0: row(C4 + v * 4, 1), 2: row(C4 + 12, 1, 3, 2), 4: row(REST, 0, 1, 2), 8: row(C4 + v * 3, 1) });
+  });
+  const { report } = importGoatTracker(heavy);
+  assert.match(report.losses[0], /speed multiplier 4; .*imported at 1/);
+  assert.equal(lossesFromText("read", report.losses.slice(0, 1))[0].code, "timing.multispeed");
+});

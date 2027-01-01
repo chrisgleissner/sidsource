@@ -31,3 +31,22 @@ test("sidwizard: the wave table rows at the gate-off pointer follow a gate off",
   const bytes = Buffer.from(buildSwm({ speed: 1, seqs: [[1, 0xff, 0], [0xfe], [0xfe]], patterns: [{ packed: [0xb1, 0x01, 0x00, 0x72, 0x7e, 0x00, 0x76], unpacked: 2 + 5 + 1 + 9, rows: 16 }], instruments: [{ data, name: "LEAD    " }] }));
   await assertPlaysAlike("sidwizard", bytes, { registers: [4], from: 8, to: 80, shift: 6 });
 });
+
+// As in the GoatTracker test of the same name: a waveform command adds a last wavetable step without `wave`.
+for (const [name, wave] of [
+  ["a fixed pitch", [{ w: 0x81, abs: 70 }]],
+  ["another waveform than the instrument's", [{ w: 0x11, abs: 70 }, { w: 0x81, abs: 70 }]],
+]) {
+  test(`sidwizard: the held wavetable step keeps ${name}`, { skip: skipFor("sidwizard") }, async () => {
+    const bytes = encode("sidwizard", phrase({ 0: row(48, 0), 12: row(undefined, undefined, { fx: { t: "waveform", v: 0x21 } }) }, instrument({ wave })));
+    await assertPlaysAlike("sidwizard", bytes, { registers: [1, 4], from: 10, to: 45, shift: 8 });
+  });
+}
+
+// A set-AD command on a new note makes a variant of the instrument that shares the wavetable with it.
+test("sidwizard: the held wavetable step keeps the waveform in a variant of the instrument", { skip: skipFor("sidwizard") }, async () => {
+  const ins = instrument({ wave: [{ w: 0x11, abs: 70 }, { w: 0x81, abs: 70 }] });
+  const bytes = encode("sidwizard", phrase({ 0: row(48, 0), 8: row(52, 0, { fx: { t: "ad", v: 0x0a } }), 14: row(undefined, undefined, { fx: { t: "waveform", v: 0x21 } }) }, ins));
+  // Calls 56 to 68 are behind the restart of the second note and in front of the waveform command.
+  await assertPlaysAlike("sidwizard", bytes, { registers: [1, 4], from: 60, to: 70, shift: 8 });
+});
