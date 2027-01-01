@@ -108,9 +108,11 @@ Without it a slide of 50 units a call has to be written as `slide: { add: 42 }` 
 | What rests | `vibrato`, `slide`, `portamento`, `glide`, `slide_from` and `bend`. The distance from the note that the movement has reached stands still for this call. A note that begins in this call takes its start pitch as always, and a wavetable step acts as usual, so the register can still change. |
 | What goes on | Wavetables with all their steps, also `add` and `reg`; pulse tables, `pwm_sweep`, the filter, and the volume. |
 | When | In one player call: the first call of each row. At `speed: 2` a row of 6 frames has 12 calls, and 11 of them move the pitch. |
-| Delays and durations | They count only the calls that move. A vibrato with `delay: 4` at 4 calls a row leaves the note in call 6 and not in call 5. A glide of 6 frames reaches its note in call 7 and not in call 6. |
+| Delays, durations and periods | They count only the calls that move. This holds for every `delay` of a pitch movement and for the `period` of a vibrato ([0007](0007-exact-vibrato-and-late-slides.md)). `delay` of a filter table and the steps of tables count all calls. A vibrato with `delay: 4` at 4 calls a row leaves the note in call 6 and not in call 5. A glide of 6 frames reaches its note in call 7 and not in call 6. |
 | Which rows | Those of the grid that the voice plays at that moment. With `frames: [6, 7]` the rows have 6 and 7 calls in turn. |
-| A track, section, pattern or song with a grid of its own | It uses the rows and the `pitch_moves` of its own grid. Without the word there, the value is `every_call`. It is not taken from the song. |
+| A track, section, pattern ([0009](0009-tempo-of-a-pattern.md)) or song with a grid of its own | It uses the rows and the `pitch_moves` of its own grid. Without the word there, the value is `every_call`. It is not taken from the song. |
+| A section, track or pattern with a number or a ramp as tempo | It has no rows, so the pitch moves in every call. |
+| An entry that `late` or `feel` moves | The rows do not move with it. |
 | Notes that start inside a row | The rows count from the start of the grid and not from the note. |
 
 The prototype differs: it uses the rows of the song for every voice and ignores the word in the tempo of a track. The product has to do what the table says, or refuse a place that it cannot play with a message. It must not ignore the word.
@@ -139,5 +141,5 @@ One word in the frame grid, for the pitch only.
 Left out, each as a named difference of the conversion:
 
 - GoatTracker's pulse table also rests in the first call of the last row of every pattern. It would make the sound depend on where a pattern ends. This alone keeps 168 of 288 songs below 99.5 % by sound and registers, 160 of them with the default options, even if everything else is exact.
-- The rule of DMC, Music Assembler and Future Composer (the call that reads an event). No importer reads these formats.
-- Songs whose rows have irregular lengths (84 of 288; 38 of the 117). The prototype counts rows of the song's grid only. Their rows are written as lengths in beats and do not rest where they should. The product needs them, see Meaning.
+- The rule of DMC, Music Assembler and Future Composer (the call that reads an event). See [0003](0003-sidsource-1.9.md), "Left out".
+- Songs whose rows have irregular lengths (84 of 288; 38 of the 117). The prototype counts rows of the song's grid only. Their rows are written as lengths in beats and do not rest where they should. The product needs them, see Meaning. A pattern can give them as a grid of its own ([0009](0009-tempo-of-a-pattern.md)).

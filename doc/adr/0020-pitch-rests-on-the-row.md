@@ -14,7 +14,7 @@ Module trackers (MOD, XM, S3M, IT) and GoatTracker 1 and 2 move slides only betw
 
 - A frame grid gets the field `pitch_moves` with the values `every_call` (default) and `between_rows`.
 - With `between_rows`, vibrato, slides and glides stand still in the first call of each row. Their delay and duration count only the calls that move.
-- The rows are those of the grid that the voice plays. A track or section with a grid of its own has its own value.
+- The rows are those of the grid that the voice plays. A track, section or pattern with a grid of its own has its own value.
 - Pulse tables, wavetables and the filter are not affected. The language gets no pause for pulse tables in a call of its own: only one family of players has it, and existing steps can write it.
 
 ## Consequences

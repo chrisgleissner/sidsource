@@ -12,7 +12,8 @@ SIDSource stops the wavetable and the pulse table when the gate closes. In four 
 
 ## Decision
 
-- An instrument gets the field `tables_end` with the values `release` (default) and `next_attack`.
+- An instrument gets the field `tables_end`. The value names the event that ends the wavetable and the pulse table: `release` (default), `hard_restart` or `next_attack`.
+- A mapping gives each table its own value. In it, `filtertable: hard_restart` lets the filter table stand still in the hard restart of its voice.
 - `next_attack` keeps the wavetable and the pulse table of a note running after its release and through the hard restart, with the gate closed, until the next attack of the voice.
 - The field belongs to the instrument whose tables run, and not to the note that follows.
 - The gate stays closed, whatever a table step says. A waveform or test bit of the restart has priority over the table.
@@ -21,9 +22,9 @@ SIDSource stops the wavetable and the pulse table when the gate closes. In four 
 
 - Importers write a rest where a table still moves, and no longer a tie with `set: { gate: false }`.
 - An exporter to a tracker whose tables stop in the restart reports the difference.
-- A pulse table that stops in the restart and goes on after a release still needs the tie.
+- SID-Wizard and SID Factory II stop the pulse table in the restart only. `pulsetable: hard_restart` says this, and no tie is needed.
 
-**Not met yet:** the field exists only in a prototype. With it, none of 68 converted songs reaches 99.5 % in SIDSource's own player, because other differences remain.
+**Not met yet:** the field exists only in a prototype, without `hard_restart` and the mapping. With it, none of 68 converted songs reaches 99.5 % in SIDSource's own player, because other differences remain.
 
 ## How it is checked
 

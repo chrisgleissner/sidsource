@@ -20,3 +20,11 @@
 @doc/adr/0018-licence-of-the-output.md
 @doc/adr/0019-tables-until-the-next-attack.md
 @doc/adr/0020-pitch-rests-on-the-row.md
+@doc/adr/0021-sidsource-1.9.md
+@doc/adr/0022-filter-tables-that-go-on.md
+@doc/adr/0023-envelope-in-a-wavetable.md
+@doc/adr/0024-changes-on-every-entry.md
+@doc/adr/0025-exact-vibrato-and-late-slides.md
+@doc/adr/0026-key-tracking.md
+@doc/adr/0027-tempo-of-a-pattern.md
+@doc/adr/0028-fm-voices.md
