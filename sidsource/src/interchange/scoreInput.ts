@@ -129,12 +129,6 @@ export function scoreOf(io: CliIo, bytes: Uint8Array, file: string, options: Sco
   });
 }
 
-/** For commands that change or lock a score file: a file of another format is refused, never rewritten. */
-export function requireScoreFile(bytes: Uint8Array, file: string, command: string, instead: string): void {
-  const input = classifyScoreInput(bytes, file);
-  if (input.kind !== "score") throw inputError(`${command} works on a SIDSource score file; ${file} is a ${input.format.name}; ${instead}`, file);
-}
-
 /**
  * `--song` for the files of a command after their import: an imported score holds the chosen song only, so the number is
  * used up. Files that were imported and files that were not cannot share a number above 1.

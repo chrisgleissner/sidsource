@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SidSourceOperationError, UsageError, envelope, withFile, type CliIo } from "./cliCore.js";
 import { bundleScore, lockScore } from "./sidSourceLibs.js";
-import { requireScoreFile } from "./interchange/scoreInput.js";
+import { requireScoreFile } from "./interchange/lazyScore.js";
 
 export interface AssetCommandArgs {
   file: string;

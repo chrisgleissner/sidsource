@@ -5,7 +5,7 @@
 // for a file that is not plainly a score.
 
 import { extname } from "node:path";
-import type { CliIo } from "../cliCore.js";
+import { SidSourceOperationError, type CliIo } from "../cliCore.js";
 import type { ImportRecord, LoadedScore, ScoreInputOptions } from "./scoreInput.js";
 
 const SCORE_EXTENSIONS = new Set([".yaml", ".yml", ".sidsource", ".sidwave"]);
@@ -31,8 +31,12 @@ export function loadScore(bytes: Uint8Array, file: string, options: ScoreInputOp
 }
 
 /** For commands that change or lock a score file: a file of another format is refused, never rewritten. */
-export function requireScoreFile(bytes: Uint8Array, file: string, command: string, instead: string): void | Promise<void> {
-  if (!isPlainScore(bytes, file)) return import("./scoreInput.js").then((m) => m.requireScoreFile(bytes, file, command, instead));
+export function requireScoreFile(bytes: Uint8Array, file: string, command: string, instead: string): void {
+  if (isPlainScore(bytes, file)) return;
+  const message = `not a SIDSource score file, and ${command} works on one; ${instead}`;
+  // A text file that is not a score is an invalid score; a binary file is the wrong input.
+  if (bytes.includes(0) || /^[PR]SID/.test(Buffer.from(bytes.subarray(0, 4)).toString("latin1"))) throw new SidSourceOperationError("input", `${file}: ${message}`, { file });
+  throw new SidSourceOperationError("validation", message, { file });
 }
 
 const SHOWN_LOSSES = 3, SHOWN_LENGTH = 90;

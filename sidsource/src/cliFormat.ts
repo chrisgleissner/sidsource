@@ -5,8 +5,8 @@
 import { writeFileSync } from "node:fs";
 import { EXIT_FAILED, EXIT_OK, SidSourceOperationError, UsageError, type CliIo } from "./cliCore.js";
 import { emit, guard, last, readRaw, readText, requireScore, runAuthoring, writeOutput } from "./cliAuthoring.js";
-import { chain, requireScoreFile } from "./interchange/lazyScore.js";
 import { formatSidSource } from "./format/sidSourceFormat.js";
+import { requireScoreFile } from "./interchange/lazyScore.js";
 
 export const FORMAT_HELP = `sidsource format: write a SIDSource score in its canonical layout
 
@@ -48,8 +48,8 @@ not a valid score.
 interface FileResult { file: string; changed: boolean }
 
 /** `sidsource format`. `args` excludes the command name. */
-export function runFormatCli(args: string[], io: CliIo): number | Promise<number> {
-  return runAuthoring("format", FORMAT_HELP, { value: ["-o", "--allow-dir"], bool: ["--check", "--write", "--force"] }, args, io, (p, { json }): number | Promise<number> => {
+export function runFormatCli(args: string[], io: CliIo): number {
+  return runAuthoring("format", FORMAT_HELP, { value: ["-o", "--allow-dir"], bool: ["--check", "--write", "--force"] }, args, io, (p, { json }) => {
     const check = p.flags.has("--check");
     const write = p.flags.has("--write");
     const output = last(p, "-o");
@@ -62,8 +62,7 @@ export function runFormatCli(args: string[], io: CliIo): number | Promise<number
     const results: FileResult[] = [];
     const formatted = new Map<string, string>();
     // Every file is refused or accepted before any of them is read as a score.
-    const refused = p.positional.map((file) => requireScoreFile(readRaw(io, file).bytes, file, "format", `"sidsource convert ${file} score.yaml" writes its score`)).filter((r) => r !== undefined);
-    return chain(refused.length ? Promise.all(refused) : undefined, () => {
+    for (const file of p.positional) requireScoreFile(readRaw(io, file).bytes, file, "format", `"sidsource convert ${file} score.yaml" writes its score`);
     for (const file of p.positional) {
       const { text, path } = readText(io, file);
       // Only a valid score is rewritten: any other YAML file, or a text that is not YAML, is an error (exit 3).
@@ -102,6 +101,5 @@ export function runFormatCli(args: string[], io: CliIo): number | Promise<number
     const path = writeOutput(io, output, text, { force: p.flags.has("--force"), inputs: [readText(io, file).path] });
     emit(io, json, "format", { file, changed: results[0]!.changed, output: path }, `${path}: ${results[0]!.changed ? "formatted" : "already formatted"}`);
     return EXIT_OK;
-    });
   });
 }
