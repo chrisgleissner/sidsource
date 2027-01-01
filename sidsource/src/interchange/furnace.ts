@@ -338,12 +338,14 @@ export interface FurWriteInstrument {
   cutoffRes?: number;
   macros?: FurWriteMacro[];
 }
+/** One cell to write: `fx` is the first effect (command and value), `more` the effects of further columns (8 effects at most). */
+export interface FurWriteRow { note: number; ins: number; vol: number; fx?: [number, number]; more?: Array<[number, number]> }
 export interface FurWriteSong {
   name: string; author: string; chip: number; tickRate: number; speed: number; patternLength: number;
   /** orders[position][channel] */
   orders: number[][];
   /** patterns[channel][index] = rows (note, instrument, volume), -1 for empty. */
-  patterns: Array<Array<Array<{ note: number; ins: number; vol: number; /** One effect: command and value. */ fx?: [number, number] }>>>;
+  patterns: Array<Array<FurWriteRow[]>>;
   instruments: FurWriteInstrument[];
 }
 
@@ -374,7 +376,9 @@ function instrumentBlock(ins: FurWriteInstrument): Buffer {
   const feature = (code: string, body: Buffer) => { o.ascii(code); o.u16(body.length); o.push(body); };
   feature("NA", Buffer.from(`${ins.name}\0`, "utf8"));
   const c = new Out();
-  c.u8(ins.flags1); c.u8(ins.flags2); c.u8(ins.ad); c.u8(ins.sr); c.u16(ins.duty); c.u16(ins.cutoffRes ?? 0); c.u8(0);
+  c.u8(ins.flags1); c.u8(ins.flags2); c.u8(ins.ad); c.u8(ins.sr); c.u16(ins.duty); c.u16(ins.cutoffRes ?? 0);
+  // Bit 4 makes a note that changes the instrument load its pulse width; without it Furnace never writes the width.
+  c.u8(0x10);
   feature("64", c.bytes());
   if ((ins.arp && ins.arp.values.length) || ins.macros?.length) {
     const m = new Out();
@@ -395,20 +399,27 @@ function instrumentBlock(ins: FurWriteInstrument): Buffer {
   return o.bytes();
 }
 
-function patternBlock(channel: number, index: number, rows: Array<{ note: number; ins: number; vol: number; fx?: [number, number] }>): Buffer {
+const effectsOf = (row: FurWriteRow): Array<[number, number]> => [...(row.fx ? [row.fx] : []), ...(row.more ?? [])].slice(0, 8);
+
+function patternBlock(channel: number, index: number, rows: FurWriteRow[]): Buffer {
   const o = new Out();
   o.u8(0); o.u8(channel); o.u16(index); o.str("");
   let skip = 0;
   const flush = () => { while (skip > 0) { if (skip === 1) { o.u8(0); skip = 0; } else { const n = Math.min(skip, 129); o.u8(0x80 | (n - 2)); skip -= n; } } };
   for (const row of rows) {
-    const mask = (row.note >= 0 ? 1 : 0) | (row.ins >= 0 ? 2 : 0) | (row.vol >= 0 ? 4 : 0) | (row.fx ? 0x18 : 0);
+    const effects = effectsOf(row);
+    // Bits 0x20 and 0x40 announce a byte of presence bits (code and value) for effects 0 to 3 and 4 to 7.
+    const present = effects.reduce((bits, _, k) => bits | (3 << (2 * k)), 0);
+    const mask = (row.note >= 0 ? 1 : 0) | (row.ins >= 0 ? 2 : 0) | (row.vol >= 0 ? 4 : 0) | (effects.length ? 0x18 : 0) | (effects.length > 1 ? 0x20 : 0) | (effects.length > 4 ? 0x40 : 0);
     if (!mask) { skip++; continue; }
     flush();
     o.u8(mask);
+    if (mask & 0x20) o.u8(present & 0xff);
+    if (mask & 0x40) o.u8(present >> 8);
     if (row.note >= 0) o.u8(row.note);
     if (row.ins >= 0) o.u8(row.ins);
     if (row.vol >= 0) o.u8(row.vol);
-    if (row.fx) { o.u8(row.fx[0]); o.u8(row.fx[1]); }
+    for (const [code, value] of effects) { o.u8(code); o.u8(value); }
   }
   flush();
   o.u8(0xff);
@@ -431,7 +442,9 @@ export function writeFurnace(song: FurWriteSong, compress = false): Buffer {
   const pointerAt = info.size;
   info.zeros(4 * (song.instruments.length + patternCount));
   for (let c = 0; c < channels; c++) for (const row of song.orders) info.u8(row[c] ?? 0);
-  info.u8(1); info.u8(1); info.u8(1); info.zeros(channels * 2); // effect columns, hide, collapse
+  // Effect columns, hide, collapse.
+  for (let c = 0; c < channels; c++) info.u8(Math.max(1, ...(song.patterns[c] ?? []).flatMap((rows) => rows.map((row) => effectsOf(row).length))));
+  info.zeros(channels * 2);
   for (let i = 0; i < channels * 2; i++) info.str("");
   info.str(""); info.f32(1);
   info.zeros(28);

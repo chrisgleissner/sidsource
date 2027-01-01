@@ -76,17 +76,26 @@
    },
    {
     "stage": "write",
-    "code": "bend.not-written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
-   },
-   {
-    "stage": "write",
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 2,
+    "where": "i01_lead, i02_bass",
+    "message": "The hard restart settings (hard_restart) of 2 instrument(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 2,
+    "where": "i01_lead, i02_bass",
+    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, pulse_width, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.resonance, pulsetable.type, pulsetable.value, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.wave are not stored in a MIDI file."
    }
   ]
  },
@@ -133,14 +142,7 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
-   },
-   {
-    "stage": "write",
-    "code": "bend.not-written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitch bend, glides, slides and vibrato are not written."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program in the part list."
    },
    {
     "stage": "write",
@@ -148,6 +150,22 @@
     "severity": "info",
     "count": 1,
     "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 2,
+    "where": "i01_lead, i02_bass",
+    "message": "The hard restart settings (hard_restart) of 2 instrument(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 2,
+    "where": "i01_lead, i02_bass",
+    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, pulse_width, pulsetable, pulsetable.add, pulsetable.frames, pulsetable.loop, pulsetable.resonance, pulsetable.type, pulsetable.value, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.wave are not stored in MusicXML."
    }
   ]
  },
@@ -202,24 +220,18 @@
   "losses": [
    {
     "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 2,
+    "where": "i01_lead, i02_bass",
+    "message": "The hard restart settings (hard_restart) of 2 instrument(s): not stored in a Furnace module."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Level and chip volume changes and the hard restart settings are not exported."
+    "message": "The hard restart settings are not exported; Furnace applies its own."
    },
    {
     "stage": "write",
@@ -291,6 +303,21 @@
     "severity": "approx",
     "count": 6,
     "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 5 ms mean, 7 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 5 gate-offs shortly before the next note of a voice are written together with that note."
+   },
+   {
+    "stage": "write",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The title and the author: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 2,
+    "where": "i01_lead, i02_bass",
+    "message": "The hard restart settings (hard_restart) of 2 instrument(s): not stored in the BASIC program."
    }
   ]
  },
@@ -320,24 +347,18 @@
   "losses": [
    {
     "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 2,
+    "where": "i01_lead, i02_bass",
+    "message": "The hard restart settings (hard_restart) of 2 instrument(s): not stored in a CheeseCutter song."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -381,24 +402,18 @@
    },
    {
     "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 2,
+    "where": "i01_lead, i02_bass",
+    "message": "The hard restart settings (hard_restart) of 2 instrument(s): not stored in a SID Factory II song."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "message": "Hard restart settings other than the envelope and the TEST first frame and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",

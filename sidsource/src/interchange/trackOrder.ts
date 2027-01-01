@@ -34,6 +34,8 @@ export interface VoiceOrderOptions {
   rowOf: (frame: number) => number;
   frameAt: (row: number) => number;
   frameRate: number;
+  /** For a timeline with a loop point after the start: its time and the length of the song, in seconds. */
+  loop?: { time: number; duration: number };
 }
 
 /**
@@ -43,6 +45,12 @@ export interface VoiceOrderOptions {
 export function voiceOrder(doc: ParsedSidSource, voice: ExportedVoice, options: VoiceOrderOptions): VoiceOrder | undefined {
   const view = doc.songs ? songDoc(doc, options.song ?? 0) : doc;
   const track = view.tracks?.[`v${voice.id}`];
+  if (!track && options.loop) {
+    const rows = Math.max(1, options.rowOf(Math.round(options.loop.duration * options.frameRate)));
+    const start = Math.round(options.loop.time * options.frameRate);
+    const loopRow = Math.min(rows - 1, options.rowOf(start));
+    return { rows, loopRow, once: false, parts: [{ row: 0, rows, transpose: 0 }], error: Math.abs(options.frameAt(loopRow) - start) };
+  }
   if (!track || !voice.loop) return undefined;
   const patterns = view.voices.find((v) => v.id === voice.id)?.patterns ?? {};
   const end = Math.round(voice.loop.end * options.frameRate), start = Math.round(voice.loop.start * options.frameRate);
