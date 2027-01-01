@@ -417,13 +417,6 @@
    },
    {
     "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a Furnace module."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "approx",
     "count": 4,
@@ -637,13 +630,6 @@
    },
    {
     "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a CheeseCutter song."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "approx",
     "count": 4,
@@ -753,13 +739,6 @@
     "severity": "lost",
     "count": 25,
     "message": "The legato of 25 note(s): not stored in a SID Factory II song."
-   },
-   {
-    "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a SID Factory II song."
    },
    {
     "stage": "write",

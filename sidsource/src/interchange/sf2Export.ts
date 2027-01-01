@@ -6,7 +6,7 @@
 // sf2driver11_05.prg from the SID Factory II distribution. The output embeds that driver, so the driver's licence (GPL-2.0)
 // applies to the file, as for every song the editor saves.
 
-import { trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import { sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
@@ -15,7 +15,7 @@ import { firstFrameProgram, restartEnvelope, filterTable, perCall, programOf as 
 import { barStartFrames, gridFromFrames, gridKeepsTempo, planRowGrid } from "./rowGrid.js";
 import { REST_ROWS, packOrders, silentOrder, voiceOrder, type VoiceOrder } from "./trackOrder.js";
 import type { FilterStep, InstrumentProgram, PulseStep } from "./program/model.js";
-import { SF2, Sf2Error, orderListAddress, packSequence, parseSf2, requireDriver11Layout, sequenceAddress, setCell, tableOf, writeSf2, type Sf2Event } from "./sf2.js";
+import { SF2, Sf2Error, orderListAddress, packSequence, parseSf2, requireDriver11Layout, sequenceAddress, setCell, tableOf, writeSf2, writeSf2Hardware, type Sf2Event } from "./sf2.js";
 import { SEMITONE_STEP, driver11Tables } from "./sf2Import.js";
 
 export interface Sf2ExportOptions extends EventExportOptions {
@@ -590,6 +590,15 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
   }
   // The editor's own data (comments, preferences) is not written: clear the pointer so the editor does not read stale data.
   if (song.loadAddress <= 0x0ffb && end > 0x0ffc) { im[0x0ffb] = 0; im[0x0ffc] = 0; }
+  // The hardware preferences are written when the score names a chip model or NTSC; without them the editor takes both from
+  // its own configuration. The driver has one model for all SIDs.
+  const model = doc.sids.find((sid) => sid.model !== undefined)?.model;
+  if (model !== undefined || score.mode === "NTSC") {
+    if (song.loadAddress > 0x0ffb || end <= 0x0ffc) throw new Sf2Error("the driver has no pointer to the editor's data at $0FFB, so the chip model and the clock cannot be stored");
+    end = writeSf2Hardware(song, end, model ?? "8580", score.mode);
+    if (model === undefined) losses.push(sidModelAdded("sf2", "8580"));
+  }
+  losses.push(...sidModelLosses(doc, "sf2", () => model));
   song.end = end;
   return {
     bytes: writeSf2(song), driver: `${song.driver.major}.${String(song.driver.minor).padStart(2, "0")}.${String(song.driver.revision).padStart(2, "0")}`, framesPerRow: rowFrames, maxTimingErrorFrames: best, rows: totalRows, sequences: chosen.sequences.length,

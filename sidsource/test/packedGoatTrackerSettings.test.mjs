@@ -1,6 +1,6 @@
 // What a packed tune is played with: clock, speed, hard restart, pitch and player bytes. The fixtures are generated songs
 // packed by gt2reloc 2.77 (see packedGoatTracker.test.mjs); speed8.sid (-S8) and subtunes.sid (two different songs) pack
-// hand-made songs, speed8-vibrato.sid multispeed.sng with -S8. The other cases change bytes of a fixture's header or player.
+// hand-made songs, speed8-vibrato.sid multispeed.sng with -S8, wide-vibrato.sid one with a vibrato wider than a score can hold. The other cases change bytes of a fixture's header or player.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -122,7 +122,7 @@ test("the PSID speed flag: a tune packed for -S2 and played once per frame", () 
 
 test("a decoded song that cannot become a score fails with --method decode and can still be traced", async () => {
   const dir = folder();
-  fs.writeFileSync(path.join(dir, "tune.sid"), fixture("speed8-vibrato.sid"));
+  fs.writeFileSync(path.join(dir, "tune.sid"), fixture("wide-vibrato.sid"));
   const decode = await cli(["convert", "tune.sid", "tune.yaml", "--method", "decode"], dir);
   assert.equal(decode.code, 3, decode.all);
   const auto = await cli(["convert", "tune.sid", "tune.yaml", "--seconds", "4"], dir);

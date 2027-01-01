@@ -186,6 +186,19 @@ function auxiliaryBlock(song: Sf2Song, wanted: number): { version: number; data:
 }
 
 /**
+ * Writes the editor's auxiliary data at `at` with the hardware preferences as its only block, points $0FFB to it and
+ * returns the end of the data. The block is version 2: model, region, and the editor's default panning.
+ */
+export function writeSf2Hardware(song: Sf2Song, at: number, model: "6581" | "8580", region: "PAL" | "NTSC"): number {
+  const data = [2, 2, 0, 5, 0, model === "6581" ? 0 : 1, region === "NTSC" ? 1 : 0, 0, 0, 1, 0, 0, 0, 0, 0];
+  if (at + data.length > 0x10000) throw new Sf2Error("the editor's data with the chip model does not fit below $10000");
+  song.image.set(data, at);
+  song.image[0x0ffb] = at & 255;
+  song.image[0x0ffc] = at >> 8;
+  return at + data.length;
+}
+
+/**
  * Number of songs in the file, from the editor's auxiliary data. 1 when the file has no such data. A driver plays one song
  * at a time: the order list pointers of the file select the song that was current when it was saved.
  */

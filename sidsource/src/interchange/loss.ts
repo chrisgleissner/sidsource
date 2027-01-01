@@ -104,6 +104,7 @@ export const LossCode = {
   ROWS_ONE_CALL: "rows.one-call",
   ROWS_PADDED: "rows.padded",
   SAMPLES_DIGI: "samples.digi",
+  SID_MODEL_ADDED: "sid-model.added",
   SLIDE_APPROXIMATED: "slide.approximated",
   SLIDE_DROPPED: "slide.dropped",
   SONG_UNSELECTED: "song.unselected",

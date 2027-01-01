@@ -25,6 +25,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -35,6 +42,13 @@
  "furnace:chiptune-drive -> sid": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -77,6 +91,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -102,6 +123,13 @@
     "severity": "lost",
     "count": 2,
     "message": "Which instrument (a drum kit hit or a note inst) plays each note of 2 voice(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a MIDI file."
    },
    {
     "stage": "write",
@@ -139,6 +167,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -171,6 +206,13 @@
     "severity": "lost",
     "count": 2,
     "message": "Which instrument (a drum kit hit or a note inst) plays each note of 2 voice(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in MusicXML."
    },
    {
     "stage": "write",
@@ -215,10 +257,24 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
     "message": "Instrument 7: ring modulation and hard sync flags are not imported."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in a GoatTracker song."
    },
    {
     "stage": "write",
@@ -255,6 +311,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -279,6 +342,13 @@
  "furnace:chiptune-drive -> prg": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -307,6 +377,13 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -318,12 +395,26 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in the event list."
    }
   ]
  },
  "furnace:chiptune-drive -> basic": {
   "ok": true,
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -365,6 +456,13 @@
     "severity": "lost",
     "count": 1,
     "message": "The title: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in the BASIC program."
    }
   ]
  },
@@ -392,6 +490,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -439,6 +544,13 @@
    }
   },
   "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
    {
     "stage": "read",
     "code": "instrument.simplified",
@@ -495,10 +607,24 @@
   "losses": [
    {
     "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The module names neither the PAL nor the NTSC clock: PAL is used. Furnace plays a module without the setting at the NTSC clock, so envelopes and register slides differ by about 4 %."
+   },
+   {
+    "stage": "read",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
     "message": "Instrument 7: ring modulation and hard sync flags are not imported."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The SID model: not stored in an SWM module."
    },
    {
     "stage": "write",

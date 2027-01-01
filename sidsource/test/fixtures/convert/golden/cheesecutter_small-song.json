@@ -285,13 +285,6 @@
    },
    {
     "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a Furnace module."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "approx",
     "count": 2,
@@ -523,13 +516,6 @@
     "severity": "info",
     "count": 2,
     "message": "The title and the author are not stored in the target."
-   },
-   {
-    "stage": "write",
-    "code": "player.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID model: not stored in a SID Factory II song."
    },
    {
     "stage": "write",
