@@ -105,17 +105,25 @@
    },
    {
     "stage": "write",
-    "code": "bend.not-written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
-   },
-   {
-    "stage": "write",
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The player options (player): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "where": "i1",
+    "message": "The instrument settings adsr, waveform are not stored in a MIDI file."
    }
   ]
  },
@@ -169,14 +177,7 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
-   },
-   {
-    "stage": "write",
-    "code": "bend.not-written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitch bend, glides, slides and vibrato are not written."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program in the part list."
    },
    {
     "stage": "write",
@@ -184,6 +185,21 @@
     "severity": "info",
     "count": 1,
     "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The player options (player): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "where": "i1",
+    "message": "The instrument settings adsr, waveform are not stored in MusicXML."
    },
    {
     "stage": "write",
@@ -234,17 +250,17 @@
    },
    {
     "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The player options (player): not stored in a GoatTracker song."
+   },
+   {
+    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "info",
     "count": 1,
     "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
-   },
-   {
-    "stage": "write",
-    "code": "volume.dropped",
-    "severity": "approx",
-    "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
   ]
  },
@@ -288,17 +304,17 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
+    "code": "player.dropped",
+    "severity": "lost",
     "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "message": "The player options (player): not stored in a Furnace module."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Level and chip volume changes and the hard restart settings are not exported."
+    "message": "The hard restart settings are not exported; Furnace applies its own."
    },
    {
     "stage": "write",
@@ -391,6 +407,13 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The player options (player): not stored in the event list."
    }
   ]
  },
@@ -431,6 +454,20 @@
     "severity": "approx",
     "count": 6,
     "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 8 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 4 gate-offs shortly before the next note of a voice are written together with that note."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The player options (player): not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The title: not stored in the BASIC program."
    }
   ]
  },
@@ -474,17 +511,17 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
+    "code": "player.dropped",
+    "severity": "lost",
     "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "message": "The player options (player): not stored in a CheeseCutter song."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "Hard restart settings other than the envelope and the TEST first frame are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -542,17 +579,17 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
+    "code": "player.dropped",
+    "severity": "lost",
     "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "message": "The player options (player): not stored in a SID Factory II song."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "message": "Hard restart settings other than the envelope and the TEST first frame and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -600,6 +637,13 @@
     "severity": "approx",
     "count": 304,
     "message": "F-diff: the recovered score differs from the tune in 304 register-class differences over 152 compared player calls (a call can differ in several classes)."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The player options (player): not stored in an SWM module."
    }
   ]
  }

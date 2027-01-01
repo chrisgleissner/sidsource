@@ -11,6 +11,7 @@ import { confinedReadOptions } from "../sidSourceOps.js";
 import { InterchangeUsageError } from "./errors.js";
 import { exportEvents } from "./events.js";
 import { exportGoatTracker } from "./goattrackerExport.js";
+import { unheldLosses } from "./unheld.js";
 import { exportMidi } from "./midiExport.js";
 import { exportCheeseCutter } from "./cheesecutterExport.js";
 import { importCheeseCutter } from "./cheesecutterImport.js";
@@ -191,7 +192,7 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
     const common = { ...(song === undefined ? {} : { song }), ...(ppq === undefined ? {} : { ppq }) };
     if (format === "events") {
       const events = exportEvents(doc, common);
-      lines = lossLines(exportLosses(doc, "events", song, { losses: events.losses }));
+      lines = lossLines(exportLosses(doc, "events", song, { losses: [...events.losses, ...unheldLosses(doc, "events", events)] }));
       if (output === undefined || output === "-") {
         if (!json) printLines(io, lines, "err");
         io.out(json ? `${JSON.stringify(envelope("export", true, { result: events }), null, 2)}\n` : `${JSON.stringify(events, null, 2)}\n`);
@@ -204,10 +205,10 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
     if (format === "midi") {
       const result = exportMidi(doc, { ...common, bend: a.flags.has("--bend") });
       const target = output ?? `${stem(file)}.mid`;
-      lines = lossLines(exportLosses(doc, "midi", song, result, a.flags.has("--bend")));
+      lines = lossLines(exportLosses(doc, "midi", song, { ...result, losses: [...result.losses, ...result.typed] }, a.flags.has("--bend")));
       if (target === "-") { io.outBytes(result.bytes); printLines(io, lines, "err"); return 0; }
       const written = writeOutput(io, path, target, result.bytes);
-      return done({ file, format, output: written, bytes: result.bytes.length, ppq: result.ppq, tracks: result.tracks, losses: result.losses, warnings: result.warnings },
+      return done({ file, format, output: written, bytes: result.bytes.length, ppq: result.ppq, tracks: result.tracks, losses: [...result.losses, ...result.typed.map((l) => l.message)], warnings: result.warnings },
         `${written}: MIDI, ${result.tracks.length} voice tracks, ${result.bytes.length} bytes`);
     }
     if (format === "goattracker") {
@@ -264,10 +265,10 @@ function exportCommand(args: string[], io: CliIo): number | Promise<number> {
 function musicXmlExport(doc: ReturnType<typeof parseSidSource>, common: { song?: number; ppq?: number }, output: string | undefined, input: string, io: CliIo, json: boolean): number {
   const result = exportMusicXml(doc, common);
   const target = output ?? `${stem(input)}.musicxml`;
-  const lines = json ? [] : lossLines(exportLosses(doc, "musicxml", common.song, result));
+  const lines = json ? [] : lossLines(exportLosses(doc, "musicxml", common.song, { ...result, losses: [...result.losses, ...result.typed] }));
   if (target === "-") { io.out(result.xml); printLines(io, lines, "err"); return 0; }
   const written = writeOutput(io, input, target, result.xml);
-  const summary = { file: input, format: "musicxml", output: written, bytes: Buffer.byteLength(result.xml), divisions: result.divisions, bars: result.bars, parts: result.parts, losses: result.losses, warnings: result.warnings };
+  const summary = { file: input, format: "musicxml", output: written, bytes: Buffer.byteLength(result.xml), divisions: result.divisions, bars: result.bars, parts: result.parts, losses: [...result.losses, ...result.typed.map((l) => l.message)], warnings: result.warnings };
   io.out(json ? `${JSON.stringify(envelope("export", true, { result: summary }), null, 2)}\n` : `${written}: MusicXML, ${result.parts.length} parts, ${result.bars} bars\n`);
   printLines(io, lines);
   return 0;

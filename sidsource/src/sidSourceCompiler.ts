@@ -20,7 +20,7 @@ import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiDataBytes, digiPeakC
 import { buildSamplerBank, SAMPLER_OPCODE, samplerCommandCycles, samplerEmbeddedBytes, samplerFrameCommands, samplerFrames, samplerFrameWrites, samplerHits, samplerPlayerAsm, type SamplerBank, type SamplerBankEntry, type SamplerConfig, type SamplerEvents, type SamplerSpan } from "./sidSourceSampler.js";
 import { AssemblyError } from "6502-toolkit/assembler";
 import { planSidV5, SID_PAN_LAYOUTS, SID_PAN_MODES, SID_V5_PRIMARY, type SidExportNote, type SidExportOptions, type SidV5Plan } from "./sidV5.js";
-import { sectionBarBeats, tickShare, type GlobalTable } from "./sidsource.js";
+import { sectionBarBeats, tickShare, type GlobalTable, type SidSourceSetFields } from "./sidsource.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidsource16/index.js";
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidsource16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidsource18/finePitch.js";
@@ -1518,6 +1518,8 @@ export interface ArrangedNote {
   portamentoAdd?: number;
   /** `set` on the note's ties (or on the legato note itself), in frame order. */
   sets?: SetEvent[];
+  /** The fields of each `set` with its start frame, for the exporters. */
+  setFields?: Array<{ frame: number; fields: SidSourceSetFields }>;
   glideFrom?: number;
   glideFromCents?: number;
   gateOff?: number;
@@ -2574,7 +2576,7 @@ function arrangeChip(
         const sustain = Math.round((srcInst.sr >> 4) * reverb.depth);
         const echo: Instrument = { ...srcInst, sr: (sustain << 4) | (srcInst.sr & 0x0f) };
         // An echo replays the attack only; the source note's `set` changes stay with the source.
-        notes[tgt - 1]!.push({ ...n, start, end, inst: instIndex(echo), ...(n.sets ? { sets: undefined } : {}) });
+        notes[tgt - 1]!.push({ ...n, start, end, inst: instIndex(echo), ...(n.sets ? { sets: undefined, setFields: undefined } : {}) });
       }
       if (fading.includes(src)) fadeWindows[tgt - 1]!.push({ start: sf, end: ef });
     }

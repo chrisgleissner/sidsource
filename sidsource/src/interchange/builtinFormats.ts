@@ -28,6 +28,7 @@ import { parseSmf } from "./smf.js";
 import { exportMusicXml } from "./musicxmlExport.js";
 import { importMusicXml } from "./musicxmlImport.js";
 import { writeWav } from "./wav.js";
+import { unheldLosses } from "./unheld.js";
 import type { FormatDefinition, ReadContext } from "./formatTypes.js";
 import { isTypedLoss, lossText, lossesFromText, type Loss, type LossStage, type TypedLoss } from "./loss.js";
 
@@ -93,11 +94,11 @@ export const EVENTS: FormatDefinition = {
   id: "events", name: "Event list (JSON)", extensions: [".json"], aliases: ["json"],
   magic: (bytes) => (/"schema"\s*:\s*"(?:sidsource|sidwave)\.events\/1"/.test(head(bytes, 4096)) ? 1 : 0),
   detection: "the JSON key schema: sidsource.events/1",
-  caps: { kind: "events", tempo: "map", instruments: "native", expression: "none", loop: false, metadata: true },
+  caps: { kind: "events", tempo: "map", instruments: "native", expression: "exact", loop: true, metadata: true },
   lossSummary: "write only: a lossy view (notes, tempo map, instrument descriptions); filters, pulse modulation, samples are not exported",
   write: ({ doc, plan }) => {
     const events = rangeToUsage(() => exportEvents(doc, plan.exportOptions));
-    return { bytes: `${JSON.stringify(events, null, 2)}\n`, losses: lossesFromText("write", events.losses) };
+    return { bytes: `${JSON.stringify(events, null, 2)}\n`, losses: lossesFromText("write", [...events.losses, ...unheldLosses(doc, "events", events)]) };
   },
   describe: (bytes) => { const e = JSON.parse(Buffer.from(bytes).toString("utf8")) as { title?: string; durationSeconds?: number; voices?: unknown[] }; return { title: e.title, seconds: e.durationSeconds, voices: e.voices?.length }; },
 };
@@ -145,7 +146,7 @@ export const MIDI: FormatDefinition = {
   read: (bytes, ctx) => fromImport(rangeToUsage(() => importMidi(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }), ...(ctx.sids === undefined ? {} : { sids: ctx.sids }) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportMidi(doc, plan.exportOptions));
-    const out = fromExport(result, { report: { ppq: result.ppq, tracks: result.tracks } });
+    const out = fromExport({ ...result, losses: [...result.losses, ...result.typed] }, { report: { ppq: result.ppq, tracks: result.tracks } });
     return { bytes: result.bytes, losses: out.losses, report: out.report };
   },
   sourceNotes: (bytes) => midiNotes(bytes),
@@ -166,7 +167,7 @@ export const MUSICXML: FormatDefinition = {
   read: (bytes, ctx) => fromImport(rangeToUsage(() => importMusicXml(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }), ...(ctx.sids === undefined ? {} : { sids: ctx.sids }) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportMusicXml(doc, plan.exportOptions));
-    const out = fromExport(result);
+    const out = fromExport({ ...result, losses: [...result.losses, ...result.typed] });
     return { bytes: result.xml, losses: out.losses };
   },
   describe: (bytes) => {
@@ -179,7 +180,7 @@ export const GOATTRACKER: FormatDefinition = {
   songs: true, id: "goattracker", name: "GoatTracker song", extensions: [".sng"], aliases: ["gt", "gt2", "goat", "sng"],
   magic: (bytes) => (["GTS!", "GTS2", "GTS3", "GTS4", "GTS5"].includes(head(bytes, 4)) ? 1 : 0),
   detection: "the magic GTS!, GTS2, GTS3, GTS4 or GTS5",
-  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", loop: false, metadata: true },
+  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", loop: true, metadata: true },
   lossSummary: "three channels, or six on two SIDs for GoatTracker Stereo and GTUltra when more than three voices are written; export writes wave, pulse and filter tables, vibrato and hard restart, with row lengths that keep the beat; levels, volume, portamento and the static filter are not written; the speed multiplier and hard-restart ADSR are player settings outside the file; import maps commands it knows and reports the rest",
   read: (bytes, ctx) => {
     const result = rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }), ...(ctx.drumHits === false ? { drumHits: false } : {}) }));
@@ -211,7 +212,7 @@ export const FURNACE: FormatDefinition = {
   songs: true, id: "furnace", name: "Furnace module", extensions: [".fur"], aliases: ["fur"],
   magic: furnaceMagic,
   detection: "the header -Furnace module- (also inside a zlib stream)",
-  caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "partial", drumHits: false, loop: false, metadata: true },
+  caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "partial", drumHits: false, loop: true, metadata: true },
   lossSummary: "C64 (SID) chip only, three channels; export has no filter, PWM, vibrato or slides; import drops effect commands and macros it cannot map",
   read: (bytes, ctx) => {
     const result = rangeToUsage(() => importFurnace(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }) }));

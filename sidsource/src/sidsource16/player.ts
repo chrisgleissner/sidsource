@@ -213,6 +213,7 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
     operands.pw = [fields.pulse_width & 255, fields.pulse_width >> 8];
   }
   const sets = (note.sets ??= []);
+  (note.setFields ??= []).push({ frame, fields });
   if (mask) {
     const bytes = [SET_OPCODE, mask];
     if (mask & SET_BIT.inst) bytes.push(index);

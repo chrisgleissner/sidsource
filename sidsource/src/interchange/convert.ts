@@ -197,7 +197,7 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
 
   const all: Loss[] = [...read.losses, ...plan.losses, ...written.losses];
   const projectSubtunes = Math.max(scoreFallbackSubtunes, read.subtuneCount ?? 0);
-  const sourceSubtunes = source.id === "sidsource" && target.caps.kind === "tracker" ? doc.songs?.length ?? 1 : projectSubtunes;
+  const sourceSubtunes = source.id === "sidsource" && !["sidsource", "sid", "prg"].includes(target.id) ? doc.songs?.length ?? 1 : projectSubtunes;
   if (sourceSubtunes > 1 && !all.some((loss) => loss.code === LossCode.SONGS_DROPPED)) {
     const count = sourceSubtunes - 1;
     all.push({ stage: "write", code: LossCode.SONGS_DROPPED, severity: "lost", count,

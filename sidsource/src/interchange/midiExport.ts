@@ -5,6 +5,8 @@
 
 import type { ParsedSidSource } from "../sidsource.js";
 import { exportEvents, type ExportedInstrument, type ExportedScore, type EventExportOptions } from "./events.js";
+import { unheldLosses } from "./unheld.js";
+import type { TypedLoss } from "./loss.js";
 import { drumKey, programFor } from "./gm.js";
 import { writeSmf, type MidiEvent, type Smf } from "./smf.js";
 
@@ -29,6 +31,8 @@ export interface MidiExportResult {
   ppq: number;
   tracks: MidiExportTrack[];
   losses: string[];
+  /** What the score uses and the format does not hold, with a code and a count. */
+  typed: TypedLoss[];
   warnings: string[];
 }
 
@@ -75,6 +79,7 @@ function pitchOffset(note: ExportedScore["voices"][number]["notes"][number], ins
 export function exportMidi(doc: ParsedSidSource, options: MidiExportOptions = {}): MidiExportResult {
   const score = exportEvents(doc, options);
   const losses = [...score.losses];
+  const typed = unheldLosses(doc, "midi", score);
   const warnings: string[] = [];
   const instruments = new Map(score.instruments.map((inst) => [inst.index, inst]));
   const smf: Smf = { format: 1, division: score.ppq, tracks: [] };
@@ -105,7 +110,10 @@ export function exportMidi(doc: ParsedSidSource, options: MidiExportOptions = {}
     let program: number | undefined;
     let current: number | undefined;
     let bendCount = 0;
-    if (options.bend && !drums) {
+    // Tuning, detune and note cents are pitch bend values at the note start, in the range that RPN 0 sets.
+    const detuned = voice.notes.some((note) => note.cents && !note.percussion);
+    let held = 8192;
+    if ((options.bend || detuned) && !drums) {
       for (const [controller, value] of [[101, 0], [100, 0], [6, BEND_RANGE_SEMITONES], [38, 0], [101, 127], [100, 127]] as const) {
         events.push({ tick: 0, type: "controller", channel: pitchChannel, controller, value });
       }
@@ -128,15 +136,23 @@ export function exportMidi(doc: ParsedSidSource, options: MidiExportOptions = {}
           program ??= wanted;
         }
       }
+      const off = note.release?.tick ?? note.off.tick;
+      const cents = hit ? 0 : (note.cents ?? 0) / 100;
+      const curved = options.bend && !drums && !note.percussion && (note.effects?.bend || inst?.vibrato || inst?.slide);
+      if (!hit && !curved && bendValue(cents) !== held) {
+        held = bendValue(cents);
+        events.push({ tick: note.on.tick, type: "pitchBend", channel, value: held });
+        bendCount++;
+      }
       events.push({ tick: note.on.tick, type: "noteOn", channel, note: key, velocity: note.velocity });
-      events.push({ tick: note.off.tick, type: "noteOff", channel, note: key, velocity: 0 });
-      if (options.bend && !drums && !note.percussion && (note.effects?.bend || inst?.vibrato || inst?.slide)) {
+      events.push({ tick: off, type: "noteOff", channel, note: key, velocity: 0 });
+      if (curved) {
         const seconds = note.off.time - note.on.time;
         const step = inst?.vibrato ? Math.max(0.005, 1 / (inst.vibrato.rateHz * 8)) : 0.02;
-        let last = 8192;
+        let last = held;
         let lastTick = -1;
         for (let t = 0; t < seconds; t += step) {
-          const value = bendValue(pitchOffset(note, inst, t));
+          const value = bendValue(cents + pitchOffset(note, inst, t));
           const tick = Math.min(note.off.tick - 1, Math.max(note.on.tick, secondsToTicks(score, note.on.time + t)));
           if (value === last || tick === lastTick) continue;
           if (++bendTotal > MAX_BEND_EVENTS) throw new RangeError(`the pitch bend output exceeds ${MAX_BEND_EVENTS} events; export without --bend`);
@@ -146,6 +162,7 @@ export function exportMidi(doc: ParsedSidSource, options: MidiExportOptions = {}
           lastTick = tick;
         }
         if (last !== 8192) { events.push({ tick: note.off.tick, type: "pitchBend", channel, value: 8192 }); bendCount++; }
+        held = 8192;
       }
     }
     events.push({ tick: score.totalTicks, type: "endOfTrack" });
@@ -154,10 +171,12 @@ export function exportMidi(doc: ParsedSidSource, options: MidiExportOptions = {}
       ...(program === undefined ? {} : { program }), notes: voice.notes.length, pitchBendEvents: bendCount });
   }
 
-  if (!options.bend) losses.push("Pitch bend is not written (use --bend); glides, slides and vibrato are lost.");
-  else losses.push("Vibrato fade and exact slide timing are approximated in the pitch bend; bend range is set to 12 semitones by RPN 0.");
+  const notes = score.voices.flatMap((voice) => voice.notes);
+  const moves = notes.some((note) => note.effects?.bend) || score.instruments.some((inst) => inst.vibrato || inst.slide);
+  if (moves && !options.bend) losses.push("Pitch bend is not written (use --bend); glides, slides and vibrato are lost.");
+  else if (moves) losses.push("Vibrato fade and exact slide timing are approximated in the pitch bend; bend range is set to 12 semitones by RPN 0.");
   if (shared) warnings.push(`The score has more than ${PITCHED_CHANNELS.length} pitched voices; voices share MIDI channels${options.bend ? ", so pitch bend of one voice affects the others on the same channel" : ""}.`);
   if (unknownDrum) warnings.push("Some drum instruments have no General MIDI equivalent by name and play as acoustic snare (key 38).");
-  losses.push("ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program.");
-  return { bytes: writeSmf(smf), ppq: score.ppq, tracks, losses: [...new Set(losses)], warnings };
+  losses.push("ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program.");
+  return { bytes: writeSmf(smf), ppq: score.ppq, tracks, losses: [...new Set(losses)], typed, warnings };
 }

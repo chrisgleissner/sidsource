@@ -99,7 +99,7 @@
    "available": true,
    "waveform": {
     "agreement": 0.452,
-    "compared": 801
+    "compared": 798
    },
    "pulse": {
     "agreement": 1,
@@ -109,7 +109,7 @@
     "agreement": null,
     "compared": 0
    },
-   "calls": 801,
+   "calls": 798,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -171,7 +171,30 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program."
+   },
+   {
+    "stage": "write",
+    "code": "notes.drums",
+    "severity": "lost",
+    "count": 1,
+    "message": "Which instrument (a drum kit hit or a note inst) plays each note of 1 voice(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 3,
+    "where": "s01_sine_lead_a47_1, s01_sine_lead, s02_saw_bass",
+    "message": "The hard restart settings (hard_restart) of 3 instrument(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 3,
+    "where": "s01_sine_lead_a47_1, s01_sine_lead, s02_saw_bass",
+    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, loop, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note are not stored in a MIDI file."
    }
   ]
  },
@@ -181,7 +204,7 @@
    "available": true,
    "waveform": {
     "agreement": 0.452,
-    "compared": 801
+    "compared": 798
    },
    "pulse": {
     "agreement": 1,
@@ -191,7 +214,7 @@
     "agreement": null,
     "compared": 0
    },
-   "calls": 801,
+   "calls": 798,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -246,7 +269,7 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program in the part list."
    },
    {
     "stage": "write",
@@ -264,6 +287,29 @@
    },
    {
     "stage": "write",
+    "code": "notes.drums",
+    "severity": "lost",
+    "count": 1,
+    "message": "Which instrument (a drum kit hit or a note inst) plays each note of 1 voice(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 3,
+    "where": "s01_sine_lead_a47_1, s01_sine_lead, s02_saw_bass",
+    "message": "The hard restart settings (hard_restart) of 3 instrument(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 3,
+    "where": "s01_sine_lead_a47_1, s01_sine_lead, s02_saw_bass",
+    "message": "The instrument settings adsr, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, loop, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note are not stored in MusicXML."
+   },
+   {
+    "stage": "write",
     "code": "warning",
     "severity": "approx",
     "count": 1,
@@ -276,8 +322,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.743,
-    "compared": 933
+    "agreement": 0.745,
+    "compared": 929
    },
    "pulse": {
     "agreement": null,
@@ -287,7 +333,7 @@
     "agreement": null,
     "compared": 0
    },
-   "calls": 933,
+   "calls": 929,
    "notes": {
     "matched": 20,
     "referenceUnmatched": 4,
@@ -332,6 +378,13 @@
    },
    {
     "stage": "write",
+    "code": "gate-off.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The gate_off of 1 note(s) does not fall on a row of its own and is not written."
+   },
+   {
+    "stage": "write",
     "code": "glide.dropped",
     "severity": "lost",
     "count": 2,
@@ -356,7 +409,14 @@
     "code": "volume.dropped",
     "severity": "approx",
     "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+    "message": "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+   },
+   {
+    "stage": "write",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "Some note starts or ends are up to 4 calls away from their row."
    }
   ]
  },
@@ -366,7 +426,7 @@
    "available": true,
    "waveform": {
     "agreement": 0.953,
-    "compared": 807
+    "compared": 804
    },
    "pulse": {
     "agreement": null,
@@ -376,7 +436,7 @@
     "agreement": null,
     "compared": 0
    },
-   "calls": 807,
+   "calls": 804,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -421,10 +481,18 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
+    "code": "glide.dropped",
+    "severity": "lost",
     "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "message": "A note portamento (glide): not stored in a Furnace module."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 3,
+    "where": "s01_sine_lead_a47_1, s01_sine_lead, s02_saw_bass",
+    "message": "The hard restart settings (hard_restart) of 3 instrument(s): not stored in a Furnace module."
    },
    {
     "stage": "write",
@@ -438,7 +506,14 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Level and chip volume changes and the hard restart settings are not exported."
+    "message": "The hard restart settings are not exported; Furnace applies its own."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -528,13 +603,6 @@
     "message": "Sample waveforms are not reproduced: each sample becomes a SID waveform and ADSR chosen from its harmonics, loop and envelope (approximate). Panning, sample offsets, finetune changes, tremolo, retrigger and per-tick volume are not imported."
    },
    {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 4,
-    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
-   },
-   {
     "stage": "write",
     "code": "pitch.written",
     "severity": "info",
@@ -601,6 +669,29 @@
     "severity": "approx",
     "count": 21,
     "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 8 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 19 gate-offs shortly before the next note of a voice are written together with that note."
+   },
+   {
+    "stage": "write",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The title: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 3,
+    "where": "s01_sine_lead_a47_1, s01_sine_lead, s02_saw_bass",
+    "message": "The hard restart settings (hard_restart) of 3 instrument(s): not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "lost",
+    "count": 1,
+    "where": "s01_sine_lead_a47_1",
+    "message": "The instrument settings loop are not stored in the BASIC program."
    }
   ]
  },
@@ -609,8 +700,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.965,
-    "compared": 802
+    "agreement": 0.971,
+    "compared": 796
    },
    "pulse": {
     "agreement": null,
@@ -620,7 +711,7 @@
     "agreement": null,
     "compared": 0
    },
-   "calls": 802,
+   "calls": 796,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -664,18 +755,12 @@
     "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
    },
    {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 4,
-    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
-   },
-   {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 3,
+    "where": "s01_sine_lead_a47_1, s01_sine_lead, s02_saw_bass",
+    "message": "The hard restart settings (hard_restart) of 3 instrument(s): not stored in a CheeseCutter song."
    },
    {
     "stage": "write",
@@ -696,7 +781,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -712,8 +797,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.963,
-    "compared": 802
+    "agreement": 0.969,
+    "compared": 796
    },
    "pulse": {
     "agreement": null,
@@ -723,7 +808,7 @@
     "agreement": null,
     "compared": 0
    },
-   "calls": 802,
+   "calls": 796,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -768,13 +853,6 @@
    },
    {
     "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 4,
-    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "plan",
     "code": "metadata.dropped",
     "severity": "info",
     "count": 1,
@@ -782,10 +860,11 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 3,
+    "where": "s01_sine_lead_a47_1, s01_sine_lead, s02_saw_bass",
+    "message": "The hard restart settings (hard_restart) of 3 instrument(s): not stored in a SID Factory II song."
    },
    {
     "stage": "write",
@@ -799,7 +878,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+    "message": "Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -815,8 +894,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.963,
-    "compared": 801
+    "agreement": 0.965,
+    "compared": 798
    },
    "pulse": {
     "agreement": null,
@@ -826,7 +905,7 @@
     "agreement": null,
     "compared": 0
    },
-   "calls": 801,
+   "calls": 798,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -870,11 +949,19 @@
     "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
    },
    {
-    "stage": "plan",
-    "code": "bend.dropped",
+    "stage": "write",
+    "code": "glide.dropped",
     "severity": "lost",
     "count": 4,
-    "message": "3 glides and 1 instrument with vibrato or slides are written as plain notes."
+    "message": "A note portamento (glide): not stored in an SWM module. | 3 notes carry bends, chord arpeggios or legato that SID-Wizard rows of this export do not express."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 3,
+    "where": "s01_sine_lead_a47_1, s01_sine_lead, s02_saw_bass",
+    "message": "The hard restart settings (hard_restart) of 3 instrument(s): not stored in an SWM module."
    },
    {
     "stage": "write",
@@ -892,10 +979,10 @@
    },
    {
     "stage": "write",
-    "code": "glide.dropped",
+    "code": "gate-off.dropped",
     "severity": "lost",
-    "count": 5,
-    "message": "5 notes carry bends, chord arpeggios, legato or an early gate-off that SID-Wizard rows of this export do not express."
+    "count": 1,
+    "message": "The gate_off of 1 note(s) does not fall on a row of its own and is not written."
    },
    {
     "stage": "write",
@@ -903,6 +990,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Note velocities (3 distinct values) are not exported; the module plays at full volume."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level and chip volume changes (volume, accent) of the score are not exported."
    }
   ]
  }

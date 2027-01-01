@@ -8,6 +8,17 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 - Standalone archives for Linux (x64, arm64), Windows (x64) and macOS (arm64, x64) that contain the official Node.js runtime, this package and its dependencies, so `sidsource` runs without an installed Node.js. CI builds and tests them as workflow artifacts; no archive is published yet. See `doc/standalone.md`.
 
+### Changed
+
+- The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
+
+### Fixed
+
+- SWM export reports the losses of the event export (sound effects, samples).
+- Furnace export: the instrument now loads its pulse width.
+- MIDI, MusicXML, event list and BASIC conversions report the subtunes they drop.
+- Exports report what they leave out of a score with a specific code and count, and no longer report losses for features that the score does not use.
+
 ## 0.18.1 - 2026-12-29
 
 ### Changed

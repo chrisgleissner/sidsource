@@ -71,8 +71,8 @@
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 1,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported."
+    "count": 2,
+    "message": "Filter settings, cutoff sweeps and resonance are not exported. | The filter settings of the score's sections: not stored in a MIDI file."
    },
    {
     "stage": "write",
@@ -93,7 +93,37 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program."
+   },
+   {
+    "stage": "write",
+    "code": "notes.drums",
+    "severity": "lost",
+    "count": 3,
+    "message": "Which instrument (a drum kit hit or a note inst) plays each note of 3 voice(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The pan of a SID: not stored in a MIDI file. | The SID model: not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 1,
+    "where": "contrabass",
+    "message": "The hard restart settings (hard_restart) of 1 instrument(s): not stored in a MIDI file."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 9,
+    "where": "trumpet, trumpet2, contrabass, trumpet_ring, trumpet2_ring, trombone, timp, roll, trombone_ring",
+    "message": "The instrument settings adsr, filtertable, filtertable.add, filtertable.frames, filtertable.hz, filtertable.loop, filtertable.resonance, filtertable.type, filtertable.value, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, pulse_width, vibrato, vibrato.delay, vibrato.depth, vibrato.rate, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note, wavetable.slide_to, wavetable.wave are not stored in a MIDI file."
    },
    {
     "stage": "write",
@@ -139,8 +169,8 @@
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 1,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported."
+    "count": 2,
+    "message": "Filter settings, cutoff sweeps and resonance are not exported. | The filter settings of the score's sections: not stored in MusicXML."
    },
    {
     "stage": "write",
@@ -154,7 +184,7 @@
     "code": "instrument.mapped",
     "severity": "approx",
     "count": 1,
-    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+    "message": "ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program in the part list."
    },
    {
     "stage": "write",
@@ -169,6 +199,36 @@
     "severity": "info",
     "count": 1,
     "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "notes.drums",
+    "severity": "lost",
+    "count": 3,
+    "message": "Which instrument (a drum kit hit or a note inst) plays each note of 3 voice(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The pan of a SID: not stored in MusicXML. | The SID model: not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 1,
+    "where": "contrabass",
+    "message": "The hard restart settings (hard_restart) of 1 instrument(s): not stored in MusicXML."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 9,
+    "where": "trumpet, trumpet2, contrabass, trumpet_ring, trumpet2_ring, trombone, timp, roll, trombone_ring",
+    "message": "The instrument settings adsr, filtertable, filtertable.add, filtertable.frames, filtertable.hz, filtertable.loop, filtertable.resonance, filtertable.type, filtertable.value, hard_restart, hard_restart.adsr, hard_restart.frames, hard_restart.test, pulse_width, vibrato, vibrato.delay, vibrato.depth, vibrato.rate, waveform, wavetable, wavetable.frames, wavetable.gate, wavetable.note, wavetable.slide_to, wavetable.wave are not stored in MusicXML."
    },
    {
     "stage": "write",
@@ -205,6 +265,27 @@
   "losses": [
    {
     "stage": "write",
+    "code": "filter.dropped",
+    "severity": "lost",
+    "count": 3,
+    "message": "The filter settings of the score's sections: not stored in a GoatTracker song. | The filter routing of a SID (sids filter route): not stored in a GoatTracker song. | The static filter of the score (filter owner, global or section filter settings) is not exported; GoatTracker filters only through instrument filter tables, which keep their routing until another one runs."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The pan of a SID: not stored in a GoatTracker song. | The SID model: not stored in a GoatTracker song."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "approx",
+    "count": 1,
+    "message": "The end of the score (end) is not stored in a GoatTracker song; the song repeats."
+   },
+   {
+    "stage": "write",
     "code": "filter.approximated",
     "severity": "approx",
     "count": 1,
@@ -226,13 +307,6 @@
    },
    {
     "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The static filter of the score (filter owner, global or section filter settings) is not exported; GoatTracker filters only through instrument filter tables, which keep their routing until another one runs."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "info",
     "count": 1,
@@ -243,7 +317,7 @@
     "code": "volume.dropped",
     "severity": "approx",
     "count": 1,
-    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+    "message": "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    },
    {
     "stage": "write",
@@ -290,15 +364,15 @@
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 3,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter routing of instruments without a filter table is not exported."
+    "count": 4,
+    "message": "The filter settings of the score's sections: not stored in a Furnace module. | The filter routing of a SID (sids filter route): not stored in a Furnace module. | Filter routing of instruments without a filter table is not exported."
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The pan of a SID: not stored in a Furnace module. | The SID model: not stored in a Furnace module."
    },
    {
     "stage": "write",
@@ -312,7 +386,14 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Level and chip volume changes and the hard restart settings are not exported."
+    "message": "The hard restart settings are not exported; Furnace applies its own."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level, accent and chip volume changes of the score are not exported."
    },
    {
     "stage": "write",
@@ -339,18 +420,11 @@
   "ok": true,
   "losses": [
    {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 4,
-    "message": "0 glides and 4 instruments with vibrato or slides are written as plain notes."
-   },
-   {
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 1,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported."
+    "count": 2,
+    "message": "Filter settings, cutoff sweeps and resonance are not exported. | The filter settings of the score's sections: not stored in the event list."
    },
    {
     "stage": "write",
@@ -358,6 +432,13 @@
     "severity": "info",
     "count": 1,
     "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The pan of a SID: not stored in the event list. | The SID model: not stored in the event list."
    }
   ]
  },
@@ -413,6 +494,35 @@
     "severity": "approx",
     "count": 4,
     "message": "4 events are too dense for BASIC V2 and are delayed by more than 25 ms, at most 66 ms (predicted). --voices 2 or 1 writes fewer registers."
+   },
+   {
+    "stage": "write",
+    "code": "filter.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The filter settings of the score's sections: not stored in the BASIC program. | The filter routing of a SID (sids filter route): not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "metadata.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "The title: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The pan of a SID: not stored in the BASIC program. | The SID model: not stored in the BASIC program."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "lost",
+    "count": 4,
+    "where": "trumpet, trumpet2, trumpet_ring, trumpet2_ring",
+    "message": "The instrument settings vibrato.delay are not stored in the BASIC program."
    }
   ]
  },
@@ -449,32 +559,32 @@
     "message": "2 voices dropped to fit 3 voices (29 notes): kept v1, v2, v4, ranked by notes x pitch range."
    },
    {
-    "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 4,
-    "message": "0 glides and 4 instruments with vibrato or slides are written as plain notes."
-   },
-   {
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 3,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter routing of instruments without a filter table is not exported."
+    "count": 4,
+    "message": "The filter settings of the score's sections: not stored in a CheeseCutter song. | The filter routing of a SID (sids filter route): not stored in a CheeseCutter song. | Filter routing of instruments without a filter table is not exported."
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The pan of a SID: not stored in a CheeseCutter song. | The SID model: not stored in a CheeseCutter song."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "approx",
     "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "message": "The end of the score (end) is not stored in a CheeseCutter song; the song repeats."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 2,
-    "message": "The voices of more than one SID fit the three channels of one SID and are written there; they share its filter. | Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes are not exported; every instrument uses a two-call hard restart."
+    "message": "The voices of more than one SID fit the three channels of one SID and are written there; they share its filter. | Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes are not exported; every instrument uses a two-call hard restart."
    },
    {
     "stage": "write",
@@ -525,13 +635,6 @@
   "losses": [
    {
     "stage": "plan",
-    "code": "bend.dropped",
-    "severity": "lost",
-    "count": 4,
-    "message": "0 glides and 4 instruments with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "plan",
     "code": "metadata.dropped",
     "severity": "info",
     "count": 1,
@@ -541,15 +644,38 @@
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 3,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter routing of instruments without a filter table is not exported."
+    "count": 4,
+    "message": "The filter settings of the score's sections: not stored in a SID Factory II song. | The filter routing of a SID (sids filter route): not stored in a SID Factory II song. | Filter routing of instruments without a filter table is not exported."
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The pan of a SID: not stored in a SID Factory II song. | The SID model: not stored in a SID Factory II song."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
     "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+    "where": "contrabass",
+    "message": "The hard restart settings (hard_restart) of 1 instrument(s): not stored in a SID Factory II song."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "lost",
+    "count": 5,
+    "where": "trumpet, trumpet2, trumpet_ring, trumpet2_ring",
+    "message": "The instrument settings vibrato.delay are not stored in a SID Factory II song. | Hard restart settings other than the envelope and the TEST first frame, level, accent and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "approx",
+    "count": 1,
+    "message": "The end of the score (end) is not stored in a SID Factory II song; the song repeats."
    },
    {
     "stage": "write",
@@ -564,13 +690,6 @@
     "severity": "approx",
     "count": 3,
     "message": "3 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
-   },
-   {
-    "stage": "write",
-    "code": "instrument.simplified",
-    "severity": "approx",
-    "count": 1,
-    "message": "Hard restart settings other than the envelope and the TEST first frame, level and chip volume changes and the title and author are not exported; every instrument uses the two-frame hard restart of the driver."
    },
    {
     "stage": "write",
@@ -606,11 +725,33 @@
   },
   "losses": [
    {
-    "stage": "plan",
-    "code": "bend.dropped",
+    "stage": "write",
+    "code": "filter.dropped",
     "severity": "lost",
     "count": 4,
-    "message": "0 glides and 4 instruments with vibrato or slides are written as plain notes."
+    "message": "The filter settings of the score's sections: not stored in an SWM module. | Instrument trumpet2: filter is not exported. | Instrument trumpet2_ring: filter is not exported. | The SID filter settings of the score are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "player.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "The pan of a SID: not stored in an SWM module. | The SID model: not stored in an SWM module."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "approx",
+    "count": 1,
+    "where": "contrabass",
+    "message": "The hard restart settings (hard_restart) of 1 instrument(s): not stored in an SWM module."
+   },
+   {
+    "stage": "write",
+    "code": "loop.restart",
+    "severity": "approx",
+    "count": 1,
+    "message": "The end of the score (end) is not stored in an SWM module; the song repeats."
    },
    {
     "stage": "write",
@@ -628,13 +769,6 @@
    },
    {
     "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 3,
-    "message": "Instrument trumpet2: filter is not exported. | Instrument trumpet2_ring: filter is not exported. | The SID filter settings of the score are not exported."
-   },
-   {
-    "stage": "write",
     "code": "bend.approximated",
     "severity": "approx",
     "count": 4,
@@ -646,6 +780,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Note velocities (29 distinct values) are not exported; the module plays at full volume."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level and chip volume changes (volume, accent) of the score are not exported."
    }
   ]
  }

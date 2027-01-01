@@ -11,6 +11,8 @@
 // the first-frame waveform; the wavetable runs from the next call on, one row per call; a delay row `0x01-0x0F` waits
 // that many calls before it applies its note column; a command F on a row sets the tempo from that row on.
 
+import { setLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import type { SidSourceSetFields } from "../sidsource.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedScore } from "./events.js";
@@ -360,7 +362,7 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
   const score = exportEvents(doc, options);
   // The event export describes what its note stream leaves out; this exporter writes filter and pulse tables, vibrato
   // and wavetables itself and reports its own losses for them.
-  const losses: Array<string | TypedLoss> = score.losses.filter((l) => !/^(Filter settings, cutoff sweeps|Pulse width modulation is described|Pitches are the written notes)/.test(l));
+  const losses: Array<string | TypedLoss> = [...trackerLosses(score.losses), ...unheldLosses(doc, "goattracker", score)];
   const typed = new Map<string, TypedLoss>();
   const lose: LossSink = (code, severity, detail) => { if (!typed.has(detail)) typed.set(detail, loss(code, severity, detail)); };
   const warnings: string[] = [];
@@ -376,7 +378,7 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
   // Calls of ticks: the note times of the score are exact calls; other ticks follow the tempo map.
   const callOf = (seconds: number): number => Math.round(seconds * callRate);
   const known = new Map<number, number>();
-  for (const v of score.voices) for (const n of v.notes) { known.set(n.on.tick, callOf(n.on.time)); known.set(n.off.tick, callOf(n.off.time)); }
+  for (const v of score.voices) for (const n of v.notes) { known.set(n.on.tick, callOf(n.on.time)); known.set(n.off.tick, callOf(n.off.time)); if (n.release) known.set(n.release.tick, callOf(n.release.time)); }
   const secondsAt = (tick: number): number => {
     let e = score.tempoMap[0] ?? { tick: 0, time: 0, bpm: 120 };
     for (const x of score.tempoMap) if (x.tick <= tick) e = x;
@@ -524,6 +526,33 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
     }
     return complete;
   };
+  const unwrittenSets: Array<keyof SidSourceSetFields> = [];
+  let setRows = 0, gateLost = 0, legatoLost = 0;
+  /** The command of each field of a `set`; undefined when GoatTracker has no command for it. */
+  const setCommands = (fields: SidSourceSetFields, instrument: number): Array<[keyof SidSourceSetFields, [number, number] | undefined]> => {
+    const inst = exported.get(instrument)?.program;
+    const out: Array<[keyof SidSourceSetFields, [number, number] | undefined]> = [];
+    let control = false;
+    for (const field of Object.keys(fields) as Array<keyof SidSourceSetFields>) {
+      if (field === "adsr") {
+        const [a, d, s, r] = fields.adsr!;
+        out.push([field, [GT.CMD_SETAD, (a << 4) | d]], [field, [GT.CMD_SETSR, (s << 4) | r]]);
+      } else if (field === "wave" || field === "gate" || field === "ring" || field === "sync" || field === "test") {
+        // One command writes the whole control register, so these fields share it.
+        if (control) continue;
+        control = true;
+        const wave = fields.wave === "none" ? 0 : waveformBits(fields.wave ?? inst?.waveform ?? "pulse") ?? 0x40;
+        const value = wave | ((fields.gate ?? true) ? 1 : 0) | ((fields.sync ?? inst?.sync) ? 2 : 0) | ((fields.ring ?? inst?.ring) ? 4 : 0) | (fields.test ? 8 : 0);
+        out.push([field, [GT.CMD_SETWAVE, value]]);
+      } else if (field === "pulse_width") {
+        const w = Math.max(0, Math.min(4095, Math.round(fields.pulse_width!)));
+        out.push([field, [GT.CMD_SETPULSEPTR, tables[GT.PTBL].add([[0x80 | (w >> 8), w & 0xff], [0xff, 0]])]]);
+      } else if (field === "cutoff" && typeof fields.cutoff === "number") out.push([field, [GT.CMD_SETFILTERCUTOFF, fields.cutoff >> 3]]);
+      else if (field === "volume") out.push([field, [GT.CMD_SETMASTERVOL, fields.volume!]]);
+      else out.push([field, undefined]);
+    }
+    return out;
+  };
   const channelRows: Uint8Array[] = [];
   const emptyRows = () => { const d = new Uint8Array(rows * 4); for (let r = 0; r < rows; r++) d[r * 4] = GT.REST; return d; };
   for (const [index, voice] of voices.entries()) {
@@ -531,7 +560,7 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
     const data = emptyRows();
     const notes = [...voice.notes].sort((a, b) => a.on.tick - b.on.tick || a.id - b.id);
     for (const [ni, note] of notes.entries()) {
-      const onCall = callOf(note.on.time), offCall = callOf(note.off.time);
+      const onCall = callOf(note.on.time), offCall = callOf((note.release ?? note.off).time);
       const row = rowOf(onCall);
       let pitch = note.pitch;
       const original = pitch;
@@ -546,8 +575,13 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
       const nextRow = next ? rowOf(callOf(next.on.time)) : rows;
       maxError = Math.max(maxError, Math.abs(starts[row]! - onCall), Math.abs(starts[offRow]! - offCall));
       if (offRow < nextRow && offRow < rows && data[offRow * 4] === GT.REST) data[offRow * 4] = GT.KEYOFF;
+      if (note.release && (offRow >= nextRow || offRow === Math.max(row + 1, rowOf(callOf(note.off.time), rows)))) gateLost++;
       const end = Math.min(nextRow, rows);
       const bend = note.effects?.bend;
+      // A legato note is a tie note: tone portamento with speed 0 changes the pitch without a new envelope.
+      if (note.effects?.legato && !bend && ni > 0) {
+        if (channel === 0 && commands.has(row)) legatoLost++; else data[row * 4 + 2] = GT.CMD_TONEPORTA;
+      }
       if (bend && bend.from !== bend.to) {
         // A legato glide from the sounding note is a tone portamento. A note with an attack of its own keeps its row: a glide of
         // that kind has no exact GoatTracker form.
@@ -559,6 +593,17 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
         for (let r = row; r < until; r++) moving += Math.max(0, (starts[r + 1] ?? starts[r]! + minRow) - starts[r]! - 1);
         const distance = Math.abs(registerOf(bend.to - original + pitch) - registerOf(bend.from - original + pitch));
         if (tied && moving > 0 && slideRows(data, channel, row, until, GT.CMD_TONEPORTA, Math.ceil(distance / moving))) { slid++; unglided.delete(note.instrument); } else glides++;
+      }
+      // `set` on a tie: each field is a command on a free row from the start of the entry to the end of the note.
+      for (const set of note.effects?.sets ?? []) {
+        let at = rowOf(onCall + Math.round(set.seconds * callRate), rows);
+        for (const [field, command] of setCommands(set.fields, note.instrument)) {
+          while (at < end && (data[at * 4 + 2] !== 0 || (channel === 0 && commands.has(at)))) at++;
+          if (command === undefined || at >= end) { unwrittenSets.push(field); continue; }
+          data[at * 4 + 2] = command[0]; data[at * 4 + 3] = command[1];
+          setRows++;
+          at++;
+        }
       }
       const slides = note.effects?.slides ?? [];
       for (const [k, slide] of slides.entries()) {
@@ -574,6 +619,10 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
   for (let c = 0; c < channels; c++) channelRows[c] ??= emptyRows();
   for (const [row, [cmd, value]] of commands) { channelRows[0]![row * 4 + 2] = cmd; channelRows[0]![row * 4 + 3] = value; }
   if (maxError > 1) warnings.push(`Some note starts or ends are up to ${maxError} calls away from their row.`);
+  losses.push(...setLosses(unwrittenSets, "goattracker"));
+  if (setRows) lose(LossCode.TIMING_ROW_GRID, "approx", "A set on a tie is written as one command per row, so its fields apply on successive rows.");
+  if (gateLost) losses.push(loss(LossCode.GATE_OFF_DROPPED, "lost", `The gate_off of ${gateLost} note(s) does not fall on a row of its own and is not written.`, { count: gateLost }));
+  if (legatoLost) losses.push(loss(LossCode.EFFECTS_LEGATO, "lost", `${legatoLost} legato note(s) start on a row that holds a tempo command and play with a new envelope.`, { count: legatoLost }));
   if (dropped) losses.push(loss(LossCode.NOTES_DROPPED, "lost", `${dropped} notes share a row with an earlier note of the same voice and are dropped.`, { count: dropped }));
   if (shifted) losses.push(`${shifted} notes are outside the GoatTracker range C0 to G#7 and were moved by octaves.`);
   if (unglided.size) lose(LossCode.GLIDE_DROPPED, "lost", "Instrument portamento without a note to glide from is not exported (GoatTracker glides with pattern commands).");
@@ -590,7 +639,7 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
     lose(LossCode.HARD_RESTART_APPROXIMATED, "info", `GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A${hex} or gt2reloc -A${hex}.`);
     if (ranked.length > 1) lose(LossCode.HARD_RESTART_APPROXIMATED, "approx", `${ranked.slice(1).reduce((n, [, c]) => n + c, 0)} instruments with another hard-restart ADSR use $${hex}.`);
   }
-  lose(LossCode.VOLUME_DROPPED, "approx", "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume.");
+  if (writesLevels(doc)) lose(LossCode.VOLUME_DROPPED, "approx", "Voice levels, accents and chip volume changes are not exported; notes play at their instrument's sustain level and full volume.");
 
   // Patterns and order lists (identical chunks share one pattern). Patterns hold whole bars when they fit.
   const bar = score.timeSignatures[0] ? Math.round(rowsPerBeat * 4 * score.timeSignatures[0].numerator / score.timeSignatures[0].denominator) : 4 * rowsPerBeat;
@@ -610,13 +659,16 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
   };
   const fitsPacked = (size: number): boolean => { for (let from = 0; from < rows; from += size) if (packed(from, Math.min(rows, from + size)) > MAX_PACKED) return false; return true; };
   while (patternRows > 8 && !fitsPacked(patternRows)) patternRows = Math.ceil(patternRows / 2);
+  // The voices continue at the loop point, so a pattern starts there.
+  const loopRow = score.loop ? rowOf(callOf(score.loop.time)) : 0;
+  const froms = [...new Set([...Array.from({ length: Math.ceil(rows / patternRows) }, (_, k) => k * patternRows), loopRow])].sort((a, b) => a - b);
   const patterns: Uint8Array[] = [];
   const seen = new Map<string, number>();
   const lists: Uint8Array[] = [];
   for (const data of channelRows) {
     const order: number[] = [];
-    for (let from = 0; from < rows; from += patternRows) {
-      const to = Math.min(rows, from + patternRows);
+    for (const [k, from] of froms.entries()) {
+      const to = Math.min(rows, froms[k + 1] ?? rows);
       const chunk = new Uint8Array((to - from + 1) * 4);
       chunk.set(data.subarray(from * 4, to * 4));
       chunk[(to - from) * 4] = GT.ENDPATT;
@@ -631,7 +683,7 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
       order.push(id);
     }
     if (order.length > GT.MAX_SONGLEN) throw new InterchangeLimitError("the order list is longer than GoatTracker allows");
-    lists.push(Uint8Array.from([...order, GT.LOOPSONG, 0]));
+    lists.push(Uint8Array.from([...order, GT.LOOPSONG, froms.indexOf(loopRow)]));
   }
   const ltable = [...tables.map((t) => t.l), speedTable.l];
   const rtable = [...tables.map((t) => t.r), speedTable.r];
