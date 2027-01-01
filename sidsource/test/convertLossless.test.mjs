@@ -299,7 +299,9 @@ test("CLI: --explain classifies the source elements and lists the losses; --dry-
   const result = await run(["convert", "song.sng", "out.sng", "--voices", "2", "--explain", "--dry-run"]);
   assert.equal(result.code, 0, result.err);
   assert.deepEqual(result.files, ["song.sng"]);
-  assert.match(result.out, /volume\.dropped/);
+  // The source writes no level or volume, so no volume loss is listed (the loss codes follow the score).
+  assert.match(result.out, /loss codes: hard-restart\.approximated/);
+  assert.doesNotMatch(result.out, /volume\.dropped/);
   assert.match(result.out, /source features in the output:\n  EXACT +\S/);
   assert.doesNotMatch(result.out, /verification:/);
   const other = await run(["convert", "song.sng", "out.mid", "--explain", "--dry-run", "--json"]);

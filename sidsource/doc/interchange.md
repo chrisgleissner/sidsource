@@ -815,6 +815,22 @@ Severity `info`: nothing musical is lost. `approx`: the result is close, not equ
 output. `--strict` exits 1 and writes nothing when any loss is `lost`. The sentences that importers and exporters
 report are mapped to codes by `interchange/loss.ts`; a sentence with no rule gets the code `note` and severity `approx`, and a test fails on every `note` code.
 
+### What an export keeps and reports
+
+Every export of a score reports what the score uses and the target does not hold. A score that does not use a feature gets no loss for it. `test/exportLossGuard.test.mjs` exports every field of the score schema that changes the compiled output, with and without the field, and fails when a target writes the same file both ways and no loss names the field.
+
+| Feature | Kept by | Elsewhere |
+| --- | --- | --- |
+| Tuning, `detune`, note `cents` | Event list (`cents`), MIDI (pitch bend), MusicXML (fractional `alter`), Furnace (E5xx, at most one semitone), BASIC (frequency registers) | `tuning.dropped` |
+| `gate_off` | Event list (`release`), MIDI, MusicXML and the trackers as an earlier note end | `gate-off.dropped` when it falls on the row of the next note |
+| `set` on a tie | Event list (`sets`), Furnace effects, GoatTracker commands (not every field) | `set.dropped` per field |
+| `legato` | Furnace (EAxx), GoatTracker (tie note), CheeseCutter (tied note) | `effects.legato` |
+| `loop_to` | CheeseCutter, SID Factory II, SID-Wizard and GoatTracker order lists, Furnace (0Bxx) when the loop point is on a pattern | `loop.restart` |
+| `reverb_sim` | The echo is an extra voice named `reverb` when a channel of the first SID is free | - |
+| Title and author | Up to the length and character set of the target | `metadata.truncated` |
+| Further songs | Event list | `songs.dropped` |
+| `player`, `cpu`, `call_spacing`, SID model, SID pan and address, `sampler` | None | `player.dropped`, `samples.digi` |
+
 ### Quality measure (`--verify`)
 
 The output is read back with the target's importer and its notes are compared with a reference note by note. The

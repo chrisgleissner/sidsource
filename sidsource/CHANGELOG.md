@@ -57,6 +57,18 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - SID Factory II import: a pulse program at row 0 of the pulse table is imported; the chip model, clock, song name and "no pulse reset" flag are read; the low-pass plus band-pass filter type is kept.
 - These four imports now report what they cannot write, instead of leaving it out without a notice.
 
+### Changed
+
+- The event list, MIDI, MusicXML and tracker exports keep tuning, detune, note cents, `gate_off`, `set` on ties, legato, `loop_to` and the `reverb_sim` echo where the target can hold them. See `doc/interchange.md`.
+
+### Fixed
+
+- SWM export reports the losses of the event export (sound effects, samples).
+- Furnace export: the instrument now loads its pulse width.
+- MIDI, MusicXML, event list and BASIC conversions report the subtunes they drop.
+- Exports report what they leave out of a score with a specific code and count, and no longer report losses for features that the score does not use.
+- A song end, a loop point, levels, accents and chip volume changes that a target does not store are now `lost` instead of `approx`, so `convert --strict` refuses such a conversion.
+
 ## 0.18.1 - 2026-12-29
 
 ### Changed

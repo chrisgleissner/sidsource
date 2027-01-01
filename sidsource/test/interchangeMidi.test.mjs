@@ -74,7 +74,11 @@ test("exported MIDI is accepted by an independent parser and matches the event e
   assert.deepEqual([...new Set(notesOf(drumTrack).map((e) => e.noteNumber))].sort((a, b) => a - b), [36, 38, 42]);
   assert.ok(midi.tracks[1].some((e) => e.type === "programChange"));
   assert.ok(!midi.tracks.some((t) => t.some((e) => e.type === "pitchBend")), "no bend unless requested");
-  assert.ok(result.losses.some((l) => /bend/i.test(l)));
+  // The score has no glide, slide or vibrato, so no pitch bend loss is listed.
+  assert.ok(!result.losses.some((l) => /bend/i.test(l)));
+  const moving = structuredClone(SCORE);
+  moving.instruments.lead.vibrato = { depth: 0.5, rate: 6 };
+  assert.ok(exportMidi(parse(moving)).losses.some((l) => /bend/i.test(l)));
 });
 
 test("tempo ramps, time signatures and bends are written", () => {

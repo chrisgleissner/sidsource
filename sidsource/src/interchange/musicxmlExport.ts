@@ -5,6 +5,8 @@
 
 import type { ParsedSidSource } from "../sidsource.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
+import { unheldLosses } from "./unheld.js";
+import type { TypedLoss } from "./loss.js";
 import { drumKey, programFor } from "./gm.js";
 import { escapeXml } from "./xml.js";
 
@@ -14,15 +16,19 @@ export interface MusicXmlExportResult {
   bars: number;
   parts: Array<{ voice: number; id: number; name?: string; notes: number; kind: "pitched" | "drums" }>;
   losses: string[];
+  /** What the score uses and the format does not hold, with a code and a count. */
+  typed: TypedLoss[];
   warnings: string[];
 }
 
 const STEPS: Array<[string, number]> = [["C", 0], ["C", 1], ["D", 0], ["D", 1], ["E", 0], ["F", 0], ["F", 1], ["G", 0], ["G", 1], ["A", 0], ["A", 1], ["B", 0]];
 const MAX_MEASURES = 20_000;
 
-function pitchXml(midi: number): string {
-  const [step, alter] = STEPS[midi % 12]!;
-  return `<pitch><step>${step}</step>${alter ? "<alter>1</alter>" : ""}<octave>${Math.floor(midi / 12) - 1}</octave></pitch>`;
+function pitchXml(midi: number, cents = 0): string {
+  const [step, semitone] = STEPS[midi % 12]!;
+  // `alter` is in semitones and may be a fraction, so it holds tuning, detune and note cents.
+  const alter = Math.round((semitone + cents / 100) * 10000) / 10000;
+  return `<pitch><step>${step}</step>${alter ? `<alter>${alter}</alter>` : ""}<octave>${Math.floor(midi / 12) - 1}</octave></pitch>`;
 }
 
 interface Piece { from: number; to: number; note?: ExportedNote; on?: number; off?: number }
@@ -32,6 +38,7 @@ export function exportMusicXml(doc: ParsedSidSource, options: EventExportOptions
   const score = exportEvents(doc, options);
   const ppq = score.ppq;
   const losses = [...score.losses];
+  const typed = unheldLosses(doc, "musicxml", score);
   const warnings: string[] = [];
   let endTick = score.totalTicks;
   for (const voice of score.voices) for (const note of voice.notes) endTick = Math.max(endTick, note.off.tick);
@@ -115,7 +122,7 @@ export function exportMusicXml(doc: ParsedSidSource, options: EventExportOptions
     const drums = voice.kind === "drums";
     const notes = [...voice.notes].sort((a, b) => a.on.tick - b.on.tick || a.id - b.id);
     out.push(`<part id="${plan.pid}">`);
-    const eff = notes.map((n, i) => ({ n, on: n.on.tick, off: Math.max(n.on.tick + 1, Math.min(n.off.tick, notes[i + 1]?.on.tick ?? Infinity)) }));
+    const eff = notes.map((n, i) => ({ n, on: n.on.tick, off: Math.max(n.on.tick + 1, Math.min(n.release?.tick ?? n.off.tick, notes[i + 1]?.on.tick ?? Infinity)) }));
     let ni = 0;
     for (let b = 0; b < barStarts.length; b++) {
       const bs = barStarts[b]!;
@@ -173,7 +180,7 @@ export function exportMusicXml(doc: ParsedSidSource, options: EventExportOptions
         const percussion = drums;
         const slot = plan.slots.get(percussion ? drumKey(note.drum).key : programFor(voice, instruments.get(note.instrument)) + 1000);
         const dynamics = Math.round(note.velocity / 90 * 10000) / 100;
-        out.push(`<note dynamics="${dynamics}">${percussion ? "<unpitched><display-step>C</display-step><display-octave>4</display-octave></unpitched>" : pitchXml(note.pitch)}<duration>${duration}</duration>`
+        out.push(`<note dynamics="${dynamics}">${percussion ? "<unpitched><display-step>C</display-step><display-octave>4</display-octave></unpitched>" : pitchXml(note.pitch, note.cents)}<duration>${duration}</duration>`
           + `${tieStop ? '<tie type="stop"/>' : ""}${tieStart ? '<tie type="start"/>' : ""}${slot ? `<instrument id="${slot}"/>` : ""}<voice>1</voice>`
           + `${tieStop || tieStart ? `<notations>${tieStop ? '<tied type="stop"/>' : ""}${tieStart ? '<tied type="start"/>' : ""}</notations>` : ""}</note>`);
       }
@@ -184,12 +191,14 @@ export function exportMusicXml(doc: ParsedSidSource, options: EventExportOptions
   out.push("</score-partwise>");
   if (beyondBar) warnings.push("A note that crosses a bar line is written as tied notes.");
   if (unknownDrum) warnings.push("Some drum instruments have no General MIDI equivalent by name and are written as acoustic snare (key 38).");
-  losses.push("ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list.");
-  losses.push("Pitch bend, glides, slides and vibrato are not written.");
+  losses.push("ADSR envelopes and waveforms are not written; each instrument becomes a General MIDI program in the part list.");
+  if (score.voices.some((voice) => voice.notes.some((note) => note.effects?.bend)) || score.instruments.some((inst) => inst.vibrato || inst.slide)) {
+    losses.push("Pitch bend, glides, slides and vibrato are not written.");
+  }
   losses.push("Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration.");
   return {
     xml: out.join("\n") + "\n", divisions: ppq, bars: barStarts.length,
     parts: plans.map((p) => ({ voice: p.voice.index, id: p.voice.id, ...(p.voice.name ? { name: p.voice.name } : {}), notes: p.voice.notes.length, kind: p.voice.kind })),
-    losses: [...new Set(losses)], warnings,
+    losses: [...new Set(losses)], typed, warnings,
   };
 }

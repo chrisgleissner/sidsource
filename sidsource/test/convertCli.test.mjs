@@ -330,6 +330,12 @@ test("a plain score passes --strict for every target that does not need the engi
       // An imported SID-Wizard instrument has a first-frame waveform table; GoatTracker has no wavetable step, so that export reports it as lost (true positive).
       if (file.endsWith(".swm") && [".sng"].includes(path.extname(to))) continue;
       const result = await run(["convert", file, to, "--strict", "--force"], dir);
+      // The MIDI and MusicXML files give the three voices different levels, which these targets do not store (true positive).
+      if (/\.(mid|musicxml)$/.test(file) && [".sng", ".fur", ".swm"].includes(path.extname(to))) {
+        assert.equal(result.code, 1, `${file} -> ${to}: ${result.out}${result.err}`);
+        assert.deepEqual([...`${result.out}${result.err}`.matchAll(/^\s+lost\s+(.*)$/gm)].map((m) => /level/i.test(m[1])), [true], `${file} -> ${to}: ${result.out}${result.err}`);
+        continue;
+      }
       assert.equal(result.code, 0, `${file} -> ${to}: ${result.out}${result.err}`);
     }
   }
