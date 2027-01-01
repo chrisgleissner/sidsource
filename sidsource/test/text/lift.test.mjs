@@ -278,6 +278,34 @@ describe("lift: movement of the pitch", () => {
   });
 });
 
+describe("lift: movement under a wave table that runs", () => {
+  const slide = (value) => ({ kind: "slide", direction: "up", rate: { unit: "register", value }, lasts: "row" }), now = { kind: "portamento", rate: "immediate", lasts: "row" };
+  // Call 1 sets the pitch; then the waveforms alternate every two calls: $21 in calls 2 and 3, $41 in calls 4 and 5.
+  const shapes = { wave: [wave(0x41), wave(0x21, "hold", 1), wave(0x41, "hold", 1), { kind: "jump", jump: 1 }] };
+  it("changes the pitch and goes on with the waveforms", () => {
+    const song = played({ rows: [[on(48, 1), glide(50, now), held()]], tables: shapes });
+    assert.deepEqual(song.column("freq", 4, 9), [4455, 4455, 5001, 5001, 5001]);
+    assert.equal(hex(song.column("control", 1, 15)), "41 21 21 41 41 21 21 41 41 21 21 41 41 21");
+  });
+  it("slides and goes on with the waveforms", () => {
+    const song = played({ rows: [[on(48, 1), held(slide(60)), held()]], tables: shapes });
+    assert.deepEqual(song.column("freq", 5, 14), [4455, 4515, 4575, 4635, 4695, 4755, 4815, 4815, 4815]);
+    assert.equal(hex(song.column("control", 1, 15)), "41 21 21 41 41 21 21 41 41 21 21 41 41 21");
+  });
+  it("changes the waveform of a table that only moves the pitch", () => {
+    const steps = { wave: [wave(0x41), { kind: "command", command: slide(10) }, { kind: "jump", jump: 1 }] };
+    const song = played({ rows: [[on(48, 1), held({ kind: "waveform", value: 0x25 }), held()]], tables: steps });
+    assert.deepEqual(song.column("freq", 1, 10), [4455, 4465, 4475, 4485, 4495, 4505, 4515, 4525, 4535]);
+    assert.equal(hex(song.column("control", 4, 10)), "41 41 25 25 25 25");
+  });
+  it("goes to the note in each call of a portamento in which an arpeggio waits", () => {
+    // The octave comes in calls 4, 10 and 16, the note in calls 7 and 13. Call 11 waits and still belongs to the row of the portamento.
+    const steps = { wave: [wave(0x41), wave(null, { rel: 12 }, 2), wave(null, { rel: 0 }, 2), { kind: "jump", jump: 1 }] };
+    const song = played({ rows: [[on(48, 1), glide(50, now), held()]], tables: steps });
+    assert.deepEqual(song.column("freq", 4, 17), [8910, 8910, 5001, 5001, 5001, 5001, 10001, 5001, 5001, 5001, 5001, 5001, 10001]);
+  });
+});
+
 describe("lift: changes on held notes", () => {
   it("keeps a waveform command behind the end of the wave table", () => {
     const song = played({ rows: [[on(48, 1), held({ kind: "waveform", value: 0x15 }), held()]] });

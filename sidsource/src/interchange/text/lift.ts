@@ -648,13 +648,18 @@ class Lift {
     const source = wave.steps.map((x, k) => (wave.ending && k === wave.steps.length - 1 ? { ...x, note: wave.ending } : x) as WaveStep);
     let at = 0, frame = 0, ended = false, begin: number | undefined;
     for (let call = 1; ; call++) {
-      const key = `${at}:${frame}:${ended}:${p.time}:${p.delay}:${left}:${rests ? call % row : 0}`, { note, add, reg, frames, ...shape } = source[at]!;
+      const key = `${at}:${frame}:${ended}:${p.time}:${p.delay}:${left}:${fx.kind === "glide" && call <= skip + row ? call : 0}:${rests ? call % row : 0}`, { note, add, reg, frames, ...shape } = source[at]!;
       begin = call > skip ? seen.get(key) : undefined;
       if (begin !== undefined) break;
       if (calls.length > 2000) return undefined;
       if (call > skip) seen.set(key, calls.length);
       if (call <= skip) { /* The table of the note has played this call. */ }
-      else if (!ended && (reg !== undefined || (note !== undefined && note !== "hold"))) { p.time = 0; calls.push({ ...shape, ...(reg === undefined ? { note } : { reg }), frames: 1 } as WaveStep); }
+      else if (!ended && (reg !== undefined || (note !== undefined && note !== "hold"))) {
+        p.time = 0;
+        // A portamento at once goes to the note again in each call of its row.
+        if (fx.kind === "glide" && !fx.add) left = call < skip + row ? 1 : 0;
+        calls.push({ ...shape, ...(reg === undefined ? { note } : { reg }), frames: 1 } as WaveStep);
+      }
       else if (!ended && add !== undefined) calls.push({ ...shape, add, frames: 1 } as WaveStep);
       else {
         const stands = rests && call % row === 0, arrives = !stands && left === 1, by = stands || (fx.kind === "glide" && left < 2) ? 0 : stepOf(fx, p);
