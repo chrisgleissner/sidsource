@@ -23,7 +23,7 @@ import { AssemblyError } from "6502-toolkit/assembler";
 import { planSidV5, SID_PAN_LAYOUTS, SID_PAN_MODES, SID_V5_PRIMARY, type SidExportNote, type SidExportOptions, type SidV5Plan } from "./sidV5.js";
 import { sectionBarBeats, tickShare, type GlobalTable } from "./sidsource.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidsource16/index.js";
-import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidsource16/tables.js";
+import { addFilterStepExtensions, addLastingFilterTables, filterStepColumns, filterStepExtensions, filterStepVariables, LASTING_FILTER_CYCLES, LASTING_FILTER_VARIABLES, linearizeReference, readLastingFilterTables } from "./sidsource16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidsource18/finePitch.js";
 import { compactInstrumentColumns } from "./sidsource18/compactColumns.js";
 import { flattenVoices } from "./sidsource18/flatVoices.js";
@@ -34,7 +34,7 @@ import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAG
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidsource16/instruments.js";
 import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles, regateWaitCycles, REGATEX_BURST_CYCLES, REGATE_LOOP_CYCLES } from "./sidsource18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidsource18/instrumentRecords.js";
-import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidsource16/player.js";
+import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
 import { Cpu6502 } from "./sidSourceEmulator.js";
 import { SIDSOURCE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidSourceEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidSourceSongs.js";
@@ -2374,6 +2374,7 @@ function arrangeChip(
   // `set`: the instrument field builders for the variants that a SET selects.
   const setContext = (midi: number, cents = 0): SetContext => ({
     instruments, instIndex,
+    get routed() { return namesRoute(doc); },
     vibrato: (vibrato, path) => vibratoFields(vibrato, fps, doc.speed, path),
     linear: (kind, ref, path) => linearizeReference(doc, kind, ref, path),
     wavetable: (table) => scaleWaveTable(table.steps as Array<Record<string, any>>, table.loop, doc.speed, midi, cents),
@@ -3372,6 +3373,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     pulsetable: layOutTables(arr.instruments.map((inst) => inst.pulsetable?.steps ?? [])).rows.length > TABLE_PAGE_STEPS,
     filtertable: layOutTables(arr.instruments.map((inst) => inst.filtertable?.steps ?? [])).rows.length > TABLE_PAGE_STEPS,
   };
+  const routeSet = arr.voices.some(({ events }) => events.some(({ bytes }) => setsRoute(bytes)));
+  const lastingFilter = (routeSet || filterStepExtensions(arr.instruments.map((inst) => inst.filtertable)).route) && filterRelease(arr).release === "ft_release";
   let bursts = new Map<number, number>();
   let voicePeaks = 0;
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
@@ -3421,7 +3424,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     if (used.some((inst) => inst.filtertable?.steps.some((step) => step.cadence))) regular += 25;
     // filter-table route and voice3_off: the step load and the $D417/$D418 merge (spec cost table).
     const filterSteps = filterStepExtensions(used.map((inst) => inst.filtertable));
-    regular += (filterSteps.route ? 32 : 0) + (filterSteps.voice3Off ? 28 : 0);
+    const routed = filterSteps.route || (routeSet && used.some((inst) => inst.filtertable));
+    regular += (routed ? 32 : 0) + (filterSteps.voice3Off ? 28 : 0);
     if (arr.samples) regular += 16;
     // The legacy player still runs its full register/effects path for all
     // three channels, even when their streams contain only waits.
@@ -3466,7 +3470,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
         if (op !== OP.LEGATO) {
           if (hasWave) cycles += 42;
           if (hasPulse) cycles += 47;
-          if (hasFilter) cycles += 160;
+          if (hasFilter) cycles += 160 + (lastingFilter ? LASTING_FILTER_CYCLES : 0);
           // Two 16x8 multiplications (four mul8 calls), plus both rounded
           // shifts. Allow the carry/sign branches and indexed page crossings.
           if (inst.vibRate) cycles += 655 + 33 * (inst.vibUp[1] + inst.vibDown[1]);
@@ -3529,6 +3533,7 @@ function multiplexSids(
     ...(hasMod ? ["g_mofflo", "g_moffmd", "g_moffhi", "g_mstlo", "g_mstmd", "g_msthi", "g_mcntlo", "g_mcnthi"] : []),
     ...(hasFilterTable ? ["g_ftactive"] : []),
     ...(owners && hasFilterTable ? ["g_fthold"] : []),
+    ...(hasFilterTable && filterRelease({ filter: chips[0]!.filter, chips }).release === "ft_release" ? ["g_ftalone"] : []),
     ...(offsets ? ["g_so0", "g_so1", "g_so2", "g_sres"] : []),
   ];
   const constants = ["fenv_init", "fenv_init+1", "fenv_init+2", "res_route", "fmode",
@@ -3921,7 +3926,7 @@ ft_off_done:
 ${ramp}`;
   const next = /ft_globals:\n[\s\S]*?ft_next_voice:\n  dex\n  bpl ft_voice\n  rts\n/;
   if (!next.test(code)) throw new Error("SIDSOURCE player code changed: the filter owner patch point was not found");
-  return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  beq ft_stop\n  lda vbit,x\n  ora g_ftactive", "  beq ft_stop\n  lda #1\n  sta g_fthold\n  lda vbit,x\n  ora g_ftactive")
+  return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  lda i_ftlen,y\n  beq ft_stop\n", "  lda i_ftlen,y\n  beq ft_stop\n  lda #1\n  sta g_fthold\n")
     .replace("globals:\n  lda g_ftactive\n  beq gl_regular", "globals:\n  lda g_fthold\n  beq gl_regular");
 }
 
@@ -4494,11 +4499,55 @@ export function restartWaveName(bits: number): string {
   return WAVE_PARTS.filter(([, bit]) => bits & bit).map(([name]) => name).join("+");
 }
 
-function customRestartCode(wave: boolean, pulse: boolean, filter: boolean, silent: boolean, given: boolean): string {
+/**
+ * What a release and a hard restart do to the filter table of their voice. The filter belongs to the SID, so it goes on
+ * through a restart, and after a release unless a sounding voice or a filter_env takes it over. With `filter.owner` the
+ * filter holds its value while the owner is silent, so that table stops in both cases.
+ */
+interface FilterRelease { release: "ft_stop" | "ft_release"; restart?: "ft_stop" | "ft_restart"; code: string }
+
+function filterRelease(arr: Pick<Arrangement, "filter" | "chips">): FilterRelease {
+  const chips = arr.chips ?? [];
+  const owned = chips.some((chip) => chip.owner !== undefined);
+  if (owned && !chips.some((chip) => chip.owner === undefined && (chip.playsFilterTable ?? chip.hasFilterTable))) return { release: "ft_stop", restart: "ft_stop", code: "" };
+  const owner = owned ? "  ldy chip_index\n  lda chip_owner,y\n  cmp #$FF\n  bne ft_stop\n" : "";
+  const envelope = [arr.filter, ...chips.map(({ filter }) => filter)].some(({ used }) => used) ? "  lda fmode\n  bne ft_stop\n" : "";
+  return {
+    release: "ft_release", ...(owned ? { restart: "ft_restart" as const } : {}),
+    code: `${owned ? `ft_restart:\n${owner}  rts\n` : ""}
+; Back to filter_env, or to a sounding voice whose table started before. Without them the table goes on until the next one starts.
+ft_release:
+${owner}${envelope}  lda vbit,x
+  eor #$FF
+  and g_ftactive
+  bne ft_stop
+  lda g_ftactive
+  sta g_ftalone
+  rts
+`,
+  };
+}
+
+const routeNames = new WeakMap<object, boolean>();
+/** Whether a filter table or a `set` of the score names channels in `route`. */
+function namesRoute(doc: ParsedSidSource): boolean {
+  const known = routeNames.get(doc.voices);
+  if (known !== undefined) return known;
+  const has = (value: unknown): boolean => typeof value === "object" && value !== null && !ArrayBuffer.isView(value)
+    && (Array.isArray(value) ? value.some(has) : Object.entries(value).some(([key, item]) => (key === "route" && Array.isArray(item) && item.length > 0) || has(item)));
+  const result = has(doc.instruments) || has(doc.tables?.filtertable) || has(doc.voices);
+  routeNames.set(doc.voices, result);
+  return result;
+}
+
+/** The start of a filter table ends the table of a released voice. */
+const FILTER_ALONE = "  lda g_ftalone\n  beq ft_join\n  lda #0\n  sta g_ftalone\n  sta g_ftactive\nft_join:\n";
+
+function customRestartCode(wave: boolean, pulse: boolean, filter: string | undefined, silent: boolean, given: boolean): string {
   return `
 c_restart:
 ${pulse ? "  jsr pt_stop" : ""}
-${filter ? "  jsr ft_stop" : ""}
+${filter ? `  jsr ${filter}` : ""}
 ${wave ? "  lda #0\n  sta v_wtleft,x" : ""}
   jsr fetch
   sta v_ad,x
@@ -4941,6 +4990,8 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const hasWavetable = insts.some((i) => i.wavetable?.length);
   const hasPulseTable = insts.some((i) => i.pulsetable?.steps?.length);
   const hasFilterTable = insts.some((i) => i.filtertable?.steps?.length);
+  const filterEnd = hasFilterTable ? filterRelease(arr) : undefined;
+  const filterAlone = filterEnd?.release === "ft_release";
   const channels = arr.voices.length;
   const hasFade = insts.some((i) => i.vibFade);
   const use16 = playerFeatureUse(insts, arr.voices, Boolean(hasWavetable));
@@ -4954,14 +5005,19 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const pulseContinue = insts.some((i) => i.pulsetable?.continue);
   const filterReset = insts.some((i) => i.filtertable?.reset === false);
   const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(pulseCadence ? ["ptclock"] : []), ...(pulseFraction ? ["ptfrac"] : []), ...(pulseReset ? ["ptinst"] : [])] : [];
-  const filterSteps = filterStepExtensions(insts.map((i) => i.filtertable));
-  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps)] : [];
+  const filterTableSteps = filterStepExtensions(insts.map((i) => i.filtertable));
+  const filterSteps = {
+    route: filterTableSteps.route || !!(use16.setFilterMask & SET_FILTER_BIT.route),
+    voice3Off: filterTableSteps.voice3Off || !!(use16.setFilterMask & SET_FILTER_BIT.voice3Off),
+  };
+  const lastingFilter = Boolean(filterAlone) && filterSteps.route;
+  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps), ...(lastingFilter ? LASTING_FILTER_VARIABLES : [])] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
   const hasInstf = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTF));
   const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX || bytes[0] === OP.RELATE));
   const hasNotex = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.NOTEX));
   const stateBytes = channels * (voiceVars.length + pulseVars.length + filterVars.length) + GLOBAL_VARS.length + Number(hasFilterTable)
-    + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
+    + Number(filterAlone) + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
   const clockIndex = arr.system === "NTSC" ? 1 : 0;
   // The PRG's CIA timer reproduces the song's video frame rate on whichever clock the machine has.
   const ciaLatch = (clock: number) => Math.round(clock / (arr.fps * tickShare(arr.callSpacing))) - 1;
@@ -5043,9 +5099,10 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   }
   if (hasFilterTable) {
     addNoteHook("ft_start");
-    addReleaseHook("ft_stop");
+    playerCode = playerCode.replace("c_gateoff:\n", `c_gateoff:\n  jsr ${filterEnd!.release}\n`);
+    if (filterEnd!.restart) playerCode = playerCode.replace("c_hr:\n", `c_hr:\n  jsr ${filterEnd!.restart}\n`);
     playerCode = playerCode.replace("globals:\n", "globals:\n  lda g_ftactive\n  beq gl_regular\n  jmp ft_globals\ngl_regular:\n");
-    playerCode += FILTER_TABLE_CODE + registerTableCode("ft", "cut", 0, 2047, filterCadence);
+    playerCode += filterEnd!.code + (filterAlone ? FILTER_TABLE_CODE.replace("  lda vbit,x\n  ora g_ftactive\n", `${FILTER_ALONE}  lda vbit,x\n  ora g_ftactive\n`) : FILTER_TABLE_CODE) + registerTableCode("ft", "cut", 0, 2047, filterCadence);
   }
   if (pulseContinue) {
     const setsWidth = "  lda i_pwlo,y\n  sta v_pwlo,x\n  lda i_pwhi,y\n  sta v_pwhi,x\n";
@@ -5123,7 +5180,7 @@ vr_wt_integer:
   if (hasRestart) {
     const restarts = arr.voices.flatMap(({ events }) => events.filter(({ bytes }) => bytes[0] === OP.RESTART).map(({ bytes }) => bytes[3]! as number));
     const givenWave = restarts.some((bits) => bits & RESTART_WAVE);
-    playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), Boolean(hasFilterTable),
+    playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), filterEnd?.restart,
       restarts.some((bits) => !(bits & RESTART_WAVE) && bits & RESTART_SILENT), givenWave);
     if (hasWavetable) {
       // A gate-off keeps the TEST bit of the row that is due; the control register can still hold the bit of the row before.
@@ -5356,6 +5413,7 @@ pt_alternate:
   if (game) playerCode = toGamePlayer(playerCode, arr, loop, !!songs);
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);
   if (hasFilterTable) playerCode = addFilterStepExtensions(playerCode, filterSteps);
+  if (lastingFilter) playerCode = addLastingFilterTables(playerCode, filterEnd!.restart !== undefined);
   if (hasInstx) playerCode += INSTX_CODE;
   if (hasNotex) playerCode += NOTEX_CODE;
   if (arr.finePitches) playerCode = extendPitchTable(playerCode, SEMITONES + arr.finePitches.length);
@@ -5702,6 +5760,7 @@ pt_alternate:
     for (const name of filterVars) R.push(`v_${name}: .res ${channels}`);
     R.push("g_ftactive: .res 1");
     if (arr.chips?.some((chip) => chip.owner !== undefined)) R.push("g_fthold: .res 1");
+    if (filterAlone) R.push("g_ftalone: .res 1");
   }
   if (arr.chips?.some((chip) => chip.hasOffset)) for (const name of ["g_so0", "g_so1", "g_so2", "g_sres"]) R.push(`${name}: .res 1`);
   if (arr.startSteps) R.push("st_i: .res 1");
@@ -5738,7 +5797,8 @@ pt_alternate:
   const finish = (asm: string) => {
     const steps = pulses ? pulseDictionaryCode(asm) : asm;
     const read = dictionary ? waveDictionaryCode(timedWaves ? timedDictionaryCode(steps, timedWaves.pages.length > 1) : steps, dictionary.pages.length > 1, oneStandard) : steps;
-    const complete = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
+    const selected = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
+    const complete = lastingFilter ? readLastingFilterTables(selected) : selected;
     const gated = hasRegate ? addRegate(complete, channels, arr.steadyWrites ? arr.chips!.map((chip) => chip.address) : undefined) : complete;
     return arr.compactColumns ? compactInstrumentColumns(gated) : gated;
   };

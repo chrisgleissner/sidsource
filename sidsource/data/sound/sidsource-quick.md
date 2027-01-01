@@ -58,7 +58,9 @@ schema is [sidsource.schema.json](sidsource.schema.json).
   a one-shot with `offset_ms: 5` (`volume_fast` or `oscillator`).
 - Player: `call_rate: 400` (16..800 calls per second) with `player: { fast_irq: true }` (PRG only);
   `player: { steady_writes: true, raster_line: 260 }` starts each call in the PAL border (PRG only, once per frame).
-- Filter: `sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]`.
+- Filter: `sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]`. A filter table
+  goes on through rests and restarts until another note takes over (with `route`, until another table); with `owner` the
+  filter holds its value there.
 - Copies: `echo: { voice: 1, delay_beats: 0.75, volume: 0.4 }`, `follow: { voice: 1, transpose: -12 }`.
 - Stereo: `sids: { layout: ultisid8, pan: wide }` with `center: true` on the bass (PRG output).
 

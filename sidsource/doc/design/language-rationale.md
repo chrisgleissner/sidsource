@@ -16,6 +16,9 @@ can reproduce the register writes of the original. Their sections follow one pat
 - **Design**: what was added.
 - **Rejected alternative**: what was considered instead, and why it was not chosen.
 
+When notes, tables and restarts take effect, and how the players of the trackers differ from it, is in
+[The meaning of a score](meaning.md).
+
 ## Songs
 
 **Observed need.** A game or demo ships several songs (a title tune, an in-game loop, a game-over jingle) that use

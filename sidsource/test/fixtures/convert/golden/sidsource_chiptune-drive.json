@@ -192,8 +192,8 @@
     "compared": 1769
    },
    "cutoff": {
-    "agreement": 0.958,
-    "compared": 306
+    "agreement": 0.522,
+    "compared": 586
    },
    "calls": 2773,
    "notes": {
@@ -260,7 +260,7 @@
     "compared": 1745
    },
    "cutoff": {
-    "agreement": 0.502,
+    "agreement": 0.609,
     "compared": 299
    },
    "calls": 2707,
@@ -441,7 +441,7 @@
     "compared": 1777
    },
    "cutoff": {
-    "agreement": 0.951,
+    "agreement": 1,
     "compared": 305
    },
    "calls": 2781,
@@ -542,7 +542,7 @@
     "compared": 1751
    },
    "cutoff": {
-    "agreement": 0.987,
+    "agreement": 1,
     "compared": 302
    },
    "calls": 2749,

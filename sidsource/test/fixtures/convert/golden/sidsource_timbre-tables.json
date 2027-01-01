@@ -192,7 +192,7 @@
     "compared": 370
    },
    "cutoff": {
-    "agreement": 0.995,
+    "agreement": 1,
     "compared": 370
    },
    "calls": 1126,
@@ -381,8 +381,8 @@
     "stage": "write",
     "code": "basic.filter.sampled",
     "severity": "approx",
-    "count": 353,
-    "message": "353 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+    "count": 369,
+    "message": "369 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
    },
    {
     "stage": "write",
@@ -406,7 +406,7 @@
     "compared": 369
    },
    "cutoff": {
-    "agreement": 0.997,
+    "agreement": 1,
     "compared": 369
    },
    "calls": 1123,
@@ -488,7 +488,7 @@
     "compared": 370
    },
    "cutoff": {
-    "agreement": 0.995,
+    "agreement": 1,
     "compared": 370
    },
    "calls": 1125,
@@ -570,7 +570,7 @@
     "compared": 369
    },
    "cutoff": {
-    "agreement": 0.997,
+    "agreement": 1,
     "compared": 369
    },
    "calls": 1123,
