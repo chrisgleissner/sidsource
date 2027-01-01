@@ -62,6 +62,14 @@ export function lintSongs(doc: ParsedSidSource): SongFinding[] {
   const sections = new Set<string>();
   songs.forEach((song) => {
     let notes = false;
+    // A song with tracks has a play list for each voice instead of a timeline.
+    for (const track of Object.values(song.tracks ?? {})) {
+      for (const item of track.items) {
+        if (!item.pattern) continue;
+        played.add(`${track.voice}:${item.pattern}`);
+        notes = true;
+      }
+    }
     song.timeline.forEach((entry, i) => {
       if (entry.section) sections.add(entry.section);
       for (const owner of owners) {
@@ -75,7 +83,7 @@ export function lintSongs(doc: ParsedSidSource): SongFinding[] {
       }
     });
     if (!notes) {
-      findings.push({ code: "SONG-SILENT", first: `song "${song.name}"`, message: "The song never plays a pattern; every layer of its timeline is a rest" });
+      findings.push({ code: "SONG-SILENT", first: `song "${song.name}"`, message: `The song never plays a pattern; every ${song.tracks ? "track" : "layer of its timeline"} is a rest` });
     }
   });
   for (const owner of owners) {

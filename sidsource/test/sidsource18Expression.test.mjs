@@ -174,6 +174,13 @@ test("gate_off of an instrument or pattern shortens every note and yields on sho
   assert.doesNotThrow(() => compile(score({ length: 0.25, groove: "C4 C4 -*14" }, { inst: { ...lead, gate_off: 9 } })));
 });
 
+test("a legato note keeps the gate_off of the instrument that sounds", () => {
+  // Two beats of 20 calls: the gate closes 9 calls before the rest, as it does for a tied note.
+  const gate = (second) => play(score([{ note: "C4", inst: "b" }, second, "-", "-"], { more: { instruments: { a: lead, b: { ...lead, gate_off: 9 } } } })).filter((call) => call.gate).length;
+  assert.equal(gate("~"), 31);
+  assert.equal(gate({ note: "D4", legato: true }), 31);
+});
+
 test("a fermata holds every voice, and a tempo change can name its start", () => {
   const voices = (first) => ({ voices: [
     { id: 1, instrument: "a", patterns: { p: { length: 1, groove: first } } },

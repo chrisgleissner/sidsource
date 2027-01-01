@@ -138,6 +138,16 @@ test("a route from set makes the table go on as well", () => {
   assert.deepEqual([r.cutoff, r.route], [ramp(32, 400, 8), [...times(8, 1), ...times(24, 5)]]);
 });
 
+test("a table that has named a channel goes on after an empty route, and one that has named none ends", () => {
+  // The set comes in call 8 and the next note in call 16. The sweep of 8 for each call never stops: 400 to 648.
+  const r = play(score({ instruments: { a: ROUTED, dry: PLAIN }, voices: ['"C3", { note: "~", set: { route: [] } }, "E3@dry", { note: "~", set: { route: [2] } }'] }), 32);
+  assert.deepEqual([r.cutoff, r.route, r.mode], [ramp(32, 400, 8), [...times(8, 1), ...times(16, 0), ...times(8, 2)], times(32, 1)]);
+  // The same with a step of the table, and a table whose only route is empty.
+  const step = (route) => play(score({ instruments: { a: `${PLAIN}, filtertable: [{ cutoff: 400, type: lowpass, route: ${route}, frames: 4 }, { cutoff: 600, route: [] }]`, dry: PLAIN }, voices: ['"C3", "E3@dry", "~"'] }), 24);
+  assert.deepEqual([step("[1]").cutoff, step("[1]").route, step("[1]").mode], [[...times(4, 400), ...times(20, 600)], [...times(4, 1), ...times(20, 0)], times(24, 1)]);
+  assert.deepEqual(step("[]").mode, [...times(8, 1), ...times(16, 0)]);
+});
+
 test("a set on a note without a filter table changes only its fields while the earlier table of the voice goes on", () => {
   const r = play(score({ instruments: { a: ROUTED, dry: PLAIN }, voices: ['"C3", "E3@dry", { note: "~", set: { resonance: 3 } }, { note: "~", set: { cutoff: 1200 } }'] }), 32);
   assert.deepEqual(r.cutoff, [...ramp(24, 400, 8), ...ramp(8, 1208, 8)]);
@@ -159,6 +169,14 @@ test("the expected changes of the sound contain the steps of a filter table afte
     .changes.some((seconds) => Math.abs(seconds * 50.1245 - 12) < 0.1);
   assert.deepEqual([jump('"-"', ""), jump('"E3@dry"', ", route: [1]"), jump('"E3@dry"', "")], [true, true, false]);
   assert.equal(jump('"-"', "", 'sids: [{ id: s, address: "$D400", filter: { owner: v1 } }]'), false);
+});
+
+test("a filter table that a set starts on a voice whose own one runs drives the filter", () => {
+  // Voice 1 starts a table in call 0 and voice 2 a newer one in call 8. The set of call 16 starts the last one, on voice 1.
+  const set = (table) => `{ note: "~", set: { filtertable: { use: ${table} } } }`;
+  const head = "tables: { filtertable: { one: { steps: [{ cutoff: 300, route: [1], frames: 99 }] }, two: { steps: [{ cutoff: 1000 }, { add: 2, frames: 99 }] } } }";
+  const result = play(score({ head, instruments: { a: ROUTED, dry: PLAIN }, voices: [`"C3@a", "~", ${set("one")}, "~"`, `"C3@dry", ${set("two")}, "~", "~"`] }), 32);
+  assert.deepEqual(result.cutoff, [...ramp(8, 400, 8), ...ramp(8, 1000, 2), ...times(16, 300)]);
 });
 
 test("a table that goes on through a note without one takes the filter back from a newer table", () => {

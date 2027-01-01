@@ -23,6 +23,11 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
+- A tie at the loop target holds the last note of the round until the next note attacks, when that note and the note before the target use the same instrument and no rest stands before the target. Its gate closed at the end of the round, and the voice was silent up to that note.
+- A legato note after a tie at the loop target no longer closes the gate of the voice. The voice was silent from there on.
+- A filter table that has named channels in `route` goes on with the next notes of its voice also after a step or a `set` with `route: []`, as the specification says. It ended there, and its cutoff and mode were lost.
+- A `legato` note follows `gate_off` of the instrument that it goes on with. Without an instrument of its own it took that of the voice, and the gate stayed open until the following rest.
+- The message about a loop point that MIDI, MusicXML and BASIC cannot store names the bar of the loop point. It gave the number of the section, counted from 0.
 - A score with a `short_step` instrument can be traced: `convert --to basic`, `compare`, `complete`, `live` and the metrics of `convert` ended with `did not return`. The BASIC program holds the ordinary values of the notes, and the loss names `short_step`.
 - The `detune` of a voice takes effect in a score with `tracks`. It was ignored, except as the start pitch of a glide. Such scores compile to other bytes than before; no shipped example uses both.
 - `live --rate 8000`, and other low rates, no longer ends with `Invalid typed array length: 65536`.
@@ -34,6 +39,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - SF2 import joins equal pulse and filter table steps and writes no table that changes nothing (an empty pulse program was written as about 80 `add: 0` steps).
 - A filter table goes on through hard restarts, releases and rests until something else takes the filter over: another note with a filter table, an older note that is still held, a `filter_env`, or a note without a filter table on the same voice. The player switched the filter off for all voices of the SID when the voice with the table restarted or rested, so a held note on another voice was unfiltered for the two frames of each restart, and so was the release of the filtered note. This changes scores with a `filtertable` on a SID without `filter.owner`, among the shipped examples `wall_of_sid` and `ultisid_orchestra`; only cutoff, resonance, routing and filter mode change. Scores without a filter table and without a `set` of filter fields, and scores in which every voice with one is the `filter.owner` of its SID, compile to the same bytes.
 - A filter table that names channels in `route` goes on when its voice starts a note without a filter table. It ended there, and the other routed voices lost the filter. A table without `route` ends as before.
+- A filter table that `set` starts on a voice whose own filter table runs drives the filter. It stayed unheard while another voice had started a table in the meantime. Every score with a `set` of a filter table compiles to other bytes.
 - `set` with `route` or `voice3_off` on a note whose filter table runs changes only these values. It replaced the table by one that held cutoff 1024 and resonance 8 without a filter mode, so that the routed voices fell silent.
 - A `set` of `cutoff`, `resonance`, `type`, `route` or `voice3_off` works in a score with `tracks` in which no instrument has a filter table. It had no effect.
 - `set` of `cutoff` or `resonance` alone on a note without a filter table no longer silences its voice. The voice was routed through a filter without a mode.
@@ -75,7 +81,10 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - Exports report what they leave out of a score with a specific code and count, and no longer report losses for features that the score does not use.
 - A song end, a loop point, levels, accents and chip volume changes that a target does not store are now `lost` instead of `approx`, so `convert --strict` refuses such a conversion.
 - `play` and `watch` name a file that they cannot use before they look for an audio program.
-- A `songs` list with one song uses the `loop`, the `tracks` and the tempo grid of this song. Before, `loop: false` was ignored, so the song started again, `tracks` ended with an internal error, and a grid of the song was not used. Such scores compile to other bytes.
+- A `songs` list with one song uses the `loop`, the `tracks` and the tempo of this song. Before, `loop: false` was ignored, so the song started again, and `tracks` ended with an internal error. In a document with a tempo grid, the song's own tempo, a grid or a number, was not used either. Such scores compile to other bytes.
+- `convert` and `export` no longer drop `loop: false` of a song in a `songs` list without a message. GoatTracker, SID-Wizard, CheeseCutter and SID Factory II files report the loss `loop.restart` with severity `lost`, as for `end`, so `--strict` refuses the conversion. A Furnace module now stops at the end of such a song.
+- `lint` and the warnings of `compile` read the tempo and the grid of the one song in a `songs` list. A song with its own grid no longer gets a false `TEMPO-GRID`, and a song with a number tempo in a document with a grid now gets this warning.
+- `lint` and `compile` count the patterns that the `tracks` of a song play. They no longer report `SONG-SILENT` or `UNUSED-PATTERN` for such patterns.
 
 ## 0.18.1 - 2026-12-29
 
