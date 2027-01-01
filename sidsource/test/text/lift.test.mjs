@@ -200,6 +200,22 @@ describe("lift: filter", () => {
     for (let n = 0; n < 170; n++) expected.push((expected[n] + (n % 8 < 4 ? 64 : -32) + 2048) % 2048);
     assert.deepEqual(song.column("cutoff", 1, 172), expected);
   });
+  it("begins another table when a loop drifts out of the range after more rounds than a table can say", () => {
+    // Up 32, down 24 from 1960: 8 more in each round of 2 calls, so that 256 rounds would come back to the first cutoff.
+    const drift = { filter: [table.filter[0], { kind: "filter", set: 3920 }, { kind: "filter", add: 64, calls: 1 }, { kind: "filter", add: -48, calls: 1 }, { kind: "jump", jump: 2 }] };
+    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 9 }, () => held())]], instruments: [filtered], tables: drift });
+    const expected = [1960];
+    for (let n = 0; n < 55; n++) expected.push((expected[n] + (n % 2 ? -24 : 32) + 2048) % 2048);
+    assert.deepEqual(song.column("cutoff", 1, 57), expected);
+  });
+  it("goes into the second round of a song with what the first one has left", () => {
+    // The filter of voice 1 starts in the last row. The song begins without one, and its second round with that of the first.
+    const late = [on(48, 1), held(), held(), on(50, 2)], fixed = { filter: [...table.filter.slice(0, 2), { kind: "end" }] };
+    const plain = { ...instrument(1), id: 1 }, song = played({ rows: [late], instruments: [plain, { ...filtered, id: 2 }], tables: fixed });
+    // Calls 0 to 23 are the first round, 24 to 47 the second. The note of call 18 sets the filter in call 19.
+    assert.deepEqual([18, 19, 24, 30, 42, 47].map((n) => song.calls[n].route), [0, 1, 1, 1, 1, 1]);
+    assert.deepEqual([19, 24, 30, 47].map((n) => song.calls[n].cutoff), [400, 400, 400, 400]);
+  });
   it("starts again at the other end also after a command has set the cutoff of a sweep", () => {
     const down = { filter: [table.filter[0], { kind: "filter", set: 800 }, { kind: "filter", add: -32, calls: 120 }, { kind: "end" }] };
     const song = played({ rows: [[on(48, 1), held({ kind: "filter", cutoff: 64 }), held(), held()]], instruments: [filtered], tables: down });
