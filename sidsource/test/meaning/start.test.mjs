@@ -159,3 +159,18 @@ tracks: { v1: { play: p q, loop_to: 2 } }
   assert.deepEqual(r.frequency, [...times(16, 2228), ...times(32, 2807)]);
   assert.deepEqual(r.envelope, times(48, 0x12a4));
 });
+
+test("a tie at the loop target holds the last note of the round until the next note attacks", () => {
+  // Four entries of 8 calls: C3, a tie at the loop target (call 8), E3, C3. The round is 24 calls long.
+  // The gate closes two calls before each attack (calls 14, 22, 38, 46), and not at the end of the round (call 30).
+  const text = `sidsource: 1.8
+title: Tie
+tempo: { frames: [8], row: 0.25 }
+player: { soft_start: false }
+instruments: { a: { ${PLAIN}, gate_off: 2, ${RESTART} } }
+voices: [{ id: 1, instrument: a, patterns: { p: { length: 0.25, groove: [C3] }, q: { length: 0.25, groove: ["~", E3, C3] } } }]
+tracks: { v1: { play: p q, loop_to: 2 } }
+`;
+  const r = play(text, 54);
+  assert.deepEqual(r.control.flatMap((x, n) => (x & 1 ? [] : [n])), [14, 15, 22, 23, 38, 39, 46, 47]);
+});

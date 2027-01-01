@@ -3081,11 +3081,13 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const target = loopFrame === undefined ? notes[0] : notes.find((note) => note.start >= loopFrame);
     // With a tie at the loop target and then a legato note, no note attacks behind the last one.
     const tied = !nextNote && gateFrame === undefined && !!target?.legato, loopNote = tied ? undefined : target;
+    // A tie at the loop target holds the last note as well; the gate then closes where it does for the note before the target.
+    const held = !nextNote && gateFrame === undefined && loopFrame !== undefined && notes.some((note) => note !== n && note.start < loopFrame && note.end > loopFrame && note.releaseFrame! >= loopFrame);
     const next = nextNote?.start ?? (gateFrame === undefined && loopNote ? loopNote.start + total - (loopFrame ?? 0) : total + 256);
     const restart = instruments[(nextNote ?? loopNote ?? n).inst]!.restart;
     const restartFrames = restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES;
     const hr = Math.max(n.start + 1, next - (restart?.regate ? 0 : Math.max(1, restartFrames)));
-    const continues = tied ? n.end === total : nextNote?.legato && nextNote.start === n.end;
+    const continues = tied || held ? n.end === total : nextNote?.legato && nextNote.start === n.end;
     const gateOff = continues ? n.end : Math.max(n.start + 1, Math.min(n.end - (n.gateOff ?? 0), hr));
     n.releaseFrame = gateOff;
     const inst = instruments[n.inst]!, attack = n.legato ? undefined : inst.restart;

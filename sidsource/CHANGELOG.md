@@ -19,6 +19,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
+- A tie at the loop target holds the last note of the round until the next note attacks. Its gate closed at the end of the round, and the voice was silent up to that note.
 - A legato note after a tie at the loop target no longer closes the gate of the voice. The voice was silent from there on.
 - A filter table that has named channels in `route` goes on with the next notes of its voice also after a step or a `set` with `route: []`, as the specification says. It ended there, and its cutoff and mode were lost.
 - A `legato` note follows `gate_off` of the instrument that it goes on with. Without an instrument of its own it took that of the voice, and the gate stayed open until the following rest.
