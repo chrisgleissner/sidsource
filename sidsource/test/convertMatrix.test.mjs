@@ -12,6 +12,7 @@ import { haveEngine } from "./helpers/trackerDifferential.mjs";
 import { hitsOf, timbreOfScores } from "../src/interchange/convertMetrics.ts";
 import { exportEvents } from "../src/interchange/events.ts";
 import { parseSidSource } from "../src/sidsource.ts";
+import { machineFactor } from "./helpers/machineSpeed.mjs";
 
 // The conversion test matrix: every readable format of the registry x every writable format, on committed fixtures.
 // The formats come from the registry, so a new format joins the matrix when its module is added; a readable format
@@ -20,6 +21,7 @@ import { parseSidSource } from "../src/sidsource.ts";
 
 const doc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../doc/interchange.md"), "utf8");
 const withEngine = await haveEngine();
+const startFactor = machineFactor();
 const startedAt = process.cpuUsage();
 const results = new Map(); // case key -> { ok, golden, result, ms }
 const TYPED = new Set(["input", "validation", "usage", "limit_exceeded"]);
@@ -307,12 +309,13 @@ test("a chain gives the same bytes as the two-step import then export", { timeou
 
 test("the matrix stays within its time budget", () => {
   const used = process.cpuUsage(startedAt);
+  const factor = Math.max(startFactor, machineFactor());
   const seconds = (used.user + used.system) / 1e6;
   console.log(`# cpu convert matrix: ${seconds.toFixed(1)} s for ${results.size} conversions`);
   // The matrix grows with every format, so the budget is per conversion. Node 20 on the CI runner, the slowest
   // runtime when this budget was set, took about 0.17 to 0.2 s per conversion.
-  const budget = Math.max(60, results.size * 0.25);
-  assert.ok(seconds < budget, `the matrix used ${seconds} s of CPU for ${results.size} conversions (budget ${budget} s)`);
+  const budget = Math.max(60, results.size * 0.25) * factor;
+  assert.ok(seconds < budget, `the matrix used ${seconds} s of CPU for ${results.size} conversions (budget ${budget} s, machine factor ${factor.toFixed(2)})`);
   const slow = [...results].sort((a, b) => b[1].ms - a[1].ms)[0];
   console.log(`# slowest case: ${slow[0]} ${slow[1].ms.toFixed(0)} ms`);
 });

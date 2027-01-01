@@ -12,6 +12,7 @@ import { InterchangeLimitError, InterchangeUsageError } from "../src/interchange
 import { traceDocument } from "../src/compose/trace.ts";
 import { runCli } from "../src/cli.ts";
 import { parseSidSource } from "../src/sidsource.ts";
+import { machineFactor } from "./helpers/machineSpeed.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -269,7 +270,8 @@ test("a dense shipped example for one SID is processed within 1 s of CPU time", 
     const used = process.cpuUsage(before);
     best = Math.min(best, (used.user + used.system) / 1000);
   }
-  assert.ok(best < 1000, `${largest}: ${best} ms`);
+  const factor = machineFactor();
+  assert.ok(best < 1000 * factor, `${largest}: ${best} ms (machine factor ${factor.toFixed(2)})`);
 });
 
 test("a short_step instrument is exported as its note, and the loss is named", async () => {
