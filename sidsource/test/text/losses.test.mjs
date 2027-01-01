@@ -232,3 +232,34 @@ test("a new name of a repeated section does not take one that is in use", () => 
   const { text } = assertSame(score);
   assert.match(text, /part2/);
 });
+
+// A trill of the default rate divides 4 beats into 31 strokes. A rounded length adds up to more or less than the bar.
+test("a length without a short fraction is written exactly", () => {
+  for (const tempo of ["125", "{ frames: [2] }", "{ frames: [6] }"]) {
+    // At `frames: [2]` a stroke is one call long: there is no room for a hard restart between two notes.
+    const score = `${HEAD(`tempo: ${tempo}\n`).replace("10, 4] }", "10, 4], hard_restart: { frames: 0 } }")}voices: [{ id: 1, instrument: lead, patterns: { a: { length: 4, groove: [{ note: C4, len: 4, trill: 2 }] }, b: { groove: "G4 G4 E4 C4" } } }]
+tracks: { v1: { play: "a b" } }
+`;
+    const out = writeText(textToMeaning(score));
+    // 31 strokes, or 31 in rows made shorter.
+    assert.match(out.text, /\d\/(31|62|93|124)\b/, out.text);
+    assert.deepEqual(out.losses, []);
+    assert.equal(firstDifference(registers(score), registers(out.text)), -1, `${tempo}\n${out.text}`);
+    assert.equal(writeText(textToMeaning(out.text)).text, out.text);
+  }
+});
+
+// `spare` is in no play list. `a` needs a second form, because its change sounds on no pass behind the rest.
+test("a pattern that no song plays stays beside a second form of another", () => {
+  const score = `${HEAD("tempo: 125\n")}voices: [{ id: 1, instrument: lead, patterns: { a: { groove: "C4 D4 E4 F4" }, spare: { groove: "G4 G4 E4 C4" } } }]
+timeline: [{ bars: 3, layers: { v1: "a" } }]
+`;
+  const out = written(score, (m) => {
+    const a = m.voices[0].patterns.get("a");
+    a.entries = [{ kind: "tie", length: 1, change: { volume: 7 } }, ...a.entries, { kind: "rest", length: 3 }];
+  });
+  assert.deepEqual(codes(out.losses), ["change where no note sounds"]);
+  const patterns = textToMeaning(out.text).voices[0].patterns;
+  assert.equal(patterns.size, 2, out.text);
+  assert.deepEqual(patterns.get("spare")?.entries, textToMeaning(score).voices[0].patterns.get("spare").entries, out.text);
+});

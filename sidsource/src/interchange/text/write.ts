@@ -24,13 +24,20 @@ const isGrid = (t: unknown): t is SidSourceTempoGrid => typeof t === "object" &&
 const clean = (object: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(object).filter(([, v]) => v !== undefined));
 const some = (object: Record<string, unknown>): Record<string, unknown> | undefined => { const o = clean(object); return Object.keys(o).length ? o : undefined; };
 
-/** A number of beats as the text writes it: a whole number, a short decimal, or a fraction. */
+/** A number of beats as the text writes it: a whole number, a short decimal, or a fraction. Never a rounded one. */
 export function beats(value: number): number | string {
   for (const d of [1, 2, 4, 8, 16, 32, 64]) if (Math.abs(value * d - Math.round(value * d)) < 1e-9) return Math.round(value * d) / d;
   for (const d of [3, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 18, 20, 21, 24, 28, 36, 40, 48, 56, 60, 72, 96, 120, 144, 192]) {
     if (Math.abs(value * d - Math.round(value * d)) < 1e-7) return `${Math.round(value * d)}/${d}`;
   }
-  return Math.round(value * 1e8) / 1e8;
+  // Any other length, such as the 4/31 beats of a trill stroke: the first continued fraction that is the value.
+  for (let i = 0, x = value, p = 1, q = 0, lastP = 0, lastQ = 1; i < 40; i++) {
+    const a = Math.floor(x);
+    [p, lastP, q, lastQ] = [a * p + lastP, p, a * q + lastQ, q];
+    if (Math.abs(value - p / q) < 1e-11) return `${p}/${q}`;
+    x = 1 / (x - a);
+  }
+  return value;
 }
 
 // ------------------------------------------------------------------ range of the language
@@ -483,11 +490,14 @@ function settle(meaning: Meaning, losses: Loss[]): Meaning {
       }),
     };
   });
-  // A pattern that only its second form replaced everywhere is not kept.
-  const used = m.voices.map((v, i) => new Set([...orders[i]!.order, ...songs.flatMap((s) => (s.sections ?? []).flatMap((x) => x.play[`v${v.id}`] ?? []))].map((item) => item.pattern)));
+  // A pattern that only its second form replaced everywhere is not kept. One that no song played before stays.
+  const played = (id: number, order: OrderItem[], forms: SongForm[]) =>
+    new Set([...order, ...forms.flatMap((s) => (s.sections ?? []).flatMap((x) => x.play[`v${id}`] ?? []))].map((item) => item.pattern));
+  const used = m.voices.map((v, i) => played(v.id, orders[i]!.order, songs));
+  const before = m.voices.map((v) => played(v.id, v.order, m.songs));
   const voices = m.voices.map((v, i) => {
     const added = variants[i]!.size > v.patterns.size;
-    const patterns = added ? new Map([...variants[i]!].filter(([name]) => used[i]!.has(name))) : v.patterns;
+    const patterns = added ? new Map([...variants[i]!].filter(([name]) => used[i]!.has(name) || (v.patterns.has(name) && !before[i]!.has(name)))) : v.patterns;
     const { loopTo, order } = orders[i]!;
     return { ...v, patterns, order, ...(loopTo === undefined ? {} : { loopTo }) };
   });
