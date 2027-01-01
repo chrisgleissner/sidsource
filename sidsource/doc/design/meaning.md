@@ -57,6 +57,10 @@ Call 0 is the call in which the gate opens. `+1` means one call later. Rows mark
 - In all four trackers the filter stays on when the voice that drives it plays a note without a filter program. In SIDSource
   it does so when the table names `route`. An importer writes `route` for a filter that belongs to channels.
 
+`lift` (`src/interchange/text/lift.ts`) is this translation for a tracker project. It reads the column of the tracker from
+`src/interchange/text/rules.ts` and lists what the language cannot say as losses. So far only the column of GoatTracker 2
+is there, and no command uses it yet.
+
 ## How it was measured
 
 Small songs of one to two voices with 6 calls a row, written by the encoders in `test/corpus/encoders`, were played by the
