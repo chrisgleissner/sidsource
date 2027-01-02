@@ -40,6 +40,8 @@ export interface PackedSettings {
   /** The player writes AD before SR at hard restart. */
   alternative: boolean;
   buffered: boolean;
+  /** The player keeps the values of all registers and copies them together at the start of the next call. */
+  copied?: boolean;
   /** gt2reloc -O and -R: the player leaves out pulse or realtime effects on some calls. */
   pulseOptimization: boolean;
   realtimeOptimization: boolean;

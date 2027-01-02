@@ -8,7 +8,7 @@ import { playRows } from "../../src/interchange/text/rows.ts";
 import { GOATTRACKER_RULES, packedRules } from "../../src/interchange/text/rules.ts";
 import { TextVoice } from "../../src/interchange/text/pitch.ts";
 import { writeText } from "../../src/interchange/text/write.ts";
-import { registers } from "./kit.mjs";
+import { gates, registers } from "./kit.mjs";
 import { readGoatTrackerProject } from "../../src/interchange/project/goattracker.ts";
 import { C4, OFF, put, REST, sng } from "../helpers/gtSongKit.mjs";
 
@@ -109,6 +109,49 @@ describe("lift: notes and wave tables", () => {
   it("names a second waveform beside noise", () => {
     const song = played({ rows: [[on(48, 1), held({ kind: "waveform", value: 0x85 & 0xf1 | 0x10 }), held()]] });
     assert.deepEqual(codes(song.losses), ["noise with a second waveform"]);
+  });
+});
+
+describe("lift: the instrument's vibrato after rows with a command", () => {
+  const units = (value) => ({ unit: "register", value });
+  const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 };
+  const glideTo = (pitch) => ({ ...on(pitch, 1, { kind: "portamento", rate: { unit: "register", value: 2000 }, lasts: "row" }), note: { kind: "on", pitch, restart: false } });
+  it("goes on resting at the starts of the rows after a glide that ends within its row", () => {
+    // Rows of 5 and 7 calls; they begin in the calls 5, 12, 17, 24, 29 and so on. The glide comes while the table still holds.
+    const rows = [on(48, 1, { kind: "tempo", scope: "all", cycle: [5, 7] }), glideTo(50), ...Array.from({ length: 10 }, () => held({ kind: "vibrato", shape, lasts: "row" }))];
+    const freq = played({ rows: [rows], tables: { wave: [wave(0x41), wave(0x41, "hold", 5), wave(0x41, { rel: 0 }), { kind: "end" }] } }, GOATTRACKER_RULES).column("freq", 0, 66);
+    assert.deepEqual(freq.flatMap((f, n) => (n > 24 && f === freq[n - 1] ? [n] : [])), [29, 36, 41, 48, 53, 60, 65], freq.join(" "));
+  });
+  it("counts no call of a row with a command for the delay", () => {
+    // The table holds the pitch for eight calls, more than the delay of five, while the slide of the row has the voice.
+    const slid = on(48, 1, { kind: "slide", direction: "up", rate: { unit: "register", value: 0 }, lasts: "row" });
+    const freq = played({ rows: [[slid, held(), held(), held()]], instruments: [instrument(1, { vibrato: { shape, delay: 5 } })], tables: { wave: [wave(0x41), wave(0x41, "hold", 7), wave(0x41, { rel: 0 }), { kind: "end" }] } }, GOATTRACKER_RULES).column("freq", 0, 24);
+    const first = freq.findIndex((f, n) => n > 1 && f !== freq[n - 1]);
+    // GoatTracker's own player moves the pitch of the same song first in call 14, and in call 8 without the slide.
+    assert.equal(first, 14, freq.join(" "));
+  });
+});
+
+describe("lift: pitch after a wave table command", () => {
+  it("counts a step beside the note from the note, whatever an earlier table left sounding", () => {
+    // The first command leaves the octave above; the second one leaves the note. A glide to the octave above starts there.
+    const table = (position) => ({ kind: "table", table: "wave", ref: { table: 0, position } });
+    const glideUp = { kind: "portamento", rate: { unit: "register", value: 160 }, lasts: "row" };
+    const rows = [on(36, 1), held(table(2)), held(table(4)), { ...on(48, 1, glideUp), note: { kind: "on", pitch: 48, restart: false } }, held(glideUp)];
+    const song = played({ rows: [rows], tables: { wave: [wave(0x41), { kind: "end" }, wave(0x41, { rel: 12 }), { kind: "end" }, wave(0x41, { rel: 0 }), { kind: "end" }] } }, GOATTRACKER_RULES);
+    const freq = song.column("freq", 0, 40);
+    assert.equal(new Set(freq.slice(16, 40)).size > 4, true, freq.join(" "));
+  });
+});
+
+describe("lift: several calls in a frame", () => {
+  it("says rows that are no whole number of frames in calls", () => {
+    // Two calls in a frame and rows of three calls: a new note every third call.
+    const first = on(48, 1, { kind: "tempo", scope: "all", cycle: [3] });
+    const song = played({ callsPerFrame: 2, rows: [[first, on(60, 1), on(48, 1), on(60, 1), on(48, 1), on(60, 1)]] }, GOATTRACKER_RULES);
+    const freq = song.column("freq", 2, 20), changes = freq.flatMap((f, n) => (n && f !== freq[n - 1] ? [n] : []));
+    assert.match(song.text, /call_rate: 100\.2/);
+    assert.deepEqual([...new Set(changes.slice(1).map((n, k) => n - changes[k]))], [3], freq.join(" "));
   });
 });
 
@@ -244,6 +287,15 @@ describe("lift: pulse", () => {
 describe("lift: filter", () => {
   const table = { filter: [{ kind: "filter", mode: 0x10, resonance: 15, route: 1, calls: 1 }, { kind: "filter", set: 800 }, { kind: "filter", add: 16, calls: 20 }, { kind: "end" }] };
   const filtered = instrument(1, { tables: { wave: { table: 0, position: 0 }, filter: { table: 2, position: 0 } } });
+  it("says a long sweep that passes the end of the range many times", () => {
+    // 24 sweeps of 127 calls pass the end of the range about 95 times, which takes about 190 steps.
+    const sweeps = { filter: [{ kind: "filter", mode: 0x10, resonance: 15, route: 1, calls: 1 }, { kind: "filter", set: 0 }, ...Array.from({ length: 24 }, () => ({ kind: "filter", add: 126, calls: 127 })), { kind: "end" }] };
+    const song = played({ rows: [[on(48, 1), ...Array.from({ length: 220 }, () => held())]], instruments: [filtered], tables: sweeps });
+    assert.deepEqual(codes(song.losses).filter((code) => /end of its range/.test(code)), []);
+    // Near the end the cutoff still rises and starts again at the other end.
+    const late = song.column("cutoff", 1100, 1200);
+    assert.equal(late.some((value, n) => n && value < late[n - 1]), true, late.join(" "));
+  });
   it("keeps the calls of the steps behind the first one", () => {
     const song = played({ rows: [[on(48, 1), held(), held()]], instruments: [filtered], tables: table });
     // Cutoff 800 / 16 in $D416 is 400 in eleven bits; each step adds 8.
@@ -366,6 +418,55 @@ describe("lift: movement of the pitch", () => {
     const song = played({ rows: [[on(48, 1), held(), held(), held()]], instruments: [instrument(1, { vibrato: { shape, delay: 3 } })] });
     // One step of the table and three calls of delay: the first move comes in call 5.
     assert.deepEqual(song.column("freq", 4, 12), [4455, 4475, 4495, 4475, 4455, 4435, 4415, 4435]);
+  });
+  it("counts the delay of a vibrato from behind the last call in which equal steps of the table set the pitch", () => {
+    // Calls 1 to 3 set the pitch, the last two of them with equal steps. Three calls of delay: the first move comes in call 7.
+    const shape = { depth: units(20), callsPerDirection: 3, firstCalls: 1 }, tables = { wave: [wave(0x41), wave(0x40), wave(0x40), { kind: "end" }] };
+    const song = played({ tempo: [9], rows: [[on(48, 1), held(), held()]], instruments: [instrument(1, { vibrato: { shape, delay: 3 } })], tables });
+    assert.deepEqual(song.column("freq", 1, 9), [4455, 4455, 4455, 4455, 4455, 4455, 4475, 4455]);
+  });
+  it("rests the vibrato of an instrument at the starts of the rows of its note, whatever most rows of the song last", () => {
+    // Eight rows of 6 calls, then a note in rows of 9. It begins in call 48; five calls of delay behind the table, then the
+    // vibrato moves, except in the calls 9 and 18 of the note, which begin its rows.
+    const tempo = (calls) => ({ kind: "tempo", scope: "all", cycle: [calls] }), rows = [on(48, 1, tempo(6)), ...Array.from({ length: 7 }, () => held()), on(48, 1, tempo(9)), held(), held()];
+    const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 };
+    const song = played({ rows: [rows], instruments: [instrument(1, { vibrato: { shape, delay: 5 } })] }, GOATTRACKER_RULES);
+    const moves = [0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0, -1, -2, -1, 0, 1, 2, 2, 1];
+    assert.deepEqual(song.column("freq", 49, 68), moves.map((n) => 4455 + 64 * n));
+  });
+  it("says the first rests of a vibrato whose rows take too long a table, and names the others", () => {
+    // Eight rows of 6 calls, then a note in rows of 50, from call 48 on. Fifteen calls of delay: the first move is call 17.
+    const tempo = (calls) => ({ kind: "tempo", scope: "all", cycle: [calls] }), rows = [on(48, 1, tempo(6)), ...Array.from({ length: 7 }, () => held()), on(48, 1, tempo(50)), held(), held()];
+    const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 };
+    const song = played({ rows: [rows], instruments: [instrument(1, { vibrato: { shape, delay: 15 } })] }, GOATTRACKER_RULES);
+    const freq = song.column("freq", 48, 198);
+    assert.deepEqual(freq.slice(15, 20), [4455, 4455, 4519, 4583, 4519]);
+    assert.deepEqual([50, 100].map((call) => freq[call] - freq[call - 1]), [0, 0]);
+    assert.equal(codes(song.losses).includes("vibrato without the rest of each row"), true);
+  });
+  it("ends a slide with the vibrato of the instrument in a long row", () => {
+    // Eight rows of 6 calls, then rows of 50: a note from call 48 on, a slide, and a row without a command from call 148 on.
+    const tempo = (calls) => ({ kind: "tempo", scope: "all", cycle: [calls] }), rows = [on(48, 1, tempo(6)), ...Array.from({ length: 7 }, () => held()), on(48, 1, tempo(50)), held(slide(5)), held(), held()];
+    const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 };
+    const song = played({ rows: [rows], instruments: [instrument(1, { vibrato: { shape, delay: 0 } })] }, GOATTRACKER_RULES);
+    const moves = song.column("freq", 148, 178).map((f, n, all) => f - all[n - 1]).slice(1);
+    assert.equal(moves.every((m) => Math.abs(m) === 64), true, moves.join(" "));
+  });
+  it("keeps the rests of two alternating row lengths when the last row of the note has another", () => {
+    // Rows of 5 and 7 calls, and a last one of 30: they begin in the calls 5, 12, 17, 24 and so on.
+    const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 }, length = (cycle) => ({ kind: "tempo", scope: "all", cycle });
+    const rows = [on(48, 1, length([5, 7])), ...Array.from({ length: 14 }, () => held()), held(length([30])), on(48, 1)];
+    const freq = played({ rows: [rows], instruments: [instrument(1, { vibrato: { shape, delay: 0 } })] }, GOATTRACKER_RULES).column("freq", 0, 66);
+    assert.deepEqual(freq.flatMap((f, n) => (n > 24 && f === freq[n - 1] ? [n] : [])), [29, 36, 41, 48, 53, 60, 65], freq.join(" "));
+  });
+  it("rests a vibrato beside a wave table at the starts of the rows when two row lengths alternate", () => {
+    // Rows of 5 and 7 calls: they begin in the calls 5, 12, 17, 24, 29 and so on. The table sets a pitch in two of three
+    // calls, and the vibrato moves in the third one, the calls 2, 5, 8 and so on, unless a row begins there.
+    const shape = { depth: units(64), callsPerDirection: 4, firstCalls: 2 }, trill = { kind: "vibrato", shape, lasts: "row" };
+    const first = on(48, 1, { kind: "tempo", scope: "all", cycle: [5, 7] }), rows = [first, held(), ...Array.from({ length: 10 }, () => held(trill))];
+    const song = played({ rows: [rows] , tables: { wave: [wave(0x41), wave(0x41, { rel: 12 }, 1), { kind: "jump", jump: 0 }] } }, GOATTRACKER_RULES);
+    const freq = song.column("freq", 0, 66), starts = [12, 17, 24, 29, 36, 41, 48, 53, 60, 65], beside = freq.flatMap((_, n) => (n >= 12 && n % 3 === 2 ? [n] : []));
+    assert.deepEqual(beside.filter((n) => freq[n] === freq[n - 1]), beside.filter((n) => starts.includes(n)));
   });
   it("keeps the period of a vibrato in semitones through a long note", () => {
     // An eighth of the way from C-4 (4455) to C#4 (4720) in each call: 33 units, turning every 6 calls around the note.
@@ -548,6 +649,14 @@ describe("packedRules", () => {
   it("closes the gate before the restart envelope only when the player buffers its registers and writes AD first", () => {
     const first = (fields) => /gate_first: release/.test(played({ rows: [[on(48, 1)]] }, packedRules({ ...settings, ...fields })).text);
     assert.deepEqual([first({}), first({ alternative: true }), first({ alternative: true, buffered: false })], [false, true, false]);
+  });
+  it("writes the voices 230 cycles apart, but one right after the other for a player that copies all registers at once", () => {
+    // Why it matters: the release counter is past the period of an attack of 1 when the gate goes on. The attack begins 32768 cycles later and
+    // has 32 cycles for each step, so 460 cycles are 14 steps.
+    const sung = { rows: [[held()], [held()], [on(48, 1), held(), held()]], instruments: [instrument(1, { envelope: [1, 0, 15, 10] })] };
+    const places = (rules) => { const at = gates(writeText(lift(project(sung), rules)).text); return [at[1] - at[0], at[2] - at[1]]; };
+    for (const gap of places(packedRules(settings))) assert.ok(Math.abs(gap - 230) <= 2, `${gap} cycles`);
+    for (const gap of places(packedRules({ ...settings, copied: true }))) assert.ok(gap < 80, `${gap} cycles`);
   });
 });
 

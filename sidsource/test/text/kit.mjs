@@ -32,6 +32,19 @@ export function registers(text, { extra = 200, limit = 60000, song = 0, read } =
   });
 }
 
+/** The cycles from the start of a call to the writes of the three control registers. */
+export function gates(text) {
+  const sid = parseSidFile(compileSidSourceBytes(parseSidSource(text), { format: "sid" }).bytes), mem = new Uint8Array(65536), at = [];
+  mem.set(sid.payload, sid.loadAddress);
+  const cpu = new Cpu6502(mem, { write: (address) => { if (address === 0xd404 + 7 * at.length) at.push(cpu.cycles); } });
+  for (const address of [sid.initAddress, ...Array(20).fill(sid.playAddress)]) {
+    mem[0x01ff] = 0xff; mem[0x01fe] = 0xfe; at.length = 0;
+    Object.assign(cpu, { sp: 0xfd, pc: address, a: 0, x: 0, y: 0 });
+    while (cpu.pc !== 0xffff) cpu.step();
+  }
+  return at;
+}
+
 /** The first call in which the registers differ, or -1. */
 export function firstDifference(a, b) {
   const length = Math.max(a.length, b.length);

@@ -39,7 +39,7 @@ type Movement = { kind: "hold"; /** A vibrato command without a shape: the count
 interface Phase { time: number; delay: number }
 const MOVE_STEPS = 48;
 const WOVEN_STEPS = 64;
-const WRAP_STEPS = 160;
+const WRAP_STEPS = 250;
 const MAX_RETURNS = 24;
 /** The movement of one call. */
 function stepOf(fx: Movement, p: Phase): number {
@@ -84,7 +84,7 @@ class Lift {
   /** Every width of the song is a multiple of 16, and the player writes the high byte of the width to both registers. */
   private readonly widthByte: boolean;
 
-  constructor(readonly p: TrackerProject, readonly rules: TimingRules, private readonly pitches?: { first: number; values: readonly number[] }) {
+  constructor(readonly p: TrackerProject, readonly rules: TimingRules, private readonly pitches: { first: number; values: readonly number[] } | undefined, readonly perFrame: number) {
     this.instruments = new Map(p.instruments.map((i) => [i.id, i]));
     const table = (kind: string): TypedEntry[] => p.tables.find((t) => t.kind === kind)?.entries.map(typed) ?? [];
     this.entries = { wave: table("wave"), pulse: table("pulse"), filter: table("filter") };
@@ -515,7 +515,7 @@ class Lift {
   /** The name of a table with this content; `owner` names a new one. */
   named(kind: TableKind, table: object, owner: string): string {
     // With more than one call for each frame the steps count calls.
-    if (this.p.callsPerFrame > 1) table = { ...table, steps: (table as Steps<RegisterStep>).steps.map(({ frames, ...step }) => frames === undefined ? step : { ...step, calls: frames }) };
+    if (this.perFrame > 1) table = { ...table, steps: (table as Steps<RegisterStep>).steps.map(({ frames, ...step }) => frames === undefined ? step : { ...step, calls: frames }) };
     const key = `${kind}:${stable(table)}`, found = this.tableKeys.get(key);
     if (found) return found;
     const base = `${owner}_${kind.replace("table", "")}`;
@@ -531,7 +531,8 @@ class Lift {
     const rests = this.rules.rests.pitch !== "none", p = { ...from }, moves: (number | "note")[] = [], seen = new Map<string, number>();
     let begin: number | undefined, left = fx.kind === "glide" ? fx.moves : 0;
     for (let call = phase; ; call++) {
-      const key = `${p.time}:${p.delay}:${left}:${rests ? call % row : 0}`, rest = rests && call % row === 0;
+      const at = rests && row ? call % row : 0;
+      const key = `${p.time}:${p.delay}:${left}:${at}`, rest = rests && row !== 0 && at === 0;
       begin = seen.get(key);
       if (begin !== undefined) break;
       seen.set(key, moves.length);
@@ -611,7 +612,7 @@ class Lift {
     if (slower !== 1) this.lost(place, "vibrato without the rest of each row");
     return {
       ...(shape.depth.unit === "semitone" && !long ? { depth: Math.round(calls / 2 / 2 ** shape.depth.shift * 1000) / 1000 } : { depth_reg: depth }),
-      rate, ...(delay > 0 ? { delay: Math.round(delay / this.p.callsPerFrame) } : {}),
+      rate, ...(delay > 0 ? { delay: Math.round(delay / this.perFrame) } : {}),
     };
   }
 
@@ -749,13 +750,15 @@ class Lift {
   }
 
   /** A wave table, or what is left of it after `skip` calls, with a movement in the calls in which the table leaves the pitch alone. */
-  private woven(wave: ReturnType<Lift["waveSteps"]>, fx: Movement, from: Phase, row: number): Steps<WaveStep> | undefined {
+  private woven(wave: ReturnType<Lift["waveSteps"]>, fx: Movement, from: Phase, row: number, restUntil = Infinity): Steps<WaveStep> | undefined {
     let left = fx.kind === "glide" ? fx.moves : 0;
     const rests = this.rules.rests.pitch !== "none", p: Phase = { ...from }, calls: WaveStep[] = [], seen = new Map<string, number>();
     const source = wave.steps.map((x, k) => (wave.ending && k === wave.steps.length - 1 ? { ...x, note: wave.ending } : x) as WaveStep);
     let at = 0, frame = 0, ended = false, begin: number | undefined;
     for (let call = 1; ; call++) {
-      const key = `${at}:${frame}:${ended}:${p.time}:${p.delay}:${left}:${fx.kind === "glide" && call <= row ? call : 0}:${rests ? call % row : 0}`, { note, add, reg, frames, ...shape } = source[at]!;
+      const beforeLastRest = rests && call <= restUntil;
+      const restKey = beforeLastRest ? (restUntil === Infinity ? call % row : call) : 0;
+      const key = `${at}:${frame}:${ended}:${p.time}:${p.delay}:${left}:${fx.kind === "glide" && call <= row ? call : 0}:${restKey}`, { note, add, reg, frames, ...shape } = source[at]!;
       begin = seen.get(key);
       if (begin !== undefined) break;
       if (calls.length > 2000) return undefined;
@@ -768,7 +771,7 @@ class Lift {
       }
       else if (!ended && add !== undefined) calls.push({ ...shape, add, frames: 1 } as WaveStep);
       else {
-        const stands = rests && call % row === 0, arrives = !stands && left === 1, by = stands || (fx.kind === "glide" && left < 2) ? 0 : stepOf(fx, p);
+        const stands = beforeLastRest && call % row === 0, arrives = !stands && left === 1, by = stands || (fx.kind === "glide" && left < 2) ? 0 : stepOf(fx, p);
         if (!stands && left) left--;
         calls.push({ ...shape, ...(ended ? { kept: true } : {}), ...(arrives ? { note: "+0" } : by ? { add: by } : { note: "hold" }), frames: 1 } as WaveStep);
       }
@@ -804,7 +807,13 @@ class Lift {
     const waveAt = over.wave === undefined ? i.tables.wave?.position : over.wave;
     let wave: ReturnType<Lift["waveSteps"]> = waveAt === undefined || waveAt === null ? { steps: [] as WaveStep[] } : this.waveSteps(waveAt, control, high, place, this.opens(i), own ? note : undefined, over.waited);
     if (wave.steps.length && this.weaves(i, over)) {
-      const woven = this.woven(wave, this.ownMove(i, this.lastPitch(i, over, note)), { time: 0, delay: i.vibrato.delay! }, over.calls ?? row);
+      const movement = this.ownMove(i, this.lastPitch(i, over, note)), phase = { time: 0, delay: i.vibrato.delay! }, calls = over.calls ?? row;
+      let woven = this.woven(wave, movement, phase, calls);
+      // Keep the first rests when a row is longer than the vibrato cycle and their whole cycle will not fit.
+      if (!woven && this.rules.rests.pitch !== "none" && movement.kind === "vibrato" && calls >= 2 * movement.calls) {
+        for (let rows = 4; !woven && rows >= 0; rows--) woven = this.woven(wave, movement, phase, calls, rows * calls);
+        if (woven) this.lost(place, "vibrato without the rest of each row");
+      }
       if (woven) { wave = woven; over = { ...over, vibrato: false }; }
     }
     const first: WaveStep = { ...controlStep(control), note: "hold", frames: start };
@@ -819,7 +828,7 @@ class Lift {
     // restart and release
     // A hard restart begins when the note before says so, a release when this one does.
     const atLead = this.rules.release === "lead" ? i.gateLead : 0;
-    const frames = (calls: number): number => Math.max(0, Math.round(calls / this.p.callsPerFrame));
+    const frames = (calls: number): number => Math.max(0, Math.round(calls / this.perFrame));
     const r = i.restart;
     if (r?.gateOff && r.envelope && frames(lead)) sound.hard_restart = { frames: frames(lead), adsr: r.envelope === "player" ? [...this.rules.restart] : [...r.envelope] };
     else sound.hard_restart = { frames: 0 };
@@ -1205,7 +1214,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
         if (s.waited) over.waited = s.waited;
         // Slides and vibrato begin behind the last pitch of the wave table.
         const pitchEnd = l.pitchEnd(i!, over), settled = pitchEnd.calls;
-        Object.assign(s, { phase: { time: 0, delay: Math.max(0, (i!.vibrato.delay ?? 0) - pitchEnd.idle) }, fx: l.ownMove(i, l.lastPitch(i!, over, sounds())), rowCalls: calls, tabled: false, held: false, slid: false, pitchEnd: now + settled });
+        Object.assign(s, { phase: { time: 0, delay: Math.max(0, (i!.vibrato.delay ?? 0) - (runs(c) ? 0 : pitchEnd.idle)) }, fx: l.ownMove(i, l.lastPitch(i!, over, sounds())), rowCalls: calls, tabled: false, held: false, slid: false, pitchEnd: now + settled });
         let starting: SidSourceSetFields | undefined;
         if (c?.kind === "waveform") over.control = c.value;
         Object.assign(heard, { note: sounds(), delay: i!.vibrato.delay ?? 0 });
@@ -1369,7 +1378,13 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
           const plain = glides?.kind === "glide" && glides.moves === 1 && !resting && !s.tabled && !s.fixed;
           if (from >= calls) { if (!still(fx) && !same(fx, s.fx)) Object.assign(s, { fx: { kind: "hold" } }); return true; }
           if (glides ? !plain : !again || (c?.kind === "waveform" && !s.held)) {
-            const use = l.moveTable(glides ?? fx, phase, calls, from), into: SidSourceSetFields = from ? {} : set;
+            let use = l.moveTable(glides ?? fx, phase, calls, from);
+            const into: SidSourceSetFields = from ? {} : set;
+            // If the row rests do not fit, end the old movement with a continuous vibrato.
+            if (!use && !glides && resting && fx.kind === "vibrato" && fx.own && calls >= 2 * fx.calls) {
+              use = l.moveTable(fx, phase, 0, from);
+              if (use) l.lost(place, "vibrato without the rest of each row", calls);
+            }
             if (!use) {
               // The movement has too many steps for a table. The player's own movement does not sound while a table holds the pitch.
               if (from || !s.tabled || said.lost || said.swings) return false;
@@ -1454,7 +1469,7 @@ function voicePart(l: Lift, played: PlayedPattern[], chip: FilterPlan, channel: 
               const slid = s.off !== 0 || s.effect?.kind === "slide";
               // Without a glide the distance of a slide would stay.
               arrived(slid || (resting && !s.pitched));
-              if (slid || (resting && !s.pitched)) entry.portamento = l.p.callsPerFrame === 1 ? 1 : { add: Math.max(1, Math.abs(way)) };
+              if (slid || (resting && !s.pitched)) entry.portamento = l.perFrame === 1 ? 1 : { add: Math.max(1, Math.abs(way)) };
             } else {
               const units = Math.max(1, l.unitsOf(c.rate, Math.min(93, s.last ?? from + trans))), moves = Math.ceil(Math.abs(way) / units);
               if (moves <= movesFrom(index)) {
@@ -1731,13 +1746,9 @@ function settleLoop(l: Lift, voices: PlayedVoice[]): number[] {
 
 /** A tracker song in SIDSource's terms. The first subtune; further ones are a loss. */
 export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: number; values: readonly number[] }): Meaning {
-  const l = new Lift(p, rules, pitches);
   const subtune = p.subtunes[0]!;
-  if (p.subtunes.length > 1) addLoss(l.losses, "songs", "further subtunes", p.subtunes.length - 1);
-  if (p.sids > 1) addLoss(l.losses, "sids", "second SID", 1);
   const channels = subtune.channels.slice(0, 3);
   const { voices, drift } = playRows(subtune, new Map(p.patterns.map((x) => [x.id, x])), channels.length);
-  if (drift) addLoss(l.losses, "tempo", "tempo of the second pass differs");
   // tempo: one length for all rows, two that alternate, or the most frequent length with lengths of their own for the others
   const all = voices.flatMap((v) => v.plays.flatMap((x) => x.calls));
   const count = new Map<number, number>();
@@ -1745,9 +1756,13 @@ export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: n
   const pair = voices[0]!.plays.flatMap((x) => x.calls).slice(0, 2);
   const cycle = count.size === 2 && pair[0] !== pair[1] && voices.every((v) => v.plays.every((x) => x.calls.length % 2 === 0 && x.calls.every((d, k) => d === pair[k % 2])));
   const base = cycle ? Math.round((pair[0]! + pair[1]!) / 2) : [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];
-  const speed = p.callsPerFrame;
+  // Use calls as the text's frame unit when a row cannot be written in whole video frames.
+  const whole = all.every((calls) => calls % p.callsPerFrame === 0), speed = whole ? p.callsPerFrame : 1;
   const grid = (cycle ? pair : [base]).map((calls) => calls / speed);
-  if (grid.some((x) => !Number.isInteger(x))) addLoss(l.losses, "tempo", "rows that are no whole number of frames");
+  const l = new Lift(p, rules, pitches, speed);
+  if (p.subtunes.length > 1) addLoss(l.losses, "songs", "further subtunes", p.subtunes.length - 1);
+  if (p.sids > 1) addLoss(l.losses, "sids", "second SID", 1);
+  if (drift) addLoss(l.losses, "tempo", "tempo of the second pass differs");
   const again = settleLoop(l, voices), chip = planFilter(l, voices.map((v) => v.plays));
   const parts = voices.map((v, n) => voicePart(l, v.plays, chip, n + 1, base, cycle, v.loop));
   // Patterns that are the same in the second round do not have to be said again, when every voice begins them anew.
@@ -1766,9 +1781,9 @@ export function lift(p: TrackerProject, rules: TimingRules, pitches?: { first: n
     title: p.texts.title.text.trim() || "Untitled",
     ...(p.texts.author.text.trim() ? { author: p.texts.author.text.trim() } : {}),
     ...(p.texts.copyright.text.trim() ? { copyright: p.texts.copyright.text.trim() } : {}),
-    ...tuned(pitches), mode: p.clock ?? "PAL", speed, tempo: { frames: grid.map((x) => Math.max(1, Math.round(x))), row: 0.25 },
+    ...tuned(pitches), mode: p.clock ?? "PAL", speed, ...(whole ? {} : { callRate: FRAME_RATE[p.clock ?? "PAL"] * p.callsPerFrame }), tempo: { frames: grid.map((x) => Math.max(1, x)), row: 0.25 },
     sids: [{ id: "sid1", address: 0xd400, volume: 15 }] as Meaning["sids"],
-    player: { softStart: false, idleWrites: true, steadyWrites: true, gateLast: true, ...(rules.releaseFirst ? { gateFirst: "release" as const } : {}) } as NonNullable<Meaning["player"]>,
+    player: { softStart: false, idleWrites: true, steadyWrites: true, gateLast: true, ...(rules.releaseFirst ? { gateFirst: "release" as const } : {}), ...(rules.voiceGap ? { writeGap: rules.voiceGap } : {}) } as NonNullable<Meaning["player"]>,
     globalFx: {}, instruments: l.sounds, tables: l.tables, voices: parts, songs: [{}], losses: l.losses,
   };
 }
