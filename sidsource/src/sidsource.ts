@@ -694,10 +694,6 @@ export function check19Syntax(doc: Record<string, unknown>, version: SidSourceLa
         vibrato(entry.set.vibrato, at + ".set.vibrato");
       }
       check(entry.set !== undefined && isRestToken(note), at + ".set", "set on a rest");
-      // Older versions keep the message that they had for this form.
-      if (entry.set !== undefined && !isTieToken(note) && entry.legato !== true) {
-        throw new SidSourceValidationError(at, "set is allowed on a tie (\"~\") or a legato note; a new note takes these values from its instrument");
-      }
       vibrato(entry.vibrato, at + ".vibrato");
       instrument(entry.with, at + ".with");
     });
@@ -2235,7 +2231,11 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
           // A per-note vibrato merges over the instrument's or pattern's; the compiler checks the result.
           if (entry.vibrato !== undefined) entry.vibrato = parseVibrato(entry.vibrato, np + ".vibrato", false);
           if (entry.set !== undefined) {
-            if (entry.legato !== true) use19("set on notes and rests", np + ".set");
+            if (entry.legato !== true) {
+              // Older versions keep the message that they had for this form.
+              if (currentVersion !== "1.9") throw new SidSourceValidationError(np, "set is allowed on a tie (\"~\") or a legato note; a new note takes these values from its instrument");
+              use19("set on notes and rests", np + ".set");
+            }
             entry.set = parseSet(entry.set, np, entry.legato === true ? "legato" : "note");
           }
         }

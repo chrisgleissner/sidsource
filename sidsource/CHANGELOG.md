@@ -9,7 +9,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 SIDSource 1.9. A score whose first line says `sidsource: 1.9` can use the following. Scores of 1.7 and 1.8 sound as before, also with 1.9 in the first line.
 
 - `tables_end`: the wavetable, pulse sweep or filter sweep of an instrument goes on into the release, up to the hard restart or to the next note.
-- `tempo.row_pause`: vibrato, slides and glides stand still in one call of each row.
+- `tempo.row_pause`: vibrato, slides and glides stand still in one call of each row that is longer than the pause.
 - `row_pause` of an instrument, `set: { pulsetable: pause }` and `pulsetable: continue`: a pulse sweep pauses, or goes on into the next note.
 - Filter tables with `continue`, `delay` and `wrap`, and the filter `type: none`.
 - `set` on new notes and rests, for the filter and the volume.

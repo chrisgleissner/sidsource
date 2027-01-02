@@ -38,7 +38,7 @@ test("a score without player features records none, and only versions 1.7 to 1.9
   assert.equal(doc.version, "1.7");
   assert.equal(doc.features16, undefined);
   assert.equal(parseSidSource(score().replace('"1.7"', "1.7")).version, "1.7");
-  assert.throws(() => parseSidSource(score({ version: "1.10" })), /unsupported version "?1\.10"?; use 1\.[89]/);
+  assert.throws(() => parseSidSource(score({ version: "1.10" })), /unsupported version "?1\.10"?; use 1\.9/);
 });
 
 // One document per construct: each is recorded in features16 with the path of its first use.

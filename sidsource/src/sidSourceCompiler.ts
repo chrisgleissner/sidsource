@@ -2460,8 +2460,7 @@ function arrangeChip(
     if (frame === target) restAtTarget[id - 1] = true;
     const start = startsAt[id - 1];
     if (start === undefined || start >= frame) return;
-    // Before the first note of a voice nothing is released.
-    shared[id - 1]!.push({ frame, bytes: [OP.GATEOFF], release: true, ...(notes[id - 1]!.length ? {} : { later: true }) });
+    shared[id - 1]!.push({ frame, bytes: [OP.GATEOFF], release: true });
     startsAt[id - 1] = undefined;
   };
   // A `set` of the voice itself finds a filter table of its own. With `delay` the player has to look whether it runs, and

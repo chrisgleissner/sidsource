@@ -159,7 +159,8 @@ A score is a mapping with these fields. A score has either `timeline`, `songs` o
 `copyright` is the line that a SID player shows as "released", usually a year and a label. It has the characters and
 limits of `title` and `author`. Without it the compiler writes its fixed text. There is one line for the whole score;
 `songs` cannot have their own. A SID file of version 5 packs the three texts into 96 bytes. If they do not fit,
-`copyright` is shortened first, then the author, then the title, each with a warning. A PRG has no such field and gets
+`copyright` is shortened first, then the author, then the title, each with a warning. An empty text has no place in the
+packed form; with one, each text gets 32 characters. A PRG has no such field and gets
 the warning `SID-COPYRIGHT`.
 
 ```yaml
@@ -836,7 +837,7 @@ through the hard restarts of every voice, after the release of its note, through
 something else takes over:
 
 - A note with a filter table starts on any voice of the SID. Of two that start in the same call, the one of the higher
-  voice drives the filter.
+  voice drives the filter. What counts is the channel of a voice in its SID (`channel`), not its place in the score.
 - The voice that drives the filter is released while the older filter table of another voice still runs. That table takes
   the filter back; it has moved on in the meantime. The table of a released voice does not count.
 - That voice is released, and the SID has a `filter_env` or a `filter_mod`, which goes on.
@@ -1690,8 +1691,9 @@ timeline: [{ bars: 1, layers: { v1: a, v2: h, v3: d } }]
 
 **`late` on a rest (since 1.9).** The note before is cut earlier (negative) or rings longer (positive). `late` moves the
 start of the rest by -64..64 player calls, and with it the end of the entry before. If `gate_off` of that note is
-earlier, the gate closes there. A negative `late` at the start of a song acts in call 0. A score is refused when an entry
-moves to or past the start of its neighbour and one of the two is a rest with `late`. A tie takes no `late`.
+earlier, the gate closes there. A negative `late` at the start of a song acts in call 0, and at a loop target in the call
+of the target, as with a note. A score is refused when an entry moves to or past the start of its neighbour and one of the
+two is a rest with `late`. A tie takes no `late`.
 
 ```yaml
 sidsource: 1.9

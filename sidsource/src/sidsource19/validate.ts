@@ -131,9 +131,11 @@ function validateVoice(source: ParsedSidSource, voice: SidSourceVoice, path: str
     const legato = attackEntry && attack !== undefined && Boolean(note?.legato ?? inst?.legato);
     if (attackEntry) {
       const instrumentPath = current.inst ? `$.instruments.${current.inst}` : current.path;
-      if (!legato && inst?.row_pause) {
-        checkPauseGrid(inst.row_pause.pulsetable, current.grid?.frames.map((n) => Math.round(n * speed)),
-          instrumentPath + ".row_pause.pulsetable", "pulsetable");
+      // A voice that follows this one plays the same rows with an instrument of its own.
+      const pausing = legato ? [] : [[instrumentPath, inst] as const, ...source.voices.flatMap(({ follow }) =>
+        follow?.voice === voice.id && follow.instrument ? [[`$.instruments.${follow.instrument}`, instruments[follow.instrument]] as const] : [])];
+      for (const [path, { row_pause } = {}] of pausing) {
+        if (row_pause) checkPauseGrid(row_pause.pulsetable, current.grid?.frames.map((n) => Math.round(n * speed)), path + ".row_pause.pulsetable", "pulsetable");
       }
       if (!legato && namedTableEnds(inst?.tables_end).includes("filtertable") && sid.filter?.owner !== undefined) {
         throw new SidSourceValidationError(instrumentPath + ".tables_end.filtertable", "the filter owner already stops its table at the release; remove this field");
