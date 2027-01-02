@@ -2906,7 +2906,7 @@ function arrangeChip(
   };
 }
 
-type PatternEntry =
+export type PatternEntry =
   | { kind: "rest"; len?: number }
   | { kind: "tie"; len?: number; set?: SidSourceGrooveNote["set"] }
   | ({
@@ -2916,7 +2916,7 @@ type PatternEntry =
     vibrato?: SidSourceGrooveNote["vibrato"]; set?: SidSourceGrooveNote["set"];
   } & ({ arp: false; arpSpeed: 0 } | { arp: true; arpSpeed: number }));
 
-function patternEntries(pattern: SidSourcePattern, path: string): PatternEntry[] {
+export function patternEntries(pattern: SidSourcePattern, path: string): PatternEntry[] {
   const p = pattern as any;
   if (p.type === "arpeggio" || Array.isArray(p.notes)) {
     const midis = (p.notes as string[]).map((n) => noteNameToMidi(n)!);

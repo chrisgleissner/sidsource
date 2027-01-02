@@ -4,6 +4,10 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- `replica` lists attacks and releases that begin 17 to 33 ms later in one file than in the other because of the SID envelope rate counter, modeled from nine start values of that counter: voice, time, size and envelope level, in a group `envelopeStarts` of the text and JSON report. The group does not enter the score, the verdict or the exit code.
+
 ### Fixed
 
 - `replica` pairs SIDs one to one: first those that play, in file order, and then the others. Their addresses do not count. Register and audio comparisons use that pairing. Voices on a chip with writes in only one file are reported as missing or extra when they sound.

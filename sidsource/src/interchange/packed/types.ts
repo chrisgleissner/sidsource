@@ -40,9 +40,13 @@ export interface PackedSettings {
   /** The player writes AD before SR at hard restart. */
   alternative: boolean;
   buffered: boolean;
+  /** The player keeps the values of all registers and copies them together at the start of the next call. */
+  copied?: boolean;
   /** gt2reloc -O and -R: the player leaves out pulse or realtime effects on some calls. */
   pulseOptimization: boolean;
   realtimeOptimization: boolean;
+  /** False: the player writes the two width registers apart; a player with the one-byte width of GoatTracker writes one byte to both. */
+  simplePulse?: boolean;
   /** An older player that writes the registers of a call in another order than GoatTracker 2.77. */
   olderPlayer?: string;
 }
