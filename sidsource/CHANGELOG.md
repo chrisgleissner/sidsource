@@ -6,7 +6,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
-- A pulse table with `reset: false` goes on through a hard restart that the player writes: one given with `hard_restart`, and the default restart at a `speed` above 1. Before this fix, the table stopped at the restart and stayed stopped when the same instrument attacked again. Registers change only in scores with such a table and one of these restarts, whatever version their first line names; the pulse width differs from the first such restart on. Their player keeps its size. The table that now runs costs the cycles of a running table: in the two game builds that the tests measure, 7 and 25 more cycles per call on average, and 104 more in the worst call of one.
+- A pulse table with `reset: false` goes on through a hard restart that the player writes: one given with `hard_restart`, and the default restart at a `speed` above 1. Before this fix, the table stopped at the restart and stayed stopped when the same instrument attacked again. Registers change only in scores with such a table and one of these restarts, whatever version their first line names; the pulse width can differ from the first such restart on. Their player keeps its size. The table that now runs costs the cycles of a running table: in the two game builds that the tests measure, 7 and 25 more cycles per call on average, and 104 more in the worst call of one.
 
 ## 0.19.0 - 2027-01-01
 

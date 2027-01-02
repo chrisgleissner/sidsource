@@ -58,6 +58,21 @@ test("the sweep keeps moving through a rest and the restart before the next atta
   assert.deepEqual(pw.slice(16), [2064, 2080]);
 });
 
+test("the sweep runs through a restart that a tie at the loop target carries from another instrument", () => {
+  const { calls } = playDoc(`sidsource: "1.8"
+title: Loop tie
+tempo: { frames: [8], row: 0.25 }
+instruments:
+  b: { waveform: pulse, hard_restart: { frames: 0 } }
+  a: { waveform: pulse, hard_restart: { frames: 2, test: true }, pulsetable: { reset: false, steps: [{ set: 512 }, { add: 16, frames: 100 }] } }
+voices: [{ id: 1, instrument: b, patterns: { p: { length: 0.25, groove: [C3] }, q: { length: 0.25, groove: ["~", C3@a] } } }]
+tracks: { v1: { play: p q, loop_to: 2 } }
+`, 34);
+  const { pw } = registers(calls);
+  // The round of the tie ends with the restart in calls 30 and 31; the table adds 16 in each call since call 16.
+  assert.deepEqual(pw.slice(28, 32).map((width, n) => width - pw[27 + n]), [16, 16, 16, 16]);
+});
+
 test("the sweep runs through the restart at the end of the track loop", () => {
   const { ctrl, pw } = registers(playDoc(score("{ frames: 2, test: true }"), 19).calls);
   assert.deepEqual(ctrl.slice(13, 17), [0x41, 0x48, 0x48, 0x41]);
