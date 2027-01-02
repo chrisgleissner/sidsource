@@ -161,7 +161,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --import tsx/esm --test \"test/**/!(convertMatrix).test.mjs\" && node --import tsx/esm --test test/convertMatrix.test.mjs",
+    "test": "node --import tsx/esm --test \"test/**/!(convertMatrix|convertPerformance|interchangeBasic|performanceBudgets).test.mjs\" && node --import tsx/esm --test --test-concurrency=1 test/convertMatrix.test.mjs test/convertPerformance.test.mjs test/interchangeBasic.test.mjs test/performanceBudgets.test.mjs",
     "test:bun": "bun test ./test/",
     "examples:game": "node examples/game/build.mjs",
     "coverage": "node ../scripts/run-package-coverage.mjs ."
