@@ -1,7 +1,7 @@
 # Lesson 3: drums from a library.
 # A minor, 107.41 BPM.
 # Look at the import: it pins the library by version and sha256.
-sidsource: 1.8
+sidsource: 1.9
 title: Lesson 3 - Drums
 tempo: 107.41
 mode: PAL

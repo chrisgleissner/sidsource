@@ -74,8 +74,8 @@ timeline:
 
 These rules are checked by the compiler. Each names the error it reports.
 
-1. The first line is `sidsource: 1.8`, `1.9` for a score with a field marked "since 1.9", or `1.7` for a score without
-   the [fields since 1.8](#fields-since-18).
+1. The first line is `sidsource: 1.9`. Scores that declare `1.8` or `1.7` still compile, without the fields that a later
+   version added.
 2. Quote a silent layer in a flow map: `{ v2: "-" }`. A bare `-` there is YAML list syntax:
    `YAML/JSON could not be parsed: ... A bare '-' inside a flow map such as '{ v2: - }' is YAML list syntax; quote it as '"-"'.`
 3. Every field must be one this document lists for its place: `$.foo: unknown field; expected one of ...`.
@@ -389,7 +389,7 @@ writes, then restore the value calculated for that call. The step repeats on eve
 `pulse_width` (pulse-width register, 0..4095). The waveform step keeps the gate, TEST, ring and sync bits.
 
 ```yaml
-sidsource: "1.8"
+sidsource: "1.9"
 title: "Two-millisecond pitch transient"
 tempo: 120
 instruments:
@@ -437,7 +437,7 @@ player with regular calls. It excludes a wavetable on the affected instrument, a
 `regate`, `start_level`, `late_start`, `steady_writes`, mirrored voices or samples.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Restarts within one call
 tempo: 150
 instruments:
@@ -455,7 +455,7 @@ timeline: [{ bars: 2, layers: { v1: a, v2: a, v3: a } }]
 This score uses the prepared attack after the pulse instrument's slow release.
 
 ```yaml
-sidsource: "1.8"
+sidsource: "1.9"
 title: "Prepared envelope"
 tempo: 125
 instruments:
@@ -476,7 +476,7 @@ The SID counts cycles up to the period of the present envelope rate. A decay is 
 Both also apply to a gate that the wavetable switches off with `gate: false`.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Dependable note ends
 tempo: 125
 instruments:
@@ -513,7 +513,7 @@ the first width at each note. It stores a single XOR mask rather than two table 
 values (1..4094). Use direct writes for this form.
 
 ```yaml
-sidsource: "1.8"
+sidsource: "1.9"
 title: "Alternating pulse widths"
 tempo: 125
 call_rate: 200
@@ -773,7 +773,7 @@ entry, and one frame is one call, as with the default `speed: 1`. At a higher sp
 `n × speed` calls, and what moves per frame moves in equal parts in each call; the first call stays the same.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: One note after the other
 tempo: { frames: [8], row: 0.25 }           # each entry lasts 8 calls
 instruments:
@@ -1272,7 +1272,7 @@ The table of the score supports one SID. In a 1.8 score with several SIDs, each 
 `global_table` with the same fields:
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: One filter sweep per SID
 tempo: 120
 player: { soft_start: false, steady_writes: true, gate_first: release, gate_last: true, write_order: [filter, 3, 2, 1], write_gap: 200, raster_line: 260 }
@@ -1475,7 +1475,7 @@ that loops to a ramp ends on the value it started from: `end on 1000, or loop to
 drift`. A cutoff in Hz needs the SID `model`. A ramp counts as several table steps.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Slow colours
 tempo: 84
 sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]
@@ -1502,7 +1502,7 @@ A voice starts at width 0, so begin a part with a note whose instrument sets the
 movement in one direction. A ramp (`to`) needs a `set` step before it in such a table.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: One long sweep
 tempo: 132
 instruments:
@@ -1522,7 +1522,7 @@ noise generator is emptied: plain `noise` stays silent until a step with `test: 
 this to cut a hit off faster than any release. The instrument field `waveform` does not accept these names.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Cut drums
 tempo: 126
 instruments:
@@ -1551,7 +1551,7 @@ cycles through the tones; with a `loop` or a jump it needs one: `the wavetable o
 a slurred note changes the tones without a new attack.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Broken chords
 tempo: 104
 instruments:
@@ -1578,7 +1578,7 @@ timeline: [{ bars: 4, layers: { v1: a } }]
 A `legato` note has no attack, so it takes neither `hit` nor `with`; `set` changes a held note.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Kick and bass on one voice
 tempo: 122
 kit: { k: "lib:kick", s: "lib:snare" }
@@ -1598,7 +1598,7 @@ frequency register on every frame of the step. `add` continues from the step bef
 `slide_to` and `cents`.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Falling toms
 tempo: 110
 instruments:
@@ -1615,7 +1615,7 @@ instrument field `detune` shifts all its notes. `tuning.cents` with note names r
 The offsets add up. Vibrato, glides, arpeggios and chords work on such notes as on any other.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Quarter tones
 tempo: 96
 tuning: { cents: { B: -50 } }
@@ -1639,7 +1639,7 @@ These notations work in grooves; a motif keeps its plain tokens. In pattern text
 `length` and `len` take fractions such as `1/3`. A decimal that rounds one, such as `0.333`, counts as the fraction.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Tuplets
 tempo: 120
 instruments: { lead: { waveform: saw, adsr: [0, 5, 8, 3] } }
@@ -1658,7 +1658,7 @@ timeline: [{ bars: 3, layers: { v1: a b } }]
 groups of three, or of two with a last group of three.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Eleven eighths
 tempo: 220
 meter: { sig: 11/8, groups: [2, 2, 3, 2, 2] }
@@ -1676,7 +1676,7 @@ player calls by which the steps of the pattern sound late (positive) or early (n
 `late` moves one note; since 1.9 it also moves a rest.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Laid back
 tempo: 88
 kit: { k: "lib:kick", s: "lib:snare", h: "lib:hat" }
@@ -1718,7 +1718,7 @@ is a group of grace notes. The other ornaments are fields of a note:
 tie: `{ note: "~", bend: ... }`. A glide in beats follows the tempo; `{ to, frames }` stays available for one point.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Ornaments
 tempo: 100
 kit: { h: "lib:hat" }
@@ -1747,7 +1747,7 @@ when the table ends on a fixed note.
 overrides the pattern, and the pattern the instrument. A note too short for the shared value keeps one sounding call.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Staccato
 tempo: 132
 instruments: { strings: { waveform: saw, adsr: [1, 4, 10, 2], gate_off: 8 } }
@@ -1762,7 +1762,7 @@ timeline: [{ layers: { v1: short long } }]
 note field `fermata` makes every voice wait for that many beats at the end of the note; a rest takes it as well.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Slowing down
 tempo: 120
 instruments: { organ: { waveform: pulse, adsr: [1, 0, 12, 4] } }
@@ -1781,7 +1781,7 @@ plays take memory. A definition can also play one part (`slice: 3/8`, or `start_
 (`reverse: true`). With `method: oscillator` the parts keep the zero level and the loudness of the whole recording, so parts that follow one another join without a step.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Chopped
 tempo: 150
 sids: [{ id: main, address: $D400, model: "6581" }]
@@ -1805,7 +1805,7 @@ notes run next to samples of 7 to 10 kHz. It plays samples on one SID, at one ra
 The KERNAL is switched off while the song plays; the display stays on.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Drums at 8 kHz
 tempo: 126
 samples:
@@ -1829,7 +1829,7 @@ its own. `n` is even. One long recording can so start at many places; the next t
 `slice` for this, which stores each part.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: One break, three starts
 tempo: 126
 samples:
@@ -1856,7 +1856,7 @@ An 8-bit or packed oscillator one-shot fades to the rest level over its last 32 
 follows, also around the loop of its chain, is played without that fade. A sample that is used both ways is stored twice.
 
 ```yaml
-sidsource: "1.8"
+sidsource: "1.9"
 title: "Shared sample sequence"
 tempo: 120
 samples:
@@ -1887,7 +1887,7 @@ tick and does not change subsequent ticks or store another copy of the sample. U
 player call period. The ordinary processing time of the trigger still applies.
 
 ```yaml
-sidsource: "1.8"
+sidsource: "1.9"
 title: "Delayed drum"
 tempo: 125
 voices: []
@@ -1924,7 +1924,7 @@ one of 16 step sizes, which adds a little noise to sudden changes. The steps tak
 about 6900 Hz.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Eight-bit drums
 tempo: 126
 samples:
@@ -1962,7 +1962,7 @@ measurement, the warning gives the worst call, the number of late calls and the 
 `call_rate` stays the mean rate.
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Uneven calls
 tempo: 125
 call_rate: 100
@@ -1974,7 +1974,7 @@ timeline: [{ bars: 1, layers: { v1: a } }]
 ```
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Sixty calls on PAL
 tempo: 120
 call_rate: 60

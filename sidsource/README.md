@@ -28,7 +28,7 @@ The rules of the SIDSource 1.9 score format, in two lengths:
 ## What a tune looks like
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: A melody
 tempo: 107.41
 voices:
