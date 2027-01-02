@@ -17,11 +17,12 @@ function testFiles(dir, prefix = "test") {
   });
 }
 
-/** Whether an argument of a test script takes the file: a folder ends in `/`, `*` stays in a folder and `**` does not. */
+/** Whether an argument of a test script takes the file: a folder ends in `/`, `*` stays in a folder, `**` does not, and `!(a|b)` takes every name but a and b. */
 function takes(argument, file) {
   const pattern = argument.replace(/^\.\//, "");
   if (pattern.endsWith("/")) return file.startsWith(pattern);
-  const source = pattern.split(/(\*\*\/|\*)/).map((part) => part === "**/" ? "(?:[^/]+/)*" : part === "*" ? "[^/]*" : part.replace(/[.]/g, "\\.")).join("");
+  const source = pattern.split(/(\*\*\/|\*|!\([\w|]+\))/).map((part) => part === "**/" ? "(?:[^/]+/)*" : part === "*" ? "[^/]*"
+    : part.startsWith("!(") ? `(?!(?:${part.slice(2, -1)})\\.test\\.mjs$)[^/]*` : part.replace(/[.]/g, "\\.")).join("");
   return new RegExp(`^${source}$`).test(file);
 }
 
@@ -36,6 +37,17 @@ test("the check notices a folder that a script leaves out", () => {
   assert.deepEqual(left('node --test "test/*.test.mjs" test/new/*.test.mjs', files), files.slice(2));
   assert.deepEqual(left('node --test "test/**/*.test.mjs"', files), []);
   assert.deepEqual(left("bun test ./test/", files), []);
+  assert.deepEqual(left('node --test "test/**/!(b).test.mjs"', files), ["test/new/b.test.mjs"]);
+  assert.deepEqual(left('node --test "test/**/!(b).test.mjs" && node --test test/new/b.test.mjs', files), []);
+});
+
+test("npm test runs the files with tight CPU budgets one by one after the others", () => {
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(root, "sidsource", "package.json"), "utf8"));
+  const budgets = ["convertMatrix", "convertPerformance", "interchangeBasic", "performanceBudgets"].map((name) => `test/${name}.test.mjs`);
+  const [others, alone] = scripts.test.split(" && ");
+  assert.deepEqual(left(others, budgets), budgets);
+  assert.ok(alone?.includes("--test-concurrency=1"));
+  assert.deepEqual(left(alone, budgets), []);
 });
 
 for (const name of packages) {
