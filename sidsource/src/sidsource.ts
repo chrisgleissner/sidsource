@@ -695,7 +695,11 @@ export function check19Syntax(doc: Record<string, unknown>, version: SidSourceLa
         check(entry.set.type === "none", at + ".set.type", "type: none");
         vibrato(entry.set.vibrato, at + ".set.vibrato");
       }
-      check(entry.set !== undefined && !isTieToken(note) && entry.legato !== true, at + ".set", isRestToken(note) ? "set on a rest" : "set on a new note");
+      check(entry.set !== undefined && isRestToken(note), at + ".set", "set on a rest");
+      // Older versions keep the message that they had for this form.
+      if (entry.set !== undefined && !isTieToken(note) && entry.legato !== true) {
+        throw new SidSourceValidationError(at, "set is allowed on a tie (\"~\") or a legato note; a new note takes these values from its instrument");
+      }
       vibrato(entry.vibrato, at + ".vibrato");
       instrument(entry.with, at + ".with");
     });

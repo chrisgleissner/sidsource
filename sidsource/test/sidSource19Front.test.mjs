@@ -58,7 +58,6 @@ test("new forms give a 1.9 remedy in each older version", () => {
     [score({ filtertable: [{ cutoff: 400, type: "none" }] }), "$.instruments.lead.filtertable[0].type"],
     [score({}, ["C3", { note: "~", set: { pulsetable: "pause" } }]), "$.voices[0].patterns.a.groove[1].set.pulsetable"],
     [score({}, [{ note: "-", late: -2 }]), "$.voices[0].patterns.a.groove[0].late"],
-    [score({}, [{ note: "C3", set: { volume: 10 } }]), "$.voices[0].patterns.a.groove[0].set"],
     [score({ vibrato: { period: 6, depth_reg: 20 } }), "$.instruments.lead.vibrato.period"],
     [score({}, ["C3"], { tempo: { frames: ["7/2"] } }), "$.tempo.frames[0]"],
     [score({}, ["C3"], { tempo: { frames: [7], row_pause: { pitch: 0 } } }), "$.tempo.row_pause"],
