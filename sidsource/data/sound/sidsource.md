@@ -23,7 +23,7 @@ names is the behaviour of the compiler in this package. A one-page summary for l
 A small complete score:
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: First steps
 tempo: 120                                  # quarter notes per minute
 instruments:
@@ -2092,7 +2092,7 @@ resolved relative to this document (`samples/click.u8` is shipped next to it).
 Tokens, slurs, bar lines, chord arpeggios, note objects, arpeggio and motif patterns.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Pattern text and note options
 tempo: 120
 instruments:
@@ -2136,7 +2136,7 @@ timeline:
 Wavetables with combined waveforms, exact registers and slides, ring and sync with a driven source, hard restart, pulse and filter tables.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Instruments
 tempo: 125.31
 instruments:
@@ -2187,7 +2187,7 @@ timeline: [{ bars: 1, layers: { v1: b, v3: r } }]
 Named tables with jumps, `set` on ties and legato notes, register-unit vibrato and slide, portamento by `add`, `note: hold` and a vibrato fade.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Shared tables and changes on held notes
 tempo: 125.31
 tables:
@@ -2247,7 +2247,7 @@ timeline:
 Named sections, sequences, levels and ramps, chip volume, swing, metres, a section tempo ramp and filter offset, the global filter sweep and reverb.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Form and dynamics
 tempo: 125.31
 mode: NTSC
@@ -2304,7 +2304,7 @@ loop_to: verse                             # or end: { hold_beats: 2, release: t
 A 128-bar piece with octave modifiers and a final fade on the timeline.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: "Echoes of Tomorrow"
 author: "SIDSource"
 tempo: 92
@@ -2369,7 +2369,7 @@ timeline:
 A layout with overrides, a centred bass, echo, unison and follower voices, a voice on the ninth SID and `cpu: turbo`.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Several SIDs
 tempo: 125.31
 cpu: turbo                                 # allow more than the 1 MHz budget (PRG on Ultimate hardware)
@@ -2400,7 +2400,7 @@ timeline: [{ bars: 2, layers: { v1: b, v2: a, v3: m, v4: m, v25: p } }]
 Addresses, models, pan, a filter owner with its own sweep, an explicit centre mirror, and section volume and filter per SID.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Explicit SID list
 tempo: 125.31
 sids:
@@ -2428,7 +2428,7 @@ When every channel is scored, a zero-detune unison copy on the opposite side rep
 TEST hard restart resets both oscillators on the same attack.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Unison mirror
 tempo: 125.31
 sids:
@@ -2447,7 +2447,7 @@ timeline: [{ bars: 1, layers: { v1: a } }]
 Three songs that share instruments, voices and sections, with their own tempo, speed and loop.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Three songs in one player
 tempo: 110                     # default for songs that set no tempo
 instruments:
@@ -2479,7 +2479,7 @@ songs:
 Two sound effects over the music.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Music with sound effects
 tempo: 125.31
 instruments:
@@ -2510,7 +2510,7 @@ effects:
 Per-voice order lists with their own loop points and tempo.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Order lists on a frame grid
 tempo: { frames: [6, 5], row: 0.25 }   # rows of 6 and 5 frames in turn
 voices:
@@ -2528,7 +2528,7 @@ tracks:
 Speed 8, start-up writes, idle-voice writes and an exact note register.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Player options
 tempo: 125.31
 speed: 8                                   # player calls per video frame, 1 to 8
@@ -2553,7 +2553,7 @@ timeline: [{ bars: 1, layers: { v1: a } }]
 A `global_table` sweeping the cutoff, and an `end` with a release tail.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Chip-wide register table
 tempo: 125.31
 player: { soft_start: false }
@@ -2576,7 +2576,7 @@ end: { hold_beats: 2, release: true }
 Every sample source and schedule, and a digi voice on the timeline.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: CIA2 volume digis
 tempo: 125.31
 samples:
@@ -2616,7 +2616,7 @@ timeline:
 Files, kits and synthesised samples, key zones, envelopes, choke groups and per-note pan.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 title: Ultimate Audio sampler
 tempo: 125.31
 sampler:
@@ -2648,7 +2648,7 @@ timeline: [{ bars: 1, layers: { u1: hits, u2: tune, u3: t } }]
 A library file, saved as `my-drums.yaml`:
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 library:
   name: my-drums
   version: 1.2.0
@@ -2673,7 +2673,7 @@ sidsource: 1.7
 title: A score with a library
 tempo: 125.31
 imports:
-  - { as: drums, from: ./my-drums.yaml, version: "^1.2.0", sha256: "182a0f0b96e8e3e491aef97cb4808c849c2847e57b7a0817cb2b0983ca9a96d6", effects: [pew] }
+  - { as: drums, from: ./my-drums.yaml, version: "^1.2.0", sha256: "e40e17b225b386fb2987c56c687c8f93a9e1f83476b1c6b4d85053a542501b60", effects: [pew] }
 instruments:
   bass: { waveform: saw, adsr: [0, 6, 10, 2] }
 voices:
