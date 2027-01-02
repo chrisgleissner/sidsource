@@ -8,8 +8,10 @@ import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.ts";
 import { Cpu6502 } from "../src/sidSourceEmulator.ts";
+import { arrangeSidSource, OP, planSidSourceSidExport } from "../src/sidSourceCompiler.ts";
 import { listSidSourceExamples, readExampleScore } from "../src/sidSourceOps.ts";
 import { parseSidSource } from "../src/sidsource.ts";
+import { noteInstruments } from "../src/sidsource16/player.ts";
 import { runLiveCli } from "../src/cliLive.ts";
 import { playLive } from "../src/play/live/live.ts";
 import { openPageOutput } from "../src/play/live/page.ts";
@@ -177,33 +179,127 @@ for (const name of ["arp_ballad", "title_fanfare"]) test(`the endless engine sou
   }
 });
 
+function registerWindow(tune, position, count) {
+  const trace = new PlayerTrace(tune.sid, tune.clock);
+  const first = callAt(mapOf(tune), position);
+  assert.notEqual(first, undefined);
+  trace.skipTo(first);
+  const initial = trace.state();
+  const calls = trace.log(count);
+  return {
+    calls,
+    makeLog() {
+      const log = new VersionLog(first, initial);
+      log.add(calls);
+      return log;
+    },
+  };
+}
+
+const pulseWidthAt = (registers, low) => (registers.get(low) ?? 0) | ((registers.get(low + 1) ?? 0) << 8);
+
+function pulseBounds({ pw, pulsetable: table }, callsSinceAttack) {
+  // These fixtures start with a set and use integer ramps.
+  const [set, ...ramps] = table.steps;
+  assert.ok(!set.add && !table.wrap && !table.continue && ramps.every(({ add, fraction }) => add && !fraction));
+  const edges = [0];
+  for (const { value, frames, cadence = 1 } of ramps) {
+    edges.push(edges.at(-1) + value * Math.ceil(frames / cadence));
+  }
+  const low = Math.min(...edges), high = Math.max(...edges);
+  // An attack within the sweep sets the base width but can start at either end of the ramp.
+  const span = high - low;
+  const loop = table.loop > 0 ? table.steps.slice(table.loop) : [];
+  const loopCalls = loop.reduce((sum, { frames }) => sum + frames, 0);
+  const drift = loopCalls ? (edges.at(-1) - edges[table.loop - 1]) * Math.floor(callsSinceAttack / loopCalls) : 0;
+  return [
+    Math.max(1, Math.min(set.value + low, pw - span) + Math.min(0, drift)),
+    Math.min(4094, Math.max(set.value + high, pw + span) + Math.max(0, drift)),
+  ];
+}
+
 test("every example with sections can be played, in part and whole, and both make the same sound", async () => {
   const engine = await loadEngine("sidlite");
   for (const { name } of listSidSourceExamples()) {
     const doc = parseSidSource(readExampleScore(name));
     if (doc.songs || doc.timeline.length < 3) continue;
     const bar = Math.ceil(doc.song.length_bars / 2);
-    const tunes = [{}, { fromBar: bar, sections: 2 }].map((part) => buildPlayTune({ kind: "score", format: "sidsource", doc, notes: [] }, { target: "local", loop: true, noSamples: true, ...part }));
+    const build = (score, options) => buildPlayTune({ kind: "score", format: "sidsource", doc: score, notes: [] }, { target: "local", loop: true, noSamples: true, ...options });
+    const tunes = [build(doc), build(doc, { fromBar: bar, sections: 2 })];
     assert.equal(tunes[0].notes.some((note) => /digi samples are not heard/.test(note)), doc.samples !== undefined, name);
-    const states = tunes.map((tune) => {
-      const trace = new PlayerTrace(tune.sid, tune.clock);
-      trace.skipTo(callAt(mapOf(tune), { bar, beat: 1 }));
-      const log = new VersionLog(trace.call, trace.state());
-      const calls = trace.log(100);
-      log.add(calls);
+    const position = { bar, beat: 1 };
+    const windows = tunes.map((tune) => registerWindow(tune, position, 100));
+    const states = tunes.map((tune, i) => {
+      const { calls, makeLog } = windows[i];
       const touched = new Set([...calls.events].filter((_, i) => i % 2).map((entry) => entry >>> 8));
       const pump = new SidPump(engine, { sid: tune.sid, clock: tune.clock, sampleRate: RATE });
       try {
+        const log = makeLog();
         let turn = registerChanges(pump.registers, log.registers);
         const parts = Array.from({ length: 4 }, () => pump.render(0.05, () => { const events = [...turn, ...log.next()]; turn = []; return events; }));
         assert.ok(loud(parts), `${name} is silent`);
       } finally {
         pump.dispose();
       }
-      return new Map([...log.registers].filter(([address]) => touched.has(address)));
+      // The pump queues calls at different times when a slot takes more cycles. Compare the same call offset.
+      const compared = makeLog();
+      assert.ok(compared.skipTo(calls.first + 10));
+      return new Map([...compared.registers].filter(([address]) => touched.has(address)));
     });
+    const part = tunes[1];
+    const arrange = (tune) => arrangeSidSource(planSidSourceSidExport(tune.score.doc).doc);
+    const partArrangement = arrange(part);
+    const pulseVoices = partArrangement.voices.flatMap((_, slot) => {
+      const source = partArrangement.mirrors?.find(([, mirror]) => mirror === slot)?.[0] ?? slot;
+      if (!partArrangement.voices[source].notes.some((note) => noteInstruments(note).some((inst) => partArrangement.instruments[inst].pulsetable?.reset === false))) return [];
+      return [{ source, low: partArrangement.chips[Math.floor(slot / 3)].address + (slot % 3) * 7 + 2 }];
+    });
+    if (pulseVoices.length) {
+      const wholeArrangement = arrange(tunes[0]);
+      const reduced = build(part.score.doc, { loop: false });
+      const reference = registerWindow(reduced, { bar: part.score.bars.indexOf(bar) + 1, beat: 1 }, 100);
+      const logs = [...windows, reference].map(({ makeLog }) => makeLog());
+      // Earlier sections can leave a different table position. Check the widths against the written ramps and
+      // compare every call with a whole score that starts at the same section as the part.
+      for (let i = 0; i < 100; i++) {
+        logs.forEach((log) => log.next());
+        for (const { source, low } of pulseVoices) {
+          const widths = logs.map(({ registers }) => pulseWidthAt(registers, low));
+          const label = `${name}, pulse register $${low.toString(16)}, call offset ${i}`;
+          assert.equal(widths[1], widths[2], label);
+          for (const [j, arrangement] of [wholeArrangement, partArrangement].entries()) {
+            const frame = logs[j].call - 1;
+            const note = arrangement.voices[source].notes.findLast(({ start }) => start <= frame);
+            if (!note) {
+              assert.equal(widths[j], 0, label);
+              continue;
+            }
+            const inst = note.sets?.findLast((set) => set.frame <= frame && set.inst !== undefined)?.inst ?? note.inst;
+            const instrument = arrangement.instruments[inst];
+            if (instrument.pulsetable?.reset !== false) continue;
+            const [min, max] = pulseBounds(instrument, frame - note.start + 1);
+            assert.ok(widths[j] >= min && widths[j] <= max, `${label}: width ${widths[j]} outside ${min}..${max}`);
+          }
+        }
+      }
+      if (name === "ultisid_orchestra") {
+        const trace = new PlayerTrace(tunes[0].sid, tunes[0].clock);
+        const lead = wholeArrangement.voices[2];
+        const restart = lead.events.find(({ bytes }) => bytes[0] === OP.RESTART);
+        assert.ok(restart);
+        trace.skipTo(restart.frame - 1);
+        const widths = Array.from({ length: 3 }, () => {
+          trace.log(1);
+          return pulseWidthAt(new Map(Array.from(trace.state(), (entry) => [entry >>> 8, entry & 0xff])), 0xd410);
+        });
+        // Range and same-start checks alone accept a sweep frozen at a legal width. The first solo note starts
+        // at 1229 and adds 12 per call, including the two restart calls at offsets 30 and 31.
+        assert.deepEqual(widths, [1577, 1589, 1601], "solo pulse width through the written hard restart");
+      }
+    }
     // The part does not write the registers of voices that are silent in it, and starts without the state of earlier sections.
-    const shared = [...states[1]].filter(([address]) => states[0].has(address));
+    const pulseAddresses = new Set(pulseVoices.flatMap(({ low }) => [low, low + 1]));
+    const shared = [...states[1]].filter(([address]) => states[0].has(address) && !pulseAddresses.has(address));
     const same = shared.filter(([address, value]) => states[0].get(address) === value).length;
     assert.ok(same >= shared.length * 0.7, `${name}: ${same} of ${shared.length} registers`);
   }
