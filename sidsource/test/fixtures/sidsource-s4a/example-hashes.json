@@ -1,13 +1,13 @@
 {
   "chiptune_drive": {
-    "prg": "b03bab7576b687f5ab66d40a7464c9ab7b4d5022e758860e960620b83bbece66",
-    "prgNoLoop": "b03bab7576b687f5ab66d40a7464c9ab7b4d5022e758860e960620b83bbece66",
-    "sid": "2ff6695f3b52cdd5ea3e215d47de69995a94f9c85b9481eb363d2fd6f58e504e"
+    "prg": "2284a25f29c9f8ad9e348830da162f281a6feb3378186b941630cf2d9034846c",
+    "prgNoLoop": "2284a25f29c9f8ad9e348830da162f281a6feb3378186b941630cf2d9034846c",
+    "sid": "acb42f0ebace8585181f4dc4b018e810d49a5172581ccaa90722e0a1ccd35093"
   },
   "ambient_filter": {
-    "prg": "78f7dbb655a23bbda5761d74c91755946d41212fa6d0b93c5e1605eaded56002",
-    "prgNoLoop": "78f7dbb655a23bbda5761d74c91755946d41212fa6d0b93c5e1605eaded56002",
-    "sid": "ba02d27c37b12b902a5fbb5a4111365c230cd198a9a26f80cbb537da86cf2448"
+    "prg": "934f9ad688712be1bbf938e000d057e6618bbd45f1159a584e159ac6d78a092f",
+    "prgNoLoop": "934f9ad688712be1bbf938e000d057e6618bbd45f1159a584e159ac6d78a092f",
+    "sid": "5238a3ce969293fd9cc1a691df9bfd63e948a63c29b94920bdeecab2687acf4b"
   },
   "funk_bass": {
     "prg": "3bec6212702105a526ff1d030715617445095dafa336a2bc9c9862c330aa21b5",
@@ -20,14 +20,14 @@
     "sid": "09c37b3d5fae4e7445d964d50be64623be3a196686a202a5b6a3f059560b996c"
   },
   "arp_ballad": {
-    "prg": "10720e9814e438589598131aad7f40f8f14c867857ae9ab7a4ccde7f572ecb47",
-    "prgNoLoop": "10720e9814e438589598131aad7f40f8f14c867857ae9ab7a4ccde7f572ecb47",
-    "sid": "d3304c62b276d18c275952349bc6595f5d22dd6cb2ece517608dbb960ef6ac2d"
+    "prg": "b8946004f3dcb05a6afbb3cbd798b5c97f2458a0ec565ffb86c2a78895c95ad0",
+    "prgNoLoop": "b8946004f3dcb05a6afbb3cbd798b5c97f2458a0ec565ffb86c2a78895c95ad0",
+    "sid": "ecc9482fa066718f738fbf2824c72a587a1f8c65ab0eb9b77da6db7715d06570"
   },
   "drum_and_bass": {
-    "prg": "f331825ae3f3befbff4b8fb5e7c28dd51a5569b0241e1cd41191cf79bd93c3da",
-    "prgNoLoop": "f331825ae3f3befbff4b8fb5e7c28dd51a5569b0241e1cd41191cf79bd93c3da",
-    "sid": "0a373ea7a84ca7f2fe9b1b70af3fe4384c9e2961dff4401f2d974d6289f48878"
+    "prg": "8cab620bb4906b36c6c00177818609bc1d5459bb48b8f1b709ed7141e3be63f7",
+    "prgNoLoop": "8cab620bb4906b36c6c00177818609bc1d5459bb48b8f1b709ed7141e3be63f7",
+    "sid": "db87f13150d43c90431c7d1980fa1335b79cbd223b64e890078b4165c48f1fb3"
   },
   "digi_groove": {
     "prg": "7b40ad8d474b1ccb9842a7d93ebe62cb53767419db01a559eeca744584d9b1a8",
@@ -35,14 +35,14 @@
     "sid": "848fa16a2317930e96671e70d4b57b9ff9a4bc1a698d6816796f0189e0087775"
   },
   "metal_sync": {
-    "prg": "a4facd1999f476326a9284f75eb1510d2346e1f7f9e86d55c3f6bc7375b3a110",
-    "prgNoLoop": "a4facd1999f476326a9284f75eb1510d2346e1f7f9e86d55c3f6bc7375b3a110",
-    "sid": "12afb9c30e86604f71a057932cf7c76919c1b8744b7565ed4b9d890d841d6e61"
+    "prg": "dec87b50861ea7d935cc07d27b75cf0466b7779df14a55e8c548e601fb1de028",
+    "prgNoLoop": "dec87b50861ea7d935cc07d27b75cf0466b7779df14a55e8c548e601fb1de028",
+    "sid": "c1f6994e2d0beda11ac34aceaefdb5b648f3cf256719fe6556bd1194910f11b0"
   },
   "stereo_echo": {
-    "prg": "c06ac544d44aa7e003a0f87fb7d2e7da8be75cb1e2499f6a28a4c14fb828bd0f",
-    "prgNoLoop": "c06ac544d44aa7e003a0f87fb7d2e7da8be75cb1e2499f6a28a4c14fb828bd0f",
-    "sid": "f95e488471c3c28c8ee5746134b30617d321c21cbebebd26e3fc6fef26318343"
+    "prg": "9d460a04557353e66daaf29f4cfce7b756de1d7ddf56a3197601f77a4a90ee1c",
+    "prgNoLoop": "9d460a04557353e66daaf29f4cfce7b756de1d7ddf56a3197601f77a4a90ee1c",
+    "sid": "09702573173bafcf8bcb662e2cd7297da36bc8a188f087d1b00dfbc6cb4d6790"
   },
   "chamber_waltz": {
     "prg": "c914b9489c9ac7cdc2e0ec74cb46fdfb4a11f366f8ea04b65047cb97984f7dae",
@@ -55,13 +55,13 @@
     "sid": "038f7893619b4b9c828aab877590af115d0a0baa4e4ab5fe60ec388fa016d8e7"
   },
   "ultisid_orchestra": {
-    "prg": "83e3806ef086101720946a9a052def0bcef93ec3ef978af72d6200176bac491e",
-    "prgNoLoop": "83e3806ef086101720946a9a052def0bcef93ec3ef978af72d6200176bac491e",
-    "sid": "921d3853f872ee21592e69465a0bef0a2079783b665d2cc69404e6918b126655"
+    "prg": "a74b77ecdd069f4aa7cea2b9503527c6e37348c6026853e5661dfc6524bd1cf5",
+    "prgNoLoop": "a74b77ecdd069f4aa7cea2b9503527c6e37348c6026853e5661dfc6524bd1cf5",
+    "sid": "0fe72f085eb821e67d21ee21c1082e1e565cd1b40f87fa59fda11084daf581fb"
   },
   "wall_of_sid": {
-    "prg": "af079fa9865fe6a024464f0aee59fb910030806cb92eb9b03359c8c4837c2d08",
-    "prgNoLoop": "af079fa9865fe6a024464f0aee59fb910030806cb92eb9b03359c8c4837c2d08",
+    "prg": "d26d940e3d47d4e71b56a51227e2161b8241d47f280d6b407b7ff67e2b62f4cd",
+    "prgNoLoop": "d26d940e3d47d4e71b56a51227e2161b8241d47f280d6b407b7ff67e2b62f4cd",
     "sid": "error: Invalid SIDSOURCE at $.sids: SID file version 5 has no address layout for $D400, $D480, $D500, $D580, $D420, $D4A0, $D520, $D5A0, $D440, and this output cannot move the SIDs"
   }
 }
