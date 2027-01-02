@@ -17,11 +17,12 @@ function testFiles(dir, prefix = "test") {
   });
 }
 
-/** Whether an argument of a test script takes the file: a folder ends in `/`, `*` stays in a folder and `**` does not. */
+/** Whether an argument of a test script takes the file: a folder ends in `/`, `*` stays in a folder, `**` does not, and `!(a)` takes every name but a. */
 function takes(argument, file) {
   const pattern = argument.replace(/^\.\//, "");
   if (pattern.endsWith("/")) return file.startsWith(pattern);
-  const source = pattern.split(/(\*\*\/|\*)/).map((part) => part === "**/" ? "(?:[^/]+/)*" : part === "*" ? "[^/]*" : part.replace(/[.]/g, "\\.")).join("");
+  const source = pattern.split(/(\*\*\/|\*|!\(\w+\))/).map((part) => part === "**/" ? "(?:[^/]+/)*" : part === "*" ? "[^/]*"
+    : part.startsWith("!(") ? `(?!${part.slice(2, -1)}\\.test\\.mjs$)[^/]*` : part.replace(/[.]/g, "\\.")).join("");
   return new RegExp(`^${source}$`).test(file);
 }
 
@@ -36,6 +37,8 @@ test("the check notices a folder that a script leaves out", () => {
   assert.deepEqual(left('node --test "test/*.test.mjs" test/new/*.test.mjs', files), files.slice(2));
   assert.deepEqual(left('node --test "test/**/*.test.mjs"', files), []);
   assert.deepEqual(left("bun test ./test/", files), []);
+  assert.deepEqual(left('node --test "test/**/!(b).test.mjs"', files), ["test/new/b.test.mjs"]);
+  assert.deepEqual(left('node --test "test/**/!(b).test.mjs" && node --test test/new/b.test.mjs', files), []);
 });
 
 for (const name of packages) {
