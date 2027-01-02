@@ -27,6 +27,8 @@ const PER_CASE_BOUND_MS = 5000; // CPU time on a slow CI runner reaches 2.4 s fo
 // Targets and sources that start the audio engine pay its start-up (WebAssembly compile) once, in the first case that uses it.
 const ENGINE_BOUND_MS = 10_000;
 // Bounds are CPU time, not wall time: the test files of the package run in parallel on shared machines.
+// `npm test` runs this file and three others with tight CPU budgets one by one after the rest: beside other files, the
+// same work takes up to twice the CPU time on a CI runner.
 const cpuMs = (since) => { const u = process.cpuUsage(since); return (u.user + u.system) / 1000; };
 
 test("every format of the registry that can be read has a fixture, and every one that can be written is a target", () => {
