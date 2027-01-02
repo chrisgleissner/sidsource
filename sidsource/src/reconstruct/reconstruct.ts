@@ -976,7 +976,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
           (!b.equal || a.equal) &&
           (!b.standardAlignment || a.standardAlignment) &&
           REGISTER_CLASSES.every((c) => a.classes[c].differingCalls <= b.classes[c].differingCalls);
-        if (upgraded.doc.version !== "1.9" && preserves(checked.fd, result.fd) && preserves(checked.state, result.state)) {
+        if (preserves(checked.fd, result.fd) && preserves(checked.state, result.state)) {
           scoreText = upgraded.text;
           compiledBytes = candidate;
           result = checked;

@@ -5,7 +5,7 @@
 
 import { upgradeScoreVersion } from "../scoreVersion.js";
 import yaml, { isMap, isScalar, isSeq } from "yaml";
-import { SIDSOURCE_WRITE_VERSION, SIDSOURCE_VERSION, SidSourceValidationError, midiToNoteName, parseSidSource } from "../sidsource.js";
+import { SIDSOURCE_LATEST_VERSION, SIDSOURCE_VERSION, SidSourceValidationError, midiToNoteName, parseSidSource } from "../sidsource.js";
 import { compileSidSourceToPrg, maxSidSourceMidi, sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { IMPORT_DRUMS, instrumentForProgram, type ImportInstrument } from "./gm.js";
 import { benefitsFromTwoVoices, countUnknownHits, selectDrumHits, sidList, type DrumGroup, type DrumHit } from "./drumVoices.js";
@@ -455,7 +455,7 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
     });
   }
   const doc: Record<string, unknown> = {
-    sidsource: bars.some(({ sig }) => !SUPPORTED.has(sig.sidsource)) ? SIDSOURCE_WRITE_VERSION : SIDSOURCE_VERSION,
+    sidsource: bars.some(({ sig }) => !SUPPORTED.has(sig.sidsource)) ? SIDSOURCE_LATEST_VERSION : SIDSOURCE_VERSION,
     title: title.slice(0, 80), tempo: firstTempo, mode, ...(songSig === "4/4" ? {} : { meter: songSig === "3/4" ? 3 : songSig }),
     ...(instruments.size ? { instruments: Object.fromEntries([...instruments.values()].map(({ name, ...rest }) => [name, rest])) } : {}),
     ...(sidCount > 1 ? { sids: sidList(slots.length) } : {}),

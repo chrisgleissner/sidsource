@@ -553,8 +553,6 @@ export const SIDSOURCE_VERSIONS = ["1.7", "1.8", "1.9"] as const;
 export type SidSourceLanguageVersion = (typeof SIDSOURCE_VERSIONS)[number];
 /** The newest language version this release reads. */
 export const SIDSOURCE_LATEST_VERSION: SidSourceLanguageVersion = "1.9";
-/** The newest version that score producers write. */
-export const SIDSOURCE_WRITE_VERSION: SidSourceLanguageVersion = "1.8";
 /** Retired language versions, and the last sidsource release that reads them. */
 export const SIDSOURCE_RETIRED_VERSIONS = ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"] as const;
 export const SIDSOURCE_LAST_RELEASE_FOR_RETIRED = "0.12.1";
