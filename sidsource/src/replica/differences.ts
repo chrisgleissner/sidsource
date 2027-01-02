@@ -124,6 +124,7 @@ export function* compareTimelineSteps(a: Timeline, b: Timeline, models: Array<"6
   const chips = Math.max(a.chips.length, b.chips.length);
   for (let c = 0; c < chips; c += 1) {
     const own = a.chips[c], other = b.chips[c];
+    if (!own && !other) continue;
     if (!own || !other) {
       const has = (own ?? other)!;
       for (let v = 0; v < 3; v += 1) if (has.voices[v]!.env.some((e) => e > SILENT)) {
