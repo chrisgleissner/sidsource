@@ -19,3 +19,12 @@
 @doc/adr/0020-pitch-rests-on-the-row.md
 @doc/adr/0021-changes-before-version-1.md
 @doc/adr/0022-reasons-for-an-extension.md
+@doc/adr/0023-sidsource-1.9.md
+@doc/adr/0024-filter-tables-that-go-on.md
+@doc/adr/0025-envelope-in-a-wavetable.md
+@doc/adr/0026-changes-on-every-entry.md
+@doc/adr/0027-exact-vibrato.md
+@doc/adr/0028-key-tracking.md
+@doc/adr/0029-pause-of-a-pulse-table.md
+@doc/adr/0030-fm-voices.md
+@doc/adr/0031-tempo-of-a-pattern.md

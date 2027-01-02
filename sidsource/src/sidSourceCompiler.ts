@@ -4795,10 +4795,10 @@ function clearsARoute(arr: Pick<Arrangement, "instruments" | "voices">): boolean
 /** The start of a filter table ends the table of a released voice. */
 const FILTER_ALONE = "  lda g_ftalone\n  beq ft_join\n  lda #0\n  sta g_ftalone\n  sta g_ftactive\nft_join:\n";
 
-function customRestartCode(wave: boolean, pulse: boolean, filter: string | undefined, silent: boolean, given: boolean): string {
+function customRestartCode(wave: boolean, pulse: "pt_stop" | "pt_maybe_stop" | undefined, filter: string | undefined, silent: boolean, given: boolean): string {
   return `
 c_restart:
-${pulse ? "  jsr pt_stop" : ""}
+${pulse ? `  jsr ${pulse}` : ""}
 ${filter ? `  jsr ${filter}` : ""}
 ${wave ? "  lda #0\n  sta v_wtleft,x" : ""}
   jsr fetch
@@ -5433,7 +5433,10 @@ vr_wt_integer:
   if (hasRestart) {
     const restarts = arr.voices.flatMap(({ events }) => events.filter(({ bytes }) => bytes[0] === OP.RESTART).map(({ bytes }) => bytes[3]! as number));
     const givenWave = restarts.some((bits) => bits & RESTART_WAVE);
-    playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), filterEnd?.restart,
+    // A written restart can meet a pulse table that does not stop, also through a tie at the loop target.
+    const pulseGoesOn = arr.voices.some(({ events, notes }) => events.some(({ bytes }) => bytes[0] === OP.RESTART)
+      && notes.some((note) => noteInstruments(note).some((inst) => arr.instruments[inst]!.pulsetable?.reset === false)));
+    playerCode += customRestartCode(Boolean(hasWavetable), hasPulseTable ? (pulseGoesOn ? "pt_maybe_stop" : "pt_stop") : undefined, filterEnd?.restart,
       restarts.some((bits) => !(bits & RESTART_WAVE) && bits & RESTART_SILENT), givenWave);
     if (hasWavetable) {
       // A gate-off keeps the TEST bit of the row that is due; the control register can still hold the bit of the row before.
