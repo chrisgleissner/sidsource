@@ -23,4 +23,4 @@ These rules apply to every language model that works in this repository, also to
 
 ## Work
 
-Build and test: [doc/development.md](doc/development.md). Layout: [doc/repository-structure.md](doc/repository-structure.md).
+Build and test: [doc/development.md](doc/development.md). Layout: [doc/repository-structure.md](doc/repository-structure.md). To raise the match of a tracker conversion, follow [doc/tracker-conversion.md](doc/tracker-conversion.md).
