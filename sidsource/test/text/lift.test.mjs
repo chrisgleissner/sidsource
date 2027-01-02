@@ -987,6 +987,18 @@ describe("lift: single rules", () => {
     const song = played({ rows: [[on(48, 1), held(), held()], [held(), held({ kind: "volume", value: 7 }), held()]] });
     assert.deepEqual([5, 8, 12].map((n) => song.calls[n].volume), [15, 7, 7]);
   });
+  it("names the same for a filter command, and nothing for a command that sets the cutoff to 0", () => {
+    const own = instrument(1, { tables: { wave: { table: 0, position: 0 }, filter: { table: 2, position: 0 } } }), filter = (mode, route) => ({ filter: [{ kind: "filter", mode, resonance: 15, route, calls: 1 }, { kind: "filter", set: 800 }, { kind: "end" }] });
+    const lost = (fields) => codes(played(fields).losses);
+    const command = (own, tables, c) => lost({ rows: [[on(48, 1), held({ kind: "filter", ...c }), held()]], instruments: [own], tables });
+    assert.equal(command(own, filter(0, 0), { resonance: 2, route: 1 }).includes("filter without a mode"), true);
+    assert.equal(command(own, filter(0x10, 1), { resonance: 2, route: 1 }).includes("filter without a mode"), false);
+    assert.equal(command(own, filter(0x10, 1), { resonance: 2, route: 9 }).includes("external input through the filter"), true);
+    assert.equal(command(instrument(1), {}, { resonance: 2, route: 1 }).includes("filter without a mode"), false);
+    const song = played({ rows: [[on(48, 1), held({ kind: "filter", cutoff: 0 }), held()]] });
+    assert.deepEqual(codes(song.losses).filter((code) => /initial cutoff/.test(code)), []);
+    assert.equal(song.column("cutoff", 0, 18).every((value) => value === 0), true);
+  });
   it("names a filter without a mode, the external input and a command before the first note", () => {
     const own = instrument(1, { tables: { wave: { table: 0, position: 0 }, filter: { table: 2, position: 0 } } }), filter = (mode, route) => ({ filter: [{ kind: "filter", mode, resonance: 15, route, calls: 1 }, { kind: "filter", set: 800 }, { kind: "end" }] });
     const lost = (fields) => codes(played(fields).losses);

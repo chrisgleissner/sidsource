@@ -416,6 +416,12 @@ class Lift {
     return { steps, ...(loop === undefined ? {} : { loop }) };
   }
 
+  /** Names what a route of the tracker has and the text has not. */
+  lostRoute(route: number, mode: number | undefined, place: string): void {
+    if (route & 8) this.lost(place, "external input through the filter");
+    if (!mode && routed(route).length) this.lost(place, "filter without a mode");
+  }
+
   /** The entries of a filter table as steps, behind what is left of the sweep that runs. */
   private rawFilterSteps(from: number | null, place: string, running?: RegisterStep): Steps<RegisterStep> {
     const steps: RegisterStep[] = running ? [running] : [], seen = new Map<number, number>();
@@ -425,8 +431,7 @@ class Lift {
       seen.set(at, steps.length);
       const e = this.entries.filter[at] as FilterEntry, next = this.entries.filter[at + 1];
       if (e.mode !== undefined || e.resonance !== undefined || e.route !== undefined) {
-        if ((e.route as number) & 8) this.lost(place, "external input through the filter");
-        if (!e.mode && routed(e.route as number).length) this.lost(place, "filter without a mode");
+        this.lostRoute(e.route as number, e.mode, place);
         const both = next?.kind === "filter" && next.set !== undefined;
         if (both) at++;
         steps.push({ value: both ? (next as FilterEntry).set! / 2 : 0, add: !both, frames: 1, resonance: e.resonance ?? 0, ...(e.mode ? { type: e.mode } : {}), route: routed(e.route as number) });
@@ -995,7 +1000,7 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
   const carrier = (voice: number, time: number): number => first[voice - 1]! <= time ? voice : first.findIndex((t) => t <= time) + 1 || voice;
   // Of the starts in one call only the last one acts.
   events = events.filter((e, k) => e.start === undefined || !events.slice(k + 1, k + 6).some((x) => x.time === e.time && x.start !== undefined));
-  const firstFilter = events.find((e) => typeof e.start === "number" || e.command?.cutoff !== undefined || e.command?.route || e.command?.resonance);
+  const firstFilter = events.find((e) => typeof e.start === "number" || e.command?.cutoff || e.command?.route || e.command?.resonance);
   const firstAttack = Math.min(...first);
   if (firstFilter && firstFilter.time > firstAttack)
     l.lost("filter", "initial cutoff and resonance before the first filter command", firstFilter.time + 1 - firstAttack);
@@ -1029,6 +1034,7 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
   const known = (e: FilterEvent, state: FilterState): boolean => before.get(kindOf(e))!.size <= STATES_BEFORE
     || (rowStates.get(`${kindOf(e)}:${e.row}`)!.size === 1 && stateRows.get(`${kindOf(e)}:${text(state)}`)!.size >= ROWS_OF_A_STATE);
   for (const { at, voice, value } of volumes) { const by = carrier(voice, at - 1); plan.changes.set(by, [...plan.changes.get(by) ?? [], { at, set: { volume: value } }]); }
+  const tables = events.findIndex((e) => typeof e.start === "number"), firstTable = tables < 0 ? Infinity : tables;
   let driver = 0;
   const active = new Set<number>();
   const change = (voice: number, at: number, set: SidSourceSetFields): void => {
@@ -1053,7 +1059,11 @@ function planFilter(l: Lift, plays: PlayedPattern[][]): FilterPlan {
       if (c.cutoff !== undefined) {
         const on = driver ? l.filterOn(state, c.cutoff / 2, place) : undefined;
         if (on) change(voice, e.time + 1, whole(on)); else if (driver || state.cutoff !== c.cutoff / 2) change(voice, e.time + 1, { cutoff: c.cutoff / 2, ...(driver ? {} : { route: state.route }) }); }
-      else if (c.route || c.resonance) change(voice, e.time + 1, { ...(driver ? {} : { cutoff: state.cutoff }), resonance: c.resonance!, route: routed(c.route as number) });
+      else if (c.route || c.resonance) {
+        // Before the first table the change switches the mode off, as in the tracker.
+        l.lostRoute(c.route as number, k > firstTable ? state.type : 1, place);
+        change(voice, e.time + 1, { ...(driver ? {} : { cutoff: state.cutoff }), resonance: c.resonance!, route: routed(c.route as number) });
+      }
       // A table that has named a route outlasts its note, and one that only names none would not.
       else if (driver) change(voice, e.time + 1, state.moves || next ? whole(l.filterHold({ ...state, resonance: 0, route: [] })) : { resonance: 0, route: [] });
       return;
