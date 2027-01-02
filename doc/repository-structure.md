@@ -12,6 +12,6 @@
 | `package.json` | Private workspace root (`sidsource`, `6502-toolkit`): `build`, `test`, `test:bun`, `coverage`, `pack`, `check:consumer`, `check:types`, `check:fresh-clone`. |
 | `.github/workflows/ci.yaml` | CI: tests on Node 22 and 24 and on Bun, coverage gate, pack and clean-install smoke test. |
 | `.github/workflows/release.yaml` | Publishes one package to npm when a tag `<package>@<version>` is pushed. |
-| `doc/` | Repository-level documentation: this file and [development](development.md). |
+| `doc/` | Repository-level documentation: this file, [development](development.md) and [how to raise the match of a tracker conversion](tracker-conversion.md). |
 
 The repository was produced from the `packages/` directory of c64bridge with `git filter-repo`, so the history of the moved files is preserved. Device control, MCP tools and hardware capture scripts stay in c64bridge.
