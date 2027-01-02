@@ -594,7 +594,7 @@ test("the sampler example of the specification and the bundled sampler example p
   const files = [...examples, readFileSync(join(ROOT, "examples/sampler/bells_and_drums.yaml"), "utf8")];
   for (const yaml of files) {
     const doc = parseSidSource(yaml, SPEC_OPTIONS);
-    assert.ok(["1.7", "1.8"].includes(doc.version));
+    assert.equal(doc.version, "1.9");
     assert.ok(compileSidSourceToPrg(doc).sampler);
     assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n").find((line) => line.startsWith("title")));
     assert.ok(schemaErrors(SCHEMA, { ...YAML.parse(yaml), sampler: undefined }).length > 0, "sampler voices need the sampler block");
