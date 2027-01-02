@@ -1,10 +1,9 @@
-// The pitch of a voice call by call, twice: what the player of the tracker does, and what the written text says. `lift`
-// compares the two in every row, so that a movement which the text leaves out or says wrongly is named as a loss.
+// Voice registers call by call in the tracker and in the written score.
 import type { Rate } from "../project/model.js";
 
 export type Step = Record<string, unknown> & { frames?: number; calls?: number };
-/** The wave table of a tracker as steps. With `stands` its last step sets the pitch again in every call. */
-export interface WaveSource { steps: readonly Step[]; loop?: number; stands?: boolean }
+/** The wave table of a tracker as steps. */
+export interface WaveSource { steps: readonly Step[]; loop?: number }
 /** What a row does to the pitch. `own` is the vibrato of the instrument, which waits before it begins. */
 export type RowMove =
   | { kind: "none"; /** The counter of the vibrato goes on. */ counts?: boolean }
@@ -13,13 +12,19 @@ export type RowMove =
   | { kind: "portamento"; rate: Rate | "immediate" };
 export interface Tuning { pitch(note: number): number; unitsOf(rate: Rate, note: number): number }
 /** One call: the register, what sounds, whether the row has moved the pitch, and whether the wave table still has something to do. */
-export interface Call { freq: number; wave: string; moved: boolean; set: boolean; running: boolean }
+export interface Call { freq: number; control: number; moved: boolean; set: boolean; running: boolean }
 
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const ABSOLUTE = new Map(Array.from({ length: 128 }, (_, n) => [`${NAMES[n % 12]}${Math.floor(n / 12)}`, n]));
 /** The note that a step names: relative to `note`, or absolute. */
 const noteOf = (text: string, note: number): number => /^[+-]\d+$/.test(text) ? note + Number(text) : ABSOLUTE.get(text) ?? note;
-const waveOf = (x: Step): string => [x.wave, x.test ? "test" : "", x.ring ? "ring" : "", x.sync ? "sync" : ""].join(" ");
+const WAVES = ["none", "tri", "saw", "tri+saw", "pulse", "tri+pulse", "saw+pulse", "tri+saw+pulse", "noise", "noise+tri", "noise+saw", "noise+tri+saw", "noise+pulse", "noise+tri+pulse", "noise+saw+pulse", "noise+tri+saw+pulse"];
+export const controlStep = (control: number): Step => ({
+  wave: WAVES[control >> 4], gate: !!(control & 1),
+  ...(control & 8 ? { test: true } : {}), ...(control & 4 ? { ring: true } : {}), ...(control & 2 ? { sync: true } : {}),
+});
+const controlOf = (x: Step): number => Math.max(0, WAVES.indexOf(String(x.wave))) << 4
+  | (x.test ? 8 : 0) | (x.ring ? 4 : 0) | (x.sync ? 2 : 0) | (x.gate === false ? 0 : 1);
 const sixteen = (x: number): number => x & 0xffff;
 
 /** The voice in the player of the tracker. */
@@ -31,11 +36,9 @@ export class TrackerVoice {
   time = 0;
   delay = 0;
   move: RowMove = { kind: "none" };
-  /** The waveform of a command, until the table names one. */
-  given: Step | undefined;
-  private looks: Step = {};
-  /** The waveform that sounds now. */
-  get shape(): Step { return { ...this.looks, ...this.given }; }
+  closed = false;
+  /** The control byte changes only when a command or an explicit wave step writes it. */
+  shape: Step = { wave: "none", gate: false };
   private source: WaveSource = { steps: [] };
   private at = 0;
   private frame = 0;
@@ -47,18 +50,18 @@ export class TrackerVoice {
 
   /** Starts a wave table; its first step plays in the next call. Without a table the waveform stays, or is the one that a note begins with. */
   start(source: WaveSource | undefined, first?: Step): void {
-    this.looks = first ?? this.shape;
-    Object.assign(this, { source: source ?? { steps: [] }, at: 0, frame: 0, ended: !source?.steps.length, given: undefined });
+    if (first) this.shape = first;
+    Object.assign(this, { source: source ?? { steps: [] }, at: 0, frame: 0, ended: !source?.steps.length });
   }
 
   /** Has the wave table anything left to do? */
-  get running(): boolean { return !this.ended || this.source.stands === true; }
+  get running(): boolean { return !this.ended; }
 
   private units(rate: Rate | undefined): number { return rate ? this.tuning.unitsOf(rate, Math.max(0, Math.min(93, this.last))) : 0; }
 
   /** Everything but the pitch on which the next calls depend. A portamento that arrives behind the row gets a table of its own there. */
   key(rest: number): string {
-    return [this.at, this.frame, this.ended, this.time, this.delay, this.last, this.given ? 1 : 0, rest].join(":");
+    return [this.at, this.frame, this.ended, this.time, this.delay, this.last, controlOf(this.shape), rest].join(":");
   }
 
   /** The movement of the row in one call: a number of units, or the note of a portamento that arrives. */
@@ -82,9 +85,8 @@ export class TrackerVoice {
   /** Plays one call and says it as a step. In the `first` call of a row the movement of a player with rests stands still. */
   call(first: boolean): { step: Step; call: Call } {
     const running = this.running, { note, add, reg, frames, calls: _calls, kept, ...shape } = this.source.steps[this.at] ?? {} as Step;
-    if (!this.ended && !kept) this.given = undefined;
-    if (Object.keys(shape).length) this.looks = shape;
-    const looks = this.shape;
+    if (!this.ended && !kept && !this.frame && shape.wave !== undefined) this.shape = shape;
+    const looks = this.closed ? { ...this.shape, gate: false } : this.shape;
     let does: Step = { note: "hold" }, moved = false, set = false;
     if (running && (reg !== undefined || (note !== undefined && note !== "hold"))) {
       if (reg === undefined) this.last = noteOf(String(note), this.note);
@@ -105,7 +107,7 @@ export class TrackerVoice {
       this.frame = 0;
       if (++this.at >= this.source.steps.length) { if (this.source.loop === undefined) { this.at = this.source.steps.length - 1; this.ended = true; } else this.at = this.source.loop; }
     }
-    return { step: { ...looks, ...does, frames: 1 }, call: { freq: this.freq, wave: waveOf(looks), moved, set, running } };
+    return { step: { ...looks, ...does, frames: 1 }, call: { freq: this.freq, control: controlOf(looks), moved, set, running } };
   }
 
   /** Plays the calls of a row from call `from` of it on. */
@@ -151,9 +153,18 @@ function joined(calls: Step[], begin: number | undefined): { steps: Step[]; loop
   return { steps, ...(loop === undefined ? {} : { loop }) };
 }
 
+export interface PulseTable {
+  steps: readonly { value: number; add: boolean; frames: number; fraction?: number }[];
+  loop?: number;
+  wrap?: boolean;
+  continue?: boolean;
+}
+
 /** The voice in the player of SIDSource, as far as the wave tables and the notes of the text move it. */
 export class TextVoice {
   freq = 0;
+  /** Pitch on the tracker's tuning, used to decide whether a different table can help. */
+  referenceFreq = 0;
   note = 48;
   /** A slide or glide of the player runs or has run on this note: where the pitch is then is not followed here. */
   lost = false;
@@ -162,54 +173,90 @@ export class TextVoice {
   /** A vibrato of the player has ended, and nothing has set the pitch since. */
   adrift = false;
   private own: Step = {};
-  private wave: Step = {};
-  private looks: Step = {};
-  private fresh = false;
+  private override: Step = {};
+  width = 0;
+  private pulse: PulseTable | undefined;
+  private pulseStep = 0;
+  private pulseFrame = 0;
+  private fraction = 0;
+
+  startPulse(table: PulseTable | undefined, initial?: number): void {
+    if (initial !== undefined) {
+      if (!table?.continue) this.width = initial;
+      this.fraction = 0;
+    }
+    this.pulse = table;
+    this.pulseStep = this.pulseFrame = 0;
+  }
+
+  private pulseCall(): void {
+    const table = this.pulse, step = table?.steps[this.pulseStep];
+    if (!table || !step) return;
+    if (step.add) {
+      const value = this.width + this.fraction + step.value + (step.fraction ?? 0) / 256;
+      this.fraction = value - Math.floor(value);
+      this.width = table.wrap ? Math.floor(value) & 4095 : Math.min(4094, Math.max(1, Math.floor(value)));
+    } else {
+      this.width = step.value;
+      this.fraction = (step.fraction ?? 0) / 256;
+    }
+    if (++this.pulseFrame < step.frames) return;
+    this.pulseFrame = 0;
+    if (++this.pulseStep >= table.steps.length) this.pulseStep = table.loop ?? table.steps.length;
+  }
+  gate: boolean | undefined;
   private table: { steps: readonly Step[]; loop?: number } = { steps: [] };
   private at = 0;
   private frame = 0;
-  private held = false;
 
-  constructor(private readonly tuning: Tuning) {}
+  constructor(private readonly tuning: Tuning, private readonly reference = tuning) {}
 
-  clone(): TextVoice { return Object.assign(new TextVoice(this.tuning), this); }
+  clone(): TextVoice { return Object.assign(new TextVoice(this.tuning, this.reference), this); }
 
-  start(table: { steps: readonly Step[]; loop?: number } | undefined): void { if (table) Object.assign(this, { table, at: 0, frame: 0, held: false }); }
+  start(table: { steps: readonly Step[]; loop?: number } | undefined): void {
+    if (!table) return;
+    Object.assign(this, { table, at: 0, frame: 0 });
+    if (table.steps[0]?.wave !== undefined) this.override = {};
+  }
 
   /** The waveform of the instrument, for the steps that name none. */
-  instrument(wave: unknown): void { this.own = this.wave = this.looks = { wave }; }
+  instrument(wave: unknown): void { this.own = { wave }; this.override = {}; this.gate = undefined; }
 
   /** A waveform that is set on a held note: until a later step names one. */
-  shape(wave: Step): void { this.looks = this.wave = { ...this.wave, ...wave }; this.fresh = true; }
+  shape(wave: Step): void { this.override = { wave: wave.wave, test: wave.test, ring: wave.ring, sync: wave.sync }; }
 
   /** The waveform for steps that name none. */
-  get base(): Step { return this.wave; }
+  get base(): Step { return { ...this.own, ...this.override }; }
 
   /** Begins or ends a vibrato of the player. */
   swing(on: boolean): void { this.adrift ||= this.swings && !on; this.swings = on; }
 
   /** Plays one call. The pitch is `known` when only tables and notes have made it. */
-  call(): { freq: number; wave: string; known: boolean; adrift: boolean } {
+  call(): { freq: number; referenceFreq: number; control: number; wave: string; width: number; known: boolean; adrift: boolean } {
     const step: Step = this.table.steps[this.at] ?? {}, { note, add, reg } = step;
     if (reg !== undefined || (add === undefined && note !== "hold")) this.adrift = false;
-    if (reg !== undefined) this.freq = reg as number;
-    else if (add !== undefined) this.freq = sixteen(this.freq + (add as number));
-    else if (note !== "hold") this.freq = this.tuning.pitch(noteOf(String(note ?? "+0"), this.note));
-    // The last step begins again in each call.
-    if ((!this.frame || this.held) && !this.fresh) {
-      if (step.wave !== undefined) this.wave = this.own;
-      this.looks = step.wave === undefined ? this.wave : step;
+    if (reg !== undefined) this.freq = this.referenceFreq = reg as number;
+    else if (add !== undefined) {
+      this.freq = sixteen(this.freq + (add as number));
+      this.referenceFreq = sixteen(this.referenceFreq + (add as number));
+    } else if (note !== "hold") {
+      const pitch = noteOf(String(note ?? "+0"), this.note);
+      this.freq = this.tuning.pitch(pitch);
+      this.referenceFreq = this.reference.pitch(pitch);
     }
-    this.fresh = false;
-    const wave = waveOf(this.looks);
-    if (!this.held && ++this.frame >= (step.frames ?? step.calls ?? 1)) {
+    const control = controlOf({ ...this.own, ...step, ...this.override, gate: this.gate ?? step.gate });
+    if (++this.frame >= (step.frames ?? step.calls ?? 1)) {
       this.frame = 0;
-      if (++this.at >= this.table.steps.length) { if (this.table.loop === undefined) { this.at = Math.max(0, this.table.steps.length - 1); this.held = true; } else this.at = this.table.loop; }
+      if (++this.at >= this.table.steps.length) {
+        this.at = this.table.loop ?? Math.max(0, this.table.steps.length - 1);
+      }
+      if (this.table.steps[this.at]?.wave !== undefined) this.override = {};
     }
     // A step that holds the pitch stops a vibrato of the player.
-    return { freq: this.freq, wave, known: !this.lost && (!this.swings || note === "hold") && !this.adrift, adrift: this.adrift };
+    this.pulseCall();
+    return { freq: this.freq, referenceFreq: this.referenceFreq, control, wave: WAVES[control >> 4]!, width: this.width, known: !this.lost && (!this.swings || note === "hold") && !this.adrift, adrift: this.adrift };
   }
 }
 
 /** Does the text play another pitch than the tracker? Rounding makes up to three units. */
-export const differs = (a: { freq: number }, b: { freq: number }): boolean => { const by = Math.abs(a.freq - b.freq); return Math.min(by, 65536 - by) > 3; };
+export const differs = (a: { freq: number }, b: { freq: number }): boolean => Math.abs(a.freq - b.freq) > 3;

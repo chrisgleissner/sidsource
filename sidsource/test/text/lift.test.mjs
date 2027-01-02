@@ -996,3 +996,91 @@ describe("lift: single rules", () => {
     assert.deepEqual(lost({ rows: [[on(48, 1), held()]], instruments: [own], tables: filter(0x10, 1) }), []);
   });
 });
+
+describe("lift: GoatTracker register regressions", () => {
+  const binary = (table, cells, edit = () => {}) => playedProject(readGoatTrackerProject(sng((s) => {
+    s.wave = table;
+    s.speed = [[0, 0x60], [2, 0x40], [0x61, 4], [0, 0x18], [3, 0x20]];
+    s.patterns[0] = Array.from({ length: 16 }, () => [REST, 0, 0, 0]);
+    edit(s);
+  }, ...cells.map((cell) => put(0, ...cell)))), GOATTRACKER_RULES);
+  const attack = [0, C4, 1, 0, 0];
+
+  for (const [label, value] of [["waveform", 0x21], ["gate", 0x40]]) {
+    it(`keeps writing the ${label} from a one-step loop`, () => {
+      const song = binary([[0x41, 0], [0xff, 1]], [attack, [1, REST, 0, 7, value]]);
+      // GoatTracker's jump returns to the pulse step, which keeps writing $41.
+      assert.deepEqual(song.calls.slice(7, 77).map((c) => c.control), Array(70).fill(0x41));
+    });
+  }
+
+  for (const [label, table] of [
+    ["after a table", [[0x41, 0], [0xff, 0]]],
+    ["in a table wait", [[0x41, 0], [15, 0x80], [0, 0], [0xff, 0]]],
+  ]) {
+    it(`names a slide crossing the pitch register boundary ${label}`, () => {
+      const song = binary(table, [attack, [1, REST, 0, 2, 1]], (s) => { s.speed = [[0x11, 0x68]]; });
+      // GoatTracker writes $1168 for C-4, so subtracting $1168 reaches exactly zero.
+      assert.equal(song.calls[8].freq === 0 || codes(song.losses).includes("pitch differs at the end of the register range"), true);
+    });
+  }
+
+  it("keeps the zero pulse width when a waveform command first selects pulse", () => {
+    const song = binary([[0x21, 0], [0xff, 0]], [attack, [1, REST, 0, 7, 0x41]], (s) => { s.ins[0].pp = 0; });
+    assert.equal(song.calls[8].control, 0x41);
+    assert.equal(song.calls[8].width === 0 || codes(song.losses).includes("pulse width differs from the tracker"), true);
+  });
+
+  it("names the initial filter state before a held command starts the filter", () => {
+    const song = binary([[0x41, 0], [0xff, 0]], [attack, [1, REST, 0, 10, 1]], (s) => {
+      s.filter = [[0x90, 0x21], [0, 64], [0xff, 0]];
+    });
+    // GoatTracker has cutoff, resonance and routing at zero until the table starts on call 8.
+    assert.equal(song.calls.slice(1, 8).every((c) => c.cutoff === 0) ||
+      codes(song.losses).includes("initial cutoff and resonance before the first filter command"), true);
+    assert.equal(song.calls[8].cutoff, 512);
+    assert.equal(song.calls[8].route, 1);
+  });
+
+  it("clears ring modulation when a release also sets the control byte to zero", () => {
+    const song = binary([[0x45, 0], [15, 0x80], [0xff, 0]], [attack, [1, OFF, 0, 7, 0]]);
+    assert.equal(song.calls[5].control & 4, 4);
+    assert.deepEqual(song.calls.slice(7, 30).map((c) => c.control), Array(23).fill(0));
+  });
+
+  it("follows the pulse control in a loop during successive waveform commands", () => {
+    // Synthetic seed 5129. GoatTracker's looping entries both write $41.
+    const song = binary([[0x41, 4], [0x41, 0], [0x41, 0], [0xff, 2], [0x11, 4], [12, 0x80],
+      [0, 0], [10, 0x80], [0x41, 0x80], [13, 0x80], [0x41, 0x80], [0xff, 0]], [
+      [0, C4, 1, 2, 1], [1, REST, 0, 4, 2], [3, REST, 0, 7, 0x21],
+      [4, REST, 0, 7, 0x11], [5, C4 + 7, 0, 3, 4], [7, REST, 0, 1, 1],
+    ]);
+    assert.deepEqual(song.calls.slice(19, 70).map((c) => c.control), Array(51).fill(0x41));
+  });
+});
+
+it("lift: GoatTracker register regressions with the no-rests player", () => {
+  // Synthetic seed 5865. The loop keeps writing triangle after the pulse command.
+  const file = sng((s) => {
+    s.wave = [[0x21, 0], [0x11, 0x80], [0xff, 2], [0x21, 4], [0, 7], [0xff, 0]];
+    s.speed = [[0, 0x60], [2, 0x40], [0x61, 4], [0, 0x18], [3, 0x20]];
+  }, put(0, 16), put(0, 0, C4, 1), put(0, 1, REST, 0, 1, 4), put(0, 4, REST, 0, 7, 0x41),
+  put(0, 5, REST, 0, 2, 1), put(0, 6, REST, 0, 8, 4), put(0, 7, REST, 0, 4, 5));
+  const song = playedProject(readGoatTrackerProject(file), NO_RESTS);
+  assert.deepEqual(song.calls.slice(25, 36).map((c) => c.control), Array(11).fill(0x11));
+});
+
+it("lift: GoatTracker register regressions share instruments that differ only in pulse width", () => {
+  const song = played({
+    rows: [[on(48, 1), held(), on(48, 2), held()]],
+    instruments: [0, 2].map((position, k) => instrument(k + 1, {
+      tables: { wave: { table: 0, position: 0 }, pulse: { table: 1, position } },
+    })),
+    tables: { pulse: [
+      { kind: "pulse", set: 1024, calls: 1 }, { kind: "end" },
+      { kind: "pulse", set: 3072, calls: 1 }, { kind: "end" },
+    ] },
+  });
+  assert.match(song.text, /voice_2: \{\s*extends: voice_1,\s*pulsetable:/);
+  assert.deepEqual([song.calls[2].width, song.calls[14].width], [1028, 3084]);
+});

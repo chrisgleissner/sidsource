@@ -141,6 +141,24 @@ function instrument(sound: Sound, tables: TablesOut, range: Range, place: string
   return clean(out);
 }
 
+/** Share the envelope, wave and timing of instruments that only vary their pulse table. */
+function instrumentsOut(m: Meaning, tables: TablesOut, range: Range): Record<string, unknown> | undefined {
+  if (!m.instruments.size) return undefined;
+  const sounds = [...m.instruments].map(([name, sound]) => {
+    const { pulsetable, ...common } = instrument(sound, tables, range, `instruments.${name}`);
+    return { name, common, pulsetable, key: stable(common) };
+  });
+  const parents = new Map<string, string>();
+  for (const { name, key, pulsetable } of sounds) {
+    if (!parents.has(key) || pulsetable === undefined) parents.set(key, name);
+  }
+  return Object.fromEntries(sounds.map(({ name, key, common, pulsetable }) => {
+    const parent = parents.get(key)!;
+    return [name, clean(parent !== name && pulsetable !== undefined
+      ? { extends: parent, pulsetable } : { ...common, pulsetable })];
+  }));
+}
+
 // ------------------------------------------------------------------ patterns
 
 function change(set: Record<string, any>, range: Range, place: string): Record<string, unknown> {
@@ -693,7 +711,7 @@ function compose(m: Meaning, range: Range): string {
     ["accent", m.accent], ["swing", m.swing], ["swing_unit", m.swingUnit], ["length_bars", m.lengthBars],
     ["sids", sids(m)], ["tuning", tuning(m)], ["player", m.player && player(m.player)], ["global_fx", some(m.globalFx)],
     ["kit", kit.size ? Object.fromEntries([...kit].map(([sound, letter]) => [letter, sound])) : undefined],
-    ["instruments", m.instruments.size ? Object.fromEntries([...m.instruments].map(([name, s]) => [name, instrument(s, tables, range, `instruments.${name}`)])) : undefined, 1],
+    ["instruments", instrumentsOut(m, tables, range), 1],
     ["tables", some(tables.named), 2],
   ];
   const lines: string[] = [];
