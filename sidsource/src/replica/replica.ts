@@ -201,11 +201,15 @@ function modelSlots(file: SidFile): number[] {
   return [0, ...(file.secondSidAddress === undefined ? [] : [1]), ...(file.thirdSidAddress === undefined ? [] : [2])];
 }
 
-/** The chips that a trace writes anything but zeros to; a player can clear a SID that it does not use. */
-function playingChips({ records, count }: TraceResult): Set<number> {
-  const chips = new Set<number>();
-  for (let i = 0; i < count * 4; i += 4) if (records[i + 2] !== 0) chips.add(records[i]!);
-  return chips;
+/** The chips that each of two traces plays: those it writes to, or when their numbers differ, those it writes anything but zeros to, because a player can clear a SID that it does not use. */
+function playingChips(...traces: [TraceResult, TraceResult]): [Set<number>, Set<number>] {
+  const chips = (least: number) => traces.map(({ records, count }) => {
+    const found = new Set<number>();
+    for (let i = 0; i < count * 4; i += 4) if (records[i + 2]! >= least) found.add(records[i]!);
+    return found;
+  }) as [Set<number>, Set<number>];
+  const written = chips(0);
+  return written[0].size === written[1].size ? written : chips(1);
 }
 
 /**
@@ -254,7 +258,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
   const trace = (input: ReplicaInput) => options.engine.trace({ ...request(input), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS });
   const ta = await trace(original), replicaTrace = await trace(replica);
-  const replicaChips = pairChips(originalFile.sidAddresses.length, replicaFile.sidAddresses.length, playingChips(ta), playingChips(replicaTrace));
+  const replicaChips = pairChips(originalFile.sidAddresses.length, replicaFile.sidAddresses.length, ...playingChips(ta, replicaTrace));
   const records = replicaTrace.records.slice();
   for (let i = 0; i < replicaTrace.count * 4; i += 4) records[i] = replicaChips[records[i]!]!;
   const tb = { ...replicaTrace, records };
