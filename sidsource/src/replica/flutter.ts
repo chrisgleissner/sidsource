@@ -47,24 +47,21 @@ function* soundingSteps(original: Timeline, replica: Timeline, chips: number, st
   const result: Uint32Array[] = [];
   for (let voice = 0; voice < 3 * chips; voice += 1) {
     yield;
-    const rows = [original, replica].map(({ chips: all }) => all[Math.floor(voice / 3)]!.voices[voice % 3]!), before = new Uint32Array(steps + 1);
+    const chip = Math.floor(voice / 3), v = voice % 3;
+    const x = original.chips[chip]?.voices[v], y = replica.chips[chip]?.voices[v];
+    if (!x || !y) continue;
+    const rows = [x, y], before = new Uint32Array(steps + 1);
     // The first step of an attack is still quiet. It counts, because a hit of one call at the start of a note would be cut there,
     // and at another place in each tune.
     const loud = Uint8Array.from({ length: steps }, (_, t) => Number(rows.every(({ env }) => env[t]! > QUIET)));
     for (let t = 0; t < steps; t += 1) before[t + 1] = before[t]! + Number(rows.every(({ stream }) => !stream[t]) && loud.subarray(t, t + ATTACK_STEPS + 1).includes(1));
-    result.push(before);
+    result[voice] = before;
   }
   return result;
 }
 
 function* partsOf(trace: Trace, chips: number, windows: number, sounding: Uint32Array[]): Generator<void, Part[][][]> {
   const { records, count, clock, originCycle } = trace, length = WINDOW_SECONDS * CLOCK[clock];
-  const seen = new Set<number>();
-  for (let i = 0; i < count; i += 1) {
-    if (i % 4096 === 0) yield;
-    seen.add(records[4 * i]!);
-  }
-  const ids = [...seen].sort((a, b) => a - b);
   const parts = Array.from({ length: 3 * chips }, () => QUANTITIES.map(() => Array.from({ length: windows }, (): Part => ({ jumps: 0, time: 0, sum: 0 }))));
   const state = parts.map(() => ({ regs: new Uint8Array(7), since: originCycle, last: QUANTITIES.map((): number | undefined => undefined) }));
   const stepCycles = STEP_SECONDS * CLOCK[clock], last = windows * stepsIn(WINDOW_SECONDS);
@@ -97,14 +94,14 @@ function* partsOf(trace: Trace, chips: number, windows: number, sounding: Uint32
   };
   for (let i = 0; i < count; i += 1) {
     if (i % 4096 === 0) yield;
-    const chip = ids.indexOf(records[4 * i]!), reg = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
+    const chip = records[4 * i]!, reg = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
     if (reg > 20 || reg % 7 > 4 || chip >= chips) continue;
     const voice = 3 * chip + Math.floor(reg / 7), own = state[voice]!;
-    if (own.regs[reg % 7] === value) continue;
+    if (!sounding[voice] || own.regs[reg % 7] === value) continue;
     hold(voice, cycle);
     own.regs[reg % 7] = value;
   }
-  state.forEach((_, voice) => hold(voice, originCycle + windows * length));
+  sounding.forEach((_, voice) => hold(voice, originCycle + windows * length));
   return parts;
 }
 
@@ -122,7 +119,8 @@ export function* compareFlutterSteps(a: Trace, b: Trace, original: Timeline, rep
   const result: Difference[] = [];
   for (let voice = 0; voice < 3 * chips; voice += 1) for (let window = 0; window < windows; window += 1) {
     if (window % 64 === 0) yield;
-    if (sounding[voice]![(window + 1) * steps]! - sounding[voice]![window * steps]! < 0.8 * steps) continue;
+    const before = sounding[voice];
+    if (!before || before[(window + 1) * steps]! - before[window * steps]! < 0.8 * steps) continue;
     QUANTITIES.forEach(({ name, unit, mean, with: other }, q) => {
       const partner = QUANTITIES.findIndex((quantity) => quantity.name === other);
       const [m, n] = [x, y].map((parts): Part => ({ ...parts[voice]![q]![window]!, jumps: parts[voice]![q]![window]!.jumps + (parts[voice]![partner]?.[window]?.jumps ?? 0) })) as [Part, Part];

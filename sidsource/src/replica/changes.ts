@@ -15,10 +15,11 @@ const LEAST_RATIO = 1.5;
 type Trace = Pick<TraceResult, "records" | "count" | "originCycle">;
 
 /** The cycles at which the frequency or the control register of each voice gets another value, one per step. The key is 3 * SID + voice. */
-export function stepsOf({ records, count, originCycle }: Trace): Map<number, number[]> {
+export function stepsOf({ records, count, originCycle }: Trace, firstChip?: number): Map<number, number[]> {
   const steps = new Map<number, number[]>(), values = new Map<number, number>();
-  let first = Infinity;
-  for (let i = 0; i < count; i += 1) first = Math.min(first, records[4 * i]!);
+  // Standalone callers can use the first written chip as their numbering origin.
+  let first = firstChip ?? Infinity;
+  if (firstChip === undefined) for (let i = 0; i < count; i += 1) first = Math.min(first, records[4 * i]!);
   for (let i = 0; i < count; i += 1) {
     const register = records[4 * i + 1]!, chip = records[4 * i]! - first, value = records[4 * i + 2]!;
     if (register > 20 || ![0, 1, 4].includes(register % 7)) continue;
