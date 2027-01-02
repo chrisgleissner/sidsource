@@ -8,6 +8,7 @@ import path from "node:path";
 import test from "#test/runner";
 import { parse } from "yaml";
 import { runCli } from "../src/cli.js";
+import { parseGoatTracker } from "../src/interchange/goattracker.js";
 import { decodePacked } from "../src/interchange/packed/index.js";
 
 const fixture = (name) => fs.readFileSync(new URL(`./fixtures/packed/${name}`, import.meta.url));
@@ -193,6 +194,17 @@ test("the packer options -O and -R are reported, and the rests that a score does
   assert.equal(rests(resting)?.severity, "approx");
   assert.match(rests(resting).message, /pulse sweeps \(-O1\), slides and vibrato \(-R1\)/);
   assert.equal(rests(running), undefined);
+});
+
+// gt2reloc packs the pulse width in one byte when no set value and no speed of the song's pulse table uses its low digit.
+// The player then writes this byte to both width registers. A song without a pulse table has no such code.
+test("the one-byte pulse width of the packed player is read, as the pulse table of the song demands it", () => {
+  for (const [name, expected] of [["timing", true], ["all-features", false]]) {
+    const song = parseGoatTracker(fixture(`${name}.sng`)), left = song.ltable[1], right = song.rtable[1];
+    assert.ok(left.some((value) => value !== 0), `${name} has a pulse table`);
+    assert.equal(left.every((value, i) => value === 0xff || (right[i] & 0x0f) === 0), expected, `${name}: low digits in the table`);
+    assert.equal(decodePacked(fixture(`${name}.sid`), "sid").song.settings.simplePulse, expected, name);
+  }
 });
 
 test("decoding a crafted file stops at its limit of emulated cycles", { timeout: 120_000 }, () => {
