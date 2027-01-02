@@ -1,6 +1,6 @@
 # SIDSource 1.8 quick card
 
-A one-page summary of [sidsource.md](sidsource.md) for language models. The full specification is the reference; the
+A one-page summary of [sidsource.md](sidsource.md) for language models. It is the reference, with 1.9; the
 schema is [sidsource.schema.json](sidsource.schema.json).
 
 > Compose an original 2-4 minute SID piece as **SIDSource 1.8** YAML. Start the file with `sidsource: 1.8` and quote

@@ -4,6 +4,20 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+SIDSource 1.9. A score whose first line says `sidsource: 1.9` can use the following. Scores of 1.7 and 1.8 sound as before, also with 1.9 in the first line.
+
+- `tables_end`: the wavetable, pulse sweep or filter sweep of an instrument goes on into the release, up to the hard restart or to the next note.
+- `tempo.row_pause`: vibrato, slides and glides stand still in one call of each row.
+- `row_pause` of an instrument, `set: { pulsetable: pause }` and `pulsetable: continue`: a pulse sweep pauses, or goes on into the next note.
+- Filter tables with `continue`, `delay` and `wrap`, and the filter `type: none`.
+- `set` on new notes and rests, for the filter and the volume.
+- `late` on rests.
+- `period` and `rise` of a vibrato: an exact speed, and a swing to one side.
+- `copyright`: the "released" line of a SID file.
+- Fractions: `a/b` for more lengths in beats, and for times of a part of a frame, such as rows of `7/2` frames.
+
 ### Fixed
 
 - `replica` pairs SIDs one to one: first those that play, in file order, and then the others. Their addresses do not count. Register and audio comparisons use that pairing. Voices on a chip with writes in only one file are reported as missing or extra when they sound.
