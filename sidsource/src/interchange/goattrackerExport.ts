@@ -20,6 +20,8 @@ import { GT, writeGoatTracker, type GtInstrument } from "./goattracker.js";
 import { InterchangeLimitError } from "./errors.js";
 import { tablesAfterFirstCall, waveSteps } from "./exportPrograms.js";
 import { trackerVoices } from "./trackerVoices.js";
+import { planGoatTracker, rowsOnNotes, type Plan, type RowForm } from "./plan/gtPlan.js";
+import { scoreRegisters } from "./plan/target.js";
 import { LossCode, loss, type LossSeverity, type TypedLoss } from "./loss.js";
 import { isJump, waveformBits, type FilterStep, type InstrumentProgram, type PulseStep, type TableProgram, type WaveStep } from "./program/index.js";
 
@@ -474,6 +476,8 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
     return lo < last && starts[lo + 1]! - call < call - starts[lo]! ? lo + 1 : lo;
   };
 
+  if (channels === 3 && process.env.SIDSOURCE_PLAN) return planned(doc, options, { score, voices, slots, starts, callOf, callRate, multiplier, rowsPerBeat, losses, typed });
+
   // Tempo: one funk-tempo command when the rows alternate between two lengths, else a tempo command on row 0 and on
   // every row whose length differs from the row before (all on channel 1, which carries no other command).
   const commands = new Map<number, Row>();
@@ -765,5 +769,70 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
     tempo: { rowsPerBeat, min: minRow, max: maxRow, mean: Math.round(mean * 1000) / 1000, funk, commands: commands.size, bpm: Math.round(60 * callRate / beatCalls * 1000) / 1000 },
     multiplier, hardRestartAdsr, maxTimingErrorCalls: maxError, rows, patterns: patterns.length, instruments: instMap.size, voices: voices.length,
     losses: [...new Set(losses), ...typed.values()], warnings: [...new Set(warnings)],
+  };
+}
+
+interface Planning {
+  score: ExportedScore; voices: ExportedScore["voices"]; slots: number[]; starts: number[]; callOf: (seconds: number) => number; callRate: number; multiplier: number;
+  rowsPerBeat: number; losses: Array<string | TypedLoss>; typed: Map<string, TypedLoss>;
+}
+
+/** The song as the planner builds it: rows as long as the notes allow, tables that give the registers of the score. */
+function planned(doc: ParsedSidSource, options: EventExportOptions, p: Planning): GoatTrackerExportResult {
+  const { score, voices, slots, callOf, multiplier } = p;
+  const last = p.starts[p.starts.length - 1]!, registers = scoreRegisters(doc, options.song ?? 0, last + 32, multiplier);
+  const instruments = new Map(score.instruments.map((i) => [i.index, i]));
+  const ons = new Set(voices.flatMap((v) => v.notes.map((n) => callOf(n.on.time))));
+  let best: { plan: Plan; starts: number[]; froms: number[]; loopRow: number } | undefined;
+  const placed = voices.map((voice, k) => ({ voice, channel: slots[k]! }));
+  const even = p.starts, notes = rowsOnNotes({ voices: placed, registers, callOf, starts: even });
+  const baseRows = even.length - 1;
+  for (const step of [1, 2, 3, 4, 6, 8]) {
+    const starts = notes.filter((_, r) => r % step === 0), nominal = even.filter((_, r) => r % step === 0);
+    if (starts[starts.length - 1] !== last) starts.push(last);
+    const lengths = starts.slice(1).map((s, k) => s - starts[k]!);
+    if (step > 1 && (baseRows / step < 1 || lengths.some((n) => n < MIN_ROW || n > MAX_ROW) || ![...ons].every((c) => nominal.includes(c)))) continue;
+    const loopCall = score.loop ? callOf(score.loop.time) : 0, loopRow = Math.max(0, nominal.indexOf(loopCall)), rows = starts.length - 1;
+    const size = Math.max(8, Math.floor(64 / step));
+    const froms = [...new Set([...Array.from({ length: Math.ceil(rows / size) }, (_, k) => k * size), loopRow])].sort((a, b) => a - b), patternStarts = new Set(froms);
+    const attempt = (share: number, absorb: boolean, ownRows: RowForm[]): number => {
+      const plan = planGoatTracker({ share, absorb, ownRows, voices: placed, instruments, registers, starts, callOf, multiplier, patternStarts });
+      if (process.env.SIDSOURCE_PLAN === "2") console.error("plan", step, share, absorb ? "absorb" : "events", ownRows.map((x) => x[0]).join(""), "rows", lengths[0], plan.rows.map((d) => d.length / 4).join(":"), "instruments", plan.used, "tables", plan.lengths.join(), "gate", plan.gateTimer, plan.restart.toString(16), JSON.stringify(plan.differences), ((1 - plan.total / (18 * last)) * 100).toFixed(2));
+      if (!best || plan.total < best.plan.total) best = { plan, starts, froms, loopRow };
+      return plan.total;
+    };
+    // The same rows for all voices first, then the form that helps each voice.
+    let forms: RowForm[] = ["song", "song", "song"], least = Infinity, share = 0.9, absorb = false;
+    for (const a of [false, true]) for (const s of [0.9, 0.7]) for (const form of ["song", "note"] as const) {
+      const tried: RowForm[] = [form, form, form], total = attempt(s, a, tried);
+      if (total < least) { least = total; forms = tried; share = s; absorb = a; }
+    }
+    for (const v of [0, 1, 2]) for (const form of ["song", "pattern", "note"] as const) {
+      if (forms[v] === form || least === 0) continue;
+      const tried = forms.map((x, k) => (k === v ? form : x)), total = attempt(share, absorb, tried);
+      if (total < least) { least = total; forms = tried; }
+    }
+  }
+  const { plan, starts, froms, loopRow } = best!, rows = starts.length - 1;
+  const patterns: Uint8Array[] = [], seen = new Map<string, number>(), lists: Uint8Array[] = [];
+  for (const [v, data] of plan.rows.entries()) {
+    const order: number[] = [], count = data.length / 4, own = plan.chunks[v]!;
+    for (const [k, from] of own.entries()) {
+      const to = own[k + 1] ?? count, chunk = new Uint8Array((to - from + 1) * 4);
+      chunk.set(data.subarray(from * 4, to * 4));
+      chunk[(to - from) * 4] = GT.ENDPATT;
+      const key = Buffer.from(chunk).toString("latin1");
+      let id = seen.get(key);
+      if (id === undefined) { id = patterns.length; if (id >= GT.MAX_PATT) throw new InterchangeLimitError(`the score needs more than ${GT.MAX_PATT} patterns`); patterns.push(chunk); seen.set(key, id); }
+      order.push(id);
+    }
+    lists.push(Uint8Array.from([...order, GT.LOOPSONG, froms.indexOf(loopRow)]));
+  }
+  const bytes = writeGoatTracker({ name: score.title, author: score.author ?? "", copyright: "", songs: [lists], instruments: plan.instruments, ltable: plan.ltable, rtable: plan.rtable, patterns });
+  const hex = plan.restart.toString(16).toUpperCase().padStart(4, "0"), mean = starts[rows]! / rows;
+  p.losses.push(loss(LossCode.HARD_RESTART_APPROXIMATED, "info", `GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A${hex} or gt2reloc -A${hex}.`));
+  return {
+    bytes, ticksPerRow: starts[1]! - starts[0]!, rowSeconds: mean / p.callRate, tempo: { rowsPerBeat: p.rowsPerBeat, min: mean, max: mean, mean, funk: false, commands: 1, bpm: score.tempoMap[0]?.bpm ?? 120 },
+    multiplier, hardRestartAdsr: plan.restart, maxTimingErrorCalls: 0, rows, patterns: patterns.length, instruments: plan.used, voices: voices.length, losses: [...new Set(p.losses), ...p.typed.values()], warnings: [],
   };
 }
