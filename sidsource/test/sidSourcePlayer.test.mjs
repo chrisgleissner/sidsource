@@ -1181,7 +1181,7 @@ test("SIDSOURCE three voices with wave and pulse tables and one filter table fit
 
 test("SIDSOURCE note-options example of the specification plays within the three-voice CPU and memory budgets", () => {
   const spec = fs.readFileSync(new URL("../data/sound/sidsource.md", import.meta.url), "utf8");
-  const example = /```yaml\n(sidsource: 1\.7\ntitle: Pattern text and note options\n[\s\S]*?)```/.exec(spec)[1];
+  const example = /```yaml\n(sidsource: 1\.\d+\ntitle: Pattern text and note options\n[\s\S]*?)```/.exec(spec)[1];
   const { compiled, sid } = compile(example);
   const baseline = compile(example.replace(/, portamento: \d+|, legato: true|^    portamento: \d+\n/gm, "")).compiled;
   const { maxPlayCycles, strayWrites } = runPsid(sid, compiled.totalFrames * 2);
