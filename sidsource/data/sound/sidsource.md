@@ -885,7 +885,7 @@ that ends inside a row does not move the rows. A row of `n` calls or fewer, or o
 A `bend` or `slide_from` that needs more moving calls than there are up to the next note or rest is refused.
 `bend.beats` is refused beside `tempo.row_pause`.
 
-**Order of a call.** The voices are played in the order of their numbers, whatever their order in the file. Each voice
+**Order of a call.** The voices of a SID are played in the order of their channels, whatever their order in the file. Each voice
 completes its call before the next one:
 
 1. the pitch moves, unless the call is a pause; so a legato note starts behind the movement of its call;

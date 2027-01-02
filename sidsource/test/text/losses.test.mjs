@@ -301,3 +301,15 @@ timeline: [{ layers: { v1: a } }]
 `;
   assert.deepEqual(assertSame(score).losses, []);
 });
+
+test("a rest behind a rest that starts a filter table stays an entry of its own", () => {
+  const text = `${HEAD().replace("1.8", "1.9")}  sweep: { adsr: [1, 6, 10, 4], filtertable: [{ cutoff: 700 }, { add: 2, frames: 120 }] }
+voices:
+  - { id: 1, instrument: sweep, patterns: { a: { groove: "C4 ~ ~ ~" } } }
+  - { id: 2, instrument: lead, patterns: { a: { groove: [{ note: "-", set: { cutoff: 400 } }, "-", C4, "~"] } } }
+timeline: [{ layers: { v1: a, v2: a } }]
+`;
+  const written = writeText(textToMeaning(text));
+  assert.deepEqual(written.losses, []);
+  assert.equal(firstDifference(registers(text), registers(written.text)), -1, written.text);
+});

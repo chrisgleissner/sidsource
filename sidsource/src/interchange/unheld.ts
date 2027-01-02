@@ -131,7 +131,6 @@ const RULES: Rule[] = [
   scoreRule("The pulsetable: pause of a set", (doc) => doc.features19?.["set.pulsetable: pause"] !== undefined, [], LossCode.PULSE_MODULATION),
   scoreRule("The set of a new note or a rest", (doc) => doc.features19?.["set on notes and rests"] !== undefined, [], LossCode.COMMAND_DROPPED),
   scoreRule("The late of a rest", (doc) => doc.features19?.["late on rests"] !== undefined, [], LossCode.EXPRESSION_DROPPED),
-  scoreRule("The copyright", (doc) => doc.song.copyright !== undefined, ["goattracker", "midi"], LossCode.METADATA_DROPPED),
 
   instrumentRule("release_start", (i) => i.release_start !== undefined),
   instrumentRule("short_step", (i) => i.short_step !== undefined),

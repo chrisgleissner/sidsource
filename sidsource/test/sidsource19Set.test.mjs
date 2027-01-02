@@ -156,9 +156,29 @@ test("of two sets in one call the one on the higher channel wins, whatever the o
   assert.equal(filterOf(play(raw)[0]).cutoff, 400);
 });
 
+test("a delayed copy that has not played a note yet gives the filter back with its source", () => {
+  const voice = (id, name, groove) => ({ id, instrument: name, patterns: { p: { length: 0.25, groove } } });
+  const calls = play(score([voice(1, "older", ["C3", "~", "~", "~"]), voice(2, "a", [{ note: "-", set: { filtertable: { use: "s", step: 0 } } }, "-", "C3", "~"]),
+    { id: 4, follow: { voice: 1 } }, { id: 5, echo: { voice: 2, delay: 2, volume: 1 } }], {
+    sids: [{ id: "one", address: "$D400" }, { id: "two", address: "$D420" }],
+    timeline: [{ bars: 1, layers: { v1: "p", v2: "p" } }],
+    tables: { filtertable: { s: { steps: [{ cutoff: 400 }, { add: 9, frames: 80 }] } } },
+    instruments: { a: instrument, older: { ...instrument, filtertable: [{ cutoff: 700 }, { add: 2, frames: 120 }] } },
+  }), 10);
+  for (const sid of [0, 1]) assert.deepEqual([7, 8].map((call) => filterOf(calls[call], sid * 32).cutoff), [463, 716], `SID ${sid + 1}`);
+});
+
 test("a voice that follows with a row_pause needs a frame grid like any other", () => {
   const voices = [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, groove: ["C3", "~", "~", "~"] } } }, { id: 2, follow: { voice: 1, instrument: "b" } }];
   const instruments = { a: instrument, b: { ...instrument, pulsetable: [{ set: 512 }, { add: 9, frames: 60 }], row_pause: { pulsetable: 0 } } };
   assert.ok(score(voices, { instruments }));
   assert.throws(() => score(voices, { instruments, tempo: 120 }), /\$\.instruments\.b\.row_pause\.pulsetable: row_pause\.pulsetable needs a frame grid/);
+  // The same through a copy of the copy.
+  const chain = [voices[0], { id: 3, follow: { voice: 1 } }, { id: 2, follow: { voice: 3, instrument: "b" } }];
+  assert.throws(() => score(chain, { instruments, tempo: 120 }), /\$\.instruments\.b\.row_pause\.pulsetable: row_pause\.pulsetable needs a frame grid/);
+});
+
+test("an older version names a wrong pitch before a set that it does not have", () => {
+  const voices = [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, groove: [{ note: "H3", set: { volume: 3 } }] } } }];
+  assert.throws(() => score(voices, { sidsource: 1.8 }), /groove\[0\]\.note: invalid note "H3"/);
 });

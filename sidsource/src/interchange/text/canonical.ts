@@ -1,16 +1,20 @@
 // One shape for one meaning, shared by the reader and the writer: held notes are one entry, a pattern that repeats
 // another (also transposed) is that pattern, and repeated sections carry a name.
 import type { SidSourceTableRef } from "../../sidsource.js";
+import { FILTER_SET_FIELDS } from "../../sidsource16/player.js";
 import { emptyTables, type Entry, type Meaning, type OrderItem, type Pattern, type Section, type SongForm, type TableKind, type VoicePart } from "./meaning.js";
 
 const plainHold = (e: Entry): boolean => e.kind === "tie" && e.change === undefined && e.fermata === undefined;
+
+/** A rest whose change can start a filter table: the next rest or tie gives the filter back, so it stays an entry of its own. */
+const startsFilter = ({ kind, change }: Entry): boolean => kind === "rest" && change !== undefined && Object.keys(change).some((field) => FILTER_SET_FIELDS.includes(field));
 
 function mergeHolds(entries: Entry[]): Entry[] {
   const out: Entry[] = [];
   for (const entry of entries) {
     const last = out[out.length - 1];
-    const joins = last && (plainHold(entry) || (entry.kind === "rest" && last.kind === "rest" && entry.fermata === undefined
-      && entry.change === undefined && entry.late === undefined && last.late === undefined && last.change?.filtertable === undefined));
+    const joins = last && !startsFilter(last) && (plainHold(entry) || (entry.kind === "rest" && last.kind === "rest" && entry.fermata === undefined
+      && entry.change === undefined && entry.late === undefined && last.late === undefined));
     if (joins && last.fermata === undefined && last.length + entry.length <= 64) out[out.length - 1] = { ...last, length: last.length + entry.length };
     else out.push(entry);
   }

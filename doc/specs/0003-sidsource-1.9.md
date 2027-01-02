@@ -258,7 +258,7 @@ A `bend` or `slide_from` that needs more moving calls than there are up to the n
 
 ### The order of a call
 
-The voices are played in the order of their numbers, whatever the order in the file. Each voice completes its call before the next one:
+The voices of a SID are played in the order of their channels, whatever the order in the file. Each voice completes its call before the next one:
 
 1. the pitch moves, when the call is on the second clock. So a legato note starts behind the movement of its call;
 2. a rest, `gate_off` or the first call of a hard restart;

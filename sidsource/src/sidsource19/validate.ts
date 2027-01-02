@@ -59,6 +59,14 @@ interface Entry {
   grid?: SidSourceTempoGrid;
 }
 
+/** The instruments of the voices that follow `id`, also through other copies: they play the same rows. */
+function followingInstruments(doc: ParsedSidSource, id: number): string[] {
+  return doc.voices.flatMap((voice) => {
+    const copy = voice.follow ?? voice.echo ?? voice.unison;
+    return copy?.voice === id ? [...(voice.follow?.instrument ? [voice.follow.instrument] : []), ...followingInstruments(doc, voice.id)] : [];
+  });
+}
+
 function* voiceEntries(doc: ParsedSidSource, voice: SidSourceVoice, voicePath: string, clock: TimelineClock,
   gridOf: (section: TimelineClock["sections"][number]["section"]) => SidSourceTempoGrid | undefined): Iterable<Entry> {
   const patterns = voice.patterns ?? {};
@@ -104,6 +112,7 @@ function validateVoice(source: ParsedSidSource, voice: SidSourceVoice, path: str
   let hasPulseTable = false;
   const { speed, instruments } = source;
   const sid = source.sids[chip]!;
+  const followers = followingInstruments(source, voice.id);
   const checkGlide = (end: number) => {
     if (!attack) return;
     const note = attack.note;
@@ -131,9 +140,7 @@ function validateVoice(source: ParsedSidSource, voice: SidSourceVoice, path: str
     const legato = attackEntry && attack !== undefined && Boolean(note?.legato ?? inst?.legato);
     if (attackEntry) {
       const instrumentPath = current.inst ? `$.instruments.${current.inst}` : current.path;
-      // A voice that follows this one plays the same rows with an instrument of its own.
-      const pausing = legato ? [] : [[instrumentPath, inst] as const, ...source.voices.flatMap(({ follow }) =>
-        follow?.voice === voice.id && follow.instrument ? [[`$.instruments.${follow.instrument}`, instruments[follow.instrument]] as const] : [])];
+      const pausing = legato ? [] : [[instrumentPath, inst] as const, ...followers.map((name) => [`$.instruments.${name}`, instruments[name]] as const)];
       for (const [path, { row_pause } = {}] of pausing) {
         if (row_pause) checkPauseGrid(row_pause.pulsetable, current.grid?.frames.map((n) => Math.round(n * speed)), path + ".row_pause.pulsetable", "pulsetable");
       }

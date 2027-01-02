@@ -2243,13 +2243,18 @@ function arrangeDoubles(
     const env = sid.filter?.filter_env ?? (chip === 0 ? doc.song.global_fx.filter_env as Record<string, unknown> | undefined : undefined);
     const channels = (env?.voices ?? [1, 2, 3]) as number[];
     const target = voices[slot]!;
-    // The copy changes its SID in the call of its source. A delayed one still sounds where the source gives the filter back.
+    // The copy changes its SID in the call of its source. A delayed one can still sound where the source gives the filter back:
+    // it does so only between the tail of its last note, which the loop carries over the start, and its first note.
     const copy = voice.echo ?? voice.follow, late = copy?.delay || copy?.delay_beats;
-    target.shared = voices[sourceSlot]!.shared?.filter(({ release }) => !release || !late);
+    const shareSets = (): void => {
+      const tail = (target.notes[target.notes.length - 1]?.end ?? 0) - timing.totalFrames + (timing.clock?.loopFrame ?? 0), first = target.notes[0]?.start ?? Infinity;
+      target.shared = voices[sourceSlot]!.shared?.filter(({ release, frame }) => !release || !late || (frame >= tail && frame < first));
+      addSharedSets(target, voices[3 * chip]!.events);
+    };
     if (voice.follow) {
       target.notes = followNotes(doc, voice, voice.follow, voices[sourceSlot]!.notes, pool, timing, { path, slot, cents, sameChip, sid, channels, hasEnv: !!env });
       target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version !== "1.7", timing.fps));
-      addSharedSets(target, voices[3 * chip]!.events);
+      shareSets();
       visiting.delete(voice.id);
       resolved.add(voice.id);
       return;
@@ -2277,7 +2282,7 @@ function arrangeDoubles(
           (sustain << 4) | (envelope?.[3] ?? (inst.sr & 15)), filter) }];
     });
     target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version !== "1.7", timing.fps));
-    addSharedSets(target, voices[3 * chip]!.events);
+    shareSets();
     visiting.delete(voice.id);
     resolved.add(voice.id);
   };
