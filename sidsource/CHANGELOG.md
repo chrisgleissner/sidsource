@@ -6,7 +6,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Added
 
-- `replica` lists every attack or release that begins about 33 ms late in one file and promptly in the other, from nine start values of the SID envelope rate counter: voice, time, size and envelope level, in a group `envelopeStarts` of the text and JSON report. The group does not enter the score, the verdict or the exit code.
+- `replica` lists attacks and releases that begin 17 to 33 ms later in one file than in the other because of the SID envelope rate counter, modeled from nine start values of that counter: voice, time, size and envelope level, in a group `envelopeStarts` of the text and JSON report. The group does not enter the score, the verdict or the exit code.
 
 ### Fixed
 

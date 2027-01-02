@@ -177,7 +177,8 @@ export function* lateStartSteps(a: EnvelopeTrace, b: EnvelopeTrace): Generator<v
         if (!entry) seen.set(key, entry = { start: { kind, chip: mine.chip, voice: mine.voice, cycle: mine.cycle, size: 0, level: 0, original: 0, replica: 0, certain: false, of: COUNTER_STARTS }, sizes: [], lateOriginal: 0 });
         entry.start.original += Number(mine.late);
         entry.start.replica += Number(other.late);
-        if (mine.late === other.late) continue;
+        // After a very slow release both can be late by about half a round, one on each side of the limit.
+        if (mine.late === other.late || Math.abs(other.wait - mine.wait) < COUNTER_CYCLES / 2) continue;
         entry.sizes.push(Math.abs(other.wait - mine.wait));
         entry.start.level = (mine.late ? mine : other).level;
         entry.lateOriginal += Number(mine.late);

@@ -122,3 +122,15 @@ test("a score is not audibly different from itself from another start", async ()
     assert.notEqual(report.verdict, "audible", `delay ${powerOnDelay}: ${JSON.stringify(report.groups)}`);
   }
 });
+
+test("attacks that are late in both files by about half a round of the counter are not listed", async () => {
+  // Release 15 has a period of 31251 cycles, so that the counter can stand anywhere at the next gate. Both attacks wait
+  // about 17 ms, and the code before the gate makes one 200 cycles later than the other.
+  const halfway = (loops) => {
+    const init = [...put(0x18, 0x0f), ...put(1, 0x20), ...put(5, 0x22), ...put(6, 0xaf), 0xa9, 0, 0x8d, 0x00, 0x20, 0x60];
+    const step = (call, code) => [0xc9, call, 0xd0, code.length + 1, ...code, 0x60];
+    const play = [0xee, 0x00, 0x20, 0xad, 0x00, 0x20, 0x29, 0x1f, ...step(0x10, put(4, 0x20)), ...step(0x14, [0xa2, loops, 0xca, 0xd0, 0xfd, ...put(4, 0x21)]), 0x60];
+    return psid(init, play);
+  };
+  for (const [a, b] of [[20, 60], [30, 70], [45, 65], [10, 90], [2, 40]]) assert.equal((await judge(halfway(a), halfway(b))).envelopeStarts, undefined, `${a}, ${b}`);
+});
