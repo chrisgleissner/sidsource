@@ -18,7 +18,7 @@ SIDSource was called SIDWave up to version 0.17.0. Scores of language 1.7 and 1.
 
 ## Language specification
 
-The rules of the SIDSource 1.8 score format, in two lengths:
+The rules of the SIDSource 1.9 score format, in two lengths:
 
 | Version | What it covers |
 |---|---|
