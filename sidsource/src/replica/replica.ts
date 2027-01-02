@@ -210,21 +210,14 @@ function playingChips({ records, count }: TraceResult): Set<number> {
 
 /**
  * The original's chip number of each SID of the replica, or a new number when no SID is left. The SIDs that play are paired
- * first, so that an unused SID in one file takes no partner away: by address, then in file order. The others follow.
+ * in file order, and then the others, so that an unused SID in one file takes no partner away. Addresses do not count: they
+ * are not heard.
  */
-function pairChips(original: number[], replica: number[], playsA: Set<number>, playsB: Set<number>): number[] {
-  const pairs: number[] = [], left = new Set(original.keys());
-  const pair = (fits: (a: number, b: number) => boolean) => replica.forEach((_, b) => {
-    const a = pairs[b] === undefined ? [...left].find((chip) => fits(chip, b)) : undefined;
-    if (a !== undefined) { pairs[b] = a; left.delete(a); }
-  });
-  const play = (a: number, b: number) => playsA.has(a) && playsB.has(b), same = (a: number, b: number) => original[a] === replica[b];
-  pair((a, b) => play(a, b) && same(a, b));
-  pair(play);
-  pair(same);
-  pair(() => true);
-  let next = original.length;
-  return replica.map((_, b) => pairs[b] ?? next++);
+function pairChips(chipsA: number, chipsB: number, playsA: Set<number>, playsB: Set<number>): number[] {
+  const order = (chips: number, plays: Set<number>) => Array.from({ length: chips }, (_, chip) => chip).sort((x, y) => Number(plays.has(y)) - Number(plays.has(x)));
+  const a = order(chipsA, playsA), pairs: number[] = [];
+  order(chipsB, playsB).forEach((chip, place) => { pairs[chip] = a[place] ?? place; });
+  return pairs;
 }
 
 /**
@@ -261,7 +254,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
   const trace = (input: ReplicaInput) => options.engine.trace({ ...request(input), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS });
   const ta = await trace(original), replicaTrace = await trace(replica);
-  const replicaChips = pairChips(originalFile.sidAddresses, replicaFile.sidAddresses, playingChips(ta), playingChips(replicaTrace));
+  const replicaChips = pairChips(originalFile.sidAddresses.length, replicaFile.sidAddresses.length, playingChips(ta), playingChips(replicaTrace));
   const records = replicaTrace.records.slice();
   for (let i = 0; i < replicaTrace.count * 4; i += 4) records[i] = replicaChips[records[i]!]!;
   const tb = { ...replicaTrace, records };
@@ -356,7 +349,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   // What is heard but not seen in the registers is a difference of its own. An attack that begins late is a cause that the
   // order of the writes explains.
   const aligned = unexplained() ? alignedTraces : [];
-  const [startsA, startsB] = aligned.map(envelopeStarts), [stepsA, stepsB] = aligned.map((trace) => stepsOf(trace, 0));
+  const [startsA, startsB] = aligned.map((trace) => envelopeStarts(trace, true)), [stepsA, stepsB] = aligned.map((trace) => stepsOf(trace, 0));
   const waits = (start: Attack | undefined, release: boolean): string => start ? `${release ? "release" : "attack"} begins ${round(1000 * start.wait / CLOCK[clock], 1)} ms after the gate${release ? " goes off" : ""}` : "";
   for (let from = 0; from < perceived.length; from += 1) {
     if (!loud[from] || explained[from]) continue;

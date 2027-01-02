@@ -6,7 +6,7 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Fixed
 
-- `replica` pairs SIDs one to one: first those that play, by address and then in file order, and then the others in the same way. Register and audio comparisons use that pairing. Voices on a chip with writes in only one file are reported as missing or extra when they sound.
+- `replica` pairs SIDs one to one: first those that play, in file order, and then the others. Their addresses do not count. Register and audio comparisons use that pairing. Voices on a chip with writes in only one file are reported as missing or extra when they sound.
 - `replica` says `identical` only for fully paired SIDs with equal register writes at the same cycles and agreement wherever both headers specify a clock or model. A shortened sample can be `transparent` even when no difference exceeds a threshold.
 - `replica` renders paired SIDs using their models from the original. An unspecified model uses the original's first SID model, which also supplies the filter curve for unspecified chips. A version 5 replica uses that first model for all chips.
 

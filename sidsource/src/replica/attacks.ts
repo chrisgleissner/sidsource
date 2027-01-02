@@ -41,15 +41,17 @@ export const attacksOf = (trace: Pick<TraceResult, "records" | "count" | "origin
 type EnvelopeTrace = Pick<TraceResult, "records" | "count" | "originCycle">;
 type EnvelopeStarts = { attacks: Attack[]; releases: Attack[] };
 
-export function envelopeStarts(trace: EnvelopeTrace): EnvelopeStarts {
-  return finishSteps(envelopeStartSteps(trace));
+/** With `numbered` a start names the chip number of the trace, and without it the place among the chips that are written. */
+export function envelopeStarts(trace: EnvelopeTrace, numbered = false): EnvelopeStarts {
+  return finishSteps(envelopeStartSteps(trace, numbered));
 }
 
-export function* envelopeStartSteps(trace: EnvelopeTrace): Generator<void, EnvelopeStarts> {
+export function* envelopeStartSteps(trace: EnvelopeTrace, numbered = false): Generator<void, EnvelopeStarts> {
   const { records, count, originCycle } = trace;
   const voices = new Map<number, ReturnType<typeof fresh>>();
   const fresh = (chip: number, voice: number) => ({ chip, voice, ctrl: 0, ad: 0, sr: 0, attack: false, level: 0, counter: 0, slow: 0, at: originCycle, on: -1, off: -1, from: 0 });
   const attacks: Attack[] = [], releases: Attack[] = [];
+  const chips: number[] = [];
   const advance = (v: ReturnType<typeof fresh>, cycle: number): void => {
     const gate = v.ctrl & 1;
     while (v.at < cycle) {
@@ -79,6 +81,7 @@ export function* envelopeStartSteps(trace: EnvelopeTrace): Generator<void, Envel
     const register = records[4 * i + 1]!, value = records[4 * i + 2]!;
     if (register > 20 || register % 7 < 4) continue;
     const id = records[4 * i]!;
+    if (!chips.includes(id)) chips.push(id);
     const key = 3 * id + Math.floor(register / 7);
     let v = voices.get(key);
     if (!v) voices.set(key, v = fresh(id, Math.floor(register / 7)));
@@ -91,7 +94,8 @@ export function* envelopeStartSteps(trace: EnvelopeTrace): Generator<void, Envel
       v.ctrl = value;
     }
   }
-  const ordered = (starts: Attack[]): Attack[] => starts.sort((x, y) => x.cycle - y.cycle);
+  chips.sort((x, y) => x - y);
+  const ordered = (starts: Attack[]): Attack[] => starts.map((start) => ({ ...start, chip: numbered ? start.chip : chips.indexOf(start.chip) })).sort((x, y) => x.cycle - y.cycle);
   return { attacks: ordered(attacks), releases: ordered(releases) };
 }
 
