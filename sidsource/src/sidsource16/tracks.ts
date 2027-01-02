@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // SIDSource 1.6 compile: per-voice order lists (spec §3.6).
 
-import { noteInstruments } from "./player.js";
+import { noteInstruments, startsCarrier } from "./player.js";
 import { SidSourceValidationError, patternBeats, sectionBarBeats, type FilterModSpec, type ParsedSidSource, type SidSource16Feature, type SidSourceTimelineSection, type SidSourceTrack, type SidSourceVoice } from "../sidsource.js";
 import { globalTablesOf } from "../sidsource18/packedGlobalTable.js";
 import type { Arrangement, InstrumentPool } from "../sidSourceCompiler.js";
@@ -152,7 +152,7 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
       address: sid.address,
       volume: sid.volume,
       filter: { ...base.filter, used, mode: used ? base.filter.mode : 0 },
-      hasFilterTable: slots.some((slot) => voices[slot]!.notes.some((note) => noteInstruments(note).some((inst) => !!pool.instruments[inst]!.filtertable))),
+      hasFilterTable: slots.some((slot) => voices[slot]!.notes.some((note) => noteInstruments(note).some((inst) => !!pool.instruments[inst]!.filtertable)) || voices[slot]!.events.some(({ bytes }) => startsCarrier(bytes))),
       hasFilterMod: events.some(({ bytes }) => bytes[0] === context.filterModOp),
       hasOffset: false,
       ...(sid.filter?.owner === undefined ? {} : {

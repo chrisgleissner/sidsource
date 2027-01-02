@@ -25,7 +25,7 @@ const refuse = (raw, path, remedy) => assert.throws(() => parseSidSource(raw), (
   return true;
 });
 
-test("normalizes 1.9 fields and reports exactly one pending player part", () => {
+test("normalizes 1.9 fields, and the player has all of them", () => {
   const raw = score({
     tables_end: "next_attack", row_pause: { pulsetable: 2 }, pulsetable: "continue",
     filtertable: { ...filter, delay: "1/2", continue: true, wrap: true, steps: [{ cutoff: 430, type: "none" }] },
@@ -46,7 +46,7 @@ test("normalizes 1.9 fields and reports exactly one pending player part", () => 
   assert.deepEqual(doc.voices[0].patterns.a.groove, [
     { note: "C3", set: { volume: 11 } }, { note: "~", set: { pulsePause: true } }, { note: "-", late: -1, set: { type: 0 } },
   ]);
-  assert.throws(() => compileSidSourceToPrg(doc), /^Error: SIDSource internal error at \$\.instruments\.lead\.filtertable\.continue: player support for filtertable\.continue is pending$/);
+  assert.ok(compileSidSourceToPrg(doc));
 });
 
 test("new forms give a 1.9 remedy in each older version", () => {
