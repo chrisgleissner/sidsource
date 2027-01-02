@@ -4,13 +4,13 @@
 
 import YAML from "yaml";
 import { upgradeScoreVersion } from "../scoreVersion.js";
-import { parseSidSource, SIDSOURCE_LATEST_VERSION, SidSourceValidationError, type SidSourceDocument, type SystemMode } from "../sidsource.js";
+import { parseSidSource, SIDSOURCE_WRITE_VERSION, SidSourceValidationError, type SidSourceDocument, type SystemMode } from "../sidsource.js";
 import { checkSidSourceCompiles } from "../sidSourceCompiler.js";
 import { MODERN_LIBRARY } from "../sidSourceInstrumentLibrary.js";
 import { composeSidSource } from "../compose/compose.js";
 
 function latestComposedScore(score: SidSourceDocument): SidSourceDocument {
-  const latest = { ...score, sidsource: SIDSOURCE_LATEST_VERSION };
+  const latest = { ...score, sidsource: SIDSOURCE_WRITE_VERSION };
   // At speed 1 the composer emits plain notes and ties, built-in wave arpeggios
   // on their own voice, and vibrato only on the lead. It emits no bends or slides.
   // For this single-SID case 1.8 only changes storage if the lead has no wavetable.

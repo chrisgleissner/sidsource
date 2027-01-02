@@ -3,6 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // SIDSource to PRG Compiler
 
+import { mergeNoteVibrato, type SidSource19Feature } from "./sidsource.js";
 import { joinSegments } from "./sidsource18/oscillatorDigi.js";
 import { sampleOffsetCycles } from "./sidsource18/sampleStarts.js";
 import { finishSteps } from "./cooperative.js";
@@ -320,8 +321,23 @@ function samplerView(doc: ParsedSidSource, options: SidSourceCompileOptions): Pa
   return { ...doc, sampler: { ...doc.sampler, originBeats: options.samplerOriginBeats } };
 }
 
+// Remove an entry once its player implementation is ready.
+const PENDING_19_PLAYER_PARTS: readonly SidSource19Feature[] = [
+  "tables_end", "tempo.row_pause", "instrument.row_pause", "set.pulsetable: pause", "pulsetable: continue",
+  "filtertable.continue", "filtertable.delay", "filtertable.wrap", "type: none", "set on notes and rests",
+  "late on rests", "vibrato.period",
+];
+
+function check19PlayerParts(doc: ParsedSidSource): void {
+  for (const part of PENDING_19_PLAYER_PARTS) {
+    const path = doc.features19?.[part];
+    if (path) throw new Error(`SIDSource internal error at ${path}: player support for ${part} is pending`);
+  }
+}
+
 /** Arranges the score, packs the voice streams and estimates the cycles per call; shared by the PRG and the game build. */
 function preparePlayer(doc: ParsedSidSource, options: SidSourceCompileOptions, planned?: Arrangement): PreparedPlayer {
+  check19PlayerParts(doc);
   doc = samplerView(doc, options);
   const prepared = preparePlayerCore(doc, options, planned);
   if (!doc.effects?.length || planned) return prepared;
@@ -436,13 +452,13 @@ function preparePlayerCore(doc: ParsedSidSource, { loop = true, compress = true,
   };
   // Plain multi-SID scores can be packed and checked one chip at a time. A
   // score with a release tail or generated voices/samples needs the final arrangement.
-  const independent = !planned && doc.version !== "1.8" && doc.sids.length > 1 && !doc.end && !doc.samples && !doc.sampler && !doc.tracks &&
+  const independent = !planned && doc.version === "1.7" && doc.sids.length > 1 && !doc.end && !doc.samples && !doc.sampler && !doc.tracks &&
     !doc.voices.some(({ echo, unison, center }) => echo || unison || center);
   const arrangement = independent
     ? arrangeAll(doc, 0, (part, chip) => part.voices.forEach((voice, channel) => packVoice(voice, chip * 3 + channel, part)))
     : planned ?? arrangeSidSource(doc);
   if (!independent) {
-    if (doc.version === "1.8") finishInstruments([arrangement], arrangement.instruments);
+    if (doc.version !== "1.7") finishInstruments([arrangement], arrangement.instruments);
     arrangement.voices.forEach((voice, i) => packVoice(voice, i, arrangement));
   }
   arrangement.loopOffsets = loopOffsets;
@@ -479,7 +495,7 @@ function prepareSongs(doc: ParsedSidSource, { loop = true, compress = true, song
     const view = songDoc(doc, k);
     return { entry, view, arrangement: arrangeSidSource(view, pool) };
   });
-  if (doc.version === "1.8") finishInstruments(arranged.map((part) => part.arrangement), pool.instruments);
+  if (doc.version !== "1.7") finishInstruments(arranged.map((part) => part.arrangement), pool.instruments);
   const channels = doc.sids.length * 3;
   // Songs share the sample table: renumber every song's sample commands into one.
   const sampleCommands = mergeSampleCommands(arranged.map(({ arrangement }) => arrangement.samples?.commands),
@@ -887,7 +903,7 @@ function checkCycleBudget(doc: ParsedSidSource, prepared: PreparedPlayer, planne
       if (queued !== undefined) return queued;
     }
     let detail = "";
-    if (doc.version === "1.8" && !arrangement.songs) {
+    if (doc.version !== "1.7" && !arrangement.songs) {
       const costs: VoiceCycleCost[] = [];
       estimatePlayerCycles(arrangement, prepared.loop, costs);
       costs.sort((a, b) => b.cycles - a.cycles || a.slot - b.slot);
@@ -1483,7 +1499,11 @@ export function planSidSourceSidExport(doc: ParsedSidSource, options: SidExportO
     result = { doc, notes };
   }
   const { cut } = sidTexts(doc, five);
-  if (cut.length) notes.push({ code: "SID-TEXT", loss: true, message: `the SID file header has room for 32 characters of the ${cut.join(" and the ")}` });
+  if (doc.song.copyright === undefined) {
+    if (cut.length) notes.push({ code: "SID-TEXT", loss: true, message: `the SID file header has room for 32 characters of the ${cut.join(" and the ")}` });
+  } else {
+    for (const field of cut) notes.push({ code: "SID-TEXT", loss: true, message: `the SID file header shortens ${field} to fit` });
+  }
   if (doc.cpu === "turbo") notes.push({ code: "SID-CPU", loss: true, message: "a SID file cannot ask for a turbo CPU, which this score needs; at 1 MHz it may not play at the right speed" });
   const lost = notes.filter(({ loss }) => loss);
   if (options.strict && lost.length) throw new SidSourceValidationError("$.sids", `the SID file would not hold the whole score: ${lost.map(({ message }) => message).join("; ")}`);
@@ -1494,12 +1514,34 @@ const SID_HEADER_CREDITS = { author: "SIDSOURCE", released: "c64bridge SIDSOURCE
 // Reproduces the checksums recorded in existing preservation bundles.
 const HISTORICAL_SID_HEADER_CREDITS = { author: "SIDWAVE", released: "c64bridge SIDWAVE" } as const;
 
-/** Title and author for the header, and which of them it has to cut. Version 5 shares 96 bytes between its texts. */
-function sidTexts(doc: ParsedSidSource, five: boolean, credits: { author: string; released: string } = SID_HEADER_CREDITS): { title: string; author: string; cut: string[] } {
+/** Text layout for the SID header. Retain the existing layout when copyright is absent. */
+function sidTexts(doc: ParsedSidSource, five: boolean, credits: { author: string; released: string } = SID_HEADER_CREDITS) {
   const title = doc.song.title ?? "Untitled";
   const author = doc.song.author ?? credits.author;
-  const packed = five && [...title].length + [...author].length + credits.released.length + 2 <= 96 && title !== "" && author !== "";
-  return { title, author, cut: packed ? [] : [...([...title].length > 32 ? ["title"] : []), ...([...author].length > 32 ? ["author"] : [])] };
+  const released = doc.song.copyright ?? credits.released;
+  const texts = [title, author, released];
+  const chars = texts.map((value) => Array.from(value));
+  const fields = ["title", "author", "copyright"];
+  const cut: string[] = [];
+  const long = chars.some((value) => value.length > 32);
+  const size = chars.reduce((sum, value) => sum + value.length, 0);
+  if (doc.song.copyright === undefined) {
+    const packed = five && long && size <= 94 && title !== "" && author !== "";
+    return { texts, packed, cut: packed ? cut : fields.filter((_, i) => chars[i]!.length > 32) };
+  }
+  if (five && long && chars.every((value) => value.length > 0)) {
+    let excess = Math.max(0, size - 94);
+    for (const i of [2, 1, 0]) {
+      const amount = Math.min(excess, chars[i]!.length - 1);
+      if (!amount) continue;
+      chars[i]!.length -= amount;
+      cut.push(fields[i]!);
+      excess -= amount;
+    }
+    const packed = chars.some((value) => value.length > 32);
+    return { texts: chars.map((value) => value.join("")), packed, cut };
+  }
+  return { texts, packed: false, cut: fields.filter((_, i) => chars[i]!.length > 32) };
 }
 
 /**
@@ -1533,15 +1575,12 @@ export function compileSidSourceToSid(
   header.writeUInt16BE((options?.startSong ?? 0) + 1, 16); // start song (1-based); the first song by default
   header.writeUInt32BE(real ? 0 : psidSpeedBits(doc, !doc.songs && needsTimer(doc.song.mode, doc.speed, playerCallRate(doc))), 18); // bit n selects CIA timer timing for song n+1
   const credits = options?.historicalHeaderCredits ? HISTORICAL_SID_HEADER_CREDITS : SID_HEADER_CREDITS;
-  const { title, author, cut } = sidTexts(doc, v5 !== undefined, credits);
-  const long = [...title].length > 32 || [...author].length > 32;
-  if (long && !cut.length) {
+  const { texts, packed } = sidTexts(doc, v5 !== undefined, credits);
+  if (packed) {
     let at = 0x16;
-    for (const text of [title, author, credits.released]) at += writeLatin1(header, text, at, 96) + 1;
+    for (const text of texts) at += writeLatin1(header, text, at, 96) + 1;
   } else {
-    writeLatin1(header, title, 0x16);
-    writeLatin1(header, author, 0x36);
-    writeLatin1(header, credits.released, 0x56);
+    texts.forEach((text, i) => writeLatin1(header, text, 0x16 + 32 * i));
   }
   const clockBits = doc.song.mode === "NTSC" ? 0b10 : 0b01;
   const flags = headerSids.reduce((bits, { model }, i) =>
@@ -1940,20 +1979,11 @@ function resolveCenterMirrors(doc: ParsedSidSource): Array<[number, number]> {
   return pairs;
 }
 
-/**
- * The vibrato of a note with a per-note `vibrato`: the note's fields over the instrument's or pattern's. A depth
- * field of the note replaces the other depth field of the base (`depth_reg` removes `depth` and `depth`
- * removes `depth_reg`), so the result never holds both.
- */
-export function mergeNoteVibrato(base: Record<string, any> | undefined, note: Record<string, any>): Record<string, any> {
-  const merged: Record<string, any> = { ...(base ?? {}) };
-  if (note.depth !== undefined) delete merged.depth_reg;
-  if (note.depth_reg !== undefined) delete merged.depth;
-  return Object.assign(merged, note);
-}
+export { mergeNoteVibrato } from "./sidsource.js";
 
 /** Arranges one song of a document. `pool` lets several songs share one instrument table (songs). */
 export function arrangeSidSource(doc: ParsedSidSource, pool?: InstrumentPool): Arrangement {
+  check19PlayerParts(doc);
   // The document itself has the timeline, tempo and speed of its first song, but not its tracks and its own grid.
   if (doc.songs) doc = songDoc(doc, 0);
   if (!doc.end) return arrangeAll(doc, 0, undefined, pool);
@@ -2068,7 +2098,7 @@ function arrangeAll(doc: ParsedSidSource, endTail: number, onPart?: (part: Arran
     ...(doc.player?.writeOrder ? { writeOrder: doc.player.writeOrder } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...globalTablesOf(doc),
-    ...(doc.version === "1.8" ? { compactColumns: true } : {}),
+    ...(doc.version !== "1.7" ? { compactColumns: true } : {}),
     ...tunedNotes(doc),
   };
 }
@@ -2211,7 +2241,7 @@ function arrangeDoubles(
     const target = voices[slot]!;
     if (voice.follow) {
       target.notes = followNotes(doc, voice, voice.follow, voices[sourceSlot]!.notes, pool, timing, { path, slot, cents, sameChip, sid, channels, hasEnv: !!env });
-      target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version === "1.8", timing.fps));
+      target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version !== "1.7", timing.fps));
       visiting.delete(voice.id);
       resolved.add(voice.id);
       return;
@@ -2238,7 +2268,7 @@ function arrangeDoubles(
         inst: pool.instVariant(inst, envelope ? envelope[0] << 4 | envelope[1] : undefined,
           (sustain << 4) | (envelope?.[3] ?? (inst.sr & 15)), filter) }];
     });
-    target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version === "1.8", timing.fps));
+    target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version !== "1.7", timing.fps));
     visiting.delete(voice.id);
     resolved.add(voice.id);
   };
@@ -2689,7 +2719,7 @@ function arrangeChip(
             entry.level !== undefined || entry.accented || !!voice.center;
           if (mark && !sustain && (!transient || targetedLevel)) findings?.once("LEVEL-NOOP", instrumentName ?? `v${voiceId}`, `bar ${barOf(b)} v${voiceId}`, "Use chip volume or a kit variant for sustain-zero sounds");
           const sounding = legato ? instruments[previous!.inst]! : inst;
-          if (doc.version === "1.8" && (portamento || portamentoAdd || sounding.vibRate || sounding.vibRegQuarter || sounding.slideSpeed) && endsOnFixedPitch(sounding)) {
+          if (doc.version !== "1.7" && (portamento || portamentoAdd || sounding.vibRate || sounding.vibRegQuarter || sounding.slideSpeed) && endsOnFixedPitch(sounding)) {
             findings?.once("MOD-DEAD", instrumentName ?? `v${voiceId}`, `bar ${barOf(b)} v${voiceId}`,
               `The wavetable${instrumentName ? ` of ${instrumentName}` : ""} ends on a fixed pitch, so vibrato, slide and portamento are silent; end it on a step without note, or on note "+0"`);
           }
@@ -2812,7 +2842,7 @@ function arrangeChip(
     const length = note.end - note.start;
     // The hard restart lies before the note, so it needs room in the note before it; buildVoiceEvents checks that. Up to
     // 1.7 the note itself had to be longer than its restart as well.
-    const least = doc.version === "1.8" ? 1 : minFrames;
+    const least = doc.version !== "1.7" ? 1 : minFrames;
     if (length < least) {
       throw new SidSourceValidationError(path, `the note needs at least ${least} frames including its hard restart; ${midiToNoteName(note.midi)} in ${note.path} lasts ${length} player call${length === 1 ? "" : "s"}. Lengthen it, slur it to the next note, or give its instrument hard_restart: { frames: 0 }`);
     }
@@ -2835,7 +2865,7 @@ function arrangeChip(
   }
   const voices = notes.map((list, v) => ({
     notes: list,
-    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes, doc.version === "1.8", fps, restTies[v]),
+    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes, doc.version !== "1.7", fps, restTies[v]),
   }));
 
   if (fenv && typeof fenv.cutoff_base === "string" && !sid?.model) {
@@ -2922,12 +2952,12 @@ function patternEntries(pattern: SidSourcePattern, path: string): PatternEntry[]
 
 /** A wavetable whose steps leave no place for a glide: before 1.8 every pitch step, since then only fixed pitches. */
 function blocksGlide(doc: ParsedSidSource, inst: Instrument): boolean {
-  if (doc.version !== "1.8") return !!inst.wavetable?.some((step) => step.note !== undefined);
+  if (doc.version === "1.7") return !!inst.wavetable?.some((step) => step.note !== undefined);
   return endsOnFixedPitch(inst);
 }
 
 function glideBlocked(doc: ParsedSidSource, instrument: string | undefined, bar: number): string {
-  return doc.version !== "1.8" ? "bend and slide_from require a wavetable without pitch steps"
+  return doc.version === "1.7" ? "bend and slide_from require a wavetable without pitch steps"
     : `bar ${bar}: bend and slide_from need a pitch that can move, but the wavetable${instrument ? ` of ${instrument}` : ""} ends on a fixed pitch; end it on a step without note, or on note "+0"`;
 }
 

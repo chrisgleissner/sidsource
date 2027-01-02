@@ -51,7 +51,7 @@ function itemRef(item: SidSourceTrack["items"][number]): string {
  * metre is the item's natural length in beats (the song metre for `-`), so the compiler's own pass logic plays each
  * pattern exactly once without cutting it. The loop target is the entry of the `loop_to` item.
  */
-function trackDoc(doc: ParsedSidSource, track: SidSourceTrack, voice: SidSourceVoice, channel: number): ParsedSidSource {
+export function trackDoc(doc: ParsedSidSource, track: SidSourceTrack, voice: SidSourceVoice, channel: number): ParsedSidSource {
   const patterns = voice.patterns ?? {};
   const timeline: SidSourceTimelineSection[] = track.items.map((item) => {
     const beats = item.pattern ? patternBeats(patterns[item.pattern]!) : sectionBarBeats({}, doc.song.meter);
@@ -186,7 +186,7 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
     ...(doc.player?.writeOrder ? { writeOrder: doc.player.writeOrder } : {}),
     ...(doc.player?.fastIrq ? { fastIrq: true } : {}),
     ...(doc.player?.rasterLine === undefined ? {} : { rasterLine: doc.player.rasterLine }),
-    ...(doc.version === "1.8" ? { compactColumns: true } : {}),
+    ...(doc.version !== "1.7" ? { compactColumns: true } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...globalTablesOf(doc),
   };
