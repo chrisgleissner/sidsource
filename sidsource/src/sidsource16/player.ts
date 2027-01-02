@@ -4,6 +4,7 @@
 // SIDSource 1.6 player: `set` on a tie (the SET opcode), register-unit modulation and the wavetable step `note: hold`
 // (spec "Mid-note changes", "Modulation in register units" and "Wavetable step note: hold").
 
+import { PULSE_PAUSE_OPCODE } from "../sidsource19/pulseHold.js";
 import { SidSourceValidationError, type ParsedSidSource, type SidSource16Feature, type SidSourceRegisterTable, type SidSourceSetFields, type SidSourceTableKind, type SidSourceTableRef } from "../sidsource.js";
 import type { ArrangedNote, Instrument } from "../sidSourceCompiler.js";
 import type { LinearTable } from "./tables.js";
@@ -242,6 +243,7 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
     const envelope = !!fields.adsr || fields.gate !== undefined;
     sets.push({ frame, bytes, ...(mask & SET_BIT.inst ? { inst: index } : {}), ...(envelope ? { path, envelope } : {}) });
   }
+  if (fields.pulsePause) sets.push({ frame, bytes: [PULSE_PAUSE_OPCODE] });
   if (fields.volume !== undefined) sets.push({ frame, bytes: [SET_SETVOL, fields.volume] });
 }
 

@@ -9,6 +9,7 @@ import { globalTablesOf } from "../sidsource18/packedGlobalTable.js";
 import type { Arrangement, InstrumentPool } from "../sidSourceCompiler.js";
 import { makeTimelineClock, type TimelineClock } from "../sidSourceForm.js";
 import type { SidSourceFindings } from "../sidSourceLint.js";
+import { trackRows } from "../sidsource19/rowClock.js";
 import { trackGridClock } from "./clock.js";
 import { preparePlayerFeatures } from "./player.js";
 import { linearizeTables } from "./tables.js";
@@ -131,7 +132,7 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
     const total = clock.totalFrames;
     // The compiler puts the SID-wide events (filter ramp) on its first channel; they belong to this track's stream.
     const events = channel === 1 ? own.events : [...own.events, ...part.voices[0]!.events];
-    voices[slot] = { notes: own.notes, events, loop: track.loop
+    voices[slot] = { notes: own.notes, events, ...trackRows(doc, track.tempoGrid), loop: track.loop
       ? { total, frame: clock.loopFrame ?? 0 }
       : { total: total + SILENT_TAIL_CALLS, frame: total, once: true } };
     placed.push({ slot, part, clock });

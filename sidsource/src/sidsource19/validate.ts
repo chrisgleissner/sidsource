@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 
 import {
-  checkExactVibrato, checkPauseGrid, checkPulseEnd, isRestToken, isTieToken, mergeNoteVibrato,
+  checkExactVibrato, checkPauseGrid, checkPulseEnd, isRestToken, isTieToken, mergeNoteVibrato, namedTableEnds,
   sectionBarBeats, SidSourceValidationError, type ParsedSidSource, type ResolvedTable,
   type SidSourceGrooveNote, type SidSourceTableKind, type SidSourceTempoGrid, type SidSourceVoice,
 } from "../sidsource.js";
@@ -135,7 +135,7 @@ function validateVoice(source: ParsedSidSource, voice: SidSourceVoice, path: str
         checkPauseGrid(inst.row_pause.pulsetable, current.grid?.frames.map((n) => Math.round(n * speed)),
           instrumentPath + ".row_pause.pulsetable", "pulsetable");
       }
-      if (!legato && inst?.tables_end?.filtertable !== undefined && sid.filter?.owner !== undefined) {
+      if (!legato && namedTableEnds(inst?.tables_end).includes("filtertable") && sid.filter?.owner !== undefined) {
         throw new SidSourceValidationError(instrumentPath + ".tables_end.filtertable", "the filter owner already stops its table at the release; remove this field");
       }
       if (!legato && inst?.pulsetable === "continue" && hasPulseTable && !pulseContinuesAcrossRelease &&
@@ -203,7 +203,7 @@ export function validateScore19(doc: ParsedSidSource, checkGrid: (grid: SidSourc
   const findings = new Map<string, SidSourceFinding>();
   const find = (finding: SidSourceFinding) => { findings.set(`${finding.code}:${finding.first}`, finding); };
   for (const [name, inst] of Object.entries(doc.instruments)) {
-    for (const kind of Object.keys(inst.tables_end ?? {})) if (inst[kind] === undefined && !(kind === "pulsetable" && inst.pulseAlternate)) {
+    for (const kind of namedTableEnds(inst.tables_end)) if (inst[kind] === undefined && !(kind === "pulsetable" && inst.pulseAlternate)) {
       find({ code: "TABLE-END-UNUSED", first: `$.instruments.${name}.tables_end.${kind}`, count: 1, message: `The instrument has no ${kind} to end` });
     }
   }

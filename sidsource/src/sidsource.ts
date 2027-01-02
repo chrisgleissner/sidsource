@@ -3481,10 +3481,22 @@ export function checkPauseGrid(pause: number, calls: number[] | undefined, path:
   }
 }
 
+/** The fields that one word gave for all tables. Such a word names no table, so a table that the instrument lacks is no fault. */
+const singleTableEnds = new WeakSet<object>();
+
+/** The tables that a mapping in `tables_end` names. */
+export function namedTableEnds(ends: Partial<Record<SidSourceTableKind, SidSourceTableEnd>> | undefined): SidSourceTableKind[] {
+  return ends && !singleTableEnds.has(ends) ? Object.keys(ends) as SidSourceTableKind[] : [];
+}
+
 function parseTablesEnd(raw: unknown, path: string): Partial<Record<SidSourceTableKind, SidSourceTableEnd>> {
   since19(path);
   const valid = (value: unknown): value is SidSourceTableEnd => value === "release" || value === "hard_restart" || value === "next_attack";
-  if (valid(raw)) return { wavetable: raw, pulsetable: raw };
+  if (valid(raw)) {
+    const ends = { wavetable: raw, pulsetable: raw, filtertable: raw };
+    singleTableEnds.add(ends);
+    return ends;
+  }
   if (!isPlainObject(raw) || !Object.keys(raw).length) {
     throw new SidSourceValidationError(path, "expected release, hard_restart, next_attack or a mapping of tables");
   }

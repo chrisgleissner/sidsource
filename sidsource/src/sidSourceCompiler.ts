@@ -36,6 +36,9 @@ import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidsource16/inst
 import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles, regateWaitCycles, REGATEX_BURST_CYCLES, REGATE_LOOP_CYCLES } from "./sidsource18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, numberInstruments, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, tableIdentities, type InstrumentSelection } from "./sidsource18/instrumentRecords.js";
 import { addPlayerFeatureCode, addSetCommand, applySet, clearsRoute, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, filterMaskOf, SET_FILTER_BIT, setsRoute, type SetContext, type SetEvent } from "./sidsource16/player.js";
+import { addRowClocks, pauseCall, rowClocks, timelineRows, rowClockCycles, ROW_PAUSE_CYCLES, type RowSpan } from "./sidsource19/rowClock.js";
+import { addPulseHold, addPulseTake, pulseHoldVariables, pulseKeepColumn, readKeptPulseTables, PULSE_CONTINUE_CYCLES, PULSE_PAUSE_CYCLES, PULSE_PAUSE_OPCODE } from "./sidsource19/pulseHold.js";
+import { addTableEnds, endingTables, tableEndBits, TABLE_END_CYCLES, tablesEnd, type TablesEnd } from "./sidsource19/tableEnds.js";
 import { Cpu6502 } from "./sidSourceEmulator.js";
 import { SIDSOURCE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidSourceEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidSourceSongs.js";
@@ -323,7 +326,6 @@ function samplerView(doc: ParsedSidSource, options: SidSourceCompileOptions): Pa
 
 // Remove an entry once its player implementation is ready.
 const PENDING_19_PLAYER_PARTS: readonly SidSource19Feature[] = [
-  "tables_end", "tempo.row_pause", "instrument.row_pause", "set.pulsetable: pause", "pulsetable: continue",
   "filtertable.continue", "filtertable.delay", "filtertable.wrap", "type: none", "set on notes and rests",
   "late on rests", "vibrato.period",
 ];
@@ -1702,7 +1704,12 @@ export interface Instrument {
   waveloop?: number;
   pulsetable?: SidSourceRegisterTable;
   pulseAlternate?: number;
+  /** `pulsetable: continue`: the note goes on with the pulse table and the width of its voice. */
+  pulseGoesOn?: true;
+  /** `row_pause`: the pause of the pulse table, in calls before the next row; 0 is the first call of a row. */
+  pulsePause?: number;
   filtertable?: SidSourceRegisterTable;
+  tablesEnd?: TablesEnd;
   releaseStart?: "late" | "at_once";
   shortStep?: { cycles: number; reg?: number; wave?: number; pulseWidth?: number };
   attackAtOnce?: true;
@@ -1801,7 +1808,7 @@ export interface Arrangement {
   /** Authored instrument names that contribute to each arranged instrument. Diagnostic metadata; not emitted to the player. */
   instrumentNames?: string[][];
   /** `loop` (tracks): this voice's own stream length and loop target, in player calls. */
-  voices: Array<{ notes: ArrangedNote[]; events: StreamEvent[]; loop?: { total: number; frame: number; once?: boolean } }>;
+  voices: Array<{ notes: ArrangedNote[]; events: StreamEvent[]; rows?: RowSpan[]; loop?: { total: number; frame: number; once?: boolean } }>;
   /** tracks: every voice loops on its own `voices[].loop`; `totalFrames` is the longest first pass. */
   perVoiceLoops?: boolean;
   chips?: ChipArrangement[];
@@ -2051,6 +2058,7 @@ function arrangeAll(doc: ParsedSidSource, endTail: number, onPart?: (part: Arran
     return part;
   });
   const voices = parts.flatMap((part) => part.voices);
+  for (const voice of voices) Object.assign(voice, timelineRows(doc, clock));
   // A centred voice sounds on its own channel and on the mirror channel; the player writes both back to back.
   for (const [source, mirror] of mirrors) voices[mirror]!.notes = voices[source]!.notes;
   const tuning = arrangeDoubles(doc, voices, pool, parts[0]!);
@@ -2346,6 +2354,7 @@ function followNotes(
           fx.loop = 0;
         }
         if (owner !== undefined && owner !== slot) fx.filtertable = undefined;
+        if (owner !== undefined && fx.tables_end) fx.tables_end = { ...fx.tables_end, filtertable: undefined };
         const built = buildInstrument({ id: voice.id, waveform: (named.waveform ?? named.wave ?? "pulse") as any,
           pulse_width: named.pulse_width, adsr: named.adsr ?? [2, 2, 10, 3] }, fx, [], 0, 0, timing.fps, doc.speed, midi, sid.model, note.cents);
         index = pool.instIndex({ ...built, arp: sourceInst.arp, arpSpeed: sourceInst.arpSpeed, filter: filter(built) }, voice.instrument);
@@ -2633,6 +2642,8 @@ function arrangeChip(
               fx.filtertable = undefined;
               findings?.once("FILTER-IGNORED", String(instrumentName ?? `v${id}`), `bar ${barOf(b)} v${idByChannel?.get(id) ?? id}`, "Move the filter table to the owner voice or remove it");
             }
+            // The table of a filter owner stops at the release.
+            if (ownerChannel !== undefined && fx.tables_end) fx.tables_end = { ...fx.tables_end, filtertable: undefined };
             if (!sid?.model && !isLibrary && JSON.stringify(fx.filtertable ?? "").includes('"hz"')) {
               throw new SidSourceValidationError(`${patPath}.instrument`, `instrument ${JSON.stringify(instrumentName ?? `v${id}`)} has a cutoff in Hz, of its own or from the instrument it extends: declare sids[].model before using a cutoff in Hz`);
             }
@@ -3059,7 +3070,9 @@ function buildInstrument(voice: SidSourceVoice, fx: Record<string, any>, arp: nu
     filter,
     wavetable: Array.isArray(waves.steps) ? waves.steps.map((s: any) => ({ ...s })) : undefined,
     waveloop: waves.loop,
-    pulsetable: scaleRegisterTable(fx.pulsetable, factor),
+    pulsetable: fx.pulsetable === "continue" ? undefined : scaleRegisterTable(fx.pulsetable, factor),
+    ...(fx.pulsetable === "continue" ? { pulseGoesOn: true as const } : {}),
+    ...(fx.row_pause ? { pulsePause: fx.row_pause.pulsetable } : {}),
     ...(fx.pulseAlternate ? { pulseAlternate: fx.pulseAlternate[0] ^ fx.pulseAlternate[1] } : {}),
     filtertable: scaleRegisterTable(fx.filtertable, factor, model),
     ...(fx.source_note ? { sourceNote: String(fx.source_note) } : {}),
@@ -3071,6 +3084,7 @@ function buildInstrument(voice: SidSourceVoice, fx: Record<string, any>, arp: nu
     } } : {}),
     ...(fx.hard_restart?.attack_start ? { attackAtOnce: true as const } : {}),
     ...(fx.release_start ? { releaseStart: fx.release_start } : {}),
+    ...tablesEnd(fx.tables_end),
     restart: (fx.hard_restart || speed !== 1) ? {
       frames: Math.max((fx.hard_restart?.frames ?? SIDSOURCE_HARD_RESTART_FRAMES) * factor,
         fx.hard_restart?.attack_start ? Math.ceil(34_000 * fps / CLOCK_HZ.PAL) : 0),
@@ -3589,6 +3603,13 @@ const FILTER_OFFSET_CYCLES = 300;
 
 interface VoiceCycleCost { slot: number; cycles: number; tables: string[] }
 
+/** The clocks of `row_pause` in the player of these songs. */
+function arrangementRows(songs: readonly Arrangement[], instruments: readonly Instrument[]): ReturnType<typeof rowClocks> {
+  return rowClocks(songs.map((song) => song.voices.map(({ rows, loop }) => ({
+    rows, total: loop?.total ?? song.totalFrames, loopFrame: loop?.frame ?? song.clock?.loopFrame ?? 0,
+  }))), instruments.flatMap((inst) => inst.pulsePause ?? []));
+}
+
 function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycleCost[]): number {
   const stored = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
   const hasShortStep = arr.instruments.some((inst) => inst.shortStep);
@@ -3609,6 +3630,9 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
   const lastingFilter = (routeSet || filterStepExtensions(arr.instruments.map((inst) => inst.filtertable)).route) && filterRelease(arr).release === "ft_release";
   const holdSetValues = holdsFilterSteps(arr.instruments.map((inst) => inst.filtertable)) && arr.voices.some(({ events }) => events.some(({ bytes }) =>
     bytes[0] === SET_OPCODE && !!(bytes[1]! & SET_BIT.filter) && !!(filterMaskOf(bytes) & SET_VALUE_BITS)));
+  const endCycles = arr.instruments.some((inst) => inst.tablesEnd) ? TABLE_END_CYCLES : 0;
+  const pulseGoesOn = hasPulse && arr.instruments.some((inst) => inst.pulseGoesOn);
+  const rows = arrangementRows([arr], hasPulse ? arr.instruments : []);
   let bursts = new Map<number, number>();
   let voicePeaks = 0;
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
@@ -3631,6 +3655,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
       if ("hasOffset" in chip && chip.hasOffset) regular += 80; // section offset added to the cutoff and the resonance override
     }
   }
+  if (rows) regular += rowClockCycles(rows);
   for (const [slot, { events, notes, loop: own }] of arr.voices.entries()) {
     const chip = arr.chips?.[Math.floor(slot / 3)];
     if (chip && !events.length && !(slot % 3 === 0 && chip.filter.used)) continue;
@@ -3666,8 +3691,11 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
     // three channels, even when their streams contain only waits.
     regular += arr.chips ? 220 : 280; // wait dispatch, register output and inactive effects
     if (hasWave) regular += used.some((inst) => inst.wavetable?.length) ? 100 : 20;
+    if (used.some((inst) => inst.wavetable?.length && inst.tablesEnd?.wavetable)) regular += 25; // the mask of a row behind the release
     if (pulseAlternate) regular += 39;
-    if (hasPulse) regular += used.some((inst) => inst.pulsetable) ? 145 : 25;
+    const sweeps = hasPulse && used.some((inst) => inst.pulsetable || inst.pulseGoesOn);
+    if (hasPulse) regular += sweeps ? 145 : 25;
+    if (rows) regular += (rows.pitch ? ROW_PAUSE_CYCLES.pitch : 0) + (rows.pulse && sweeps ? ROW_PAUSE_CYCLES.pulse : 0);
     if (hasFilter) regular += used.some((inst) => inst.filtertable) ? 190 : 25;
     if (holdSetValues && used.some((inst) => inst.filtertable)) regular += SET_HOLD_CYCLES;
     for (const [has, name] of [[hasWave, "wavetable"], [hasPulse, "pulsetable"], [hasFilter, "filtertable"]] as const) {
@@ -3705,7 +3733,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
         let cycles = op === OP.LEGATO ? 110 : op === OP.NOTEX ? 239 : 169;
         if (op !== OP.LEGATO) {
           if (hasWave) cycles += 42;
-          if (hasPulse) cycles += 47;
+          if (hasPulse) cycles += 47 + (pulseGoesOn ? PULSE_CONTINUE_CYCLES : 0);
           if (hasFilter) cycles += 160 + (lastingFilter ? LASTING_FILTER_CYCLES : 0);
           // Two 16x8 multiplications (four mul8 calls), plus both rounded
           // shifts. Allow the carry/sign branches and indexed page crossings.
@@ -3719,7 +3747,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
         add(frame, cycles);
       } else if (op === OP.RESTART || op === OP.SAMPLE) {
         const stopChips = op === OP.SAMPLE ? arr.samples?.commands[args[0]!]?.stopChips?.length ?? 0 : 0;
-        add(frame % loopTotal, 230 + 22 * stopChips);
+        add(frame % loopTotal, 230 + 22 * stopChips + (op === OP.RESTART ? endCycles : 0));
       } else if (op === OP.FILTERMOD) {
         add(frame, 200);
       } else if (op === SAMPLER_OPCODE) {
@@ -3734,7 +3762,9 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean, costs?: VoiceCycl
       } else if (op === OP.REGATE) {
         add(frame, REGATE_CYCLES);
       } else if (op === OP.GATEOFF || op === OP.HARDRESTART) {
-        add(frame, 66 + (hasPulse ? 21 : 0) + (hasFilter ? 32 : 0) + (hasWave ? 7 : 0));
+        add(frame, 66 + (hasPulse ? 21 : 0) + (hasFilter ? 32 : 0) + (hasWave ? 7 : 0) + endCycles);
+      } else if (op === PULSE_PAUSE_OPCODE) {
+        add(frame, PULSE_PAUSE_CYCLES);
       } else {
         add(frame, 85); // SETSR or SETVOL
       }
@@ -5277,16 +5307,19 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const channels = arr.voices.length;
   const hasFade = insts.some((i) => i.vibFade);
   const use16 = playerFeatureUse(insts, arr.voices, Boolean(hasWavetable));
+  const openGate = hasWavetable && insts.some((i) => i.tablesEnd?.wavetable);
   const voiceVars = [...VOICE_VARS.filter((name) => hasWavetable || !["wtpos", "wtleft", "wtnote"].includes(name)),
-    ...(arr.streamCalls ? ["retlo", "rethi"] : []), ...(hasFade ? ["vfl", "vfh", "vfon"] : []), ...playerFeatureVariables(use16)];
+    ...(arr.streamCalls ? ["retlo", "rethi"] : []), ...(hasFade ? ["vfl", "vfh", "vfon"] : []), ...playerFeatureVariables(use16), ...(openGate ? ["open"] : [])];
   const pulseCadence = insts.some((i) => i.pulsetable?.steps.some((step) => step.cadence));
   const filterCadence = insts.some((i) => i.filtertable?.steps.some((step) => step.cadence));
   const pulseReset = insts.some((i) => i.pulsetable?.reset === false);
   const pulseWrap = insts.some((i) => i.pulsetable?.wrap);
   const pulseFraction = insts.some((i) => i.pulsetable?.steps.some((step) => step.fraction));
-  const pulseContinue = insts.some((i) => i.pulsetable?.continue);
+  const pulseGoesOn = insts.some((i) => i.pulseGoesOn), pulsePause = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === PULSE_PAUSE_OPCODE));
+  const pulseContinue = pulseGoesOn || insts.some((i) => i.pulsetable?.continue);
   const filterReset = insts.some((i) => i.filtertable?.reset === false);
-  const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(pulseCadence ? ["ptclock"] : []), ...(pulseFraction ? ["ptfrac"] : []), ...(pulseReset ? ["ptinst"] : [])] : [];
+  const tableEnds = endingTables(insts, { wavetable: Boolean(hasWavetable), pulsetable: Boolean(hasPulseTable), filtertable: Boolean(hasFilterTable) });
+  const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(pulseCadence ? ["ptclock"] : []), ...(pulseFraction ? ["ptfrac"] : []), ...(pulseReset ? ["ptinst"] : []), ...pulseHoldVariables(pulsePause, pulseGoesOn)] : [];
   const filterTableSteps = filterStepExtensions(insts.map((i) => i.filtertable));
   const filterSteps = {
     route: filterTableSteps.route || !!(use16.setFilterMask & SET_FILTER_BIT.route),
@@ -5491,6 +5524,7 @@ vr_wt_integer:
       }
     }
   }
+  if (tableEnds) playerCode = addTableEnds(playerCode, tableEnds, channels);
   if (hasLegato) {
     playerCode += LEGATO_CODE;
   }
@@ -5710,6 +5744,10 @@ pt_alternate:
     if (!playerCode.includes(test)) throw new Error("SIDSOURCE player code changed: the relative wavetable step was not found");
     playerCode = playerCode.replace(test, MODULATED_STEP);
   }
+  const rows = arrangementRows(songs?.map((part) => part.arrangement) ?? [arr], hasPulseTable ? insts : []);
+  if (rows) playerCode = addRowClocks(playerCode, rows, (label, values) => select ? select.column(label, values) : `${label}: .byte ${values[0]!.join(", ")}`);
+  // Behind the clock, so that a call in which both hold the pulse table is one pause.
+  if (hasPulseTable && (pulsePause || pulseGoesOn)) playerCode = addPulseHold(playerCode, pulsePause, pulseGoesOn, pulseReset);
   L.push(playerCode);
   // Constants
   if (!game) {
@@ -5803,6 +5841,10 @@ pt_alternate:
     while (commands.length < OP.REGATE - 0xe0) commands.push("c_loop");
     commands.push("c_regate", "c_regatex", "c_relate");
   }
+  if (pulsePause) {
+    while (commands.length < PULSE_PAUSE_OPCODE - 0xe0) commands.push("c_loop");
+    commands.push(hasPulseTable ? "c_ptpause" : "v_read");
+  }
   for (const name of commands) L.push(`  .byte <(${name}-1), >(${name}-1)`);
 
   // Instrument tables. A game build with a data origin collects the pure data (tables and streams) in a second block.
@@ -5855,6 +5897,9 @@ pt_alternate:
     col("i_vfshi", insts.map((i) => (i.vibFade ?? 0) >> 8));
   }
   for (const [label, values] of playerFeatureColumns(use16, insts)) col(label, values);
+  if (tableEnds) col("i_ends", tableEndBits(insts));
+  if (rows?.pulse) col("i_ptrow", insts.map((i) => pauseCall(i.pulsePause)));
+  if (pulseContinue && !hasPulseTable) col("i_ptkeep", pulseKeepColumn(insts));
   col("i_arpst", arpStart);
   col("i_arplen", insts.map((i) => i.arp.length));
   col("i_arpspd", insts.map((i) => Math.max(1, i.arpSpeed)));
@@ -5988,7 +6033,7 @@ pt_alternate:
       tabCol("pt_number", numbers);
       for (const [k, label] of pulseColumns.entries()) col(label, pulses.contents.map((row) => row[k]!));
       if (pulseReset) col("i_ptreset", tables.map((table) => Number(table?.reset !== false)));
-      if (pulseContinue) col("i_ptkeep", tables.map((table) => Number(table?.continue === true)));
+      if (pulseContinue) col("i_ptkeep", pulseKeepColumn(insts));
       continue;
     }
     // A wrapping table never shares its steps with a clamping one: `pt_wrap` is a column of the steps.
@@ -6004,7 +6049,7 @@ pt_alternate:
     if (prefix === "pt" && pulseWrap) tabCol("pt_wrap", wraps);
     if (prefix === "pt" && pulseFraction) tabCol("pt_frac", steps.map((step) => step.fraction ?? 0));
     if (prefix === "pt" ? pulseReset : filterReset) col(`i_${prefix}reset`, tables.map((table) => Number(table?.reset !== false)));
-    if (prefix === "pt" && pulseContinue) col("i_ptkeep", tables.map((table) => Number(table?.continue === true)));
+    if (prefix === "pt" && pulseContinue) col("i_ptkeep", pulseKeepColumn(insts));
     if (prefix === "ft") {
       tabCol("ft_res", steps.map((step) => step.resonance === undefined ? 255 : step.resonance << 4));
       tabCol("ft_type", steps.map((step) => step.type ?? 255));
@@ -6083,10 +6128,12 @@ pt_alternate:
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
   const finish = (asm: string) => {
-    const steps = pulses ? pulseDictionaryCode(asm) : asm;
+    const stepped = pulses ? pulseDictionaryCode(asm) : asm, keepsPulse = hasPulseTable && pulseGoesOn;
+    const steps = keepsPulse ? addPulseTake(stepped, pulseReset) : stepped;
     const read = dictionary ? waveDictionaryCode(timedWaves ? timedDictionaryCode(steps, timedWaves.pages.length > 1) : steps, dictionary.pages.length > 1, oneStandard) : steps;
     const selected = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
-    const complete = lastingFilter ? readLastingFilterTables(selected) : selected;
+    const filters = lastingFilter ? readLastingFilterTables(selected) : selected;
+    const complete = keepsPulse ? readKeptPulseTables(filters) : filters;
     const gated = hasRegate ? addRegate(complete, channels, arr.steadyWrites ? arr.chips!.map((chip) => chip.address) : undefined) : complete;
     return arr.compactColumns ? compactInstrumentColumns(gated) : gated;
   };

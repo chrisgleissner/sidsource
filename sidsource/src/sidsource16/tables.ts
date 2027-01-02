@@ -151,7 +151,7 @@ export function linearizeTables(doc: ParsedSidSource): ParsedSidSource {
     let result = inst;
     for (const kind of KINDS) {
       const field = inst[kind];
-      if (field === undefined) continue;
+      if (field === undefined || field === "continue") continue;
       const path = `$.instruments.${name}.${kind}`;
       let table: LinearTable;
       if (isRef(field)) {

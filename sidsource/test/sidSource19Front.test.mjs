@@ -34,7 +34,7 @@ test("normalizes 1.9 fields and reports exactly one pending player part", () => 
   { speed: 4, tempo: { frames: ["7/4", "2/4"], row: "1/4", row_pause: { pitch: 0 } } });
   const doc = parseSidSource(stringify(raw));
   const inst = doc.instruments.lead;
-  assert.deepEqual(inst.tables_end, { wavetable: "next_attack", pulsetable: "next_attack" });
+  assert.deepEqual(inst.tables_end, { wavetable: "next_attack", pulsetable: "next_attack", filtertable: "next_attack" });
   assert.deepEqual(inst.row_pause, { pulsetable: 2 });
   assert.equal(inst.pulsetable, "continue");
   assert.equal(inst.filtertable.delay, 0.5);
@@ -46,7 +46,7 @@ test("normalizes 1.9 fields and reports exactly one pending player part", () => 
   assert.deepEqual(doc.voices[0].patterns.a.groove, [
     { note: "C3", set: { volume: 11 } }, { note: "~", set: { pulsePause: true } }, { note: "-", late: -1, set: { type: 0 } },
   ]);
-  assert.throws(() => compileSidSourceToPrg(doc), /^Error: SIDSource internal error at \$\.instruments\.lead\.tables_end: player support for tables_end is pending$/);
+  assert.throws(() => compileSidSourceToPrg(doc), /^Error: SIDSource internal error at \$\.instruments\.lead\.filtertable\.continue: player support for filtertable\.continue is pending$/);
 });
 
 test("new forms give a 1.9 remedy in each older version", () => {

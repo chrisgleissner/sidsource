@@ -29,7 +29,7 @@ export function gridCall(grid: SidSourceTempoGrid, beat: number, speed: number):
 }
 
 /** The grid an entry plays on: its own, or the document's (or song's) grid when the entry sets no tempo of its own. */
-function entryGrid(doc: ParsedSidSource, section: TimelineClock["sections"][number]["section"]): SidSourceTempoGrid | undefined {
+export function entryGrid(doc: ParsedSidSource, section: TimelineClock["sections"][number]["section"]): SidSourceTempoGrid | undefined {
   return section.tempoGrid ?? (section.tempo === undefined ? doc.tempoGrid : undefined);
 }
 
