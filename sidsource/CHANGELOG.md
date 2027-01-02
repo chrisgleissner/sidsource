@@ -6,6 +6,20 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 
 ### Added
 
+SIDSource 1.9. A score whose first line says `sidsource: 1.9` can use the following. Scores of 1.7 and 1.8 sound as before, also with 1.9 in the first line.
+
+- `tables_end`: the wavetable, pulse sweep or filter sweep of an instrument goes on into the release, up to the hard restart or to the next note.
+- `tempo.row_pause`: vibrato, slides and glides stand still in one call of each row.
+- `row_pause` of an instrument, `set: { pulsetable: pause }` and `pulsetable: continue`: a pulse sweep pauses, or goes on into the next note.
+- Filter tables with `continue`, `delay` and `wrap`, and the filter `type: none`.
+- `set` on new notes and rests, for the filter and the volume.
+- `late` on rests.
+- `period` and `rise` of a vibrato: an exact speed, and a swing to one side.
+- `copyright`: the "released" line of a SID file.
+- Fractions: `a/b` for more lengths in beats, and for times of a part of a frame, such as rows of `7/2` frames.
+
+Other additions:
+
 - `replica` lists attacks and releases that begin 17 to 33 ms later in one file than in the other because of the SID envelope rate counter, modeled from nine start values of that counter: voice, time, size and envelope level, in a group `envelopeStarts` of the text and JSON report. The group does not enter the score, the verdict or the exit code.
 
 ### Fixed
@@ -14,6 +28,14 @@ All notable changes to `sidsource` are listed here. The format follows [Keep a C
 - `replica` says `identical` only for fully paired SIDs with equal register writes at the same cycles and agreement wherever both headers specify a clock or model. A shortened sample can be `transparent` even when no difference exceeds a threshold.
 - `replica` renders paired SIDs using their models from the original. An unspecified model uses the original's first SID model, which also supplies the filter curve for unspecified chips. A version 5 replica uses that first model for all chips.
 - A pulse table with `reset: false` goes on through a hard restart that the player writes: one given with `hard_restart`, and the default restart at a `speed` above 1. Before this fix, the table stopped at the restart and stayed stopped when the same instrument attacked again. Registers change only in scores with such a table and one of these restarts, whatever version their first line names; the pulse width can differ from the first such restart on. Their player keeps its size. The table that now runs costs the cycles of a running table: in the two game builds that the tests measure, 7 and 25 more cycles per call on average, and 104 more in the worst call of one.
+- A CheeseCutter song is read with the timing of its player. The wave and pulse programs start one call after the gate opens, and a filter step does not sweep in the call that reads it. A wave step without a waveform writes only its gate and test bits. The last row of a slow wave program stays and no longer alternates with the row before it.
+- The filter programs of a CheeseCutter song route the voices that they name, and a program goes on after its note. Commands that set the envelope, the pulse program or the filter program on the row of a note apply from the attack, as a variant of the instrument. Waveforms that combine noise with another one are kept. The tables of a note go on after its gate closes.
+- A CheeseCutter import reports three differences that were silent: gate changes and tied notes that act one call early, tables that stop at the hard restart before the next note, and filter programs that several voices start in the same call.
+- A score from a CheeseCutter song has no volume ramp at its start, because the player of the song has none.
+- GoatTracker and SID-Wizard exports start the tables in the right call when the first wavetable step of an instrument has no waveform. Before, the note opened its gate one call early.
+- A GoatTracker export keeps the widths of a pulse sweep although the player skips the pulse table in one call of each pattern row. Where the table would be too long, or the rows have different lengths, a loss names the lag.
+- A CheeseCutter export writes the envelope, volume and gate changes of a held note. GoatTracker, SID-Wizard, CheeseCutter and SID Factory II exports write a gate that a `set` closes for good as the release of the note.
+- A SID-Wizard export of a score with more than 37 instruments, and a CheeseCutter export with more than 48, joins instruments that differ only in the envelope and reports them. Before, both refused such a score.
 
 ## 0.19.0 - 2027-01-01
 

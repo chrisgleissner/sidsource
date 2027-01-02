@@ -43,6 +43,80 @@ export function firstFrameProgram(program: InstrumentProgram, always = false): I
   };
 }
 
+/**
+ * The steps of a table without their first call, for a player that starts its tables one call after the one that opens the
+ * gate. `merge(first, next)` is the step that follows a first step of one call; it says in one call what both leave. A loop to
+ * the first step plays it in full, and a loop to the second step plays that one unchanged.
+ */
+function withoutFirstCall<S extends { calls: number }>(table: TableProgram<S>, merge: (first: S, next: S) => S[]): TableProgram<S> {
+  const { loop } = table;
+  if (table.start || table.continue || table.steps.some(isJump)) return table;
+  const steps = table.steps as S[], first = steps[0];
+  if (!first || (steps.length === 1 && (first.calls <= 1 || loop === 0))) return table;
+  const start = first.calls > 1 ? [{ ...first, calls: first.calls - 1 }] : merge(first, steps[1]!);
+  const rest = steps.slice(first.calls > 1 ? 1 : 2);
+  if (loop === undefined || loop >= steps.length - rest.length) {
+    return { ...table, steps: [...start, ...rest], ...(loop === undefined ? {} : { loop: loop - (steps.length - rest.length) + start.length }) };
+  }
+  return { ...table, steps: [...start, ...rest, ...steps.slice(loop)], loop: start.length + rest.length };
+}
+
+/**
+ * A program for a player that opens the gate with a first waveform of its own and starts its tables in the next call, when the
+ * program says what that call is: a first wave step without a waveform. `first` is the control byte of that call, and the steps of
+ * all tables begin after it. Another program is returned in the form of `firstFrameProgram`.
+ */
+export function tablesAfterFirstCall(source: InstrumentProgram, always = false): { program: InstrumentProgram; first: number } {
+  const program = firstFrameProgram(source, always);
+  const tested = program.hardRestart !== "none" && program.hardRestart.test;
+  const step = source.wave?.steps[0];
+  if (!step || isJump(step) || source.wave!.start || source.slide || step.slideTo || step.waveform === undefined || waveformBits(step.waveform) !== 0) return { program, first: tested ? 0x09 : 0x01 };
+  const out = { ...program };
+  const first = (step.gate ? 1 : 0) | (step.sync ? 2 : 0) | (step.ring ? 4 : 0) | (step.test ? 8 : 0);
+  if (program.wave === source.wave) out.wave = withoutFirstCall(source.wave!, (_, next) => [next]);
+  const addOf = (step: PulseStep | FilterStep): number | undefined => ((step.cadence ?? 1) === 1 ? step.add ?? 0 : undefined);
+  if (program.pulse) {
+    out.pulse = withoutFirstCall(program.pulse, (one, next) => {
+      const add = addOf(next), width = one.set ?? program.pulseWidth + (addOf(one) ?? 0);
+      if (next.set !== undefined) return [next];
+      if (add === undefined) return [{ set: width, calls: 1 }, next];
+      return [{ set: width + add, calls: 1 }, ...(next.calls > 1 ? [{ ...next, calls: next.calls - 1 }] : [])];
+    });
+  }
+  if (program.filter) {
+    out.filter = withoutFirstCall(program.filter, (one, next) => {
+      const { calls: _calls, add: _add, cadence: _cadence, ...values } = one;
+      const add = addOf(next);
+      if (next.cutoff !== undefined || one.cutoff === undefined) return [{ ...values, ...next }];
+      if (add === undefined) return [{ ...one }, next];
+      const { add: _next, cadence: _every, ...parameters } = next;
+      return [{ ...values, ...parameters, cutoff: Math.max(0, Math.min(2047, one.cutoff + add)), calls: 1 }, ...(next.calls > 1 ? [{ ...next, calls: next.calls - 1 }] : [])];
+    });
+  }
+  return { program: out, first };
+}
+
+/**
+ * For a file that holds fewer instruments than the notes use: which instruments play as another one, the first that differs from
+ * them in the envelope alone. Empty when all fit.
+ */
+export function joinedInstruments(notes: ReadonlyArray<{ instrument: number }>, instruments: readonly ExportedInstrument[], limit: number): Map<number, number> {
+  const used = [...new Set(notes.map((note) => note.instrument))];
+  const joined = new Map<number, number>();
+  if (used.length <= limit) return joined;
+  const byIndex = new Map(instruments.map((inst) => [inst.index, inst]));
+  const first = new Map<string, number>();
+  for (const id of used) {
+    const inst = byIndex.get(id);
+    if (!inst) continue;
+    const { adsr: _adsr, name: _name, ...sound } = programOf(inst);
+    const key = JSON.stringify(sound);
+    const other = first.get(key);
+    if (other === undefined) first.set(key, id); else joined.set(id, other);
+  }
+  return joined;
+}
+
 /** The hard-restart envelope of an instrument as the AD and SR registers; zero, the SIDSource default, when its notes only close the gate. */
 export function restartEnvelope(program: InstrumentProgram | undefined): [number, number] {
   const restart = program?.hardRestart;

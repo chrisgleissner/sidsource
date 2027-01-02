@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 
 import { traceDocument } from "./compose/trace.js";
-import { parseSidSource, SIDSOURCE_LATEST_VERSION, SIDSOURCE_VERSION, type ParsedSidSource } from "./sidsource.js";
+import { parseSidSource, SIDSOURCE_WRITE_VERSION, SIDSOURCE_VERSION, type ParsedSidSource } from "./sidsource.js";
 import type { SidSourceReadOptions } from "./sidSourcePcm.js";
 import { compileSidSourceToPrg, type CompileResult } from "./sidSourceCompiler.js";
 
@@ -18,7 +18,7 @@ interface ScoreVersionOptions {
   baseline?: CompileResult;
 }
 
-/** Prefer the latest header only when the old and new players produce the same writes on every call. */
+/** Prefer the current writer header only when the old and new players produce the same writes on every call. */
 export function upgradeScoreVersion(text: string, options?: ScoreVersionOptions): string {
   return preferredScoreVersion(text, options).text;
 }
@@ -30,7 +30,7 @@ export function preferredScoreVersion(text: string, options: ScoreVersionOptions
   compiled?: CompileResult;
 } {
   const header = /^sidsource:[ \t]*(["']?)1\.7\1(?=[ \t]*(?:#|\r?$))/m;
-  const candidate = text.replace(header, (_header, quote: string) => `sidsource: ${quote}${SIDSOURCE_LATEST_VERSION}${quote}`);
+  const candidate = text.replace(header, (_header, quote: string) => `sidsource: ${quote}${SIDSOURCE_WRITE_VERSION}${quote}`);
   if (candidate === text) return { text };
   let before: ParsedSidSource | undefined;
   try {

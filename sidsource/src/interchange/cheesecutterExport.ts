@@ -6,13 +6,13 @@
 // its song data is cleared) or the raw player binary of CheeseCutter (a PRG with load address $0E00). The output embeds that
 // driver, so it is the driver file's licence (GPL-2.0) that applies to the .ct file, as for any song saved by CheeseCutter.
 
-import { sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
-import type { ParsedSidSource } from "../sidsource.js";
+import { setLosses, sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
+import type { ParsedSidSource, SidSourceSetFields } from "../sidsource.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedWaveStep } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
 import { trackerVoices } from "./trackerVoices.js";
 import { LossCode, loss } from "./loss.js";
-import { firstFrameProgram, restartEnvelope, filterTable, perCall, programOf, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { firstFrameProgram, joinedInstruments, restartEnvelope, filterTable, perCall, programOf, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { gridFromFrames, planRowGrid } from "./rowGrid.js";
 import { REST_ROWS, packOrders, silentOrder, voiceOrder, type PackedList } from "./trackOrder.js";
 import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
@@ -371,7 +371,9 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   const names: string[] = [];
   /** Hard restart envelope of each instrument written: the AD of the restart is one byte for the song, the SR one per instrument. */
   const restarts = new Map<number, { ad: number; own: number }>();
-  const instrumentFor = (note: ExportedNote): number => {
+  const joined = joinedInstruments(voices.flatMap((v) => v.notes), score.instruments, CT.INSTRUMENTS);
+  const instrumentFor = (played: ExportedNote): number => {
+    const note = { ...played, instrument: joined.get(played.instrument) ?? played.instrument };
     const key = `${note.instrument}:${note.percussion ? note.drum ?? "" : ""}`;
     let id = instMap.get(key);
     if (id !== undefined) return id;
@@ -475,6 +477,7 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   const maxMidi = 12 + 0x5e;
   interface Row { note: number; instrument: number; tied?: boolean; command?: number }
   const grids: Row[][] = [];
+  const unwrittenSets: Array<keyof SidSourceSetFields> = [];
   let gateLost = 0, shifted = 0, glides = 0, dropped = 0, vibratoDelayed = 0, vibratoUnwritten = 0, vibratoRegister = 0, slidesWritten = 0;
   for (const [index, voice] of voices.entries()) {
     const v = slotOf(index);
@@ -502,6 +505,22 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
       if (offRow < nextRow && offRow < voiceRows && rows[offRow]!.note === 0) rows[offRow] = { note: 1, instrument: -1 };
       // A gate_off that rounds to the row of the note end, or past the next note, is not in the file.
       if (note.release && (offRow >= nextRow || offRow === Math.max(row + 1, rowOf(frameOf(note.off.time))))) gateLost++;
+      // `set` on a tie: a row holds one command, so each further field takes the next free row before the next note.
+      for (const set of note.effects?.sets ?? []) {
+        let at = Math.max(row + 1, rowOf(frameOf(note.on.time + set.seconds)));
+        const fields = { ...set.fields };
+        if (fields.gate !== undefined && at < Math.min(nextRow, voiceRows) && rows[at]!.note <= 2) {
+          rows[at] = { ...rows[at]!, note: fields.gate ? 2 : 1 };
+          delete fields.gate;
+        }
+        for (const field of Object.keys(fields) as Array<keyof SidSourceSetFields>) {
+          const [a, d, s, release] = fields.adsr ?? [0, 0, 0, 0];
+          const command = field === "adsr" ? commandRow(4, (a << 4) | d, (s << 4) | release) : field === "volume" ? 0xe0 | fields.volume! : undefined;
+          while (command !== undefined && at < Math.min(nextRow, voiceRows) && rows[at]!.command !== undefined) at++;
+          if (command === undefined || at >= Math.min(nextRow, voiceRows)) { unwrittenSets.push(field); continue; }
+          rows[at]!.command = command;
+        }
+      }
       // Vibrato: a command on the note's row. A command on a later row would make the importer read a second, legato note, so the
       // start delay of the vibrato is not kept.
       const source = exported.get(note.instrument);
@@ -526,6 +545,8 @@ function writeSong(doc: ParsedSidSource, options: CheeseCutterExportOptions, res
   }
   for (let v = 0; v < channels; v++) grids[v] ??= Array.from({ length: ownOrders?.[v]!.rows ?? totalRows0 }, () => ({ note: 0, instrument: -1 }));
   if (dropped) warnings.push(`${dropped} note(s) fall on a row that already holds a note and are dropped.`);
+  losses.push(...setLosses(unwrittenSets, "cheesecutter"));
+  if (joined.size) losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", `${joined.size} instrument(s) that differ from another one in the envelope alone play with the envelope of that one: a CheeseCutter song holds ${CT.INSTRUMENTS} instruments.`, { count: joined.size }));
   if (gateLost) losses.push(loss(LossCode.GATE_OFF_DROPPED, "lost", `The gate_off of ${gateLost} note(s) does not fall on a row of its own and is not written.`, { count: gateLost }));
   if (shifted) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${shifted} notes are outside the CheeseCutter range D#0 to A#7 and were moved by octaves.`, { count: shifted }));
   if (glides) losses.push(loss(LossCode.GLIDE_DROPPED, "lost", `${glides} glides and portamento notes are exported as plain notes.`, { count: glides }));

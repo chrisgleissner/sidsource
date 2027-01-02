@@ -11,7 +11,7 @@ import type { ParsedSidSource } from "../sidsource.js";
 import { InterchangeLimitError } from "./errors.js";
 import { exportEvents, type ExportedInstrument, type ExportedScore, type ExportedWaveStep } from "./events.js";
 import { trackerVoices } from "./trackerVoices.js";
-import { firstFrameProgram, restartEnvelope, filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { joinedInstruments, tablesAfterFirstCall, restartEnvelope, filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { LossCode, loss } from "./loss.js";
 import { planRowGrid } from "./rowGrid.js";
 import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
@@ -206,7 +206,8 @@ function filterRows(table: FlatTable<FilterStep>, mask: number, tableAt: number,
  */
 export function swmInstrumentFor(inst: ExportedInstrument, name: string, options: { callRate?: number; notes?: SwmInstrumentNotes; /** Voices that play the instrument (bit 0 is the first track); the filter table routes them. */ mask?: number } = {}): SwmInstrument {
   const notes = options.notes ?? { wave: 0, steps: 0, tablesDropped: 0, jumps: 0 };
-  const program = firstFrameProgram(programOf(inst), true);
+  // The player writes $09 in the call that opens the gate and starts the tables of the instrument in the next one.
+  const { program } = tablesAfterFirstCall(programOf(inst), true);
   let wave = waveBitsOf(program.waveform);
   if (wave === 0) wave = 0x10;
   if (program.ring) wave |= 4;
@@ -375,8 +376,12 @@ export function exportSwm(doc: ParsedSidSource, options: SwmExportOptions = {}):
   const instReport: SwmExportResult["report"]["instruments"] = [];
   const unexpressible = new Map<string, LossCode>();
   const notes: SwmInstrumentNotes = { wave: 0, steps: 0, tablesDropped: 0, jumps: 0 };
+  // With more instruments than the file holds, those that differ in the envelope alone play as the first of them.
+  const joined = joinedInstruments(voices.flatMap((v) => v.notes), ev.instruments, SWM_WRITE_MAX_INSTRUMENTS);
   for (const v of voices) for (const n of v.notes) {
     if (instrumentIndex.has(n.instrument)) continue;
+    const other = joined.get(n.instrument);
+    if (other !== undefined) { instrumentIndex.set(n.instrument, instrumentIndex.get(other)!); continue; }
     const src = ev.instruments.find((i) => i.index === n.instrument);
     if (!src) throw new SwmError(`note refers to unknown instrument ${n.instrument}`);
     if (instruments.length >= SWM_WRITE_MAX_INSTRUMENTS) throw new InterchangeLimitError(`the score uses more than ${SWM_WRITE_MAX_INSTRUMENTS} instruments`);
@@ -423,6 +428,7 @@ export function exportSwm(doc: ParsedSidSource, options: SwmExportOptions = {}):
   });
   // A tempo program: the effect "use tempo program" ($12) with program 1 on the first row of the first track sets it for every track.
   if (grid.chain) { const row = trackRows[0]![0]!; trackRows[0]![0] = { note: row.note, inst: row.inst ?? 0, fx: 0x12, value: 1 }; }
+  if (joined.size) losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", `${joined.size} instrument(s) that differ from another one in the envelope alone play with the envelope of that one: a SID-Wizard module holds ${SWM_WRITE_MAX_INSTRUMENTS} instruments.`, { count: joined.size }));
   if (gateLost) losses.push(loss(LossCode.GATE_OFF_DROPPED, "lost", `The gate_off of ${gateLost} note(s) does not fall on a row of its own and is not written.`, { count: gateLost }));
   if (collided) losses.push(loss(LossCode.NOTES_POLYPHONY, "lost", `${collided} notes dropped because they sound together on one row of a track.`, { count: collided }));
   if (folded) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${folded} notes lie outside the SID-Wizard range C-0 to A#7 (MIDI 12 to 106) and were moved by octaves.`, { count: folded }));
