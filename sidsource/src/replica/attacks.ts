@@ -25,6 +25,8 @@ export interface Attack {
   wait: number;
   /** The counter of the envelope had passed the period of the attack, which then began 33 ms late. */
   late: boolean;
+  /** Envelope level, of 255, at which the gate goes on or off. */
+  level: number;
 }
 
 /** A release counts when the note is above this level, and when its rate takes less than this many cycles for a step. */
@@ -41,15 +43,18 @@ export const attacksOf = (trace: Pick<TraceResult, "records" | "count" | "origin
 type EnvelopeTrace = Pick<TraceResult, "records" | "count" | "originCycle">;
 type EnvelopeStarts = { attacks: Attack[]; releases: Attack[] };
 
-export function envelopeStarts(trace: EnvelopeTrace): EnvelopeStarts {
-  return finishSteps(envelopeStartSteps(trace));
+/** With `numbered` a start names the chip number of the trace, and without it the place among the chips that are written. */
+export function envelopeStarts(trace: EnvelopeTrace, numbered = false): EnvelopeStarts {
+  return finishSteps(envelopeStartSteps(trace, numbered));
 }
 
-export function* envelopeStartSteps(trace: EnvelopeTrace): Generator<void, EnvelopeStarts> {
+/** `counter` is what the rate counter of each envelope has counted at the origin of the trace. */
+export function* envelopeStartSteps(trace: EnvelopeTrace, numbered = false, counter = 0): Generator<void, EnvelopeStarts> {
   const { records, count, originCycle } = trace;
   const voices = new Map<number, ReturnType<typeof fresh>>();
-  const fresh = (chip: number, voice: number) => ({ chip, voice, ctrl: 0, ad: 0, sr: 0, attack: false, level: 0, counter: 0, slow: 0, at: originCycle, on: -1, off: -1, from: 0 });
+  const fresh = (chip: number, voice: number) => ({ chip, voice, ctrl: 0, ad: 0, sr: 0, attack: false, level: 0, counter, slow: 0, at: originCycle, on: -1, off: -1, from: 0 });
   const attacks: Attack[] = [], releases: Attack[] = [];
+  const chips: number[] = [];
   const advance = (v: ReturnType<typeof fresh>, cycle: number): void => {
     const gate = v.ctrl & 1;
     while (v.at < cycle) {
@@ -59,13 +64,13 @@ export function* envelopeStartSteps(trace: EnvelopeTrace): Generator<void, Envel
       v.at += wait;
       v.counter = 0;
       if (!gate && v.off >= 0) {
-        if (period < SLOW_RELEASE) releases.push({ chip: v.chip, voice: v.voice, cycle: v.off - originCycle, wait: v.at - v.off, late: v.at - v.off > COUNTER_CYCLES / 2 });
+        if (period < SLOW_RELEASE) releases.push({ chip: v.chip, voice: v.voice, cycle: v.off - originCycle, wait: v.at - v.off, late: v.at - v.off > COUNTER_CYCLES / 2, level: v.from });
         v.off = -1;
       }
       if (gate && v.attack) {
         v.slow = 0;
         v.level = Math.min(255, v.level + 1);
-        if (v.on >= 0 && v.level >= Math.min(255, v.from + RISE)) { attacks.push({ chip: v.chip, voice: v.voice, cycle: v.on - originCycle, wait: v.at - v.on, late: v.at - v.on - RISE * period > COUNTER_CYCLES / 2 }); v.on = -1; }
+        if (v.on >= 0 && v.level >= Math.min(255, v.from + RISE)) { attacks.push({ chip: v.chip, voice: v.voice, cycle: v.on - originCycle, wait: v.at - v.on, late: v.at - v.on - RISE * period > COUNTER_CYCLES / 2, level: v.from }); v.on = -1; }
         if (v.level === 255) v.attack = false;
       } else if (v.level === 0 || (gate && v.level === (v.sr >> 4) * 17)) {
         // The level stays, and only the counter goes on.
@@ -79,6 +84,7 @@ export function* envelopeStartSteps(trace: EnvelopeTrace): Generator<void, Envel
     const register = records[4 * i + 1]!, value = records[4 * i + 2]!;
     if (register > 20 || register % 7 < 4) continue;
     const id = records[4 * i]!;
+    if (!chips.includes(id)) chips.push(id);
     const key = 3 * id + Math.floor(register / 7);
     let v = voices.get(key);
     if (!v) voices.set(key, v = fresh(id, Math.floor(register / 7)));
@@ -87,11 +93,12 @@ export function* envelopeStartSteps(trace: EnvelopeTrace): Generator<void, Envel
     else if (register % 7 === 6) v.sr = value;
     else {
       if (value & 1 && !(v.ctrl & 1)) { v.attack = true; v.on = v.at; v.from = v.level; v.off = -1; }
-      else if (!(value & 1)) { v.on = -1; if (v.ctrl & 1 && v.level > HEARD_LEVEL) v.off = v.at; }
+      else if (!(value & 1)) { v.on = -1; if (v.ctrl & 1 && v.level > HEARD_LEVEL) { v.off = v.at; v.from = v.level; } }
       v.ctrl = value;
     }
   }
-  const ordered = (starts: Attack[]): Attack[] => starts.sort((x, y) => x.cycle - y.cycle);
+  chips.sort((x, y) => x - y);
+  const ordered = (starts: Attack[]): Attack[] => starts.map((start) => ({ ...start, chip: numbered ? start.chip : chips.indexOf(start.chip) })).sort((x, y) => x.cycle - y.cycle);
   return { attacks: ordered(attacks), releases: ordered(releases) };
 }
 
@@ -109,4 +116,75 @@ export function lateAttack(a: readonly Attack[], b: readonly Attack[], from: num
     if (late > LATE_ATTACK && (!worst || late > Math.abs(worst.replica.wait - worst.original.wait))) worst = { original, replica };
   }
   return worst;
+}
+
+/**
+ * The places that the rate counter can have when a tune starts: the chip has counted periods of 9 cycles since its reset,
+ * and a file does not say for how long.
+ */
+const COUNTER_STARTS = 9;
+
+/** An attack or release that begins late in one of two tunes and promptly in the other, from one or more counter places. */
+export interface LateStart {
+  kind: "attack" | "release";
+  chip: number;
+  voice: number;
+  /** Cycle of the gate from the origin of the first trace. */
+  cycle: number;
+  /** Cycles by which the late start is later than the prompt one: the middle value of the places that differ. */
+  size: number;
+  /** Envelope level, of 255, of the late tune at its gate. */
+  level: number;
+  /** Counter places of the `COUNTER_STARTS` from which each tune begins late. */
+  original: number;
+  replica: number;
+  /** The same tune is late and the other prompt from every place. */
+  certain: boolean;
+  of: number;
+}
+
+/** The counters run from the first write on, and the cycles of the starts count from the origin of the trace. */
+function* startsAt(trace: EnvelopeTrace, counter: number): Generator<void, EnvelopeStarts> {
+  const from = trace.count ? Math.min(trace.originCycle, Math.floor(trace.records[3]!)) : trace.originCycle;
+  const found = yield* envelopeStartSteps({ records: trace.records, count: trace.count, originCycle: from }, true, counter);
+  const moved = (starts: Attack[]) => starts.map((start) => ({ ...start, cycle: start.cycle + from - trace.originCycle }));
+  return { attacks: moved(found.attacks), releases: moved(found.releases) };
+}
+
+/** The late starts of two aligned traces, whose chips have the same numbers, in the order of their gates. */
+export function* lateStartSteps(a: EnvelopeTrace, b: EnvelopeTrace): Generator<void, LateStart[]> {
+  type Seen = { start: LateStart; sizes: number[]; lateOriginal: number };
+  const seen = new Map<string, Seen>();
+  for (let counter = 0; counter < COUNTER_STARTS; counter += 1) {
+    const original = yield* startsAt(a, counter), replica = yield* startsAt(b, counter);
+    for (const kind of ["attack", "release"] as const) {
+      const theirs = new Map<number, Attack[]>();
+      for (const start of replica[`${kind}s`]) {
+        const key = 3 * start.chip + start.voice;
+        theirs.get(key)?.push(start) ?? theirs.set(key, [start]);
+      }
+      // Both lists are in the order of the gates.
+      const next = new Map<number, number>();
+      for (const mine of original[`${kind}s`]) {
+        const voice = 3 * mine.chip + mine.voice, list = theirs.get(voice) ?? [];
+        let i = next.get(voice) ?? 0;
+        while (i < list.length && list[i]!.cycle < mine.cycle - SAME_NOTE) i += 1;
+        const other = list[i];
+        if (!other || other.cycle > mine.cycle + SAME_NOTE) { next.set(voice, i); continue; }
+        next.set(voice, i + 1);
+        const key = `${kind}:${voice}:${mine.cycle}`;
+        let entry = seen.get(key);
+        if (!entry) seen.set(key, entry = { start: { kind, chip: mine.chip, voice: mine.voice, cycle: mine.cycle, size: 0, level: 0, original: 0, replica: 0, certain: false, of: COUNTER_STARTS }, sizes: [], lateOriginal: 0 });
+        entry.start.original += Number(mine.late);
+        entry.start.replica += Number(other.late);
+        if (mine.late === other.late) continue;
+        entry.sizes.push(Math.abs(other.wait - mine.wait));
+        entry.start.level = (mine.late ? mine : other).level;
+        entry.lateOriginal += Number(mine.late);
+      }
+    }
+  }
+  return [...seen.values()].filter(({ sizes }) => sizes.length).map(({ start, sizes, lateOriginal }) => ({ ...start,
+    size: sizes.sort((x, y) => x - y)[sizes.length >> 1]!,
+    certain: sizes.length === COUNTER_STARTS && (lateOriginal === 0 || lateOriginal === COUNTER_STARTS) })).sort((x, y) => x.cycle - y.cycle);
 }

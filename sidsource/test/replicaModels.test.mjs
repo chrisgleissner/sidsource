@@ -133,6 +133,27 @@ test("the SIDs that play are paired before an unused SID with the same address",
   }, { models: ["8580", "6581", "8580"], verdict: "identical" });
 });
 
+test("the same parts on SIDs at other addresses are identical", async () => {
+  const engine = sharedEngine();
+  const parts = (...addresses) => compiled(`
+sidsource: "1.8"
+title: "Three SIDs"
+tempo: 125
+sids:
+${["$D400", ...addresses].map((address, n) => `  - { id: s${n}, address: "${address}", model: "8580" }`).join("\n")}
+instruments:
+  lead: { waveform: "saw", adsr: [0, 6, 10, 4] }
+voices:
+${["C4 E4", "G3 B3", "D5 A4"].map((notes, n) => `  - { id: ${3 * n + 1}, instrument: lead, patterns: { a: { length: 2, groove: "${notes}" } } }`).join("\n")}
+timeline:
+  - { section: "Main", bars: 1, layers: { v1: a, v4: a, v7: a } }
+`);
+  for (const addresses of [["$D440", "$D460"], ["$D440", "$D420"]]) {
+    const { report } = await judgeReplica({ bytes: parts("$D420", "$D440") }, { bytes: parts(...addresses) }, { seconds: 1.5, engine, audioEngine: engine });
+    assert.deepEqual([report.verdict, report.score], ["identical", 100], addresses.join());
+  }
+});
+
 test("writes to different addresses are distinct when D420 and D440 swap file positions", async () => {
   const engine = sharedEngine();
   const original = cutoffProbe(128, { secondSidAddress: 0xd420, thirdSidAddress: 0xd440, sidModels: ["8580", "6581", "8580"] }, 0xd420);
