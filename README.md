@@ -108,7 +108,7 @@ npx sidsource compile chiptune_drive.yaml
 
 ## Language specification
 
-The score format, version 1.8, is documented in two lengths:
+The score format, version 1.9, is documented in two lengths:
 
 | | Version | What it covers |
 |---|---|---|
