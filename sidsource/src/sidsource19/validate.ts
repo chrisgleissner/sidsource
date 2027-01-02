@@ -59,11 +59,12 @@ interface Entry {
   grid?: SidSourceTempoGrid;
 }
 
-/** The instruments of the voices that follow `id`, also through other copies: they play the same rows. */
-function followingInstruments(doc: ParsedSidSource, id: number): string[] {
+/** The instruments of the voices that follow `id`, also through other copies: they play the same rows. The compiler refuses a circle. */
+function followingInstruments(doc: ParsedSidSource, id: number, seen: readonly number[] = []): string[] {
   return doc.voices.flatMap((voice) => {
     const copy = voice.follow ?? voice.echo ?? voice.unison;
-    return copy?.voice === id ? [...(voice.follow?.instrument ? [voice.follow.instrument] : []), ...followingInstruments(doc, voice.id)] : [];
+    if (copy?.voice !== id || seen.includes(voice.id)) return [];
+    return [...(voice.follow?.instrument ? [voice.follow.instrument] : []), ...followingInstruments(doc, voice.id, [...seen, voice.id])];
   });
 }
 

@@ -156,16 +156,30 @@ test("of two sets in one call the one on the higher channel wins, whatever the o
   assert.equal(filterOf(play(raw)[0]).cutoff, 400);
 });
 
-test("a delayed copy that has not played a note yet gives the filter back with its source", () => {
-  const voice = (id, name, groove) => ({ id, instrument: name, patterns: { p: { length: 0.25, groove } } });
-  const calls = play(score([voice(1, "older", ["C3", "~", "~", "~"]), voice(2, "a", [{ note: "-", set: { filtertable: { use: "s", step: 0 } } }, "-", "C3", "~"]),
+/** Two voices and their copies on a second SID: v4 follows v1, which has a sweep from 700 on, and v5 repeats v2 two frames later. */
+const withCopies = (groove, fields) => {
+  const voice = (id, name, patterns) => ({ id, instrument: name, patterns });
+  const row = (notes) => ({ length: 0.25, groove: notes });
+  return play(score([voice(1, "older", { p: row(["C3", "~", "~", "~"]) }), voice(2, "a", { p: row(groove), q: row(["C3", "~", "~", "~"]) }),
     { id: 4, follow: { voice: 1 } }, { id: 5, echo: { voice: 2, delay: 2, volume: 1 } }], {
     sids: [{ id: "one", address: "$D400" }, { id: "two", address: "$D420" }],
     timeline: [{ bars: 1, layers: { v1: "p", v2: "p" } }],
     tables: { filtertable: { s: { steps: [{ cutoff: 400 }, { add: 9, frames: 80 }] } } },
     instruments: { a: instrument, older: { ...instrument, filtertable: [{ cutoff: 700 }, { add: 2, frames: 120 }] } },
-  }), 10);
-  for (const sid of [0, 1]) assert.deepEqual([7, 8].map((call) => filterOf(calls[call], sid * 32).cutoff), [463, 716], `SID ${sid + 1}`);
+    ...fields,
+  }), 70);
+};
+const START = { note: "-", set: { filtertable: { use: "s", step: 0 } } };
+
+test("a delayed copy that plays no note gives the filter back with its source", () => {
+  const cutoffs = (calls, sid, ...at) => at.map((call) => filterOf(calls[call], sid * 32).cutoff);
+  const before = withCopies([START, "-", "C3", "~"]), behind = withCopies(["C3", "-", START, "-"]);
+  const intro = withCopies([START, "-", "C3", "~"], { timeline: [{ bars: 1, layers: { v1: "p", v2: "p" } }, { bars: 1, layers: { v1: "p", v2: "q" } }], loop_to: 2 });
+  for (const sid of [0, 1]) {
+    assert.deepEqual(cutoffs(before, sid, 7, 8), [463, 716], `SID ${sid + 1}, in front of the first note`);
+    assert.deepEqual(cutoffs(behind, sid, 23, 24, 55, 56), [463, 748, 463, 748], `SID ${sid + 1}, behind a note, in two rounds`);
+    assert.deepEqual(cutoffs(intro, sid, 7, 8), [463, 716], `SID ${sid + 1}, in an intro`);
+  }
 });
 
 test("a voice that follows with a row_pause needs a frame grid like any other", () => {
@@ -181,4 +195,9 @@ test("a voice that follows with a row_pause needs a frame grid like any other", 
 test("an older version names a wrong pitch before a set that it does not have", () => {
   const voices = [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, groove: [{ note: "H3", set: { volume: 3 } }] } } }];
   assert.throws(() => score(voices, { sidsource: 1.8 }), /groove\[0\]\.note: invalid note "H3"/);
+});
+
+test("voices that follow each other get the message of the compiler", () => {
+  const voices = [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, groove: [{ note: "-", set: { volume: 4 } }, "C3", "~", "~"] } } }, { id: 2, follow: { voice: 3 } }, { id: 3, follow: { voice: 2 } }];
+  assert.throws(() => play(score(voices)), (error) => !(error instanceof RangeError) && /circular|cycle|each other|itself/i.test(error.message));
 });
