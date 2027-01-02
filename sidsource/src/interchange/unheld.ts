@@ -9,6 +9,7 @@ import type { ParsedSidSource, SidSourceSetFields } from "../sidsource.js";
 import { songDoc } from "../sidSourceSongs.js";
 import type { ExportedNote, ExportedScore } from "./events.js";
 import { LossCode, loss, type LossSeverity, type TypedLoss } from "./loss.js";
+import { withReleases } from "./trackerVoices.js";
 
 export type ExportTarget = "events" | "midi" | "musicxml" | "basic" | "goattracker" | "sidwizard" | "cheesecutter" | "sf2" | "furnace";
 
@@ -201,7 +202,10 @@ export function sidModelAdded(target: ExportTarget, model: "6581" | "8580"): Typ
 }
 
 /** Fields of `set` that a target writes; an exporter that writes some of them reports the others itself. */
-const SET_HELD: Partial<Record<ExportTarget, true>> = { events: true, goattracker: true, furnace: true };
+const SET_HELD: Partial<Record<ExportTarget, true>> = { events: true, goattracker: true, cheesecutter: true, furnace: true };
+
+/** Of the other targets, those that write a gate which a `set` closes for good as the release of the note. */
+const RELEASE_HELD: Partial<Record<ExportTarget, true>> = { sidwizard: true, sf2: true };
 
 /** The losses of `set` fields, counted over the ties that set them. */
 export function setLosses(fields: ReadonlyArray<keyof SidSourceSetFields>, target: ExportTarget): TypedLoss[] {
@@ -248,7 +252,7 @@ export function unheldLosses(parsed: ParsedSidSource, target: ExportTarget, scor
   }
   losses.push(...settingLosses(context.instruments, target));
   if (!SET_HELD[target]) {
-    losses.push(...setLosses(notes.flatMap((n) => (n.effects?.sets ?? []).flatMap((set) => Object.keys(set.fields) as Array<keyof SidSourceSetFields>)), target));
+    losses.push(...setLosses((RELEASE_HELD[target] ? score.voices.map(withReleases).flatMap((v) => v.notes) : notes).flatMap((n) => (n.effects?.sets ?? []).flatMap((set) => Object.keys(set.fields) as Array<keyof SidSourceSetFields>)), target));
   }
   const limits = TEXT_LIMITS[target];
   if (limits) {

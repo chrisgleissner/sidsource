@@ -9,6 +9,7 @@
 import { sidModelAdded, sidModelLosses, trackerLosses, unheldLosses, writesLevels } from "./unheld.js";
 import type { ParsedSidSource } from "../sidsource.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
+import { withReleases } from "./trackerVoices.js";
 import { InterchangeLimitError } from "./errors.js";
 import { LossCode, loss } from "./loss.js";
 import { firstFrameProgram, restartEnvelope, filterTable, perCall, programOf as instrumentProgram, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
@@ -196,7 +197,7 @@ export function exportSf2(doc: ParsedSidSource, options: Sf2ExportOptions): Sf2E
   if (Math.round(score.callRate / frameRate) > 1) throw new InterchangeLimitError("the score runs the player more than once per frame; SID Factory II driver 11 updates once per frame");
   // Track n of the driver plays voice (n % 3) + 1 of SID n / 3 (multi-SID drivers have 6, 9 or 12 tracks).
   const slotOf = (v: { sid: number; channel: number }): number => v.sid * 3 + v.channel - 1;
-  const voices = score.voices.filter((v) => slotOf(v) < song.music.tracks);
+  const voices = score.voices.filter((v) => slotOf(v) < song.music.tracks).map(withReleases);
   if (score.voices.length > voices.length) losses.push(`Only the ${song.music.tracks} tracks of the driver are exported; the score has voices on SID ${Math.max(...score.voices.map((v) => v.sid)) + 1} and the driver has ${song.music.tracks / 3} SID${song.music.tracks === 3 ? "" : "s"}. Use a multi-SID driver such as sf2driver11_05_2sid.prg for more.`);
   if (voices.length === 0) throw new RangeError("the score has no voice on a SID the driver plays");
   const frameOf = (seconds: number): number => Math.round(seconds * frameRate);

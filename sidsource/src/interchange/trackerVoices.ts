@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // The voices of a score on the channels of a tracker song with one SID (three channels) or two SIDs (six channels).
 
-import type { ExportedVoice } from "./events.js";
+import type { ExportedNote, ExportedVoice } from "./events.js";
 import { LossCode, loss, type TypedLoss } from "./loss.js";
 import { rankVoices } from "./scorePlan.js";
 
@@ -28,11 +28,35 @@ export interface TrackerVoiceOptions {
 }
 
 /**
+ * A note whose gate closes by a `set` and stays closed until the next note, as a note with a release at that time: a tracker
+ * closes the gate there with a row of its own, and the tables of the note go on.
+ */
+export function withReleases(voice: ExportedVoice): ExportedVoice {
+  return { ...voice, notes: voice.notes.map((note): ExportedNote => {
+    const sets = note.effects?.sets;
+    if (!sets || note.release) return note;
+    const at = sets.findIndex((set) => set.fields.gate === false);
+    if (at < 0 || sets.slice(at + 1).some((set) => set.fields.gate === true)) return note;
+    const { seconds } = sets[at]!;
+    const length = note.off.time - note.on.time;
+    const tick = note.on.tick + Math.max(1, Math.round(length > 0 ? (note.durationTicks * seconds) / length : 0));
+    const rest = sets.flatMap((set, k) => {
+      if (k < at || set.fields.gate === undefined) return [set];
+      const { gate: _gate, ...fields } = set.fields;
+      return Object.keys(fields).length ? [{ ...set, fields }] : [];
+    });
+    const { sets: _sets, ...effects } = note.effects!;
+    return { ...note, release: { tick, time: note.on.time + seconds }, effects: { ...effects, ...(rest.length ? { sets: rest } : {}) } };
+  }) };
+}
+
+/**
  * Up to three voices with notes make a song for one SID. More voices make a stereo song: a voice keeps its SID and its channel, a
  * voice of a third or fourth SID takes a free channel, and with more than six voices the ones with the largest number of notes times
  * pitch range are kept, as in the conversion plan (scorePlan.ts).
  */
-export function trackerVoices(all: ExportedVoice[], options: TrackerVoiceOptions): TrackerVoices {
+export function trackerVoices(source: ExportedVoice[], options: TrackerVoiceOptions): TrackerVoices {
+  const all = source.map(withReleases);
   const sounding = all.filter((v) => v.notes.length > 0);
   const losses: TypedLoss[] = [];
   const drop = (kept: ExportedVoice[], reason: string): void => {

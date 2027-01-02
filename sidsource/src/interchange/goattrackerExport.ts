@@ -18,7 +18,7 @@ import { sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedScore } from "./events.js";
 import { GT, writeGoatTracker, type GtInstrument } from "./goattracker.js";
 import { InterchangeLimitError } from "./errors.js";
-import { firstFrameProgram, waveSteps } from "./exportPrograms.js";
+import { tablesAfterFirstCall, waveSteps } from "./exportPrograms.js";
 import { trackerVoices } from "./trackerVoices.js";
 import { LossCode, loss, type LossSeverity, type TypedLoss } from "./loss.js";
 import { isJump, waveformBits, type FilterStep, type InstrumentProgram, type PulseStep, type TableProgram, type WaveStep } from "./program/index.js";
@@ -267,6 +267,47 @@ function pulseRows(p: InstrumentProgram, lose: LossSink): Row[] | undefined {
   return [set(p.pulseWidth), [0xff, 0]];
 }
 
+/** Rows that one pulse table may take to make up for the calls in which the player skips it. */
+const MAX_CAUGHT_UP = 40;
+
+/**
+ * Pulse table rows that reach the widths of the program in the right calls although the player skips the pulse table in one
+ * call of each pattern row: the call after it adds both changes. The tables run from the call after the one that opens the gate;
+ * the skipped calls are `at`, `at + every` and so on, counted from that one, and `length` is the longest note. Undefined when
+ * the widths do not change, when a change is out of range or when the rows are too many.
+ */
+function caughtUpPulse(p: InstrumentProgram, every: number, at: number, length: number): Row[] | undefined {
+  const table = p.pulse;
+  if (!table || table.continue || !table.reset || table.wrap || at < 1 || table.steps.some(isJump)) return undefined;
+  const steps = table.steps as PulseStep[];
+  if (!steps.length || steps.some((s) => (s.cadence ?? 1) !== 1)) return undefined;
+  const widths: number[] = [];
+  let width = p.pulseWidth, index = 0;
+  while (widths.length < length) {
+    const step = steps[index];
+    if (!step) break;
+    for (let c = 0; c < step.calls && widths.length < length; c++) widths.push((width = c === 0 && step.set !== undefined ? step.set : Math.max(0, Math.min(4095, width + (step.set !== undefined ? 0 : step.add ?? 0)))));
+    index = index + 1 < steps.length ? index + 1 : table.loop ?? steps.length;
+  }
+  if (!widths.some((w) => w !== widths[0])) return undefined;
+  const rows: Row[] = [];
+  let value = -1, add: number | undefined, count = 0;
+  const flush = (): void => { if (add !== undefined) for (const t of timed(count, 127)) rows.push([t, add & 0xff]); add = undefined; count = 0; };
+  for (let call = 1; call <= widths.length; call++) {
+    if (call >= at && (call - at) % every === 0) continue;
+    // In the restart before the next note the change of the skipped call is not made up for.
+    const next = Math.round(widths[call - (call > at && call > length - (every - at) ? 2 : 1)]!), change = next - value;
+    if (value < 0 || change < -128 || change > 127) { flush(); rows.push([0x80 | (next >> 8), next & 0xff]); } else {
+      if (change !== add) { flush(); add = change; }
+      count++;
+    }
+    value = next;
+    if (rows.length > MAX_CAUGHT_UP) return undefined;
+  }
+  flush();
+  return rows.length <= MAX_CAUGHT_UP ? [...rows, [0xff, 0]] : undefined;
+}
+
 /** Filter table rows: parameters (type, resonance, routing) and cutoff in one call, holds and modulation steps. */
 function filterRows(table: TableProgram<FilterStep>, baseMask: number, lose: LossSink): Row[] {
   const rows: Row[] = [];
@@ -453,6 +494,18 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
   let staticFilter = false;
   /** Instruments with a portamento that no exported note glides with. */
   const unglided = new Set<number>();
+  /** The calls of the longest note of each instrument, up to the next attack. */
+  const longest = new Map<number, number>();
+  for (const voice of voices) {
+    const notes = [...voice.notes].sort((a, b) => a.on.tick - b.on.tick || a.id - b.id);
+    let attack: ExportedNote | undefined;
+    notes.forEach((note, k) => {
+      // The tables of a note go on through the legato notes after it.
+      if (!note.effects?.legato) attack = note;
+      const { instrument, on } = attack ?? note;
+      longest.set(instrument, Math.max(longest.get(instrument) ?? 0, callOf(notes[k + 1]?.on.time ?? note.off.time) - callOf(on.time)));
+    });
+  }
   const instrumentFor = (note: ExportedNote, channel: number): number => {
     const inst = exported.get(note.instrument);
     let program = inst?.program;
@@ -467,7 +520,8 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
     if (id >= GT.MAX_INSTR) throw new InterchangeLimitError(`the score uses more than ${GT.MAX_INSTR - 1} instruments`);
     instMap.set(key, id);
     const out = instruments[id]!;
-    const p = firstFrameProgram(program);
+    // GoatTracker opens the gate with the first waveform of the instrument and starts its tables in the next call.
+    const { program: p, first: firstWave } = tablesAfterFirstCall(program);
     out.ad = (p.adsr[0] << 4) | p.adsr[1];
     out.sr = (p.adsr[2] << 4) | p.adsr[3];
     out.name = (p.name ?? inst?.name ?? `inst ${note.instrument}`).replace(/^lib:/, "").slice(0, GT.MAX_INSTRNAMELEN - 1);
@@ -479,7 +533,13 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
       wave = waveRows({ ...p, wave: undefined, arpeggio: undefined, slide: undefined }, () => undefined, score.mode, speedOf);
     }
     out.ptr[GT.WTBL] = tables[GT.WTBL].add(wave.rows) + wave.start;
-    const pulse = pulseRows(p, lose);
+    // The player skips the pulse table in the call of a row that reads the next one, the gate timer before it.
+    const timer = program.hardRestart === "none" ? 1 : clamp(program.hardRestart.calls, 1, Math.max(1, Math.min(0x3f, maxGate)));
+    const caughtUp = minRow === maxRow ? caughtUpPulse(p, minRow, minRow - timer, longest.get(note.instrument) ?? 0) : undefined;
+    const pulse = caughtUp && tables[GT.PTBL].fits(caughtUp) ? caughtUp : pulseRows(p, lose);
+    if (pulse && pulse !== caughtUp && p.pulse?.steps.some((s) => !isJump(s) && (s as PulseStep).add)) {
+      lose(LossCode.PULSE_APPROXIMATED, "approx", "GoatTracker does not run the pulse table in one call of each pattern row, so a pulse sweep that is long or loops, or a song with rows of different lengths, falls behind by one step in each row.");
+    }
     if (pulse) out.ptr[GT.PTBL] = tables[GT.PTBL].add(pulse);
     if (p.filter) out.ptr[GT.FTBL] = tables[GT.FTBL].add(filterRows(p.filter, (p.filterRoute.mask ?? 0) | (1 << channel % 3), lose));
     else if (p.filterRoute.filtered) staticFilter = true;
@@ -500,7 +560,7 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
       const calls = clamp(hr.calls, 1, Math.max(1, Math.min(0x3f, maxGate)));
       if (calls !== hr.calls) lose(LossCode.HARD_RESTART_APPROXIMATED, "approx", `A hard restart of ${hr.calls} calls is longer than GoatTracker allows here (the shortest row is ${minRow} calls); ${calls} calls are used.`);
       out.gatetimer = calls;
-      out.firstwave = hr.test ? 0x09 : 0x01;
+      out.firstwave = firstWave;
       if (hr.wave === "none") lose(LossCode.HARD_RESTART_APPROXIMATED, "approx", "GoatTracker keeps the waveform during a hard restart; a restart that clears it (wave: none) keeps it.");
       else if (hr.wave) lose(LossCode.HARD_RESTART_APPROXIMATED, "approx", `GoatTracker keeps the waveform during a hard restart; a restart with a waveform of its own (wave: ${hr.wave}) keeps it too.`);
       const adsr = (hr.adsr[0] << 12) | (hr.adsr[1] << 8) | (hr.adsr[2] << 4) | hr.adsr[3];
@@ -597,7 +657,14 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
       // `set` on a tie: each field is a command on a free row from the start of the entry to the end of the note.
       for (const set of note.effects?.sets ?? []) {
         let at = rowOf(onCall + Math.round(set.seconds * callRate), rows);
-        for (const [field, command] of setCommands(set.fields, note.instrument)) {
+        let fields = set.fields;
+        // A gate that closes or opens alone has a value in the note column, and the tables of the note go on.
+        if (fields.gate !== undefined && [fields.wave, fields.ring, fields.sync, fields.test].every((value) => value === undefined) && at < end && at > row && data[at * 4]! >= GT.REST) {
+          const { gate, ...others } = fields;
+          data[at * 4] = gate ? GT.KEYON : GT.KEYOFF;
+          fields = others;
+        }
+        for (const [field, command] of setCommands(fields, note.instrument)) {
           while (at < end && (data[at * 4 + 2] !== 0 || (channel === 0 && commands.has(at)))) at++;
           if (command === undefined || at >= end) { unwrittenSets.push(field); continue; }
           data[at * 4 + 2] = command[0]; data[at * 4 + 3] = command[1];

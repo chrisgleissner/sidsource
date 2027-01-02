@@ -51,6 +51,7 @@ const MAX_ENTRIES = 512;
 const MAX_VARIANTS = 1024;
 
 const NO_PASSBAND = "a filter program row selects no passband (filter off); it is imported as lowpass, because a SIDSource filter table has no such type.";
+const hex2 = (v: number): string => v.toString(16).padStart(2, "0");
 const signed8 = (v: number): number => (v < 0x80 ? v : v - 256);
 const slug = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 16);
 
@@ -121,12 +122,11 @@ function walkOrderList(song: CtSong, list: Uint8Array, maxRows: number, voice: n
   return { rows, sequences, loopEntry, entries };
 }
 
-const wavePart = (wave: number): { name?: string; ring: boolean; sync: boolean; test: boolean; gate: boolean; lossy: boolean } => {
+const wavePart = (wave: number): { name?: string; ring: boolean; sync: boolean; test: boolean; gate: boolean } => {
   const bits = wave & 0xf0;
   const names: Record<number, string> = { 0x10: "tri", 0x20: "saw", 0x40: "pulse", 0x30: "tri+saw", 0x50: "tri+pulse", 0x60: "saw+pulse", 0x70: "tri+saw+pulse" };
-  const lossy = (bits & 0x80) !== 0 && (bits & 0x70) !== 0;
-  const name = bits & 0x80 ? "noise" : names[bits];
-  return { ...(name ? { name } : {}), ring: !!(wave & 4), sync: !!(wave & 2), test: !!(wave & 8), gate: !!(wave & 1), lossy };
+  const name = bits & 0x80 ? `noise${names[bits & 0x70] ? `+${names[bits & 0x70]}` : ""}` : names[bits];
+  return { ...(name ? { name } : {}), ring: !!(wave & 4), sync: !!(wave & 2), test: !!(wave & 8), gate: !!(wave & 1) };
 };
 const FILTER_TYPES: Record<number, string> = { 0x10: "lowpass", 0x20: "bandpass", 0x40: "highpass", 0x50: "lowpass+highpass", 0x60: "bandpass+highpass", 0x70: "all", 0x30: "lowpass+bandpass" };
 
@@ -134,31 +134,17 @@ const FILTER_TYPES: Record<number, string> = { 0x10: "lowpass", 0x20: "bandpass"
 const CARRIER = "ct_silent";
 const CARRIER_DEF = { waveform: "pulse", adsr: [0, 0, 0, 0], wavetable: [{ wave: "none", gate: false, note: "hold", frames: 1 }], hard_restart: { frames: 0 } };
 
-/**
- * For each row of a voice: whether a "gate on" or a volume command follows before the next note. A release is then written as a tie with
- * `set: {gate: false}`, so that the gate can open again; every other release is a rest, which the exporters write as a
- * gate off.
- */
-function rowsBeforeGateOn(rows: readonly CtRow[]): boolean[] {
-  const out = new Array<boolean>(rows.length).fill(false);
-  let need = false;
-  for (let k = rows.length - 1; k >= 0; k--) {
-    const { note, cmd } = rows[k]!;
-    if (note >= 3) { need = false; continue; }
-    if (note === 2 || (cmd >= 0xe0 && cmd < 0xf0)) need = true;
-    out[k] = need;
-  }
-  return out;
-}
+/** What a command on the row of a note changes at its start: the envelope and the entries where the pulse and the filter program start. */
+interface NoteStart { ad?: number; sr?: number; pulse?: number; filter?: number }
 
 /** Per-instrument conversion, shared with the tests. With `firstFrameHold` the restart call keeps the frequency of the previous note (`note: hold`), as the player does. */
-export function convertCtInstrument(song: CtSong, number: number, multiplier: number, range: { low: number; high: number }, maxMidi: number, chordStart?: number, vibrato?: { depth: number; rate: number }, firstFrameHold = false): { def: Record<string, unknown>; notes: string[] } {
+export function convertCtInstrument(song: CtSong, number: number, multiplier: number, range: { low: number; high: number }, maxMidi: number, chordStart?: number, vibrato?: { depth: number; rate: number }, firstFrameHold = false, override: NoteStart = {}): { def: Record<string, unknown>; notes: string[] } {
   const O = CT.OFS, image = song.image;
   const inst = song.pointers[O.instrumentTable]!;
   const byte = (column: number): number => image[inst + column * CT.INSTRUMENTS + number]!;
   const offsetColumn = song.pointers[O.arpeggioFirst]!, waveColumn = song.pointers[O.arpeggioSecond]!;
   const notes: string[] = [];
-  const ad = byte(0), sr = byte(1), hrByte = byte(2), hrWave = byte(3), filterPtr = byte(4), pulsePtr = byte(5), hrSr = byte(6), wavePtr = byte(7);
+  const ad = override.ad ?? byte(0), sr = override.sr ?? byte(1), hrByte = byte(2), hrWave = byte(3), filterPtr = override.filter ?? byte(4), pulsePtr = override.pulse ?? byte(5), hrSr = byte(6), wavePtr = byte(7);
   const def: Record<string, unknown> = { adsr: [ad >> 4, ad & 15, sr >> 4, sr & 15] };
   const m = multiplier;
   const frames = (calls: number): Record<string, number> => (m === 1 ? { frames: Math.min(255, calls) } : calls % m === 0 ? { frames: Math.min(255, calls / m) } : { calls: Math.min(255, calls) });
@@ -167,14 +153,18 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
   interface Frame { trans: number; wave: number; chord: number; hold?: boolean }
   const wavetime = hrByte & 0x0f;
   const calls: Frame[] = [];
-  const seen = new Map<number, number>();
+  const seen = new Map<string, number>();
   const chordAt = song.pointers[O.chordNotes]!;
   let chordPos = chordStart === undefined ? -1 : chordStart, chordValue = 0;
-  let pos = wavePtr, cnt = 0, trans = 0, wave = 0, loopStart = -1;
-  // Unless the restart type is soft ($40), the first call of a note writes the restart waveform and skips the wave program.
-  if ((hrByte & 0xc0) !== 0x40) calls.push({ trans: 0, wave: hrWave | 1, chord: 0, ...(firstFrameHold ? { hold: true } : {}) });
+  // A step without a waveform keeps the one before it, which is that of the restart at the start of the note.
+  let pos = wavePtr, cnt = 0, trans = 0, wave = (hrByte & 0xc0) === 0x40 ? 0 : hrWave | 1, loopStart = -1;
+  // The call that opens the gate runs neither the wave program nor the pulse program. It writes the restart waveform, or
+  // with the soft restart type ($40) leaves the waveform of the voice.
+  const soft = (hrByte & 0xc0) === 0x40;
+  if (!soft) calls.push({ trans: 0, wave: hrWave | 1, chord: 0, ...(firstFrameHold ? { hold: true } : {}) });
   for (let i = 0; i < 4096; i++) {
-    const stateKey = (((pos << 8) | (cnt & 0xff)) * 256 + ((chordPos + 1) & 0xff)) * 256 + (chordValue & 0xff);
+    // The values that sound belong to the state: while the player waits at a row, they are still those of the row before.
+    const stateKey = `${pos} ${cnt} ${chordPos} ${chordValue} ${trans} ${wave}`;
     if (seen.has(stateKey)) { loopStart = seen.get(stateKey)!; break; }
     seen.set(stateKey, calls.length);
     if (--cnt < 0) {
@@ -198,6 +188,11 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
     }
     calls.push({ trans, wave, chord: chordValue });
   }
+  if (soft && calls.length) {
+    calls.unshift({ trans: 0, wave: calls[0]!.wave | 1, chord: 0, ...(firstFrameHold ? { hold: true } : {}) });
+    if (loopStart >= 0) loopStart++;
+    notes.push("the first call of a note keeps the waveform of the note before in CheeseCutter (soft restart); it plays the first waveform of the instrument.");
+  }
   const hasWave = true;
   let baseWave: string | undefined;
   if (hasWave) {
@@ -211,7 +206,7 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
       else { runs.push({ trans: c.trans, wave: c.wave, chord: c.chord, ...(c.hold ? { hold: true } : {}), calls: 1 }); }
       runStart[i] = runs.length - 1;
     });
-    let commandSteps = 0, lossyNoise = 0, clamped = 0;
+    let commandSteps = 0, clamped = 0;
     const steps: Array<Record<string, unknown>> = [];
     for (const r of runs) {
       let noteSpec: string | undefined;
@@ -227,15 +222,13 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
         noteSpec = off === 0 ? undefined : `${off < 0 ? "-" : "+"}${Math.abs(off)}`;
       }
       const wp = wavePart(r.wave);
-      if (wp.lossy) lossyNoise++;
-      if (wp.name && baseWave === undefined) baseWave = wp.name;
+      if (wp.name && baseWave === undefined) baseWave = wp.name.replace(/^noise\+.*/, "noise");
       steps.push({
-        ...(wp.name ? { wave: wp.name } : {}), ...(wp.ring ? { ring: true } : {}), ...(wp.sync ? { sync: true } : {}), ...(wp.test ? { test: true } : {}),
+        wave: wp.name ?? "none", ...(wp.ring ? { ring: true } : {}), ...(wp.sync ? { sync: true } : {}), ...(wp.test ? { test: true } : {}),
         gate: wp.gate, ...(noteSpec ? { note: noteSpec } : {}), ...frames(r.calls),
       });
     }
     if (commandSteps) notes.push(`${commandSteps} wave table row(s) hold a jump or stop value as a pitch; they are played as no offset.`);
-    if (lossyNoise) notes.push(`${lossyNoise} wave table row(s) combine noise with another waveform; they use noise alone.`);
     if (clamped) notes.push(`${clamped} wave table pitch offset(s) would leave the playable range for the notes this song plays on the instrument; they are limited to the range.`);
     if (steps.length > 0) {
       def.wavetable = steps;
@@ -253,7 +246,7 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
       }
     }
   }
-  if (baseWave === undefined) { const first = wavePart(hrWave); baseWave = first.name; }
+  if (baseWave === undefined) { const first = wavePart(hrWave); baseWave = first.name?.replace(/^noise\+.*/, "noise"); }
   def.waveform = baseWave === "tri" ? "triangle" : baseWave === "saw" ? "sawtooth" : baseWave === "noise" ? "noise" : baseWave ?? "pulse";
   const only = (def.wavetable as Array<Record<string, unknown>> | undefined)?.length === 1 ? (def.wavetable as Array<Record<string, unknown>>)[0]! : undefined;
   if (only && !("note" in only) && only.gate === true && !only.ring && !only.sync && !only.test) delete def.wavetable;
@@ -275,6 +268,7 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
         if (init !== 0xff) {
           const width = ((init & 0x0f) << 8) | (init & 0xf0);
           if (initial === undefined) initial = width;
+          // The player adds in the call that sets the width.
           steps.push({ set: Math.max(1, Math.min(4094, width + delta)), ...frames(1) });
           if (duration > 0) steps.push({ add: delta, ...frames(duration) });
         } else steps.push({ add: delta, ...frames(duration + 1) });
@@ -283,16 +277,21 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
         if (e > 63) break;
         if (e === 0) break;
       }
-      if (steps.length) { def.pulsetable = { steps, ...(loop === undefined ? {} : { loop }) }; if (initial !== undefined) def.pulse_width = Math.max(1, Math.min(4094, initial)); }
+      if (steps.length) {
+        // The program starts in the call after the one that opens the gate. The width of that call is not heard.
+        if (steps[0]!.set !== undefined && loop !== 0) steps[0] = { set: steps[0]!.set, ...frames(2) };
+        else { steps.unshift({ add: 0, ...frames(1) }); if (loop !== undefined) loop++; }
+        def.pulsetable = { steps, ...(loop === undefined ? {} : { loop }) }; if (initial !== undefined) def.pulse_width = Math.max(1, Math.min(4094, initial));
+      }
     }
   }
-  // Filter program (the filter is global in CheeseCutter; SIDSource routes the voice of the instrument).
+  // Filter program. The filter is global in CheeseCutter: the steps name the routed voices, so the program outlasts the note.
   if (filterPtr !== 0) {
     const ft = song.pointers[O.filterProgram]!;
     const steps: Array<Record<string, unknown>> = [];
     const visited = new Map<number, number>();
     let e = filterPtr & 0x3f, loop: number | undefined, guard = 0;
-    let type = "lowpass", resonance = 8, cutoff = 0;
+    let type = "lowpass", resonance = 8, route: number[], cutoff = 0;
     while (guard++ < 70) {
       if (visited.has(e)) { loop = visited.get(e)!; break; }
       const [d0, b1, init, nxt] = [image[ft + e * 4]!, image[ft + e * 4 + 1]!, image[ft + e * 4 + 2]!, image[ft + e * 4 + 3]!];
@@ -300,10 +299,14 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
       if (d0 >= 0x80) {
         if ((d0 & 0x70) === 0 && !notes.includes(NO_PASSBAND)) notes.push(NO_PASSBAND);
         type = FILTER_TYPES[d0 & 0x70] ?? "lowpass"; resonance = b1 >> 4;
+        route = [1, 2, 3].filter((voice) => b1 & (1 << (voice - 1)));
         if (init !== 0xff) cutoff = init << 3;
-        steps.push({ cutoff, resonance, type, ...frames(1) });
+        steps.push({ ...(init !== 0xff || steps.length === 0 ? { cutoff } : { add: 0 }), resonance, type, route, ...frames(1) });
       } else {
-        if (init !== 0xff) { cutoff = init << 3; steps.push({ cutoff, resonance, type, ...frames(1) }); }
+        // The call that reads the step does not add.
+        if (init !== 0xff) cutoff = init << 3;
+        steps.push({ ...(init !== 0xff || steps.length === 0 ? { cutoff } : { add: 0 }), ...(steps.length === 0 ? { resonance, type } : {}), ...frames(1) });
+        if (steps.length === 1) notes.push("the filter program starts without a step that sets the mode, the resonance and the voices; CheeseCutter keeps the ones of the program before, the score plays a lowpass with resonance 8 on the voice of the note.");
         const delta = signed8(b1) * 2 * m;
         if (d0 > 0 && delta !== 0) steps.push({ add: delta, ...frames(d0) });
         else if (d0 > 0) steps.push({ add: 0, ...frames(d0) });
@@ -312,7 +315,7 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
       e = nxt === 0 ? e + 1 : nxt;
       if (e > 63 || e === 0) break;
     }
-    if (steps.length) { def.filtertable = { steps, ...(loop === undefined || loop >= steps.length ? {} : { loop }) }; notes.push("the filter program is global in CheeseCutter; SIDSource routes only the voice of this instrument through the filter."); }
+    if (steps.length) { def.filtertable = { steps, ...(loop === undefined || loop >= steps.length ? {} : { loop }) }; }
   }
   if (vibrato) def.vibrato = { depth: vibrato.depth, rate: vibrato.rate };
   // Restart type: bit 7 hard restart with the AD of the first command table byte, bit 5 keeps AD; $40 soft restart; $00 three-frame restart.
@@ -398,24 +401,26 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   // Notes.
   const maxMidi = maxSidSourceMidi(mode);
   // An instrument is converted once per chord it is played with, because the chord table changes the wave program's pitches.
-  interface Variant { inst: number; chord?: number; vib?: { depth: number; rate: number }; uses: number; name: string; low: number; high: number; slides?: boolean }
+  interface Variant { inst: number; chord?: number; vib?: { depth: number; rate: number }; start?: NoteStart; uses: number; name: string; low: number; high: number; slides?: boolean }
   const variants = new Map<string, Variant>();
   const chordIndexAt = song.pointers[CT.OFS.chordStarts]!;
-  const variantOf = (inst: number, chord: number | undefined, vib: { depth: number; rate: number } | undefined, pitch: number, slides = false): Variant => {
-    const key = `${inst}:${chord ?? ""}:${vib ? `${vib.depth}/${vib.rate}` : ""}`;
+  const variantOf = (inst: number, chord: number | undefined, vib: { depth: number; rate: number } | undefined, pitch: number, slides = false, start?: NoteStart): Variant => {
+    const key = `${inst}:${chord ?? ""}:${vib ? `${vib.depth}/${vib.rate}` : ""}:${start ? JSON.stringify(start) : ""}`;
     let v = variants.get(key);
     if (!v) {
       const base = slug(song.instrumentNames[inst] ?? "");
-      const suffix = `${chord === undefined ? "" : `_c${chord}`}${vib ? `_v${variants.size}` : ""}`;
-      v = { inst, ...(chord === undefined ? {} : { chord }), ...(vib ? { vib } : {}), uses: 0, name: `i${String(inst).padStart(2, "0")}${base ? `_${base}` : ""}${suffix}`, low: pitch, high: pitch };
+      const suffix = `${chord === undefined ? "" : `_c${chord}`}${vib ? `_v${variants.size}` : ""}${start ? `_${start.pulse !== undefined ? `p${start.pulse}` : start.filter !== undefined ? `f${start.filter}` : `e${hex2(start.ad!)}${hex2(start.sr!)}`}` : ""}`;
+      v = { inst, ...(chord === undefined ? {} : { chord }), ...(vib ? { vib } : {}), ...(start ? { start } : {}), uses: 0, name: `i${String(inst).padStart(2, "0")}${base ? `_${base}` : ""}${suffix}`, low: pitch, high: pitch };
       variants.set(key, v);
     }
     v.uses++; if (slides) v.slides = true; v.low = Math.min(v.low, pitch); v.high = Math.max(v.high, pitch);
     return v;
   };
+  /** A byte of an instrument. */
+  const byteAt = (instrument: number, column: number): number => song.image[song.pointers[CT.OFS.instrumentTable]! + column * CT.INSTRUMENTS + instrument]!;
+  let earlyChanges = 0;
   const voiceReports: CheeseCutterImportReport["voices"] = [];
   const lost = new Set<"command" | "late">();
-  let onReleased = 0;
   const O = CT.OFS;
   const cmdTable = song.pointers[O.commandTable]!;
   const callRate = fps * m;
@@ -453,9 +458,6 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
     let chord: number | undefined, vib: { depth: number; rate: number } | undefined, lastInstrument = 0;
     // `sounding`: a note can be tied. `gate`: its gate is on; a released note stays a tie while later rows change it.
     let gate = false, ad = 0, sr = 0, pending: NoteChange | undefined;
-    const tied = rowsBeforeGateOn(w.rows);
-    /** The note was released by a rest: a command on it has no place in the score. */
-    let released = false;
     const byteOf = (instrument: number, column: number): number => image(song.pointers[O.instrumentTable]! + column * CT.INSTRUMENTS + instrument);
     /** The register change of a command that sets the envelope, the waveform or the volume. */
     const change = (cmd: number): NoteChange | undefined => {
@@ -472,7 +474,6 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
       if (cmd >= 0xe0 && cmd < 0xf0) return { call: 0, volume: cmd & 15 };
       return undefined;
     };
-    let rowIndex = 0;
     let slide: number | undefined, porta: number | undefined;
     for (const entry of w.entries) {
       entryStart.push(order.length);
@@ -498,9 +499,9 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
         // The player holds one effect at a time, so a vibrato also ends a slide and a portamento.
         if (type === 2 || type === 5) { slide = undefined; porta = undefined; }
       };
-      const emit = (pitch: number, instrument: number, slides = false): Variant => {
+      const emit = (pitch: number, instrument: number, slides = false, at?: NoteStart): Variant => {
         const start = chord === undefined ? undefined : song.image[chordIndexAt + chord]!;
-        return variantOf(instrument, start === undefined || start >= 0x80 ? undefined : start, vib, pitch, slides);
+        return variantOf(instrument, start === undefined || start >= 0x80 ? undefined : start, vib, pitch, slides, at);
       };
       let tick = 0;
       for (const row of entryRows) {
@@ -509,6 +510,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
         const cmd1 = row.cmd !== 0 && row.cmd < 0x40 ? image(cmdTable + row.cmd) : -1;
         if (row.cmd !== 0) {
           if (row.cmd < 0x40) { if (!(useVibrato && (cmd1 === 2 || cmd1 === 5)) && !(cmd1 === 0 || cmd1 === 1 || cmd1 === 4 || cmd1 === 7 || cmd1 === 8)) count(COMMAND_NAMES[cmd1] ?? `command ${cmd1}`); }
+          else if (row.cmd < 0x80 && row.note >= 3 && !(row.tied && sounding)) { /* the note starts its program there */ }
           else if (row.cmd < 0x60) count("set pulse pointer");
           else if (row.cmd < 0x80) count("set filter pointer");
           else if (row.cmd < 0xa0) { if (!useChords || (row.note < 3 && !sounding)) count("chord on a row without a sounding note"); }
@@ -516,16 +518,20 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
           else if ((row.cmd & 15) === 0) count("sync");
         }
         const tickEnd = Math.min(length, tick);
-        const needsTie = tied[rowIndex++]!;
         const set: NoteChange = { call: 0 };
+        if (sounding && (row.note === 1 || row.note === 2 || (row.note >= 3 && row.tied))) earlyChanges++;
         const chordCmd = useChords && row.cmd >= 0x80 && row.cmd < 0xa0;
         if (row.note >= 3) {
           slide = undefined;
           if (pending) { pending = undefined; lost.add("command"); }
           if (!row.tied || !sounding) { ad = byteOf(row.instrument, 0); sr = byteOf(row.instrument, 1); }
           const own = row.cmd ? change(row.cmd) : undefined;
-          // A new note takes its envelope and waveform from the instrument, so the command applies from the next row.
-          if (own) pending = own;
+          // The command acts in the call that opens the gate: a note with an attack plays a variant of its instrument with that
+          // envelope. A volume command applies from the next row.
+          const attack = !(row.tied && sounding);
+          const envelope: NoteStart | undefined = !attack ? undefined : own?.adsr ? { ad, sr }
+            : row.cmd >= 0x40 && row.cmd < 0x60 ? { pulse: row.cmd & 0x1f } : row.cmd >= 0x60 && row.cmd < 0x80 ? { filter: row.cmd & 0x1f } : undefined;
+          if (own && !envelope && !(own.adsr && row.tied)) pending = own;
           if (!row.tied) { chord = undefined; vib = undefined; }
           if (chordCmd) chord = row.cmd & 0x1f;
           let pitch = 12 + row.note + trans;
@@ -536,20 +542,16 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
           if (cmd1 >= 0) { if (useVibrato && (cmd1 === 2 || cmd1 === 5)) vib = vibratoOf(row.cmd, pitch); else if (cmd1 <= 1 || cmd1 === 7 || cmd1 === 8) vib = undefined; }
           if (cmd1 >= 0) setMotion(cmd1, row);
           const moving = porta !== undefined || slide !== undefined;
-          if (row.tied && sounding && pitch === lastPitch && !chordCmd && cmd1 < 0) cells[at] = { kind: "tie" };
+          if (row.tied && sounding && pitch === lastPitch && !chordCmd && cmd1 < 0) cells[at] = { kind: "tie", ...(own?.adsr ? { set: own } : {}) };
           else {
             const legato = row.tied && sounding;
             if (legato) legatoNotes++;
-            cells[at] = { kind: "note", pitch: pitch - rel, level: 15, inst: emit(pitch, row.instrument, slide !== undefined).name, ...(legato ? { legato: true } : {}), ...(moving ? motion(pitch, lastPitch) : {}) };
+            cells[at] = { kind: "note", pitch: pitch - rel, level: 15, inst: emit(pitch, row.instrument, slide !== undefined, envelope).name, ...(legato ? { legato: true } : {}), ...(own?.adsr && legato ? { set: own } : {}), ...(moving ? motion(pitch, lastPitch) : {}) };
             notes++;
           }
-          sounding = true; gate = true; released = false; lastPitch = pitch; lastInstrument = row.instrument;
-        } else if (row.note === 1 && !needsTie) {
-          if (sounding) released = true;
-          if (released && row.cmd > 0 && (row.cmd >= 0xa0 ? row.cmd < 0xe0 : row.cmd < 0x40 && [0, 1, 2, 4, 5, 7].includes(image(cmdTable + row.cmd)))) onReleased++;
-          sounding = false; gate = false; pending = undefined;
+          sounding = true; gate = true; lastPitch = pitch; lastInstrument = row.instrument;
         } else {
-        if (released && !sounding && row.cmd > 0 && (row.cmd >= 0xa0 ? row.cmd < 0xe0 : row.cmd < 0x40 && [0, 1, 2, 4, 5, 7].includes(image(cmdTable + row.cmd)))) onReleased++;
+        // The tables of a note go on after its gate closes, so a release is a change of the note and not a rest.
         const own = sounding || (row.cmd >= 0xe0 && row.cmd < 0xf0) ? change(row.cmd) : undefined;
         if (pending && sounding) { Object.assign(set, pending); pending = undefined; lost.add("late"); }
         if (own) Object.assign(set, own);
@@ -601,9 +603,8 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   const shiftedTotal = voiceReports.reduce((n, v) => n + v.octaveShifted, 0);
   if (shiftedTotal) losses.push(`${shiftedTotal} notes are outside the SIDSource range and were moved by octaves.`);
   for (const [name, n] of commands) losses.push(`Sequence command "${name}" (${n} uses) is not imported.`);
-  if (onReleased) losses.push(`${onReleased} command(s) on a released note (after a gate off) are not imported: the release is written as a rest.`);
-  if (lost.has("late")) losses.push("Envelope, waveform and volume commands on a row with a note apply from the next row, not from the first call of the note.");
-  if (lost.has("command")) losses.push("Envelope, waveform and volume commands on a row with a note are dropped when the next row starts another note.");
+  if (lost.has("late")) losses.push("Volume commands on a row with a note apply from the next row, not from the first call of the note.");
+  if (lost.has("command")) losses.push("Volume commands on a row with a note are dropped when the next row starts another note.");
   if (m > 1) losses.push(`The song runs the player ${m} times per frame; wave, pulse and filter programs are converted to that rate, sequencing keeps the frame rate.`);
 
   const defs: Record<string, Record<string, unknown>> = {};
@@ -614,7 +615,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   let overLimit = variants.size > MAX_VARIANTS;
   for (const v of overLimit ? [] : [...variants.values()].sort((a, b) => a.inst - b.inst || (a.chord ?? -1) - (b.chord ?? -1))) {
     if (v.inst >= CT.INSTRUMENTS) throw new CheeseCutterError(`instrument ${v.inst} is above the limit of ${CT.INSTRUMENTS - 1}`);
-    const converted = convertCtInstrument(song, v.inst, m, { low: v.low, high: v.high }, maxMidi, v.chord, v.vib, !v.slides);
+    const converted = convertCtInstrument(song, v.inst, m, { low: v.low, high: v.high }, maxMidi, v.chord, v.vib, !v.slides, v.start);
     const json = JSON.stringify(converted.def);
     const same = byContent.get(json);
     if (same !== undefined) { renames.set(v.name, same); continue; }
@@ -632,6 +633,14 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
     }
     throw new CheeseCutterError("the song uses more than 63 instruments (counting chord and vibrato variants); SIDSource allows 63");
   }
+  if (earlyChanges) losses.push(`${earlyChanges} gate off(s), gate on(s) and tied notes act one call earlier than in CheeseCutter, whose player applies them one call after a note of the same row.`);
+  if ([...variants.values()].some((v) => byteAt(v.inst, 2) & 0x80 && ((defs[renames.get(v.name) ?? v.name]?.wavetable as unknown[] | undefined)?.length ?? 0) + (defs[renames.get(v.name) ?? v.name]?.pulsetable ? 1 : 0) > 1)) {
+    losses.push("The wave and pulse programs of a note stop at the hard restart before the next note; CheeseCutter runs the wave program in both calls of the restart and the pulse program in the second one.");
+  }
+  const filterTicks = new Map<number, number>();
+  for (const rows of placed) for (const { tick, row } of rows) if (row.note >= 3 && !row.tied && byteAt(row.instrument, 4)) filterTicks.set(tick, (filterTicks.get(tick) ?? 0) + 1);
+  const together = [...filterTicks.values()].filter((n) => n > 1).length;
+  if (together) losses.push(`${together} time(s) several voices start a filter program in the same call: CheeseCutter plays that of the lowest voice, SIDSource that of the highest.`);
   losses.push("The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated.");
 
   if (Object.values(patterns).some((rows) => rows.some((cell) => cell.inst === CARRIER))) defs[CARRIER] = structuredClone(CARRIER_DEF);
@@ -662,7 +671,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
         ...(song.release ? [`Release text of the source: ${song.release}`] : []),
         ...(song.message ? [`Message of the source: ${song.message.replace(/[\r\n]/g, " ")}`] : [])],
       validate: options.validate === false ? false : needsCompile([{ name: "all", cells: Object.values(patterns).flat() }], defs) ? true : "parse",
-      extra: { ...(Object.values(patterns).some((rows) => rows.some((row) => row.set?.volume !== undefined)) ? { player: { soft_start: false } } : {}), sids: (isStereoCt(song) ? ["$D400", "$D420"] : ["$D400"]).map((address, i) => ({ id: `sid${i + 1}`, address, model: (i ? song.second?.sidModel ?? song.sidModel : song.sidModel) === 0 ? "6581" : "8580" })), ...(tuning ? { tuning: { registers: tuning } } : {}) },
+      extra: { ...(Object.values(defs).some((def) => (def.wavetable as Array<{ wave?: string }> | undefined)?.some((step) => step.wave?.startsWith("noise+"))) ? { sidsource: "1.8" } : {}), player: { soft_start: false }, sids: (isStereoCt(song) ? ["$D400", "$D420"] : ["$D400"]).map((address, i) => ({ id: `sid${i + 1}`, address, model: (i ? song.second?.sidModel ?? song.sidModel : song.sidModel) === 0 ? "6581" : "8580" })), ...(tuning ? { tuning: { registers: tuning } } : {}) },
     });
     yaml = built.yaml;
     for (const loss of built.losses) losses.push(loss.message);
