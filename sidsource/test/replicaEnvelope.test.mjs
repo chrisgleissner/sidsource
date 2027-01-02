@@ -63,6 +63,7 @@ for (const [kind, make] of [["attack", program], ["release", releaseProgram]]) {
       assert.equal(report.verdict, "transparent", JSON.stringify(report.groups));
       assert.equal(report.score, 100);
       assert.deepEqual(report.groups, []);
+      assert.ok(report.envelopeStarts, "the report has envelope starts");
       const { note, starts } = report.envelopeStarts;
       assert.match(note, /not part of the score or the verdict/);
       assert.ok(starts.length >= 2 && starts.every((s) => s.kind === kind && s.voice === 1 && s.certain), JSON.stringify(starts));
