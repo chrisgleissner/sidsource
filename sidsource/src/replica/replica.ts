@@ -6,7 +6,7 @@
 // the score (or the language), run again, compare `score` and `groups`.
 
 import { runSteps } from "../cooperative.js";
-import { envelopeStarts, lateAttack, type Attack } from "./attacks.js";
+import { envelopeStarts, lateAttack, lateStartSteps, type Attack, type LateStart } from "./attacks.js";
 import { fasterVoice, stepsOf } from "./changes.js";
 import type { SidEngine, TraceResult } from "../engine/types.js";
 import type { SidClock } from "../engine/types.js";
@@ -64,6 +64,29 @@ export interface DifferenceGroup {
   examples: Array<Difference & { place?: ScorePlace }>;
 }
 
+/** An attack or release that begins late in one file only. */
+export interface EnvelopeStart {
+  kind: LateStart["kind"];
+  sid: number;
+  voice: number;
+  /** Seconds from the start of the original, when the gate goes on (attack) or off (release). */
+  time: number;
+  /** Milliseconds by which the late start is later than the prompt one. */
+  milliseconds: number;
+  /** Envelope level, of 255, at which the late tune waits. */
+  level: number;
+  /** Of the `of` modeled places of the rate counter at the start of a tune, those from which each file begins late. */
+  originalLate: number;
+  replicaLate: number;
+  of: number;
+  /** False when the difference depends on the start value of the rate counter, which is unknown. */
+  certain: boolean;
+  place?: ScorePlace;
+}
+
+/** Said next to the envelope starts. */
+const ENVELOPE_NOTE = "not part of the score or the verdict: whether an envelope begins late depends on single cycles between two writes, and the score compares the written sound";
+
 export interface ReplicaReport {
   schema: typeof REPLICA_SCHEMA;
   /** Only the registers were compared; the verdict needs a run with the sound. */
@@ -90,6 +113,8 @@ export interface ReplicaReport {
   worst: Array<{ start: number; end: number; difference: number; classes: DifferenceClass[] }>;
   classes: Partial<Record<DifferenceClass, { count: number; seconds: number }>>;
   groups: DifferenceGroup[];
+  /** Attacks and releases that begin late in one file only, in time order; absent without any. */
+  envelopeStarts?: { note: string; starts: EnvelopeStart[] };
   /** All differences in time order; left out of the text report. */
   differences: Difference[];
   /**
@@ -381,6 +406,13 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   // nothing differs.
   const same = differences.length === 0 && sameWrites(ta, tb, options.seconds)
     && sameHardware(originalFile.clock, replicaFile.clock, declaredOriginal, declaredReplica);
+  const places = scorePlaces(replicaScore, a, Math.max(0, lag));
+  const starts = (await runSteps(lateStartSteps(...alignedTraces), signal)).flatMap((start): EnvelopeStart[] => {
+    const time = start.cycle / CLOCK[clock], voice = 3 * start.chip + start.voice + 1;
+    if (time < 0 || time > seconds) return [];
+    return [{ kind: start.kind, sid: start.chip + 1, voice, time: round(time, 3), milliseconds: round(1000 * start.size / CLOCK[clock], 1), level: start.level,
+      originalLate: start.original, replicaLate: start.replica, of: start.of, certain: start.certain, ...(places ? { place: places(time, voice) } : {}) }];
+  });
   const side = (input: ReplicaInput) => ({ bytes: input.bytes, ...(input.song === undefined ? {} : { song: input.song }) });
   const fm = await compareFm(side(original), side(replica), { engine: options.engine, seconds: options.seconds, clock, ...(signal ? { signal } : {}) });
   const report: ReplicaReport = {
@@ -396,6 +428,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
     classes: {},
     groups: groupDifferences(differences, a, perceived, hop, replicaScore, Math.max(0, lag)),
     differences,
+    ...(starts.length ? { envelopeStarts: { note: ENVELOPE_NOTE, starts } } : {}),
     ...(fm ? { fm: { ...fm, detail: fm.equal ? "FM chip: the FM register writes are equal." : fmDifferenceDetail(fm, "the original", "the replica") } } : {}),
   };
   for (const d of differences) {
@@ -523,6 +556,17 @@ export function formatReplica(r: ReplicaReport): string {
     lines.push(`           at ${e.start} s${e.place ? ` (${e.place.section} bar ${e.place.bar} beat ${e.place.beat})` : ""}: ${e.original || "?"} against ${e.replica || "?"}, ${e.amount} ${e.unit}`, `           check ${g.hint}`);
   }
   if (r.groups.length > 12) lines.push(`  and ${r.groups.length - 12} more groups in the JSON report`);
+  if (r.envelopeStarts) {
+    const { note, starts } = r.envelopeStarts;
+    lines.push(`Envelope starts that are late in one file only (${note}):`);
+    // Those that hold from every start value come first.
+    for (const s of [...starts].sort((x, y) => Number(y.certain) - Number(x.certain)).slice(0, 8)) {
+      const late = s.originalLate === 0 ? "late in the replica" : s.replicaLate === 0 ? "late in the original" : "late in one of the files";
+      const depends = s.certain ? "" : `; depends on the unknown start value of the envelope counter, not certain (late from ${s.originalLate} of ${s.of} values in the original, ${s.replicaLate} of ${s.of} in the replica)`;
+      lines.push(`  ${s.kind} voice ${s.voice} at ${s.time} s${s.place ? ` (${s.place.section} bar ${s.place.bar} beat ${s.place.beat})` : ""}: ${late} by ${s.milliseconds} ms at envelope level ${s.level}${depends}`);
+    }
+    if (starts.length > 8) lines.push(`  and ${starts.length - 8} more in the JSON report`);
+  }
   if (r.worst.length) lines.push(`Listen first: ${r.worst.slice(0, 5).map((w) => `${w.start}-${w.end} s (${w.classes.join(", ") || "sound"})`).join("; ")}`);
   return `${lines.join("\n")}\n`;
 }
